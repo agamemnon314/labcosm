@@ -4,6 +4,7 @@ use crate::ids::{
 };
 use crate::scenario::WorkCategory;
 use crate::spatial::GridPos;
+use crate::think_tree::PersonalActivityKind;
 use crate::time::SimTime;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -70,6 +71,11 @@ pub enum WorkRequestKind {
         station_id: StationId,
         tool_id: ToolId,
     },
+    Personal {
+        activity: PersonalActivityKind,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target_station_id: Option<StationId>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -108,6 +114,77 @@ pub enum AssignmentStep {
     PerformingClean { operation_id: OperationId },
     /// Clean flow: walk back to tool dock to return shared tool.
     WalkToToolDockForReturn { dock_id: StationId, goal: GridPos },
+    /// Personal/attendance/needs flow: walk to facility or wander tile.
+    WalkToPersonalFacility {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        station_id: Option<StationId>,
+        goal: GridPos,
+    },
+    /// Personal/attendance/needs flow: occupying facility or wandering.
+    PerformingPersonal {
+        operation_id: OperationId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        station_id: Option<StationId>,
+        activity: PersonalActivityKind,
+    },
+    /// Clock-out exit walk to campus gate.
+    WalkToGateToExit { gate_id: StationId, goal: GridPos },
+}
+
+impl AssignmentStep {
+    pub fn kind_str(&self) -> &'static str {
+        match self {
+            Self::WalkToStorageForMaterials { .. } => "walk_to_storage",
+            Self::WalkToSampleSource { .. } => "walk_to_sample_source",
+            Self::WalkToTargetStation { .. } => "walk_to_target_station",
+            Self::WaitStationRepairForSetup { .. } => "wait_station_repair_setup",
+            Self::PerformingManualStage { .. } => "performing_manual_stage",
+            Self::WalkToToolDockForCheckout { .. } => "walk_to_tool_dock_checkout",
+            Self::WalkToDirtyStation { .. } => "walk_to_dirty_station",
+            Self::WaitStationRepairForClean { .. } => "wait_station_repair_clean",
+            Self::PerformingClean { .. } => "performing_clean",
+            Self::WalkToToolDockForReturn { .. } => "walk_to_tool_dock_return",
+            Self::WalkToPersonalFacility { .. } => "walk_to_personal_facility",
+            Self::PerformingPersonal { activity, .. } => match activity {
+                PersonalActivityKind::PunchIn => "performing_punch_in",
+                PersonalActivityKind::PunchOut => "performing_punch_out",
+                PersonalActivityKind::EatMeal => "performing_eat",
+                PersonalActivityKind::UseRestroom => "performing_restroom",
+                PersonalActivityKind::RestCoffee => "performing_rest_coffee",
+                PersonalActivityKind::SlackPhone
+                | PersonalActivityKind::SlackCoffeeChat
+                | PersonalActivityKind::SlackWander => "performing_slack",
+                PersonalActivityKind::IdleWander => "performing_wander",
+            },
+            Self::WalkToGateToExit { .. } => "walk_to_gate_exit",
+        }
+    }
+
+    pub fn target_station_id(&self, kind: &WorkRequestKind) -> Option<StationId> {
+        match self {
+            Self::WalkToStorageForMaterials { storage_id, .. } => Some(storage_id.clone()),
+            Self::WalkToSampleSource {
+                source_station_id, ..
+            } => Some(source_station_id.clone()),
+            Self::WalkToTargetStation { .. } | Self::PerformingManualStage { .. } => match kind {
+                WorkRequestKind::AdvanceSampleStage {
+                    target_station_id, ..
+                } => Some(target_station_id.clone()),
+                _ => None,
+            },
+            Self::WaitStationRepairForSetup { station_id }
+            | Self::WaitStationRepairForClean { station_id } => Some(station_id.clone()),
+            Self::WalkToToolDockForCheckout { dock_id, .. }
+            | Self::WalkToToolDockForReturn { dock_id, .. } => Some(dock_id.clone()),
+            Self::WalkToDirtyStation { .. } | Self::PerformingClean { .. } => match kind {
+                WorkRequestKind::CleanStation { station_id, .. } => Some(station_id.clone()),
+                _ => None,
+            },
+            Self::WalkToPersonalFacility { station_id, .. }
+            | Self::PerformingPersonal { station_id, .. } => station_id.clone(),
+            Self::WalkToGateToExit { gate_id, .. } => Some(gate_id.clone()),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -134,6 +211,7 @@ pub enum OperationKind {
     ManualStage,
     AutoStage,
     Cleaning,
+    Personal,
 }
 
 impl OperationKind {
@@ -142,6 +220,7 @@ impl OperationKind {
             Self::ManualStage => "人工上机",
             Self::AutoStage => "无人值守自动运行",
             Self::Cleaning => "设备清洁",
+            Self::Personal => "个人生活/考勤",
         }
     }
 }
@@ -150,17 +229,21 @@ impl OperationKind {
 pub struct Operation {
     pub id: OperationId,
     pub kind: OperationKind,
-    pub station_id: StationId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub station_id: Option<StationId>,
     pub worker_id: Option<WorkerId>,
     pub assignment_id: Option<AssignmentId>,
     pub order_id: Option<OrderId>,
     pub sample_id: Option<SampleId>,
     pub stage_index: Option<usize>,
     pub tool_id: Option<ToolId>,
-    pub station_token: ReservationTokenId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub station_token: Option<ReservationTokenId>,
     pub generation: u64,
     pub total_duration_ms: u64,
     pub remaining_ms: u64,
     pub segment_started_at_ms: SimTime,
     pub paused_by_fault: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub personal_activity: Option<PersonalActivityKind>,
 }

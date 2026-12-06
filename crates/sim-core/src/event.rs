@@ -32,6 +32,7 @@ pub enum EventPayload {
         station_id: StationId,
         repair_generation: u64,
     },
+    CalendarTick,
     DispatchWakeup,
 }
 

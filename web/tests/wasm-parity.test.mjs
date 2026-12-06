@@ -35,11 +35,12 @@ function readScenario(name) {
   return fs.readFileSync(path.join(repoDir, "scenarios", `${name}.json`), "utf8");
 }
 
-test("T16: native CLI and WASM produce identical canonical hashes on single_order, pd_baseline, and blocked_analysis", () => {
+test("T16: native CLI and WASM produce identical canonical hashes on single_order, pd_baseline, blocked_analysis, and pd_campus_v3", () => {
   const cases = [
     { name: "single_order", untilMs: 38_000 },
     { name: "pd_baseline", untilMs: 86_400_000 },
-    { name: "blocked_analysis", untilMs: 7_200_000 }
+    { name: "blocked_analysis", untilMs: 7_200_000 },
+    { name: "pd_campus_v3", untilMs: 2_880_000 }
   ];
 
   for (const c of cases) {

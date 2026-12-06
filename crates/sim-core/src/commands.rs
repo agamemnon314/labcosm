@@ -1,12 +1,19 @@
 use crate::hash::StateHash;
 use crate::ids::{MaterialId, OrderId, RecipeId, StationId, ToolId, WorkerId};
 use crate::jobs::OrderPriority;
-use crate::scenario::WorkCategory;
+use crate::scenario::{StationKind, TimeAssignment, WorkCategory};
+use crate::spatial::{GridPos, Orientation, TileKind};
 use crate::time::SimTime;
 use serde::{Deserialize, Serialize};
 
 pub const COMMAND_LOG_SCHEMA_VERSION: &str = "pd-world-command-log-v1";
 pub const ENGINE_SEMANTICS_VERSION: &str = "0.2.0";
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TileEdit {
+    pub pos: GridPos,
+    pub tile: TileKind,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -57,6 +64,32 @@ pub enum Command {
     },
     CancelOrder {
         order_id: OrderId,
+    },
+    PaintTiles {
+        edits: Vec<TileEdit>,
+        #[serde(default)]
+        room_label_zh: Option<String>,
+    },
+    PlaceStation {
+        #[serde(default)]
+        station_id: Option<String>,
+        #[serde(default)]
+        name_zh: Option<String>,
+        station_kind: StationKind,
+        top_left: GridPos,
+        #[serde(default)]
+        orientation: Orientation,
+    },
+    DemolishStation {
+        station_id: StationId,
+    },
+    SetWorkerSchedule {
+        worker_id: WorkerId,
+        hours: Vec<u8>,
+        assignment: TimeAssignment,
+    },
+    NudgeWorker {
+        worker_id: WorkerId,
     },
 }
 

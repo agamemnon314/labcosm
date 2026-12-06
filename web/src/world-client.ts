@@ -1,17 +1,32 @@
 export type StationKind =
   | "storage"
+  | "buffer_prep"
   | "prep"
+  | "centrifuge"
   | "chromatography"
+  | "tff"
   | "analytics"
   | "archive"
-  | "tool_dock";
+  | "tool_dock"
+  | "campus_gate"
+  | "timeclock"
+  | "cafeteria"
+  | "lounge"
+  | "restroom";
 
 export type WorkCategory =
+  | "buffer_prep"
   | "prep"
+  | "centrifuge"
   | "chromatography"
+  | "tff"
   | "analytics"
   | "archive"
   | "cleaning";
+
+export type TimeAssignment = "anything" | "work" | "joy" | "sleep";
+export type Orientation = "south" | "north" | "east" | "west";
+export type TileKind = "floor" | "wall" | "door" | "outdoor";
 
 export type StationAvailability = "standby" | "active" | "draining";
 export type OrderPriority = "low" | "normal" | "high" | "urgent";
@@ -28,12 +43,17 @@ export interface RoomDef {
   y: number;
   width: number;
   height: number;
+  role_kind?: string | null;
+  cleanliness_score?: number | null;
+  work_speed_permille?: number | null;
+  tile_count?: number | null;
+  cells?: GridPos[];
 }
 
 export interface MapDef {
   width: number;
   height: number;
-  tiles: Array<"floor" | "wall" | "door">;
+  tiles: TileKind[];
   rooms: RoomDef[];
 }
 
@@ -72,7 +92,7 @@ export interface StationView {
   sample_id: string | null;
   reserved_by: string | null;
   operation_id: string | null;
-  operation_kind: "manual_stage" | "auto_stage" | "cleaning" | null;
+  operation_kind: "manual_stage" | "auto_stage" | "cleaning" | "personal" | null;
   operation_total_ms: number | null;
   operation_remaining_ms: number | null;
   faulted: boolean;
@@ -81,6 +101,35 @@ export interface StationView {
   archived_count: number;
   archive_capacity: number | null;
   metrics: StationMetricsView;
+  facility_capacity: number | null;
+  facility_occupants: string[];
+  room_id: string | null;
+  work_speed_permille: number;
+}
+
+export interface WorkerNeedsView {
+  food: number;
+  rest: number;
+  joy: number;
+  bladder: number;
+  food_delta: number;
+  rest_delta: number;
+  joy_delta: number;
+  bladder_delta: number;
+  punch_in_count: number;
+  punch_out_count: number;
+  slack_count: number;
+  personal_break_ms: number;
+  overtime_ms: number;
+}
+
+export interface CalendarView {
+  day_index: number;
+  hour_of_day: number;
+  minute_of_hour: number;
+  phase_of_day: "day" | "dawn" | "dusk" | "night";
+  ambient_light_permille: number;
+  ms_per_game_hour: number;
 }
 
 export interface WorkerMetricsView {
@@ -105,6 +154,15 @@ export interface WorkerView {
   carried_materials: Record<string, number>;
   carried_tool: string | null;
   metrics: WorkerMetricsView;
+  step_kind: string | null;
+  target_station_id: string | null;
+  step_progress_permille: number | null;
+  attendance: "on_duty" | "off_site" | "punching_in" | "punching_out" | null;
+  is_slacking: boolean;
+  needs: WorkerNeedsView | null;
+  schedule: TimeAssignment[] | null;
+  current_time_assignment: TimeAssignment | null;
+  shift_label_zh: string | null;
 }
 
 export interface SampleView {
@@ -228,6 +286,7 @@ export interface WorldView {
   waiting_reasons: WaitingReason[];
   recent_events: AuditEvent[];
   summary: WorldSummaryView;
+  calendar: CalendarView | null;
 }
 
 export interface CommandOutcome {
@@ -283,7 +342,28 @@ export type SimCommand =
   | { kind: "set_tool_accepting"; tool_id: string; accepting: boolean }
   | { kind: "inject_fault"; station_id: string; auto_repair_after_ms?: number | null; reason?: string | null }
   | { kind: "repair_station"; station_id: string }
-  | { kind: "cancel_order"; order_id: string };
+  | { kind: "cancel_order"; order_id: string }
+  | {
+      kind: "paint_tiles";
+      edits: Array<{ pos: GridPos; tile: TileKind }>;
+      room_label_zh?: string | null;
+    }
+  | {
+      kind: "place_station";
+      station_id?: string | null;
+      name_zh?: string | null;
+      station_kind: StationKind;
+      top_left: GridPos;
+      orientation?: Orientation;
+    }
+  | { kind: "demolish_station"; station_id: string }
+  | {
+      kind: "set_worker_schedule";
+      worker_id: string;
+      hours: number[];
+      assignment: TimeAssignment;
+    }
+  | { kind: "nudge_worker"; worker_id: string };
 
 export interface SelectedEntity {
   kind: "sample" | "worker" | "station" | "tool" | "order";
@@ -381,7 +461,7 @@ export class WorldClient {
   private cachedView: WorldView;
   public selected: SelectedEntity | null = null;
   public snapshots: SavedSnapshotEntry[] = [];
-  public speedMultiplier: 0 | 1 | 3 | 10 = 0;
+  public speedMultiplier: 0 | 1 | 3 | 10 | 30 = 0;
 
   constructor(bindings: WasmBindings, scenarioJson: string) {
     this.bindings = bindings;

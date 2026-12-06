@@ -1,16 +1,23 @@
-# PD Lab World v0.2
+# PD Lab World v0.3
 
 基于离散事件仿真（DES）与 RimWorld / Factorio 机制启发的工艺开发（PD）实验室模拟世界。同一套 Rust 规则内核（`sim-core`）同时驱动无界面命令行（`sim-cli`）与浏览器 WASM 客户端（`sim-wasm` + TypeScript/Canvas 2D）。
 
-> 工程规格与阶段验收计划保留在 [PD_LAB_RUST_CODEX_PLAN.md](PD_LAB_RUST_CODEX_PLAN.md) 与 [TASKS.md](TASKS.md)；当前环境说明见 [ENVIRONMENT.md](ENVIRONMENT.md)。
+> 工程规格与阶段验收计划保留在 [PD_LAB_RUST_CODEX_PLAN.md](PD_LAB_RUST_CODEX_PLAN.md) 与 [TASKS.md](TASKS.md)；RimWorld Clean-Room 架构映射见 [docs/research/rimworld-architecture-mapping.md](docs/research/rimworld-architecture-mapping.md)。
+
+## v0.3 核心新增特性
+
+- **可扩建房间拓扑与 RimWorld `RoomStats` 修正**（`crates/sim-core/src/rooms.rs`）：支持通过即时建造（`PaintTiles` / `PlaceStation` / `DemolishStation`）打通、砌墙隔断与利用东侧预留扩建区（`Outdoor`，`x >= 34`）；围绕 `door`/`wall`/`outdoor` 自动进行 4 邻接洪泛围合检测，划分 `sterile_lab`（`1.05×` 工速加成）、`dirty_lab` / `contaminated_lab`（`0.85×` 污染降速）等房间角色并实时检验寻路安全（拒绝困住人员或阻断在行路径的施工）。
+- **14 类 `StationKind` 与 6 步单抗 PD 工艺链 + 园区生活考勤设施**：支持配液制备（`BufferPrep`）、样品制备（`Prep`）、离心收获（`Centrifuge`）、层析纯化（`Chromatography`）、超滤换液（`Tff`）、分析检测（`Analytics`）、归档（`Archive`），以及门禁（`CampusGate`）、考勤打卡机（`Timeclock`）、员工餐厅（`Cafeteria`）、休息角（`Lounge`）、独立卫生间（`Restroom`）。
+- **跨天昼夜周期、24h 排班表与生理需求/摸鱼行为树**（`crates/sim-core/src/think_tree.rs`）：采用固定点整数累计器维持任意推进分块哈希一致（`T13`）；`ThinkNode_PrioritySorter` 基于 `Schedule`（`Work` / `Joy` / `Sleep` / `Anything`）及 `Food / Rest / Joy / Bladder` 四维需求驱动打卡上下班安全交接、用餐、如厕、茶歇与低娱乐度工时摸鱼（支持玩家通过 `NudgeWorker` 督促返岗）。
+- **RimWorld 原生风全屏游戏 HUD**：顶部研究员肖像与微需求条、左上多物料读数、左下 `需求与环境` 子页与 Gizmos、右侧实时可点击 `AlertsStack`、`1×/3×/10×/30×` 速度控制、房间洁净透视开关、`Architect` 蓝图与 `R` 旋转朝向、以及 `24h Schedule` 笔刷与整行复制粘贴面板。
 
 ## 仓库结构
 
-- `crates/sim-core`：纯 Rust 确定性离散事件世界内核（整数模拟毫秒、强类型不可重用 ID、纯 Rust SHA-256 canonical hash、4 邻接确定性 BFS、原子多资源预占 `try_reserve_all`、物料守恒账本、完整快照与分支对比）
+- `crates/sim-core`：纯 Rust 确定性离散事件世界内核（整数模拟毫秒、不可重用 ID、纯 Rust SHA-256 canonical hash、4 邻接 BFS、原子多资源预占 `try_reserve_all`、物料守恒账本、房间围合拓扑与昼夜行为树、完整快照与分支对比）
 - `crates/sim-cli`：命令行校验、运行、命令重放、快照验证、分支比较与性能基准工具
 - `crates/sim-wasm`：`wasm-bindgen`（`=0.2.130`）薄绑定层（JSON 字符串边界 + JS 安全整数时间检查）
-- `web/`：TypeScript + Canvas 2D 中文游戏式客户端（顶部殖民者状态栏、`Work 1-4` 工作优先级矩阵、`[Alt]` 预占连线与背压箭头透视、单槽输出 `[1/1]` 与状态灯、Gizmo 指令按钮、快照与双分支对比）
-- `scenarios/`：`single_order`、`pd_baseline`、`blocked_analysis`、`cleaning_contention`、`fault_recovery`、`analysis_capacity_controlled`、`stress_synthetic`
+- `web/`：TypeScript + Canvas 2D 全屏游戏式客户端（v0.3 默认加载 `pd_campus_v3` `42×24` 园区，全离线静态打包，零 emoji 与零远程请求）
+- `scenarios/`：`pd_campus_v3`（v0.3 默认）、`pd_baseline`、`single_order`、`blocked_analysis`、`cleaning_contention`、`fault_recovery`、`analysis_capacity_controlled`、`stress_synthetic`
 - `fixtures/commands/`：`fault_recovery.json`、`branch_a.json`、`branch_b.json`
 - `docs/`：架构决策（`adr/`）、机制研究与来源台账（`research/`）、时间与业务规格（`spec/`）、验收报告（[docs/verification.md](docs/verification.md)）、性能基准（[docs/benchmarks.md](docs/benchmarks.md)）与已知限制（[docs/known-limitations.md](docs/known-limitations.md)）
 
@@ -21,7 +28,7 @@
 - Node.js `>= 24` / npm `>= 11` / Python `>= 3.10`
 
 ### 本机便携工具链（Windows）
-若工具安装在上级 `..\..\tools\pd-world`，请使用仓库内置包装脚本执行下述任意命令（如 `.\scripts\dev-run.cmd cargo test --workspace --locked`），或先双击 `.\dev.cmd` 打开预配置终端。macOS / Linux 或系统全局已安装工具时直接运行对应命令即可。
+若工具安装在上级 `..\..\tools\pd-world`，请使用仓库内置包装脚本执行下述任意命令（如 `.\scripts\dev-run.cmd cargo test --workspace --locked`）。macOS / Linux 或系统全局已安装工具时直接运行对应命令即可。
 
 ## 快速验证、构建与运行
 
@@ -35,7 +42,8 @@ cargo check -p sim-wasm --target wasm32-unknown-unknown --locked
 
 ### 2. CLI 无界面推演、重放、快照与分支比较
 ```bash
-cargo run -p sim-cli --release --locked -- validate scenarios/pd_baseline.json
+cargo run -p sim-cli --release --locked -- validate scenarios/pd_campus_v3.json
+cargo run -p sim-cli --release --locked -- run scenarios/pd_campus_v3.json --until-ms 2880000 --out artifacts/campus_v3.json
 cargo run -p sim-cli --release --locked -- run scenarios/pd_baseline.json --until-ms 86400000 --out artifacts/baseline.json
 cargo run -p sim-cli --release --locked -- run scenarios/blocked_analysis.json --until-ms 7200000 --out artifacts/checkpoint.json --snapshot-out artifacts/world.snapshot.json
 cargo run -p sim-cli --release --locked -- replay scenarios/pd_baseline.json fixtures/commands/fault_recovery.json --until-ms 86400000 --out artifacts/replay.json

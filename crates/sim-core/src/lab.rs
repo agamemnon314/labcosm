@@ -9,6 +9,7 @@ use crate::resources::{
 };
 use crate::scenario::{Scenario, StationAvailability, StationKind, WorkCategory};
 use crate::spatial::{GridMap, GridPos, WorkerMotion};
+use crate::think_tree::{AttendanceState, PersonalActivityKind, WorkerColonyState};
 use crate::time::SimTime;
 use crate::view::{StationMetricsView, WaitingKind, WaitingReason, WorkerMetricsView};
 use serde::{Deserialize, Serialize};
@@ -136,6 +137,10 @@ pub struct StationState {
     pub archived_samples: BTreeSet<SampleId>,
     pub metrics_base: StationMetricsView,
     pub metrics_last_updated_ms: SimTime,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facility_capacity: Option<u8>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub facility_occupants: BTreeSet<WorkerId>,
 }
 
 impl StationState {
@@ -198,6 +203,8 @@ pub struct WorkerState {
     pub carried_tool: Option<ToolId>,
     pub metrics_base: WorkerMetricsView,
     pub metrics_last_updated_ms: SimTime,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colony: Option<WorkerColonyState>,
 }
 
 impl WorkerState {
@@ -240,6 +247,9 @@ impl WorkerState {
                                 self.metrics_base.cleaning_ms += dt;
                             }
                         }
+                        AssignmentStep::PerformingPersonal { .. } => {
+                            self.metrics_base.idle_ms += dt;
+                        }
                         _ => self.metrics_base.walking_ms += dt,
                     }
                 }
@@ -274,7 +284,14 @@ pub fn step_label_zh(step: &AssignmentStep) -> &'static str {
         AssignmentStep::WaitStationRepairForClean { .. } => "等待设备维修后执行清洁",
         AssignmentStep::PerformingClean { .. } => "正在清洁设备",
         AssignmentStep::WalkToToolDockForReturn { .. } => "前往工具架归还清洁工具",
+        AssignmentStep::WalkToPersonalFacility { .. } => "前往生活/考勤设施",
+        AssignmentStep::PerformingPersonal { activity, .. } => activity.label_zh(),
+        AssignmentStep::WalkToGateToExit { .. } => "前往园区大门离园下班",
     }
+}
+
+pub fn personal_step_duration_hint(activity: PersonalActivityKind) -> u64 {
+    activity.duration_ms()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -711,6 +728,10 @@ pub fn evaluate_waiting_reasons(
         let has_worker = workers.values().any(|w| {
             w.active
                 && w.assignment_id.is_none()
+                && w.colony
+                    .as_ref()
+                    .map(|c| c.attendance == AttendanceState::OnDuty)
+                    .unwrap_or(true)
                 && w.preferences.get(&stage.category).copied().unwrap_or(0) > 0
         });
         if !has_worker {
@@ -783,6 +804,10 @@ pub fn evaluate_waiting_reasons(
         let has_cleaner = workers.values().any(|w| {
             w.active
                 && w.assignment_id.is_none()
+                && w.colony
+                    .as_ref()
+                    .map(|c| c.attendance == AttendanceState::OnDuty)
+                    .unwrap_or(true)
                 && w.preferences
                     .get(&WorkCategory::Cleaning)
                     .copied()

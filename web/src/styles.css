@@ -918,18 +918,19 @@ body {
 
 .rw-main-tab {
   height: 100%;
-  padding: 0 14px;
+  padding: 0 11px;
   border: none;
   border-right: 1px solid #353f49;
   background: transparent;
   color: #d6dde5;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  white-space: nowrap;
 }
 
 .rw-main-tab:hover {
@@ -943,10 +944,23 @@ body {
   box-shadow: inset 0 2px 0 var(--rw-amber-bright);
 }
 
+.rw-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-right: 10px;
+  min-width: 0;
+}
+
+.rw-hover-readout {
+  color: #cbd5e1;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
 .rw-hotkey-hint {
   display: flex;
   align-items: center;
-  padding: 0 10px;
   color: #828e9b;
   font-size: 10.5px;
   white-space: nowrap;
@@ -1068,6 +1082,283 @@ body {
   background: #13171b;
 }
 
+/* ============ v0.3 暂停晕影、右侧 AlertsReadout、需求条、建造与排班 ============ */
+.pause-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  box-shadow:
+    inset 0 0 0 2px rgba(245, 158, 11, 0.35),
+    inset 0 0 54px rgba(120, 68, 10, 0.22);
+}
+
+.rw-alerts-stack {
+  position: fixed;
+  right: 6px;
+  bottom: 162px;
+  max-height: 240px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  pointer-events: none;
+  z-index: 12;
+}
+
+.rw-alert-item {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 148px;
+  max-width: 230px;
+  padding: 4px 9px 4px 5px;
+  background: rgba(17, 21, 26, 0.9);
+  border: 1px solid #48535f;
+  border-radius: 1px;
+  color: #e6ecf2;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+.rw-alert-item:hover {
+  border-color: var(--rw-amber-bright);
+  background: rgba(34, 41, 49, 0.96);
+}
+
+.rw-alert-bar {
+  width: 3px;
+  height: 14px;
+  flex-shrink: 0;
+  background: #60a5fa;
+}
+
+.rw-alert-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rw-alert-critical {
+  border-color: #9e3535;
+  background: rgba(58, 16, 16, 0.92);
+  color: #fecaca;
+  animation: rwAlertPulse 1.8s ease-in-out infinite;
+}
+.rw-alert-critical .rw-alert-bar { background: #ef4444; }
+
+.rw-alert-warn {
+  border-color: #8f621c;
+  background: rgba(46, 31, 10, 0.9);
+  color: #fde68a;
+}
+.rw-alert-warn .rw-alert-bar { background: #f59e0b; }
+
+.rw-alert-info .rw-alert-bar { background: #38bdf8; }
+.rw-alert-ok {
+  border-color: #2c6d48;
+  background: rgba(18, 44, 28, 0.9);
+  color: #bbf7d0;
+}
+.rw-alert-ok .rw-alert-bar { background: #4ade80; }
+
+@keyframes rwAlertPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.28); }
+  50% { box-shadow: 0 0 8px 1px rgba(239, 68, 68, 0.45); }
+}
+
+.colonist-mini-needs {
+  margin-top: 2px;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+}
+
+.colonist-mini-track {
+  height: 3px;
+  background: #0d1216;
+  border: 1px solid #2b343e;
+  overflow: hidden;
+}
+
+.colonist-mini-fill {
+  height: 100%;
+}
+
+.needs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.need-row-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  margin-bottom: 2px;
+}
+
+.need-bar-track {
+  position: relative;
+  width: 100%;
+  height: 9px;
+  background: #0d1115;
+  border: 1px solid #353f4a;
+}
+
+.need-bar-fill {
+  height: 100%;
+  transition: width 0.12s linear;
+}
+
+.need-threshold-tick {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.delta-down-fast { color: #f87171; }
+.delta-down { color: #fbbf24; }
+.delta-up { color: #4ade80; }
+.delta-flat { color: #94a3b8; }
+
+.arch-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 6px 8px;
+  background: rgba(15, 19, 23, 0.72);
+  border: 1px solid #303943;
+}
+
+.arch-groups {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.arch-tool-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.arch-tool-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  border: 1px solid #454f5b;
+  border-radius: 1px;
+  background: #1b2128;
+  color: #dbe3ec;
+  font-family: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.arch-tool-btn:hover {
+  border-color: var(--rw-amber);
+  background: #262e38;
+}
+
+.arch-tool-btn.active {
+  border-color: var(--rw-amber-bright);
+  background: #423317;
+  color: #fde68a;
+}
+
+.arch-tool-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #93c5fd;
+  flex-shrink: 0;
+}
+
+.arch-tool-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sched-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.sched-brush-btn {
+  border-width: 1px;
+  font-weight: 700;
+}
+
+.sched-brush-btn.active {
+  box-shadow: 0 0 0 1px var(--rw-amber-bright);
+  border-color: var(--rw-amber-bright);
+}
+
+.sched-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.sched-table th,
+.sched-table td {
+  border: 1px solid #28313b;
+  padding: 2px;
+  text-align: center;
+}
+
+.sched-table th.now-hour {
+  background: #3d2e14;
+  color: var(--rw-amber-bright);
+}
+
+.sched-worker-col {
+  min-width: 120px;
+  text-align: left !important;
+  padding: 2px 6px !important;
+  white-space: nowrap;
+}
+
+.sched-copy-col {
+  min-width: 72px;
+  white-space: nowrap;
+}
+
+.sched-cell {
+  width: 24px;
+  height: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  cursor: crosshair;
+  padding: 0;
+  display: block;
+  margin: 0 auto;
+}
+
+.sched-cell.now-hour {
+  box-shadow: inset 0 0 0 1px #fde68a;
+}
+
+.sched-cell-anything { background: #374151; color: #e5e7eb; }
+.sched-cell-work { background: #1d4ed8; color: #dbeafe; }
+.sched-cell-joy { background: #b45309; color: #fef3c7; }
+.sched-cell-sleep { background: #4338ca; color: #e0e7ff; }
+
 /* ============ WASM 阻塞弹窗 ============ */
 .fatal-overlay {
   position: fixed;
@@ -1110,7 +1401,8 @@ body {
   .drawer-columns {
     grid-template-columns: 1fr;
   }
-  .flow-grid {
+  .flow-grid,
+  .arch-groups {
     grid-template-columns: repeat(2, 1fr);
   }
 }

@@ -1,7 +1,7 @@
 use crate::hash::{StateHash, sha256_hex};
 use crate::ids::{MaterialId, RecipeId, StationId, ToolId, WorkerId};
 use crate::jobs::OrderPriority;
-use crate::spatial::{GridMap, GridPos, MapDef};
+use crate::spatial::{GridMap, GridPos, MapDef, Orientation};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -12,35 +12,139 @@ pub const SCENARIO_SCHEMA_VERSION: &str = "pd-world-scenario-v1";
 #[serde(rename_all = "snake_case")]
 pub enum StationKind {
     Storage,
+    BufferPrep,
     Prep,
+    Centrifuge,
     Chromatography,
+    Tff,
     Analytics,
     Archive,
     ToolDock,
+    CampusGate,
+    Timeclock,
+    Cafeteria,
+    Lounge,
+    Restroom,
 }
 
 impl StationKind {
     pub fn is_processing(self) -> bool {
-        matches!(self, Self::Prep | Self::Chromatography | Self::Analytics)
+        matches!(
+            self,
+            Self::BufferPrep
+                | Self::Prep
+                | Self::Centrifuge
+                | Self::Chromatography
+                | Self::Tff
+                | Self::Analytics
+        )
+    }
+
+    pub fn is_facility(self) -> bool {
+        matches!(
+            self,
+            Self::CampusGate | Self::Timeclock | Self::Cafeteria | Self::Lounge | Self::Restroom
+        )
     }
 
     pub fn label_zh(self) -> &'static str {
         match self {
             Self::Storage => "库房",
+            Self::BufferPrep => "配液安全柜",
             Self::Prep => "准备台",
+            Self::Centrifuge => "高速离心机",
             Self::Chromatography => "层析系统",
+            Self::Tff => "超滤系统",
             Self::Analytics => "分析仪",
-            Self::Archive => "归档架",
-            Self::ToolDock => "工具架",
+            Self::Archive => "归档冷柜",
+            Self::ToolDock => "洗消工具站",
+            Self::CampusGate => "园区大门",
+            Self::Timeclock => "考勤打卡机",
+            Self::Cafeteria => "员工餐厅",
+            Self::Lounge => "咖啡休息角",
+            Self::Restroom => "卫生间",
         }
+    }
+
+    pub fn default_clean_ms(self) -> u64 {
+        match self {
+            Self::BufferPrep | Self::Prep => 18_000,
+            Self::Centrifuge => 20_000,
+            Self::Chromatography | Self::Tff => 25_000,
+            Self::Analytics => 22_000,
+            _ => 0,
+        }
+    }
+
+    pub fn default_facility_capacity(self) -> Option<u8> {
+        match self {
+            Self::CampusGate => Some(16),
+            Self::Timeclock => Some(4),
+            Self::Cafeteria => Some(4),
+            Self::Lounge => Some(4),
+            Self::Restroom => Some(2),
+            _ => None,
+        }
+    }
+
+    /// Compute `(footprint, entry_pos)` from top-left anchor and orientation for Architect placement.
+    pub fn blueprint_geometry(
+        self,
+        top_left: GridPos,
+        orientation: Orientation,
+    ) -> (Vec<GridPos>, GridPos) {
+        let (base_w, base_h) = match self {
+            Self::Storage | Self::Archive | Self::ToolDock => (4u16, 2u16),
+            Self::BufferPrep
+            | Self::Prep
+            | Self::Centrifuge
+            | Self::Chromatography
+            | Self::Tff
+            | Self::Analytics
+            | Self::Cafeteria
+            | Self::Lounge => (3u16, 2u16),
+            Self::Restroom => (2u16, 2u16),
+            Self::CampusGate => (2u16, 1u16),
+            Self::Timeclock => (1u16, 1u16),
+        };
+
+        let (w, h) = match orientation {
+            Orientation::South | Orientation::North => (base_w, base_h),
+            Orientation::East | Orientation::West => (base_h, base_w),
+        };
+
+        let mut footprint = Vec::with_capacity((w as usize) * (h as usize));
+        for dy in 0..h {
+            for dx in 0..w {
+                footprint.push(GridPos::new(top_left.x + dx, top_left.y + dy));
+            }
+        }
+
+        let (ex, ey) = match orientation {
+            Orientation::South => (
+                top_left.x as i32 + (w as i32) / 2,
+                top_left.y as i32 + h as i32,
+            ),
+            Orientation::North => (top_left.x as i32 + (w as i32) / 2, top_left.y as i32 - 1),
+            Orientation::East => (
+                top_left.x as i32 + w as i32,
+                top_left.y as i32 + (h as i32) / 2,
+            ),
+            Orientation::West => (top_left.x as i32 - 1, top_left.y as i32 + (h as i32) / 2),
+        };
+        let entry = GridPos::new(ex.max(0) as u16, ey.max(0) as u16);
+        (footprint, entry)
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WorkCategory {
+    BufferPrep,
     Prep,
+    Centrifuge,
     Chromatography,
+    Tff,
     Analytics,
     Archive,
     Cleaning,
@@ -49,8 +153,11 @@ pub enum WorkCategory {
 impl WorkCategory {
     pub fn label_zh(self) -> &'static str {
         match self {
+            Self::BufferPrep => "配液制样",
             Self::Prep => "样品制备",
+            Self::Centrifuge => "离心澄清",
             Self::Chromatography => "层析纯化",
+            Self::Tff => "超滤浓缩",
             Self::Analytics => "分析检测",
             Self::Archive => "归档入库",
             Self::Cleaning => "设备清洁",
@@ -60,12 +167,43 @@ impl WorkCategory {
     pub fn matches_station(self, kind: StationKind) -> bool {
         matches!(
             (self, kind),
-            (Self::Prep, StationKind::Prep)
+            (Self::BufferPrep, StationKind::BufferPrep)
+                | (Self::Prep, StationKind::Prep)
+                | (Self::Centrifuge, StationKind::Centrifuge)
                 | (Self::Chromatography, StationKind::Chromatography)
+                | (Self::Tff, StationKind::Tff)
                 | (Self::Analytics, StationKind::Analytics)
                 | (Self::Archive, StationKind::Archive)
         )
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TimeAssignment {
+    Anything,
+    Work,
+    Joy,
+    Sleep,
+}
+
+impl TimeAssignment {
+    pub fn label_zh(self) -> &'static str {
+        match self {
+            Self::Anything => "弹性在岗",
+            Self::Work => "专注实验",
+            Self::Joy => "用餐茶歇",
+            Self::Sleep => "休班离园",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DayCycleConfig {
+    pub ms_per_game_hour: u64,
+    pub start_hour: u8,
+    #[serde(default)]
+    pub apply_room_speed_effects: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -100,6 +238,8 @@ pub struct StationDef {
     /// Explicit capacity for Archive stations (required > 0 for Archive).
     #[serde(default)]
     pub archive_capacity: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facility_capacity: Option<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -133,6 +273,10 @@ pub struct WorkerDef {
     pub initially_active: bool,
     /// Work preferences per category: `0` = disabled, `1..=4` = priority (1 highest).
     pub preferences: BTreeMap<WorkCategory, u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initial_schedule: Option<Vec<TimeAssignment>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shift_label_zh: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -174,6 +318,8 @@ pub struct Scenario {
     pub workers: Vec<WorkerDef>,
     pub recipes: Vec<RecipeDef>,
     pub initial_orders: Vec<InitialOrderDef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub day_cycle: Option<DayCycleConfig>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -373,6 +519,25 @@ impl Scenario {
                         w.id, cat, rank
                     )));
                 }
+            }
+            if let Some(sched) = &w.initial_schedule
+                && sched.len() != 24
+            {
+                return Err(ScenarioError::new(format!(
+                    "worker {} initial_schedule must have 24 slots, got {}",
+                    w.id,
+                    sched.len()
+                )));
+            }
+        }
+        if let Some(dc) = &self.day_cycle {
+            if dc.ms_per_game_hour < 1_000 {
+                return Err(ScenarioError::new(
+                    "day_cycle.ms_per_game_hour must be >= 1000",
+                ));
+            }
+            if dc.start_hour >= 24 {
+                return Err(ScenarioError::new("day_cycle.start_hour must be 0..=23"));
             }
         }
 

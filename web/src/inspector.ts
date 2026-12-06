@@ -7,20 +7,46 @@ import {
   type SimCommand,
   type StationMetricsView,
   type WorkCategory,
+  type WorkerNeedsView,
   type WorldView
 } from "./world-client.js";
 
-export type InspectorTab = "overview" | "reservations" | "metrics";
+export type InspectorTab = "overview" | "needs" | "reservations" | "metrics";
 
-const WORK_CATEGORIES: Array<{ key: WorkCategory; label: string }> = [
+const ALL_WORK_CATEGORIES: Array<{ key: WorkCategory; label: string }> = [
+  { key: "buffer_prep", label: "配液制备" },
   { key: "prep", label: "样品制备" },
+  { key: "centrifuge", label: "离心收获" },
   { key: "chromatography", label: "层析纯化" },
+  { key: "tff", label: "超滤换液" },
   { key: "analytics", label: "分析检测" },
   { key: "archive", label: "归档入库" },
   { key: "cleaning", label: "设备清洁" }
 ];
 
-const PIPELINE_NAMES = ["制备", "层析", "分析", "归档"];
+const PIPELINE_NAMES_4 = ["制备", "层析", "分析", "归档"];
+const PIPELINE_NAMES_7 = ["配液", "制备", "离心", "层析", "超滤", "分析", "归档"];
+
+const REMOVABLE_STATION_KINDS = new Set([
+  "buffer_prep",
+  "prep",
+  "centrifuge",
+  "chromatography",
+  "tff",
+  "analytics",
+  "cafeteria",
+  "lounge",
+  "restroom"
+]);
+
+const PROCESS_STATION_KINDS = new Set([
+  "buffer_prep",
+  "prep",
+  "centrifuge",
+  "chromatography",
+  "tff",
+  "analytics"
+]);
 
 function esc(s: string): string {
   return s
@@ -34,14 +60,16 @@ function renderPipelineStepper(stageIndex: number, completed: boolean, totalStag
   const steps = Array.from({ length: totalStages }, (_, idx) => {
     const label =
       totalStages === 4
-        ? (PIPELINE_NAMES[idx] ?? `S${idx + 1}`)
-        : idx === totalStages - 1
-          ? "归档"
-          : `S${idx + 1}`;
+        ? (PIPELINE_NAMES_4[idx] ?? `S${idx + 1}`)
+        : totalStages === 7
+          ? (PIPELINE_NAMES_7[idx] ?? `S${idx + 1}`)
+          : idx === totalStages - 1
+            ? "归档"
+            : `S${idx + 1}`;
     const cls = completed || idx < stageIndex ? "done" : idx === stageIndex ? "active" : "";
     return `<div class="pipe-step ${cls}">${esc(label)}</div>`;
   });
-  return `<div class="pipeline-stepper">${steps.join("")}</div>`;
+  return `<div class="pipeline-stepper" style="grid-template-columns:repeat(${Math.min(7, Math.max(1, totalStages))}, 1fr);">${steps.join("")}</div>`;
 }
 
 function renderReservationSection(resList: ReservationView[], title: string): string {
@@ -108,6 +136,112 @@ function renderStationStackedBar(m: StationMetricsView): string {
     .join("")}</div>`;
 }
 
+function deltaArrow(delta: number): { glyph: string; cls: string } {
+  if (delta <= -3) return { glyph: "▾▾", cls: "delta-down-fast" };
+  if (delta < 0) return { glyph: "▾", cls: "delta-down" };
+  if (delta > 0) return { glyph: "▴", cls: "delta-up" };
+  return { glyph: "·", cls: "delta-flat" };
+}
+
+function needColor(valPermille: number): string {
+  if (valPermille <= 180) return "#ef4444";
+  if (valPermille <= 350) return "#f59e0b";
+  if (valPermille <= 650) return "#38bdf8";
+  return "#4ade80";
+}
+
+function renderNeedRow(
+  label: string,
+  valPermille: number,
+  thresholdPct: number,
+  delta: number
+): string {
+  const pct = Math.max(0, Math.min(100, Math.round(valPermille / 10)));
+  const arrow = deltaArrow(delta);
+  const fill = needColor(valPermille);
+  return `<div class="need-row">
+    <div class="need-row-head">
+      <span>${esc(label)}</span>
+      <span class="mono">
+        <span class="${arrow.cls}">${arrow.glyph}</span> ${pct}%
+      </span>
+    </div>
+    <div class="need-bar-track" title="临界阈值 ${thresholdPct}%">
+      <div class="need-bar-fill" style="width:${pct}%;background:${fill};"></div>
+      <div class="need-threshold-tick" style="left:${thresholdPct}%;"></div>
+    </div>
+  </div>`;
+}
+
+function renderNeedsPanel(needs: WorkerNeedsView): string {
+  return `<div class="rw-section">
+    <div class="rw-section-heading">RimWorld 生理需求与专注度 (Needs)</div>
+    <div class="needs-list">
+      ${renderNeedRow("饱腹 Food", needs.food, 15, needs.food_delta)}
+      ${renderNeedRow("精力 Rest", needs.rest, 15, needs.rest_delta)}
+      ${renderNeedRow("专注/娱乐 Joy", needs.joy, 12, needs.joy_delta)}
+      ${renderNeedRow("如厕 Bladder", needs.bladder, 15, needs.bladder_delta)}
+    </div>
+    <div class="kv-grid" style="margin-top:6px;">
+      <span class="k">打卡计数</span><span class="mono">上班 ${needs.punch_in_count} · 下班 ${needs.punch_out_count}</span>
+      <span class="k">摸鱼 / 督促</span><span class="mono">${needs.slack_count} 次</span>
+      <span class="k">工间休憩</span><span class="mono">${Math.round(needs.personal_break_ms / 1000)} s</span>
+      <span class="k">跨班加班</span><span class="mono">${Math.round(needs.overtime_ms / 1000)} s</span>
+    </div>
+  </div>`;
+}
+
+function attendanceLabelZh(attendance: string | null): string {
+  switch (attendance) {
+    case "on_duty":
+      return "在岗执勤";
+    case "off_site":
+      return "已下班离园";
+    case "punching_in":
+      return "上班签到中";
+    case "punching_out":
+      return "交接打卡下班";
+    default:
+      return "常驻在岗";
+  }
+}
+
+function roomRoleLabelZh(roleKind: string): string {
+  switch (roleKind) {
+    case "sterile_lab":
+      return "无菌实验室";
+    case "dirty_lab":
+      return "污染待洁实验室";
+    case "contaminated_lab":
+      return "混用污染实验室";
+    case "warehouse":
+      return "仓储物流区";
+    case "corridor":
+      return "气闸走廊";
+    case "restroom":
+      return "卫生间";
+    case "canteen":
+      return "餐饮区";
+    case "lounge":
+      return "休息区";
+    case "entrance":
+      return "门禁考勤区";
+    default:
+      return "通用园区室";
+  }
+}
+
+function activeWorkerCategories(view: WorldView): Array<{ key: WorkCategory; label: string }> {
+  const keys = new Set<WorkCategory>(["cleaning"]);
+  for (const w of view.workers) {
+    for (const k of Object.keys(w.preferences) as WorkCategory[]) {
+      keys.add(k);
+    }
+  }
+  const filtered = ALL_WORK_CATEGORIES.filter((c) => keys.has(c.key));
+  return filtered.length > 0 ? filtered : ALL_WORK_CATEGORIES.slice(1);
+}
+
 export function renderInspector(
   container: HTMLElement,
   titleEl: HTMLElement,
@@ -121,7 +255,7 @@ export function renderInspector(
 ): void {
   if (!selected) {
     titleEl.textContent = "实验室实时总览";
-    badgeEl.textContent = "全局";
+    badgeEl.textContent = view.calendar ? `第${view.calendar.day_index}天` : "全局";
     badgeEl.className = "rw-chip";
     gizmoEl.innerHTML = "";
 
@@ -131,6 +265,24 @@ export function renderInspector(
         (view.waiting_reasons.length > 0
           ? renderWaitingSection(view.waiting_reasons.slice(0, 6), "等待与阻塞条件")
           : `<div class="rw-section muted">当前无全局阻塞条件。</div>`);
+    } else if (activeTab === "needs") {
+      if (!view.calendar) {
+        container.innerHTML = `<div class="rw-section muted">该经典对比场景未开启昼夜排班与生理需求系统。切换至「生物医药研发园区」即可查看 5 位研究员的饱腹/精力/娱乐/如厕四维曲线。</div>`;
+      } else {
+        container.innerHTML = `<div class="rw-section">
+          <div class="rw-section-heading">全员考勤与生理节律概览</div>
+          ${view.workers
+            .map((w) => {
+              const joyPct = w.needs ? Math.round(w.needs.joy / 10) : 100;
+              const restPct = w.needs ? Math.round(w.needs.rest / 10) : 100;
+              return `<div class="muted" style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid #262f38;">
+                <span><strong>${esc(w.name_zh)}</strong> · ${esc(attendanceLabelZh(w.attendance))}${w.is_slacking ? " <span class='rw-chip rw-chip-warn'>摸鱼</span>" : ""}</span>
+                <span class="mono">精${restPct}% 愉${joyPct}%</span>
+              </div>`;
+            })
+            .join("")}
+        </div>`;
+      }
     } else if (activeTab === "metrics") {
       container.innerHTML = `<div class="rw-section">
         <div class="rw-section-heading">系统运行统计</div>
@@ -148,9 +300,9 @@ export function renderInspector(
           <span class="k">当前场景</span><span>${esc(view.scenario_name_zh)}</span>
           <span class="k">委托进度</span><span class="mono">${view.summary.completed_orders}/${view.summary.total_orders}（在制 ${view.summary.in_progress_orders}，阻塞 ${view.summary.blocked_orders}）</span>
           <span class="k">活跃预占</span><span class="mono">${view.reservations.length} 条原子令牌</span>
-          <span class="k">已处理事件</span><span class="mono">${view.summary.events_processed_total}</span>
+          <span class="k">房间数量</span><span class="mono">${view.map.rooms.length} 个封闭房间</span>
         </div>
-        <div class="muted" style="margin-top:6px;">点击地图设备、样品管或顶部研究员头像即可选中查看与下达指令。</div>
+        <div class="muted" style="margin-top:6px;">点击地图设备、样品管或顶部研究员头像即可选中；双指拖拽平移，右下切换建造/日程。</div>
       </div>`;
     }
     return;
@@ -180,6 +332,8 @@ export function renderInspector(
       container.innerHTML =
         renderReservationSection(res, "样品关联预占令牌") +
         (ord ? renderWaitingSection(ord.waiting_reasons, "所属委托等待原因") : "");
+    } else if (activeTab === "needs") {
+      container.innerHTML = `<div class="rw-section muted">样品管无生理需求；请切换到「概览」或跳转查看所属工单与当前设备。</div>`;
     } else if (activeTab === "metrics") {
       container.innerHTML = `<div class="rw-section">
         <div class="rw-section-heading">工艺流水线进度</div>
@@ -205,7 +359,7 @@ export function renderInspector(
     gizmosHtml = `
       ${
         ord
-          ? `<button class="gizmo-btn" data-jump-kind="order" data-jump-id="${esc(ord.id)}">
+          ? `<button class="gizmo-btn" data-jump-kind="order" data-jump-id="${esc(ord.id)}" type="button">
               <span class="gizmo-icon">${svgIcon("order", 22)}</span>
               <span class="gizmo-label">查看委托<br/>${esc(ord.order_code)}</span>
             </button>`
@@ -215,11 +369,11 @@ export function renderInspector(
         smp.location_kind === "on_station" ||
         smp.location_kind === "stored" ||
         smp.location_kind === "archived"
-          ? `<button class="gizmo-btn" data-jump-kind="station" data-jump-id="${esc(smp.holder_id)}">
+          ? `<button class="gizmo-btn" data-jump-kind="station" data-jump-id="${esc(smp.holder_id)}" type="button">
               <span class="gizmo-icon">${svgIcon("center", 22)}</span>
               <span class="gizmo-label">定位设备<br/>${esc(smp.holder_id)}</span>
             </button>`
-          : `<button class="gizmo-btn" data-jump-kind="worker" data-jump-id="${esc(smp.holder_id)}">
+          : `<button class="gizmo-btn" data-jump-kind="worker" data-jump-id="${esc(smp.holder_id)}" type="button">
               <span class="gizmo-icon">${svgIcon("center", 22)}</span>
               <span class="gizmo-label">定位人员<br/>${esc(smp.holder_id)}</span>
             </button>`
@@ -236,6 +390,7 @@ export function renderInspector(
       return;
     }
 
+    const room = st.room_id ? view.map.rooms.find((r) => r.room_id === st.room_id) : undefined;
     titleEl.textContent = st.name_zh;
     badgeEl.textContent = st.faulted ? "故障" : st.kind_zh;
     badgeEl.className = st.faulted
@@ -260,6 +415,20 @@ export function renderInspector(
       container.innerHTML =
         renderReservationSection(res, "设备当前预占令牌") +
         renderWaitingSection(relatedWaiting, "涉及此设备的等待队列");
+    } else if (activeTab === "needs") {
+      container.innerHTML = `<div class="rw-section">
+        <div class="rw-section-heading">所属房间环境与洁净修正 (RoomStats)</div>
+        ${
+          room
+            ? `<div class="kv-grid">
+                <span class="k">所在房间</span><span>${esc(room.name_zh)} (${esc(room.room_id)})</span>
+                <span class="k">房间角色</span><span>${esc(roomRoleLabelZh(room.role_kind ?? "general"))}</span>
+                <span class="k">洁净评分</span><span class="mono">${room.cleanliness_score ?? 0} / 面积 ${room.tile_count ?? 0} 格</span>
+                <span class="k">工效倍率</span><span class="mono"><strong>${(st.work_speed_permille / 1000).toFixed(2)}×</strong></span>
+              </div>`
+            : `<div class="muted">设备位于开放区或尚未形成气密围合房间（工效倍率 ${(st.work_speed_permille / 1000).toFixed(2)}×）。</div>`
+        }
+      </div>`;
     } else if (activeTab === "metrics") {
       container.innerHTML = `<div class="rw-section">
         <div class="rw-section-heading">设备时间利用分项 (ms)</div>
@@ -280,11 +449,13 @@ export function renderInspector(
           <div class="kv-grid">
             <span class="k">启用状态</span><span>${esc(st.availability_zh)} (${esc(st.id)})</span>
             <span class="k">清洁状态</span><span>${esc(st.cleanliness_zh)}</span>
-            <span class="k">输出槽位</span><span>${esc(st.slot_zh)}${st.kind === "prep" || st.kind === "chromatography" || st.kind === "analytics" ? (st.slot_kind === "output_ready" ? " [1/1]" : " [0/1]") : ""}</span>
+            <span class="k">所在房间</span><span>${room ? `${esc(room.name_zh)} · ${(st.work_speed_permille / 1000).toFixed(2)}×` : `${(st.work_speed_permille / 1000).toFixed(2)}×`}</span>
+            <span class="k">输出槽位</span><span>${esc(st.slot_zh)}${PROCESS_STATION_KINDS.has(st.kind) ? (st.slot_kind === "output_ready" ? " [1/1]" : " [0/1]") : ""}</span>
             <span class="k">入口站位</span><span class="mono">(${st.entry_pos.x}, ${st.entry_pos.y})</span>
             <span class="k">当前样品</span><span class="mono">${st.sample_id ? esc(st.sample_id) : "无"}</span>
             <span class="k">占用主体</span><span class="mono">${st.reserved_by ? esc(st.reserved_by) : "无"}</span>
             ${st.archive_capacity !== null ? `<span class="k">归档容量</span><span class="mono">${st.archived_count} / ${st.archive_capacity}</span>` : ""}
+            ${st.facility_capacity !== null ? `<span class="k">设施席位</span><span class="mono">${st.facility_occupants.length} / ${st.facility_capacity}</span>` : ""}
           </div>
         </div>
         ${
@@ -315,7 +486,7 @@ export function renderInspector(
       `;
     }
 
-    if (st.kind === "prep" || st.kind === "chromatography" || st.kind === "analytics") {
+    if (PROCESS_STATION_KINDS.has(st.kind)) {
       gizmosHtml +=
         st.availability === "standby"
           ? `<button id="ins-enable-standby" class="gizmo-btn gizmo-active" type="button">
@@ -349,7 +520,14 @@ export function renderInspector(
       const mat = view.materials[0];
       gizmosHtml += `<button id="ins-quick-restock" data-mat="${esc(mat.material_id)}" class="gizmo-btn gizmo-active" type="button">
         <span class="gizmo-icon">${svgIcon("kit", 22)}</span>
-        <span class="gizmo-label">快速补料<br/>+2 试剂盒</span>
+        <span class="gizmo-label">快速补料<br/>+2 ${esc(mat.name_zh.slice(0, 4))}</span>
+      </button>`;
+    }
+
+    if (REMOVABLE_STATION_KINDS.has(st.kind)) {
+      gizmosHtml += `<button id="ins-demolish-station" class="gizmo-btn gizmo-danger" type="button">
+        <span class="gizmo-icon">${svgIcon("demolish", 22)}</span>
+        <span class="gizmo-label">拆除设备<br/>Demolish</span>
       </button>`;
     }
 
@@ -371,16 +549,42 @@ export function renderInspector(
     }
 
     titleEl.textContent = w.name_zh;
-    badgeEl.textContent = w.active ? "研究员·在岗" : "研究员·停领";
-    badgeEl.className = w.active ? "rw-chip rw-chip-ok" : "rw-chip rw-chip-warn";
+    badgeEl.textContent = w.is_slacking
+      ? "摸鱼休息中"
+      : !w.active
+        ? "停领新任务"
+        : attendanceLabelZh(w.attendance);
+    badgeEl.className = w.is_slacking
+      ? "rw-chip rw-chip-warn"
+      : w.active
+        ? "rw-chip rw-chip-ok"
+        : "rw-chip rw-chip-warn";
 
     const mats = Object.entries(w.carried_materials)
       .map(([k, v]) => `${k}×${v}`)
       .join(", ");
     const res = view.reservations.filter((r) => r.worker_id === w.id || r.target_id === w.id);
+    const workerCats = activeWorkerCategories(view);
+    const curRoom = view.map.rooms.find(
+      (r) =>
+        (r.cells && r.cells.some((c) => c.x === w.pos.x && c.y === w.pos.y)) ||
+        (w.pos.x >= r.x && w.pos.x < r.x + r.width && w.pos.y >= r.y && w.pos.y < r.y + r.height)
+    );
 
     if (activeTab === "reservations") {
       container.innerHTML = renderReservationSection(res, "人员持有预占 (Pre-Toil)");
+    } else if (activeTab === "needs") {
+      container.innerHTML =
+        (w.needs
+          ? renderNeedsPanel(w.needs)
+          : `<div class="rw-section muted">当前场景未配置昼夜生理节律与需求衰减。</div>`) +
+        `<div class="rw-section">
+          <div class="kv-grid">
+            <span class="k">班次排期</span><span>${esc(w.shift_label_zh ?? "常规全天")}</span>
+            <span class="k">当前考勤</span><span>${esc(attendanceLabelZh(w.attendance))}</span>
+            <span class="k">所在房间</span><span>${curRoom ? `${esc(curRoom.name_zh)} (${((curRoom.work_speed_permille ?? 1000) / 1000).toFixed(2)}×)` : "走廊 / 户外"}</span>
+          </div>
+        </div>`;
     } else if (activeTab === "metrics") {
       container.innerHTML = `<div class="rw-section">
         <div class="rw-section-heading">人员工时统计 (ms)</div>
@@ -396,6 +600,7 @@ export function renderInspector(
       container.innerHTML = `
         <div class="rw-section">
           <div class="kv-grid">
+            <span class="k">考勤状态</span><span>${esc(attendanceLabelZh(w.attendance))}${w.shift_label_zh ? ` · ${esc(w.shift_label_zh)}` : ""}</span>
             <span class="k">接单状态</span><span>${w.active ? "正常接新任务" : "停领新任务（安全收尾中）"}</span>
             <span class="k">当前位置</span><span class="mono">(${w.pos.x}, ${w.pos.y}) · ${esc(w.id)}</span>
             <span class="k">当前 Toil</span><span>${esc(w.step_zh ?? "空闲待命")}</span>
@@ -407,19 +612,21 @@ export function renderInspector(
         <div class="rw-section">
           <div class="rw-section-heading">工作偏好 (0=禁用, 1最高..4最低)</div>
           <div class="kv-grid">
-            ${WORK_CATEGORIES.map((cat) => {
-              const val = w.preferences[cat.key] ?? 0;
-              return `<span class="k">${cat.label}</span>
-                <span>
-                  <select class="rw-select ins-pref-select" data-cat="${cat.key}">
-                    <option value="0" ${val === 0 ? "selected" : ""}>0 (禁用)</option>
-                    <option value="1" ${val === 1 ? "selected" : ""}>1 (最高)</option>
-                    <option value="2" ${val === 2 ? "selected" : ""}>2</option>
-                    <option value="3" ${val === 3 ? "selected" : ""}>3</option>
-                    <option value="4" ${val === 4 ? "selected" : ""}>4 (最低)</option>
-                  </select>
-                </span>`;
-            }).join("")}
+            ${workerCats
+              .map((cat) => {
+                const val = w.preferences[cat.key] ?? 0;
+                return `<span class="k">${cat.label}</span>
+                  <span>
+                    <select class="rw-select ins-pref-select" data-cat="${cat.key}">
+                      <option value="0" ${val === 0 ? "selected" : ""}>0 (禁用)</option>
+                      <option value="1" ${val === 1 ? "selected" : ""}>1 (最高)</option>
+                      <option value="2" ${val === 2 ? "selected" : ""}>2</option>
+                      <option value="3" ${val === 3 ? "selected" : ""}>3</option>
+                      <option value="4" ${val === 4 ? "selected" : ""}>4 (最低)</option>
+                    </select>
+                  </span>`;
+              })
+              .join("")}
           </div>
         </div>
       `;
@@ -430,6 +637,14 @@ export function renderInspector(
         <span class="gizmo-icon">${svgIcon(w.active ? "pause" : "play", 22)}</span>
         <span class="gizmo-label">${w.active ? "停领新任务" : "恢复接单"}</span>
       </button>
+      ${
+        w.is_slacking
+          ? `<button id="ins-nudge-worker" class="gizmo-btn gizmo-warn" type="button">
+              <span class="gizmo-icon">${svgIcon("nudge", 22)}</span>
+              <span class="gizmo-label">督促返岗<br/>Nudge</span>
+            </button>`
+          : ""
+      }
       ${
         w.carried_sample
           ? `<button class="gizmo-btn" data-jump-kind="sample" data-jump-id="${esc(w.carried_sample)}" type="button">
@@ -457,6 +672,8 @@ export function renderInspector(
     const res = view.reservations.filter((r) => r.target_id === t.id);
     if (activeTab === "reservations") {
       container.innerHTML = renderReservationSection(res, "工具持有预占令牌");
+    } else if (activeTab === "needs") {
+      container.innerHTML = `<div class="rw-section muted">清洁工具无生理需求状态。</div>`;
     } else {
       container.innerHTML = `<div class="rw-section">
         <div class="kv-grid">
@@ -501,6 +718,8 @@ export function renderInspector(
       container.innerHTML =
         renderWaitingSection(ord.waiting_reasons, "结构化阻塞与等待原因") +
         renderReservationSection(res, "关联样品预占令牌");
+    } else if (activeTab === "needs") {
+      container.innerHTML = `<div class="rw-section muted">实验委托单无生理需求；请前往「概览」或「预占与等待」。</div>`;
     } else if (activeTab === "metrics") {
       container.innerHTML = `<div class="rw-section">
         <div class="rw-section-heading">委托阶段里程碑</div>
@@ -589,10 +808,16 @@ export function renderInspector(
       const matId = (ev.currentTarget as HTMLElement).dataset.mat!;
       onCommand({ kind: "restock_material", material_id: matId, quantity: 2 });
     });
+    gizmoEl.querySelector("#ins-demolish-station")?.addEventListener("click", () => {
+      onCommand({ kind: "demolish_station", station_id: selected.id });
+    });
   } else if (selected.kind === "worker") {
     gizmoEl.querySelector("#ins-toggle-worker")?.addEventListener("click", (ev) => {
       const active = (ev.currentTarget as HTMLElement).dataset.active === "true";
       onCommand({ kind: "set_worker_active", worker_id: selected.id, active });
+    });
+    gizmoEl.querySelector("#ins-nudge-worker")?.addEventListener("click", () => {
+      onCommand({ kind: "nudge_worker", worker_id: selected.id });
     });
     container.querySelectorAll<HTMLSelectElement>(".ins-pref-select").forEach((sel) => {
       sel.addEventListener("change", () => {

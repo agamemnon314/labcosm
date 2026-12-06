@@ -20,6 +20,19 @@ pub enum TileKind {
     Floor,
     Wall,
     Door,
+    Outdoor,
+}
+
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum Orientation {
+    #[default]
+    South,
+    North,
+    East,
+    West,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -30,6 +43,16 @@ pub struct RoomDef {
     pub y: u16,
     pub width: u16,
     pub height: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role_kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cleanliness_score: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_speed_permille: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tile_count: Option<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cells: Vec<GridPos>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,7 +103,7 @@ impl GridMap {
         let mut walkable: Vec<bool> = map
             .tiles
             .iter()
-            .map(|t| matches!(t, TileKind::Floor | TileKind::Door))
+            .map(|t| matches!(t, TileKind::Floor | TileKind::Door | TileKind::Outdoor))
             .collect();
 
         for pos in footprints {

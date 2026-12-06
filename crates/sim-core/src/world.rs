@@ -1,6 +1,6 @@
 use crate::commands::{
     AdvanceReport, COMMAND_LOG_SCHEMA_VERSION, Command, CommandLogFile, CommandLogOrigin,
-    CommandLogRecord, CommandOutcome, ENGINE_SEMANTICS_VERSION,
+    CommandLogRecord, CommandOutcome, ENGINE_SEMANTICS_VERSION, TileEdit,
 };
 use crate::event::{EventPayload, EventPhase, EventQueue, MAX_SYNC_CHAIN_STEPS, ScheduledEvent};
 use crate::hash::{CANONICAL_HASH_VERSION, StateHash};
@@ -20,16 +20,24 @@ use crate::resources::{
     MaterialLedger, ReservationIndex, ReservationOwner, ReservationTarget, ResourceRequest, Sample,
     SampleLocation, SharedTool, SharedToolState,
 };
-use crate::scenario::{Scenario, ScenarioError, StationAvailability, StationKind, WorkCategory};
+use crate::rooms;
+use crate::scenario::{
+    Scenario, ScenarioError, StationAvailability, StationKind, TimeAssignment, WorkCategory,
+};
 use crate::snapshot::{
     BranchComparisonReport, BranchRunSummary, CanonicalWorldState, ReplayReport,
     SNAPSHOT_SCHEMA_VERSION, Snapshot, SnapshotError, WaitingSinceEntry,
 };
-use crate::spatial::{GridMap, GridPos, WorkerMotion};
+use crate::spatial::{GridMap, GridPos, MapDef, Orientation, TileKind, WorkerMotion};
+use crate::think_tree::{
+    AttendanceState, PersonalActivityKind, ThinkOption, WorkerColonyState, calendar_at,
+    evaluate_think_options, pick_facility_for,
+};
 use crate::time::SimTime;
 use crate::view::{
-    AuditEvent, AuditEventKind, MaterialView, OrderView, ReservationView, SampleView, StationView,
-    ToolView, WaitingKind, WaitingReason, WorkerView, WorldSummaryView, WorldView,
+    AuditEvent, AuditEventKind, CalendarView, MaterialView, OrderView, ReservationView, SampleView,
+    StationView, ToolView, WaitingKind, WaitingReason, WorkerNeedsView, WorkerView,
+    WorldSummaryView, WorldView,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -116,6 +124,9 @@ pub struct World {
     next_audit_seq: u64,
     command_records: Vec<CommandLogRecord>,
     origin_info: CommandLogOrigin,
+    map_override: Option<MapDef>,
+    next_custom_station_num: u64,
+    custom_room_names: BTreeMap<String, String>,
 }
 
 impl World {
@@ -144,6 +155,10 @@ impl World {
                     archived_samples: BTreeSet::new(),
                     metrics_base: Default::default(),
                     metrics_last_updated_ms: SimTime::ZERO,
+                    facility_capacity: st
+                        .facility_capacity
+                        .or_else(|| st.kind.default_facility_capacity()),
+                    facility_occupants: BTreeSet::new(),
                 },
             );
         }
@@ -178,7 +193,24 @@ impl World {
         }
 
         let mut workers = BTreeMap::new();
-        for w in &scenario.workers {
+        for (idx, w) in scenario.workers.iter().enumerate() {
+            let colony = scenario.day_cycle.as_ref().map(|dc| {
+                let schedule = w
+                    .initial_schedule
+                    .clone()
+                    .unwrap_or_else(|| vec![TimeAssignment::Work; 24]);
+                let shift_label = w
+                    .shift_label_zh
+                    .clone()
+                    .unwrap_or_else(|| "白班".to_string());
+                WorkerColonyState::new(
+                    dc.ms_per_game_hour,
+                    idx,
+                    schedule,
+                    shift_label,
+                    dc.start_hour,
+                )
+            });
             workers.insert(
                 w.id.clone(),
                 WorkerState {
@@ -194,9 +226,18 @@ impl World {
                     carried_tool: None,
                     metrics_base: Default::default(),
                     metrics_last_updated_ms: SimTime::ZERO,
+                    colony,
                 },
             );
         }
+
+        let map_override = if scenario.day_cycle.is_some() {
+            let mut m = scenario.map.clone();
+            rooms::recompute_enclosed_rooms(&mut m, &stations, &BTreeMap::new());
+            Some(m)
+        } else {
+            None
+        };
 
         let mut world = Self {
             scenario: scenario.clone(),
@@ -224,6 +265,9 @@ impl World {
             next_audit_seq: 1,
             command_records: Vec::new(),
             origin_info: CommandLogOrigin::Scenario { scenario_hash },
+            map_override,
+            next_custom_station_num: 0,
+            custom_room_names: BTreeMap::new(),
         };
 
         world.push_audit(
@@ -248,6 +292,15 @@ impl World {
                     "init",
                 )
                 .map_err(ScenarioError::new)?;
+        }
+
+        if let Some(dc) = world.scenario.day_cycle.clone() {
+            let first_tick = (dc.ms_per_game_hour / 2).max(1_000);
+            world.push_event(
+                SimTime(first_tick),
+                EventPhase::WorldChange,
+                EventPayload::CalendarTick,
+            );
         }
 
         world.schedule_dispatch(SimTime::ZERO);
@@ -317,7 +370,7 @@ impl World {
             )));
         }
 
-        let grid = snapshot
+        let _ = snapshot
             .scenario
             .validate()
             .map_err(|e| SnapshotError::new(format!("invalid scenario inside snapshot: {e}")))?;
@@ -331,6 +384,21 @@ impl World {
                 snapshot.state.scenario_hash, computed_scenario_hash
             )));
         }
+
+        let active_map = snapshot
+            .state
+            .map_override
+            .as_ref()
+            .unwrap_or(&snapshot.scenario.map);
+        let footprints: Vec<GridPos> = snapshot
+            .state
+            .stations
+            .values()
+            .flat_map(|s| s.footprint.iter().copied())
+            .collect();
+        let grid = GridMap::build(active_map, &footprints).map_err(|e| {
+            SnapshotError::new(format!("invalid map_override/stations in snapshot: {e}"))
+        })?;
 
         let state_bytes = serde_json::to_vec(&snapshot.state)
             .map_err(|e| SnapshotError::new(format!("failed to re-encode canonical state: {e}")))?;
@@ -398,6 +466,9 @@ impl World {
                 origin_time_ms: snapshot.state.now_ms,
                 start_command_sequence: snapshot.state.next_command_sequence,
             },
+            map_override: snapshot.state.map_override,
+            next_custom_station_num: snapshot.state.next_custom_station_num,
+            custom_room_names: snapshot.state.custom_room_names,
         };
 
         world
@@ -779,6 +850,35 @@ impl World {
                 );
                 (false, "CANCEL_UNSUPPORTED".to_string(), msg, false)
             }
+            Command::PaintTiles {
+                edits,
+                room_label_zh,
+            } => self.handle_paint_tiles(&edits, room_label_zh, &source_ref)?,
+            Command::PlaceStation {
+                station_id,
+                name_zh,
+                station_kind,
+                top_left,
+                orientation,
+            } => self.handle_place_station(
+                station_id,
+                name_zh,
+                station_kind,
+                top_left,
+                orientation,
+                &source_ref,
+            )?,
+            Command::DemolishStation { station_id } => {
+                self.handle_demolish_station(&station_id, &source_ref)?
+            }
+            Command::SetWorkerSchedule {
+                worker_id,
+                hours,
+                assignment,
+            } => self.handle_set_worker_schedule(&worker_id, &hours, assignment, &source_ref)?,
+            Command::NudgeWorker { worker_id } => {
+                self.handle_nudge_worker(&worker_id, &source_ref)?
+            }
         };
 
         self.command_records.push(CommandLogRecord {
@@ -842,6 +942,20 @@ impl World {
             all_reasons.push(r);
         }
 
+        let active_map = self.active_map();
+        let calendar = self.scenario.day_cycle.as_ref().map(|dc| {
+            let (day_index, hour_of_day, minute_of_hour, phase_of_day, ambient_light_permille) =
+                calendar_at(now, dc);
+            CalendarView {
+                day_index,
+                hour_of_day,
+                minute_of_hour,
+                phase_of_day: phase_of_day.to_string(),
+                ambient_light_permille,
+                ms_per_game_hour: dc.ms_per_game_hour,
+            }
+        });
+
         let stations = self
             .stations
             .values()
@@ -860,6 +974,7 @@ impl World {
                     .fault
                     .as_ref()
                     .and_then(|f| f.auto_repair_at_ms.map(|t| t.saturating_sub(now)));
+                let room = rooms::room_for_station(active_map, st);
 
                 StationView {
                     id: st.id.clone(),
@@ -891,6 +1006,10 @@ impl World {
                     archived_count: st.archived_samples.len(),
                     archive_capacity: st.archive_capacity,
                     metrics: st.metrics_at(&self.reservations, now),
+                    facility_capacity: st.facility_capacity,
+                    facility_occupants: st.facility_occupants.iter().cloned().collect(),
+                    room_id: room.map(|r| r.room_id.clone()),
+                    work_speed_permille: room.and_then(|r| r.work_speed_permille).unwrap_or(1000),
                 }
             })
             .collect();
@@ -900,6 +1019,132 @@ impl World {
             .values()
             .map(|w| {
                 let asg = w.assignment_id.and_then(|id| self.assignments.get(&id));
+                let step_kind = asg.map(|a| a.step.kind_str().to_string());
+                let target_station_id = asg.and_then(|a| a.step.target_station_id(&a.kind));
+                let is_slacking = asg
+                    .map(|a| {
+                        matches!(
+                            a.kind,
+                            WorkRequestKind::Personal { activity, .. } if activity.is_slack()
+                        )
+                    })
+                    .unwrap_or(false);
+
+                let op_id = asg.and_then(|a| match a.step {
+                    AssignmentStep::PerformingManualStage { operation_id }
+                    | AssignmentStep::PerformingClean { operation_id }
+                    | AssignmentStep::PerformingPersonal { operation_id, .. } => Some(operation_id),
+                    _ => None,
+                });
+                let step_progress_permille = op_id.and_then(|oid| {
+                    self.operations.get(&oid).map(|o| {
+                        let rem = if o.paused_by_fault {
+                            o.remaining_ms
+                        } else {
+                            o.remaining_ms
+                                .saturating_sub(now.saturating_sub(o.segment_started_at_ms))
+                        };
+                        if o.total_duration_ms == 0 {
+                            1000
+                        } else {
+                            let done = o.total_duration_ms.saturating_sub(rem);
+                            ((done * 1000) / o.total_duration_ms).min(1000) as u16
+                        }
+                    })
+                });
+
+                let (needs, attendance, schedule, current_time_assignment, shift_label_zh) =
+                    if let (Some(col), Some(dc)) = (&w.colony, &self.scenario.day_cycle) {
+                        let mut col_copy = col.clone();
+                        let (_, cur_hr, _, _, _) = calendar_at(now, dc);
+                        let cur_ta = col_copy
+                            .schedule
+                            .get(cur_hr as usize)
+                            .copied()
+                            .unwrap_or(TimeAssignment::Work);
+                        let is_heavy = asg
+                            .map(|a| {
+                                matches!(
+                                    a.step,
+                                    AssignmentStep::PerformingManualStage { .. }
+                                        | AssignmentStep::PerformingClean { .. }
+                                )
+                            })
+                            .unwrap_or(false);
+                        let is_offsite = col_copy.attendance == AttendanceState::OffSite;
+                        col_copy.flush_needs(
+                            now,
+                            dc.ms_per_game_hour,
+                            is_heavy,
+                            is_offsite,
+                            cur_ta,
+                        );
+                        let active_personal = asg.and_then(|a| match a.step {
+                            AssignmentStep::PerformingPersonal { activity, .. } => Some(activity),
+                            _ => None,
+                        });
+                        let (fd, rd, jd, bd) = if is_offsite {
+                            (1, 1, 1, 1)
+                        } else {
+                            let fd = if active_personal == Some(PersonalActivityKind::EatMeal) {
+                                2
+                            } else {
+                                -1
+                            };
+                            let rd = if active_personal == Some(PersonalActivityKind::RestCoffee) {
+                                2
+                            } else if is_heavy {
+                                -2
+                            } else {
+                                -1
+                            };
+                            let jd = if matches!(
+                                active_personal,
+                                Some(
+                                    PersonalActivityKind::RestCoffee
+                                        | PersonalActivityKind::SlackPhone
+                                        | PersonalActivityKind::SlackCoffeeChat
+                                        | PersonalActivityKind::SlackWander
+                                )
+                            ) {
+                                2
+                            } else if is_heavy {
+                                -2
+                            } else {
+                                -1
+                            };
+                            let bd = if active_personal == Some(PersonalActivityKind::UseRestroom) {
+                                2
+                            } else {
+                                -1
+                            };
+                            (fd, rd, jd, bd)
+                        };
+                        (
+                            Some(WorkerNeedsView {
+                                food: col_copy.food(dc.ms_per_game_hour),
+                                rest: col_copy.rest(dc.ms_per_game_hour),
+                                joy: col_copy.joy(dc.ms_per_game_hour),
+                                bladder: col_copy.bladder(dc.ms_per_game_hour),
+                                food_delta: fd,
+                                rest_delta: rd,
+                                joy_delta: jd,
+                                bladder_delta: bd,
+                                punch_in_count: col_copy.punch_in_count,
+                                punch_out_count: col_copy.punch_out_count,
+                                slack_count: col_copy.slack_count,
+                                personal_break_ms: col_copy.personal_break_ms,
+                                overtime_ms: col_copy.overtime_ms,
+                            }),
+                            Some(col.attendance.as_str().to_string()),
+                            Some(col.schedule.clone()),
+                            Some(cur_ta),
+                            Some(col.shift_label_zh.clone()),
+                        )
+                    } else {
+                        (None, None, None, None, None)
+                    };
+
                 WorkerView {
                     id: w.id.clone(),
                     name_zh: w.name_zh.clone(),
@@ -914,6 +1159,15 @@ impl World {
                     carried_materials: asg.map(|a| a.carried_materials.clone()).unwrap_or_default(),
                     carried_tool: w.carried_tool.clone(),
                     metrics: w.metrics_at(&self.assignments, &self.operations, now),
+                    step_kind,
+                    target_station_id,
+                    step_progress_permille,
+                    attendance,
+                    is_slacking,
+                    needs,
+                    schedule,
+                    current_time_assignment,
+                    shift_label_zh,
                 }
             })
             .collect();
@@ -1139,7 +1393,7 @@ impl World {
             scenario_hash: self.scenario_hash.clone(),
             state_hash: self.state_hash(),
             now_ms: now,
-            map: self.scenario.map.clone(),
+            map: self.active_map().clone(),
             stations,
             workers,
             samples,
@@ -1162,6 +1416,7 @@ impl World {
                 avg_completed_order_duration_ms,
                 events_processed_total: self.events_processed_total,
             },
+            calendar,
         }
     }
 
@@ -1274,6 +1529,23 @@ impl World {
                     "worker {} carried_sample index out of sync",
                     w.id
                 )));
+            }
+            if w.colony
+                .as_ref()
+                .is_some_and(|c| c.attendance == AttendanceState::OffSite)
+            {
+                if w.carried_sample.is_some() {
+                    return Err(err(format!(
+                        "worker {} went OffSite while carrying sample",
+                        w.id
+                    )));
+                }
+                if w.carried_tool.is_some() {
+                    return Err(err(format!(
+                        "worker {} went OffSite while carrying tool",
+                        w.id
+                    )));
+                }
             }
         }
 
@@ -1472,6 +1744,28 @@ impl World {
                     since_ms,
                 })
                 .collect(),
+            map_override: self.map_override.clone(),
+            next_custom_station_num: self.next_custom_station_num,
+            custom_room_names: self.custom_room_names.clone(),
+        }
+    }
+
+    fn active_map(&self) -> &MapDef {
+        self.map_override.as_ref().unwrap_or(&self.scenario.map)
+    }
+
+    fn refresh_rooms_if_active(&mut self) {
+        if let Some(mut m) = self.map_override.take() {
+            let mut parsed = BTreeMap::new();
+            for (k, v) in &self.custom_room_names {
+                if let Some((xs, ys)) = k.split_once(',')
+                    && let (Ok(x), Ok(y)) = (xs.parse::<u16>(), ys.parse::<u16>())
+                {
+                    parsed.insert(GridPos::new(x, y), v.clone());
+                }
+            }
+            rooms::recompute_enclosed_rooms(&mut m, &self.stations, &parsed);
+            self.map_override = Some(m);
         }
     }
 
@@ -1559,6 +1853,7 @@ impl World {
                 .and_then(|s| s.fault.as_ref())
                 .map(|f| f.repair_generation == *repair_generation)
                 .unwrap_or(false),
+            EventPayload::CalendarTick => self.scenario.day_cycle.is_some(),
             EventPayload::DispatchWakeup => self.pending_dispatch_at == Some(ev.time_ms),
         }
     }
@@ -1673,6 +1968,9 @@ impl World {
                 if valid {
                     self.clear_station_fault(&station_id, now, &source_ref, true)?;
                 }
+            }
+            EventPayload::CalendarTick => {
+                self.handle_calendar_tick(now)?;
             }
             EventPayload::DispatchWakeup => {
                 if self.pending_dispatch_at == Some(now) {
@@ -2009,6 +2307,7 @@ impl World {
                                 sample_id, source_station_id
                             ),
                         );
+                        self.refresh_rooms_if_active();
                         self.schedule_dispatch(now);
                     }
 
@@ -2093,7 +2392,7 @@ impl World {
                         ),
                     );
 
-                    let manual_ms = {
+                    let base_manual_ms = {
                         let ord = &self.orders[&order_id];
                         let rec = self
                             .scenario
@@ -2102,6 +2401,23 @@ impl World {
                             .find(|r| r.id == ord.recipe_id)
                             .unwrap();
                         rec.stages[stage_index].manual_ms
+                    };
+                    let manual_ms = if self
+                        .scenario
+                        .day_cycle
+                        .as_ref()
+                        .is_some_and(|dc| dc.apply_room_speed_effects)
+                    {
+                        let speed = rooms::room_for_station(
+                            self.active_map(),
+                            &self.stations[&target_station_id],
+                        )
+                        .and_then(|r| r.work_speed_permille)
+                        .unwrap_or(1000)
+                        .max(200);
+                        ((base_manual_ms as u128 * 1000) / speed as u128).max(1_000) as u64
+                    } else {
+                        base_manual_ms
                     };
                     let station_token =
                         asg.station_token
@@ -2129,19 +2445,20 @@ impl World {
                     let op = Operation {
                         id: op_id,
                         kind: OperationKind::ManualStage,
-                        station_id: target_station_id.clone(),
+                        station_id: Some(target_station_id.clone()),
                         worker_id: Some(worker_id.clone()),
                         assignment_id: Some(assignment_id),
                         order_id: Some(order_id),
                         sample_id: Some(sample_id),
                         stage_index: Some(stage_index),
                         tool_id: None,
-                        station_token,
+                        station_token: Some(station_token),
                         generation: 1,
                         total_duration_ms: manual_ms,
                         remaining_ms: manual_ms,
                         segment_started_at_ms: now,
                         paused_by_fault: false,
+                        personal_activity: None,
                     };
                     self.operations.insert(op_id, op);
 
@@ -2280,19 +2597,20 @@ impl World {
                         Operation {
                             id: op_id,
                             kind: OperationKind::Cleaning,
-                            station_id: station_id.clone(),
+                            station_id: Some(station_id.clone()),
                             worker_id: Some(worker_id.clone()),
                             assignment_id: Some(assignment_id),
                             order_id: None,
                             sample_id: None,
                             stage_index: None,
                             tool_id: Some(tool_id.clone()),
-                            station_token,
+                            station_token: Some(station_token),
                             generation: 1,
                             total_duration_ms: clean_ms,
                             remaining_ms: clean_ms,
                             segment_started_at_ms: now,
                             paused_by_fault: false,
+                            personal_activity: None,
                         },
                     );
                     {
@@ -2409,11 +2727,126 @@ impl World {
                         &assignment_id.to_string(),
                         format!("{} 清洁收尾完成，恢复可接新单", station_id),
                     );
+                    self.refresh_rooms_if_active();
                     self.schedule_dispatch(now);
                     return Ok(());
                 }
+                AssignmentStep::WalkToPersonalFacility { station_id, goal } => {
+                    if worker_pos != goal {
+                        self.start_worker_walk(&worker_id, assignment_id, goal, now)?;
+                        return Ok(());
+                    }
+                    let activity = match &asg.kind {
+                        WorkRequestKind::Personal { activity, .. } => *activity,
+                        _ => unreachable!(),
+                    };
+                    let dur_ms = activity.duration_ms();
+                    let op_id = self.id_counters.alloc_operation();
+                    let finishes_at = now
+                        .checked_add_ms(dur_ms)
+                        .map_err(|m| SimError::InvariantViolation { message: m })?;
+
+                    if let Some(ref sid) = station_id
+                        && let Some(st) = self.stations.get_mut(sid)
+                    {
+                        st.facility_occupants.insert(worker_id.clone());
+                    }
+
+                    self.operations.insert(
+                        op_id,
+                        Operation {
+                            id: op_id,
+                            kind: OperationKind::Personal,
+                            station_id: station_id.clone(),
+                            worker_id: Some(worker_id.clone()),
+                            assignment_id: Some(assignment_id),
+                            order_id: None,
+                            sample_id: None,
+                            stage_index: None,
+                            tool_id: None,
+                            station_token: None,
+                            generation: 1,
+                            total_duration_ms: dur_ms,
+                            remaining_ms: dur_ms,
+                            segment_started_at_ms: now,
+                            paused_by_fault: false,
+                            personal_activity: Some(activity),
+                        },
+                    );
+                    self.workers.get_mut(&worker_id).unwrap().flush_metrics(
+                        &self.assignments,
+                        &self.operations,
+                        now,
+                    );
+                    self.assignments.get_mut(&assignment_id).unwrap().step =
+                        AssignmentStep::PerformingPersonal {
+                            operation_id: op_id,
+                            station_id: station_id.clone(),
+                            activity,
+                        };
+                    self.push_event(
+                        finishes_at,
+                        EventPhase::WorldChange,
+                        EventPayload::OperationCompleted {
+                            operation_id: op_id,
+                            generation: 1,
+                        },
+                    );
+                    if activity.is_slack() {
+                        if let Some(col) = self
+                            .workers
+                            .get_mut(&worker_id)
+                            .and_then(|w| w.colony.as_mut())
+                        {
+                            col.slack_count += 1;
+                        }
+                        self.push_audit(
+                            AuditEventKind::WorkerPersonalActivity,
+                            worker_id.as_str(),
+                            vec![worker_id.to_string()],
+                            &assignment_id.to_string(),
+                            format!(
+                                "{worker_id} 开始{}（持续 {}ms）",
+                                activity.label_zh(),
+                                dur_ms
+                            ),
+                        );
+                    }
+                    return Ok(());
+                }
+                AssignmentStep::WalkToGateToExit { gate_id, goal } => {
+                    if worker_pos != goal {
+                        self.start_worker_walk(&worker_id, assignment_id, goal, now)?;
+                        return Ok(());
+                    }
+                    self.flush_all_colony_needs(now);
+                    if let Some(asg_removed) = self.assignments.remove(&assignment_id) {
+                        let w = self.workers.get_mut(&worker_id).unwrap();
+                        w.flush_metrics(&self.assignments, &self.operations, now);
+                        w.assignment_id = None;
+                        if let Some(ref mut col) = w.colony {
+                            col.attendance = AttendanceState::OffSite;
+                        }
+                        self.reservations
+                            .release(
+                                asg_removed.worker_token,
+                                &ReservationOwner::Assignment { id: assignment_id },
+                                &mut self.materials,
+                            )
+                            .map_err(|m| SimError::InvariantViolation { message: m })?;
+                    }
+                    self.push_audit(
+                        AuditEventKind::WorkerPunchedOut,
+                        worker_id.as_str(),
+                        vec![worker_id.to_string(), gate_id.to_string()],
+                        &assignment_id.to_string(),
+                        format!("{worker_id} 离开园区大门，休班离场"),
+                    );
+                    return Ok(());
+                }
                 AssignmentStep::PerformingManualStage { .. }
-                | AssignmentStep::PerformingClean { .. } => {
+                | AssignmentStep::PerformingClean { .. }
+                | AssignmentStep::PerformingPersonal { .. } => {
                     return Ok(());
                 }
             }
@@ -2440,10 +2873,11 @@ impl World {
             // Stale event from before fault/pause: ignore cleanly.
             return Ok(());
         }
-        self.stations
-            .get_mut(&op.station_id)
-            .unwrap()
-            .flush_metrics(&self.reservations, now);
+        if let Some(ref st_id) = op.station_id
+            && let Some(st) = self.stations.get_mut(st_id)
+        {
+            st.flush_metrics(&self.reservations, now);
+        }
         if let Some(ref wid) = op.worker_id {
             self.workers.get_mut(wid).unwrap().flush_metrics(
                 &self.assignments,
@@ -2451,6 +2885,7 @@ impl World {
                 now,
             );
         }
+        self.flush_all_colony_needs(now);
         self.operations.remove(&operation_id);
 
         match op.kind {
@@ -2460,7 +2895,8 @@ impl World {
                 let order_id = op.order_id.expect("manual op has order");
                 let sample_id = op.sample_id.expect("manual op has sample");
                 let stage_index = op.stage_index.expect("manual op has stage_index");
-                let station_id = op.station_id.clone();
+                let station_id = op.station_id.clone().expect("manual op has station_id");
+                let station_token = op.station_token.expect("manual op has station_token");
 
                 // Free worker & assignment immediately upon manual completion.
                 if let Some(asg) = self.assignments.remove(&assignment_id) {
@@ -2516,7 +2952,7 @@ impl World {
                     }
                     self.reservations
                         .release(
-                            op.station_token,
+                            station_token,
                             &ReservationOwner::Operation { id: operation_id },
                             &mut self.materials,
                         )
@@ -2540,7 +2976,7 @@ impl World {
                     let auto_op_id = self.id_counters.alloc_operation();
                     self.reservations
                         .transfer_owner(
-                            op.station_token,
+                            station_token,
                             &ReservationOwner::Operation { id: operation_id },
                             ReservationOwner::Operation { id: auto_op_id },
                         )
@@ -2554,19 +2990,20 @@ impl World {
                         Operation {
                             id: auto_op_id,
                             kind: OperationKind::AutoStage,
-                            station_id: station_id.clone(),
+                            station_id: Some(station_id.clone()),
                             worker_id: None,
                             assignment_id: None,
                             order_id: Some(order_id),
                             sample_id: Some(sample_id),
                             stage_index: Some(stage_index),
                             tool_id: None,
-                            station_token: op.station_token,
+                            station_token: Some(station_token),
                             generation: 1,
                             total_duration_ms: auto_ms,
                             remaining_ms: auto_ms,
                             segment_started_at_ms: now,
                             paused_by_fault: false,
+                            personal_activity: None,
                         },
                     );
                     {
@@ -2599,7 +3036,7 @@ impl World {
                 } else {
                     self.finish_stage_to_output(
                         operation_id,
-                        op.station_token,
+                        station_token,
                         &station_id,
                         order_id,
                         sample_id,
@@ -2610,7 +3047,8 @@ impl World {
             OperationKind::AutoStage => {
                 let order_id = op.order_id.expect("auto op has order");
                 let sample_id = op.sample_id.expect("auto op has sample");
-                let station_id = op.station_id.clone();
+                let station_id = op.station_id.clone().expect("auto op has station_id");
+                let station_token = op.station_token.expect("auto op has station_token");
 
                 self.push_audit(
                     AuditEventKind::OperationCompleted,
@@ -2625,7 +3063,7 @@ impl World {
                 );
                 self.finish_stage_to_output(
                     operation_id,
-                    op.station_token,
+                    station_token,
                     &station_id,
                     order_id,
                     sample_id,
@@ -2636,13 +3074,14 @@ impl World {
                 let worker_id = op.worker_id.clone().expect("clean op has worker");
                 let assignment_id = op.assignment_id.expect("clean op has assignment");
                 let tool_id = op.tool_id.clone().expect("clean op has tool");
-                let station_id = op.station_id.clone();
+                let station_id = op.station_id.clone().expect("clean op has station_id");
+                let station_token = op.station_token.expect("clean op has station_token");
                 let dock_id = self.tools[&tool_id].dock_station_id.clone();
                 let dock_goal = self.stations[&dock_id].entry_pos;
 
                 self.reservations
                     .transfer_owner(
-                        op.station_token,
+                        station_token,
                         &ReservationOwner::Operation { id: operation_id },
                         ReservationOwner::Assignment { id: assignment_id },
                     )
@@ -2661,7 +3100,7 @@ impl World {
                     let w = self.workers.get_mut(&worker_id).unwrap();
                     w.flush_metrics(&self.assignments, &self.operations, now);
                     let asg = self.assignments.get_mut(&assignment_id).unwrap();
-                    asg.station_token = Some(op.station_token);
+                    asg.station_token = Some(station_token);
                     asg.step = AssignmentStep::WalkToToolDockForReturn {
                         dock_id,
                         goal: dock_goal,
@@ -2682,6 +3121,113 @@ impl World {
                     ),
                 );
                 self.advance_assignment_sync(assignment_id, now)?;
+            }
+            OperationKind::Personal => {
+                let worker_id = op.worker_id.clone().expect("personal op has worker");
+                let assignment_id = op.assignment_id.expect("personal op has assignment");
+                let activity = op.personal_activity.expect("personal op has activity");
+                let ms_h = self
+                    .scenario
+                    .day_cycle
+                    .as_ref()
+                    .map(|d| d.ms_per_game_hour)
+                    .unwrap_or(60_000);
+
+                if let Some(ref sid) = op.station_id
+                    && let Some(st) = self.stations.get_mut(sid)
+                {
+                    st.facility_occupants.remove(&worker_id);
+                }
+
+                let mut start_exit_walk = None;
+                if let Some(col) = self
+                    .workers
+                    .get_mut(&worker_id)
+                    .and_then(|w| w.colony.as_mut())
+                {
+                    match activity {
+                        PersonalActivityKind::PunchIn => {
+                            col.attendance = AttendanceState::OnDuty;
+                            col.punch_in_count += 1;
+                            self.push_audit(
+                                AuditEventKind::WorkerPunchedIn,
+                                worker_id.as_str(),
+                                vec![worker_id.to_string()],
+                                source_ref,
+                                format!("{worker_id} 刷卡签到上班"),
+                            );
+                        }
+                        PersonalActivityKind::PunchOut => {
+                            col.punch_out_count += 1;
+                            if let Some(gate) = self
+                                .stations
+                                .values()
+                                .find(|s| s.kind == StationKind::CampusGate)
+                            {
+                                start_exit_walk = Some((gate.id.clone(), gate.entry_pos));
+                            } else {
+                                col.attendance = AttendanceState::OffSite;
+                                self.push_audit(
+                                    AuditEventKind::WorkerPunchedOut,
+                                    worker_id.as_str(),
+                                    vec![worker_id.to_string()],
+                                    source_ref,
+                                    format!("{worker_id} 打卡签退下班"),
+                                );
+                            }
+                        }
+                        PersonalActivityKind::EatMeal => {
+                            col.add_need_permille("food", 800, ms_h);
+                            col.add_need_permille("bladder", -70, ms_h);
+                            col.add_need_permille("joy", 90, ms_h);
+                            col.personal_break_ms += op.total_duration_ms;
+                        }
+                        PersonalActivityKind::UseRestroom => {
+                            col.add_need_permille("bladder", 1000, ms_h);
+                            col.personal_break_ms += op.total_duration_ms;
+                        }
+                        PersonalActivityKind::RestCoffee => {
+                            col.add_need_permille("rest", 360, ms_h);
+                            col.add_need_permille("joy", 260, ms_h);
+                            col.add_need_permille("bladder", -45, ms_h);
+                            col.personal_break_ms += op.total_duration_ms;
+                        }
+                        PersonalActivityKind::SlackPhone
+                        | PersonalActivityKind::SlackCoffeeChat
+                        | PersonalActivityKind::SlackWander => {
+                            col.add_need_permille("joy", 340, ms_h);
+                            col.add_need_permille("rest", 100, ms_h);
+                            col.personal_break_ms += op.total_duration_ms;
+                        }
+                        PersonalActivityKind::IdleWander => {
+                            col.personal_break_ms += op.total_duration_ms;
+                        }
+                    }
+                }
+
+                if let Some((gate_id, gate_goal)) = start_exit_walk {
+                    if let Some(asg) = self.assignments.get_mut(&assignment_id) {
+                        asg.step = AssignmentStep::WalkToGateToExit {
+                            gate_id,
+                            goal: gate_goal,
+                        };
+                    }
+                    self.advance_assignment_sync(assignment_id, now)?;
+                } else {
+                    if let Some(asg) = self.assignments.remove(&assignment_id) {
+                        let w = self.workers.get_mut(&worker_id).unwrap();
+                        w.flush_metrics(&self.assignments, &self.operations, now);
+                        w.assignment_id = None;
+                        self.reservations
+                            .release(
+                                asg.worker_token,
+                                &ReservationOwner::Assignment { id: assignment_id },
+                                &mut self.materials,
+                            )
+                            .map_err(|m| SimError::InvariantViolation { message: m })?;
+                    }
+                    self.schedule_dispatch(now);
+                }
             }
         }
         Ok(())
@@ -2993,6 +3539,58 @@ impl World {
     fn dispatch_phase(&mut self, now: SimTime, source_ref: &str) -> Result<(), SimError> {
         let default_storage = self.default_storage_id();
         let mut dist_tables: BTreeMap<GridPos, Vec<u32>> = BTreeMap::new();
+        self.flush_all_colony_needs(now);
+
+        if let Some(dc) = self.scenario.day_cycle.clone() {
+            let free_ids: Vec<WorkerId> = self
+                .workers
+                .values()
+                .filter(|w| {
+                    w.assignment_id.is_none()
+                        && !self.reservations.worker_tokens.contains_key(&w.id)
+                        && w.colony.is_some()
+                })
+                .map(|w| w.id.clone())
+                .collect();
+
+            for wid in free_ids {
+                let options = {
+                    let w = &self.workers[&wid];
+                    let col = w.colony.as_ref().unwrap();
+                    evaluate_think_options(w, col, now, &dc)
+                };
+                for (_, opt) in options {
+                    match opt {
+                        ThinkOption::LabWork => break, // Defer to deterministic LabWork loop below
+                        ThinkOption::PunchIn => {
+                            if self.try_start_personal_option(
+                                &wid,
+                                PersonalActivityKind::PunchIn,
+                                now,
+                                source_ref,
+                            )? {
+                                break;
+                            }
+                        }
+                        ThinkOption::PunchOut => {
+                            if self.try_start_personal_option(
+                                &wid,
+                                PersonalActivityKind::PunchOut,
+                                now,
+                                source_ref,
+                            )? {
+                                break;
+                            }
+                        }
+                        ThinkOption::Personal(act) => {
+                            if self.try_start_personal_option(&wid, act, now, source_ref)? {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         loop {
             let idle_workers: Vec<WorkerId> = self
@@ -3002,6 +3600,17 @@ impl World {
                     w.active
                         && w.assignment_id.is_none()
                         && !self.reservations.worker_tokens.contains_key(&w.id)
+                        && w.colony
+                            .as_ref()
+                            .map(|c| c.attendance == AttendanceState::OnDuty)
+                            .unwrap_or(true)
+                        && if let (Some(col), Some(dc)) = (&w.colony, &self.scenario.day_cycle) {
+                            evaluate_think_options(w, col, now, dc)
+                                .iter()
+                                .any(|(_, o)| *o == ThinkOption::LabWork)
+                        } else {
+                            true
+                        }
                 })
                 .map(|w| w.id.clone())
                 .collect();
@@ -3423,8 +4032,850 @@ impl World {
             }
         }
 
+        // Pass 3: Fallback personal needs / joy break if a worker is still unassigned after LabWork
+        if let Some(dc) = self.scenario.day_cycle.clone() {
+            let leftover_ids: Vec<WorkerId> = self
+                .workers
+                .values()
+                .filter(|w| {
+                    w.active
+                        && w.assignment_id.is_none()
+                        && !self.reservations.worker_tokens.contains_key(&w.id)
+                        && w.colony
+                            .as_ref()
+                            .is_some_and(|c| c.attendance == AttendanceState::OnDuty)
+                })
+                .map(|w| w.id.clone())
+                .collect();
+
+            for wid in leftover_ids {
+                let options = {
+                    let w = &self.workers[&wid];
+                    let col = w.colony.as_ref().unwrap();
+                    evaluate_think_options(w, col, now, &dc)
+                };
+                for (_, opt) in options {
+                    if let ThinkOption::Personal(act) = opt
+                        && self.try_start_personal_option(&wid, act, now, source_ref)?
+                    {
+                        break;
+                    }
+                }
+            }
+        }
+
         self.refresh_waiting_since(now);
         Ok(())
+    }
+
+    fn flush_all_colony_needs(&mut self, now: SimTime) {
+        let Some(dc) = self.scenario.day_cycle.clone() else {
+            return;
+        };
+        let (_, hour, _, _, _) = calendar_at(now, &dc);
+        let worker_ids: Vec<WorkerId> = self.workers.keys().cloned().collect();
+        for wid in worker_ids {
+            let asg_id = self.workers[&wid].assignment_id;
+            let is_heavy = asg_id
+                .and_then(|aid| self.assignments.get(&aid))
+                .is_some_and(|a| {
+                    matches!(
+                        a.step,
+                        AssignmentStep::PerformingManualStage { .. }
+                            | AssignmentStep::PerformingClean { .. }
+                    )
+                });
+            if let Some(col) = self.workers.get_mut(&wid).and_then(|w| w.colony.as_mut()) {
+                let assign = col
+                    .schedule
+                    .get(hour as usize)
+                    .copied()
+                    .unwrap_or(TimeAssignment::Work);
+                let is_offsite = col.attendance == AttendanceState::OffSite;
+                col.flush_needs(now, dc.ms_per_game_hour, is_heavy, is_offsite, assign);
+            }
+        }
+    }
+
+    fn handle_calendar_tick(&mut self, now: SimTime) -> Result<(), SimError> {
+        let Some(dc) = self.scenario.day_cycle.clone() else {
+            return Ok(());
+        };
+        self.flush_all_colony_needs(now);
+        self.refresh_rooms_if_active();
+        self.schedule_dispatch(now);
+
+        let all_orders_done = self
+            .orders
+            .values()
+            .all(|o| matches!(o.status, OrderStatus::Completed { .. }));
+        let all_clean_and_idle = self.stations.values().all(|st| {
+            matches!(st.cleanliness, StationCleanliness::Clean)
+                && matches!(st.slot, ProcessSlot::Empty)
+        }) && self.assignments.is_empty()
+            && self.operations.is_empty();
+        let has_gate = self
+            .stations
+            .values()
+            .any(|s| s.kind == StationKind::CampusGate);
+        let all_workers_offsite = !has_gate
+            || self.workers.values().all(|w| {
+                w.colony
+                    .as_ref()
+                    .is_some_and(|c| c.attendance == AttendanceState::OffSite)
+            });
+
+        if !(all_orders_done && all_clean_and_idle && all_workers_offsite) {
+            self.ensure_next_calendar_tick(now, dc.ms_per_game_hour)?;
+        }
+        Ok(())
+    }
+
+    fn ensure_next_calendar_tick(
+        &mut self,
+        now: SimTime,
+        ms_per_game_hour: u64,
+    ) -> Result<(), SimError> {
+        let step = (ms_per_game_hour / 2).max(1_000);
+        let next_tick = SimTime::new(((now.0 / step) + 1) * step)
+            .map_err(|m| SimError::InvariantViolation { message: m })?;
+        let already_pending = self
+            .event_queue
+            .to_sorted_vec()
+            .iter()
+            .any(|ev| matches!(ev.payload, EventPayload::CalendarTick) && ev.time_ms >= now);
+        if !already_pending {
+            self.push_event(
+                next_tick,
+                EventPhase::WorldChange,
+                EventPayload::CalendarTick,
+            );
+        }
+        Ok(())
+    }
+
+    fn try_start_personal_option(
+        &mut self,
+        worker_id: &WorkerId,
+        activity: PersonalActivityKind,
+        now: SimTime,
+        source_ref: &str,
+    ) -> Result<bool, SimError> {
+        let worker_pos = self.workers[worker_id].pos;
+        let (target_station_id, goal) = if let Some(fac_kind) = activity.required_facility() {
+            let Some(st) = pick_facility_for(&self.stations, fac_kind) else {
+                return Ok(false);
+            };
+            if self.grid.find_path(worker_pos, st.entry_pos).is_none() {
+                return Ok(false);
+            }
+            (Some(st.id.clone()), st.entry_pos)
+        } else {
+            // Deterministic short slack wander within 1..=3 walkable tiles
+            let candidates = [
+                GridPos::new(worker_pos.x.saturating_add(1), worker_pos.y),
+                GridPos::new(worker_pos.x.saturating_sub(1), worker_pos.y),
+                GridPos::new(worker_pos.x, worker_pos.y.saturating_add(1)),
+                GridPos::new(worker_pos.x, worker_pos.y.saturating_sub(1)),
+            ];
+            let picked = candidates
+                .into_iter()
+                .find(|&p| self.grid.is_walkable(p))
+                .unwrap_or(worker_pos);
+            (None, picked)
+        };
+
+        let asg_id = self.id_counters.alloc_assignment();
+        let req_id = self.id_counters.alloc_work_request();
+        let owner = ReservationOwner::Assignment { id: asg_id };
+        let tokens = try_reserve_all(
+            owner,
+            &[ResourceRequest::Worker(worker_id.clone())],
+            now,
+            &mut self.id_counters,
+            &mut self.reservations,
+            &self.workers,
+            &self.samples,
+            &self.stations,
+            &mut self.materials,
+            &self.tools,
+        )
+        .map_err(|m| SimError::InvariantViolation { message: m })?;
+
+        let kind = WorkRequestKind::Personal {
+            activity,
+            target_station_id: target_station_id.clone(),
+        };
+        self.work_requests.insert(
+            req_id,
+            WorkRequest {
+                id: req_id,
+                kind: kind.clone(),
+                created_at_ms: now,
+            },
+        );
+        self.assignments.insert(
+            asg_id,
+            Assignment {
+                id: asg_id,
+                work_request_id: req_id,
+                worker_id: worker_id.clone(),
+                kind,
+                step: AssignmentStep::WalkToPersonalFacility {
+                    station_id: target_station_id.clone(),
+                    goal,
+                },
+                started_at_ms: now,
+                worker_token: tokens[0],
+                sample_token: None,
+                material_tokens: BTreeMap::new(),
+                station_token: None,
+                tool_token: None,
+                carried_materials: BTreeMap::new(),
+            },
+        );
+
+        {
+            let w = self.workers.get_mut(worker_id).unwrap();
+            w.flush_metrics(&self.assignments, &self.operations, now);
+            w.assignment_id = Some(asg_id);
+            if let Some(ref mut col) = w.colony {
+                match activity {
+                    PersonalActivityKind::PunchIn => col.attendance = AttendanceState::PunchingIn,
+                    PersonalActivityKind::PunchOut => col.attendance = AttendanceState::PunchingOut,
+                    _ => {}
+                }
+            }
+        }
+        self.push_audit(
+            AuditEventKind::WorkerPersonalActivity,
+            worker_id.as_str(),
+            vec![worker_id.to_string()],
+            source_ref,
+            format!("{worker_id} 前往执行「{}」", activity.label_zh()),
+        );
+        self.advance_assignment_sync(asg_id, now)?;
+        Ok(true)
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn verify_and_reroute_grid(
+        &self,
+        candidate_map: &MapDef,
+        stations_map: &BTreeMap<StationId, StationState>,
+    ) -> Result<(GridMap, Vec<(WorkerId, Vec<GridPos>)>), (String, String)> {
+        let footprints: Vec<GridPos> = stations_map
+            .values()
+            .flat_map(|s| s.footprint.iter().copied())
+            .collect();
+        let grid = GridMap::build(candidate_map, &footprints)
+            .map_err(|e| ("INVALID_MAP_EDIT".to_string(), e))?;
+
+        let Some(storage) = stations_map
+            .values()
+            .find(|s| s.kind == StationKind::Storage)
+        else {
+            return Err((
+                "MISSING_STORAGE".to_string(),
+                "必须保留至少一处库房".to_string(),
+            ));
+        };
+        let anchor = storage.entry_pos;
+        if !grid.is_walkable(anchor) {
+            return Err((
+                "PATH_BLOCKED".to_string(),
+                "库房入口格被墙体或设施阻挡".to_string(),
+            ));
+        }
+
+        for st in stations_map.values() {
+            if !grid.is_walkable(st.entry_pos) {
+                return Err((
+                    "PATH_BLOCKED".to_string(),
+                    format!(
+                        "{} 的入口格 ({}, {}) 不可通行",
+                        st.name_zh, st.entry_pos.x, st.entry_pos.y
+                    ),
+                ));
+            }
+            if grid.find_path(anchor, st.entry_pos).is_none() {
+                return Err((
+                    "PATH_BLOCKED".to_string(),
+                    format!("建造/调整会彻底阻断库房到 {} 的可达通道", st.name_zh),
+                ));
+            }
+        }
+
+        let mut reroutes = Vec::new();
+        for w in self.workers.values() {
+            if !grid.is_walkable(w.pos) || grid.find_path(w.pos, anchor).is_none() {
+                return Err((
+                    "PATH_BLOCKED".to_string(),
+                    format!(
+                        "{} 当前位置 ({}, {}) 将被封锁无法通行",
+                        w.name_zh, w.pos.x, w.pos.y
+                    ),
+                ));
+            }
+            if let Some(m) = &w.motion {
+                if !grid.is_walkable(m.to) {
+                    return Err((
+                        "PATH_BLOCKED".to_string(),
+                        format!(
+                            "{} 正在步入的网格 ({}, {}) 被阻挡",
+                            w.name_zh, m.to.x, m.to.y
+                        ),
+                    ));
+                }
+                let goal = *m.path.last().unwrap_or(&m.to);
+                let Some(mut rest) = grid.find_path(m.to, goal) else {
+                    return Err((
+                        "PATH_BLOCKED".to_string(),
+                        format!("施工会切断 {} 前往目标点的路线", w.name_zh),
+                    ));
+                };
+                let mut rebuilt = Vec::with_capacity(1 + rest.len());
+                rebuilt.push(m.from);
+                rebuilt.append(&mut rest);
+                reroutes.push((w.id.clone(), rebuilt));
+            }
+        }
+
+        Ok((grid, reroutes))
+    }
+
+    fn parsed_custom_room_names(&self) -> BTreeMap<GridPos, String> {
+        let mut parsed = BTreeMap::new();
+        for (k, v) in &self.custom_room_names {
+            if let Some((xs, ys)) = k.split_once(',')
+                && let (Ok(x), Ok(y)) = (xs.parse::<u16>(), ys.parse::<u16>())
+            {
+                parsed.insert(GridPos::new(x, y), v.clone());
+            }
+        }
+        parsed
+    }
+
+    fn apply_rerouted_motions(&mut self, reroutes: Vec<(WorkerId, Vec<GridPos>)>) {
+        for (wid, new_path) in reroutes {
+            if let Some(w) = self.workers.get_mut(&wid)
+                && let Some(ref mut m) = w.motion
+            {
+                m.path = new_path;
+                m.path_index = 1;
+            }
+        }
+    }
+
+    fn handle_paint_tiles(
+        &mut self,
+        edits: &[TileEdit],
+        room_label_zh: Option<String>,
+        source_ref: &str,
+    ) -> Result<(bool, String, String, bool), SimError> {
+        if edits.is_empty() {
+            return Ok((
+                false,
+                "EMPTY_TILE_EDITS".to_string(),
+                "未指定任何需要改造的网格".to_string(),
+                false,
+            ));
+        }
+
+        let mut candidate_map = self.active_map().clone();
+        let w_u16 = candidate_map.width;
+        let h_u16 = candidate_map.height;
+
+        for ed in edits {
+            if ed.pos.x >= w_u16 || ed.pos.y >= h_u16 {
+                return Ok((
+                    false,
+                    "OUT_OF_BOUNDS".to_string(),
+                    format!("坐标 ({}, {}) 超出地图范围", ed.pos.x, ed.pos.y),
+                    false,
+                ));
+            }
+            if self
+                .stations
+                .values()
+                .any(|s| s.footprint.contains(&ed.pos))
+            {
+                return Ok((
+                    false,
+                    "OCCUPIED_BY_STATION".to_string(),
+                    format!(
+                        "({}, {}) 上已有设备占地，请先拆除或避开该区域",
+                        ed.pos.x, ed.pos.y
+                    ),
+                    false,
+                ));
+            }
+            if ed.tile == TileKind::Wall
+                && self
+                    .workers
+                    .values()
+                    .any(|w| w.pos == ed.pos || w.motion.as_ref().is_some_and(|m| m.to == ed.pos))
+            {
+                return Ok((
+                    false,
+                    "OCCUPIED_BY_WORKER".to_string(),
+                    format!(
+                        "({}, {}) 正有人员停留或进入，无法直接砌墙",
+                        ed.pos.x, ed.pos.y
+                    ),
+                    false,
+                ));
+            }
+            let idx = (ed.pos.y as usize) * (w_u16 as usize) + (ed.pos.x as usize);
+            candidate_map.tiles[idx] = ed.tile;
+        }
+
+        let (candidate_grid, reroutes) =
+            match self.verify_and_reroute_grid(&candidate_map, &self.stations) {
+                Ok(v) => v,
+                Err((code, msg)) => return Ok((false, code, msg, false)),
+            };
+
+        if let Some(lbl) = room_label_zh.filter(|s| !s.trim().is_empty()) {
+            for ed in edits {
+                if ed.tile == TileKind::Floor {
+                    self.custom_room_names
+                        .insert(format!("{},{}", ed.pos.x, ed.pos.y), lbl.clone());
+                }
+            }
+        }
+
+        let parsed_names = self.parsed_custom_room_names();
+        rooms::recompute_enclosed_rooms(&mut candidate_map, &self.stations, &parsed_names);
+        self.grid = candidate_grid;
+        self.map_override = Some(candidate_map);
+        self.apply_rerouted_motions(reroutes);
+
+        let edit_count = edits.len();
+        self.push_audit(
+            AuditEventKind::MapEdited,
+            "player",
+            vec![],
+            source_ref,
+            format!("建造规划：修改 {edit_count} 格地图结构并刷新房间分区"),
+        );
+        Ok((
+            true,
+            "OK".to_string(),
+            format!("已完成 {edit_count} 格基建施工，房间属性已实时重算"),
+            true,
+        ))
+    }
+
+    fn handle_place_station(
+        &mut self,
+        station_id_opt: Option<String>,
+        name_zh_opt: Option<String>,
+        kind: StationKind,
+        top_left: GridPos,
+        orientation: Orientation,
+        source_ref: &str,
+    ) -> Result<(bool, String, String, bool), SimError> {
+        let cur_map = self.active_map().clone();
+        let (footprint, entry_pos) = kind.blueprint_geometry(top_left, orientation);
+
+        for &pos in &footprint {
+            if pos.x >= cur_map.width || pos.y >= cur_map.height {
+                return Ok((
+                    false,
+                    "OUT_OF_BOUNDS".to_string(),
+                    "设备占地超出地图边界".to_string(),
+                    false,
+                ));
+            }
+            let idx = (pos.y as usize) * (cur_map.width as usize) + (pos.x as usize);
+            let t = cur_map.tiles[idx];
+            let floor_ok = if kind == StationKind::CampusGate {
+                matches!(t, TileKind::Floor | TileKind::Outdoor)
+            } else {
+                t == TileKind::Floor
+            };
+            if !floor_ok {
+                return Ok((
+                    false,
+                    "INVALID_TERRAIN".to_string(),
+                    format!("设备占地 ({}, {}) 必须是铺设好的室内地板", pos.x, pos.y),
+                    false,
+                ));
+            }
+            if self.stations.values().any(|s| s.footprint.contains(&pos)) {
+                return Ok((
+                    false,
+                    "OVERLAPPING_STATION".to_string(),
+                    format!("位置 ({}, {}) 与现有设备重叠", pos.x, pos.y),
+                    false,
+                ));
+            }
+            if self
+                .workers
+                .values()
+                .any(|w| w.pos == pos || w.motion.as_ref().is_some_and(|m| m.to == pos))
+            {
+                return Ok((
+                    false,
+                    "WORKER_IN_FOOTPRINT".to_string(),
+                    format!("({}, {}) 正有人员站立或经过，请稍后再试", pos.x, pos.y),
+                    false,
+                ));
+            }
+        }
+
+        if entry_pos.x >= cur_map.width
+            || entry_pos.y >= cur_map.height
+            || footprint.contains(&entry_pos)
+        {
+            return Ok((
+                false,
+                "INVALID_ENTRY_POS".to_string(),
+                "设备操作入口格位置无效".to_string(),
+                false,
+            ));
+        }
+
+        let seq_num = self.next_custom_station_num + 1;
+        let st_id_str = station_id_opt
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| format!("custom-{seq_num}"));
+        let st_id = match StationId::new(st_id_str.clone()) {
+            Ok(id) => id,
+            Err(e) => return Ok((false, "INVALID_STATION_ID".to_string(), e, false)),
+        };
+        if self.stations.contains_key(&st_id) {
+            return Ok((
+                false,
+                "DUPLICATE_STATION_ID".to_string(),
+                format!("设备编号 {st_id} 已存在"),
+                false,
+            ));
+        }
+
+        let display_name = name_zh_opt
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| format!("{} #{seq_num}", kind.label_zh()));
+
+        let new_station = StationState {
+            id: st_id.clone(),
+            name_zh: display_name.clone(),
+            kind,
+            footprint,
+            entry_pos,
+            availability: StationAvailability::Active,
+            clean_ms: kind.default_clean_ms(),
+            archive_capacity: (kind == StationKind::Archive).then_some(64),
+            cleanliness: StationCleanliness::Clean,
+            slot: ProcessSlot::Empty,
+            fault: None,
+            next_repair_generation: 1,
+            stored_samples: BTreeSet::new(),
+            archived_samples: BTreeSet::new(),
+            metrics_base: Default::default(),
+            metrics_last_updated_ms: self.now_ms,
+            facility_capacity: kind.default_facility_capacity(),
+            facility_occupants: BTreeSet::new(),
+        };
+
+        let mut candidate_stations = self.stations.clone();
+        candidate_stations.insert(st_id.clone(), new_station);
+
+        let (candidate_grid, reroutes) =
+            match self.verify_and_reroute_grid(&cur_map, &candidate_stations) {
+                Ok(v) => v,
+                Err((code, msg)) => return Ok((false, code, msg, false)),
+            };
+
+        self.next_custom_station_num = seq_num;
+        self.stations = candidate_stations;
+        self.grid = candidate_grid;
+        self.apply_rerouted_motions(reroutes);
+
+        if kind == StationKind::ToolDock {
+            let tid = ToolId::new(format!("tool-custom-{seq_num}")).expect("valid tool id");
+            self.tools.insert(
+                tid.clone(),
+                SharedTool {
+                    id: tid,
+                    name_zh: format!("清洁套件 #{seq_num}"),
+                    dock_station_id: st_id.clone(),
+                    accepting_reservations: true,
+                    state: SharedToolState::Docked {
+                        dock_id: st_id.clone(),
+                    },
+                },
+            );
+        }
+
+        let mut next_map = cur_map;
+        let parsed_names = self.parsed_custom_room_names();
+        rooms::recompute_enclosed_rooms(&mut next_map, &self.stations, &parsed_names);
+        self.map_override = Some(next_map);
+
+        self.push_audit(
+            AuditEventKind::StationBuilt,
+            "player",
+            vec![st_id.to_string()],
+            source_ref,
+            format!("建造新设备「{display_name}」({st_id})"),
+        );
+        Ok((
+            true,
+            "OK".to_string(),
+            format!("已摆放「{display_name}」，即刻投入使用"),
+            true,
+        ))
+    }
+
+    fn handle_demolish_station(
+        &mut self,
+        station_id: &StationId,
+        source_ref: &str,
+    ) -> Result<(bool, String, String, bool), SimError> {
+        let Some(st) = self.stations.get(station_id).cloned() else {
+            return Ok((
+                false,
+                "UNKNOWN_STATION".to_string(),
+                format!("未知设备 {station_id}"),
+                false,
+            ));
+        };
+        if !matches!(st.slot, ProcessSlot::Empty)
+            || !matches!(st.cleanliness, StationCleanliness::Clean)
+            || !st.stored_samples.is_empty()
+            || !st.archived_samples.is_empty()
+            || !st.facility_occupants.is_empty()
+            || self.reservations.station_tokens.contains_key(station_id)
+        {
+            return Ok((
+                false,
+                "STATION_IN_USE".to_string(),
+                format!(
+                    "{} 当前有样品、人员占用、待清洁或预占锁，无法拆除",
+                    st.name_zh
+                ),
+                false,
+            ));
+        }
+
+        let count_same = self.stations.values().filter(|s| s.kind == st.kind).count();
+        if matches!(
+            st.kind,
+            StationKind::Storage
+                | StationKind::Archive
+                | StationKind::ToolDock
+                | StationKind::CampusGate
+                | StationKind::Timeclock
+        ) && count_same <= 1
+        {
+            return Ok((
+                false,
+                "CANNOT_REMOVE_LAST_CORE_FACILITY".to_string(),
+                format!("园区必须保留至少一处{}", st.kind.label_zh()),
+                false,
+            ));
+        }
+        if st.kind == StationKind::ToolDock
+            && self.tools.values().any(|t| {
+                t.dock_station_id == *station_id
+                    && (!matches!(t.state, SharedToolState::Docked { .. })
+                        || self.reservations.tool_tokens.contains_key(&t.id))
+            })
+        {
+            return Ok((
+                false,
+                "TOOL_CHECKED_OUT".to_string(),
+                "该清洁站有工具正借出使用中，归还后才可拆除".to_string(),
+                false,
+            ));
+        }
+
+        let cur_map = self.active_map().clone();
+        let mut candidate_stations = self.stations.clone();
+        candidate_stations.remove(station_id);
+        let (candidate_grid, reroutes) =
+            match self.verify_and_reroute_grid(&cur_map, &candidate_stations) {
+                Ok(v) => v,
+                Err((code, msg)) => return Ok((false, code, msg, false)),
+            };
+
+        self.stations = candidate_stations;
+        self.tools.retain(|_, t| t.dock_station_id != *station_id);
+        self.grid = candidate_grid;
+        self.apply_rerouted_motions(reroutes);
+
+        let mut next_map = cur_map;
+        let parsed_names = self.parsed_custom_room_names();
+        rooms::recompute_enclosed_rooms(&mut next_map, &self.stations, &parsed_names);
+        self.map_override = Some(next_map);
+
+        self.push_audit(
+            AuditEventKind::StationDemolished,
+            "player",
+            vec![station_id.to_string()],
+            source_ref,
+            format!("已拆除设备「{}」({station_id})", st.name_zh),
+        );
+        Ok((
+            true,
+            "OK".to_string(),
+            format!("已拆除设备「{}」", st.name_zh),
+            true,
+        ))
+    }
+
+    fn handle_set_worker_schedule(
+        &mut self,
+        worker_id: &WorkerId,
+        hours: &[u8],
+        assignment: TimeAssignment,
+        source_ref: &str,
+    ) -> Result<(bool, String, String, bool), SimError> {
+        let Some(w) = self.workers.get_mut(worker_id) else {
+            return Ok((
+                false,
+                "UNKNOWN_WORKER".to_string(),
+                format!("未知人员 {worker_id}"),
+                false,
+            ));
+        };
+        let Some(ref mut col) = w.colony else {
+            return Ok((
+                false,
+                "NO_DAY_CYCLE".to_string(),
+                "当前场景未启用跨天排班制度".to_string(),
+                false,
+            ));
+        };
+        if hours.is_empty() || hours.iter().any(|&h| h >= 24) {
+            return Ok((
+                false,
+                "INVALID_HOURS".to_string(),
+                "排班小时范围必须为 0..=23".to_string(),
+                false,
+            ));
+        }
+        for &h in hours {
+            if let Some(slot) = col.schedule.get_mut(h as usize) {
+                *slot = assignment;
+            }
+        }
+        let wname = w.name_zh.clone();
+        self.push_audit(
+            AuditEventKind::WorkerScheduleChanged,
+            "player",
+            vec![worker_id.to_string()],
+            source_ref,
+            format!(
+                "{wname} 的 {} 个时段排班已调整为「{}」",
+                hours.len(),
+                assignment.label_zh()
+            ),
+        );
+        if let Some(dc) = self.scenario.day_cycle.as_ref().map(|d| d.ms_per_game_hour) {
+            self.ensure_next_calendar_tick(self.now_ms, dc)?;
+        }
+        Ok((
+            true,
+            "OK".to_string(),
+            format!("已更新 {wname} 的排班日程"),
+            true,
+        ))
+    }
+
+    fn handle_nudge_worker(
+        &mut self,
+        worker_id: &WorkerId,
+        source_ref: &str,
+    ) -> Result<(bool, String, String, bool), SimError> {
+        let now = self.now_ms;
+        let Some(w) = self.workers.get(worker_id) else {
+            return Ok((
+                false,
+                "UNKNOWN_WORKER".to_string(),
+                format!("未知人员 {worker_id}"),
+                false,
+            ));
+        };
+        let wname = w.name_zh.clone();
+        let Some(asg_id) = w.assignment_id else {
+            return Ok((
+                false,
+                "NOT_SLACKING".to_string(),
+                format!("{wname} 当前未在摸鱼或休息，无需督促"),
+                false,
+            ));
+        };
+        let is_slack = matches!(
+            self.assignments.get(&asg_id).map(|a| &a.kind),
+            Some(WorkRequestKind::Personal { activity, .. }) if activity.is_slack()
+        );
+        if !is_slack {
+            return Ok((
+                false,
+                "NOT_SLACKING".to_string(),
+                format!("{wname} 当前正在忙碌或正常考勤，仅可督促摸鱼状态员工"),
+                false,
+            ));
+        }
+
+        let asg = self.assignments.remove(&asg_id).unwrap();
+        if let AssignmentStep::PerformingPersonal {
+            operation_id,
+            station_id,
+            ..
+        } = asg.step
+        {
+            self.operations.remove(&operation_id);
+            if let Some(sid) = station_id
+                && let Some(st) = self.stations.get_mut(&sid)
+            {
+                st.facility_occupants.remove(worker_id);
+            }
+        }
+        self.reservations
+            .release(
+                asg.worker_token,
+                &ReservationOwner::Assignment { id: asg_id },
+                &mut self.materials,
+            )
+            .map_err(|m| SimError::InvariantViolation { message: m })?;
+
+        let ms_h = self
+            .scenario
+            .day_cycle
+            .as_ref()
+            .map(|d| d.ms_per_game_hour)
+            .unwrap_or(60_000);
+        if let Some(w_mut) = self.workers.get_mut(worker_id) {
+            w_mut.flush_metrics(&self.assignments, &self.operations, now);
+            w_mut.assignment_id = None;
+            w_mut.motion = None;
+            if let Some(ref mut col) = w_mut.colony {
+                // Boost joy above the 120 threshold so they return to work right away,
+                // at a slight rest fatigue penalty.
+                if col.joy(ms_h) < 280 {
+                    col.joy_pm_ms = 280 * ms_h;
+                }
+                col.add_need_permille("rest", -45, ms_h);
+            }
+        }
+
+        self.push_audit(
+            AuditEventKind::WorkerNudged,
+            "player",
+            vec![worker_id.to_string()],
+            source_ref,
+            format!("督促摸鱼员工 {wname} 立即返回实验岗位"),
+        );
+        Ok((
+            true,
+            "OK".to_string(),
+            format!("已督促 {wname} 返回岗位！"),
+            true,
+        ))
     }
 
     fn refresh_waiting_since(&mut self, now: SimTime) {

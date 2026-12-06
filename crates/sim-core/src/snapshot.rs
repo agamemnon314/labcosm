@@ -46,6 +46,16 @@ pub struct CanonicalWorldState {
     pub reservations: ReservationIndex,
     pub event_queue: Vec<ScheduledEvent>,
     pub waiting_since: Vec<WaitingSinceEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map_override: Option<crate::spatial::MapDef>,
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub next_custom_station_num: u64,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub custom_room_names: BTreeMap<String, String>,
+}
+
+fn is_zero_u64(v: &u64) -> bool {
+    *v == 0
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

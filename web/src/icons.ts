@@ -27,7 +27,19 @@ export type GameIconName =
   | "flow"
   | "save"
   | "log"
-  | "plus";
+  | "plus"
+  | "architect"
+  | "schedule"
+  | "sun"
+  | "moon"
+  | "coffee"
+  | "meal"
+  | "restroom"
+  | "clock_card"
+  | "nudge"
+  | "rotate"
+  | "demolish"
+  | "room_stats";
 
 export function svgIcon(name: GameIconName, size = 14): string {
   const s = `${size}`;
@@ -141,6 +153,54 @@ export function svgIcon(name: GameIconName, size = 14): string {
       return wrap(
         `<line x1="8" y1="3" x2="8" y2="13" stroke="currentColor" stroke-width="1.5"/><line x1="3" y1="8" x2="13" y2="8" stroke="currentColor" stroke-width="1.5"/>`
       );
+    case "architect":
+      return wrap(
+        `<path d="M2.5 13.5L6 10L11 5L13.5 7.5L8.5 12.5L2.5 13.5Z" stroke="currentColor" stroke-width="1.25" fill="rgba(244,200,105,0.2)"/><line x1="9" y1="4" x2="12" y2="7" stroke="currentColor" stroke-width="1.2"/><rect x="2.5" y="2.5" width="4.5" height="4.5" stroke="currentColor" stroke-width="1.2"/>`
+      );
+    case "schedule":
+      return wrap(
+        `<rect x="2" y="3" width="12" height="10" stroke="currentColor" stroke-width="1.2"/><rect x="3.5" y="6" width="3" height="2.5" fill="#d97706"/><rect x="7" y="6" width="2.5" height="2.5" fill="#22c55e"/><rect x="10" y="6" width="2.5" height="2.5" fill="#38bdf8"/><line x1="2" y1="5" x2="14" y2="5" stroke="currentColor" stroke-width="1"/>`
+      );
+    case "sun":
+      return wrap(
+        `<circle cx="8" cy="8" r="3.2" fill="#f5c451" stroke="currentColor" stroke-width="1.1"/><line x1="8" y1="1.8" x2="8" y2="3.4" stroke="currentColor" stroke-width="1.2"/><line x1="8" y1="12.6" x2="8" y2="14.2" stroke="currentColor" stroke-width="1.2"/><line x1="1.8" y1="8" x2="3.4" y2="8" stroke="currentColor" stroke-width="1.2"/><line x1="12.6" y1="8" x2="14.2" y2="8" stroke="currentColor" stroke-width="1.2"/>`
+      );
+    case "moon":
+      return wrap(
+        `<path d="M10.8 11.4C7.9 11.4 5.8 9.2 5.8 6.4C5.8 4.9 6.4 3.6 7.4 2.7C4.8 3.2 3 5.5 3 8.2C3 11.2 5.4 13.6 8.4 13.6C10.5 13.6 12.4 12.4 13.2 10.6C12.5 11.1 11.7 11.4 10.8 11.4Z" fill="#93c5fd" stroke="currentColor" stroke-width="1.1"/>`
+      );
+    case "coffee":
+      return wrap(
+        `<rect x="3" y="6" width="7.5" height="6" stroke="currentColor" stroke-width="1.25" fill="rgba(217,119,6,0.25)"/><path d="M10.5 7H12.2C12.9 7 13.4 7.5 13.4 8.2V9.2C13.4 9.9 12.9 10.4 12.2 10.4H10.5" stroke="currentColor" stroke-width="1.2"/><line x1="5.2" y1="3" x2="5.2" y2="4.8" stroke="currentColor" stroke-width="1.1"/><line x1="8" y1="2.5" x2="8" y2="4.6" stroke="currentColor" stroke-width="1.1"/>`
+      );
+    case "meal":
+      return wrap(
+        `<circle cx="8" cy="8.5" r="4.6" stroke="currentColor" stroke-width="1.25"/><circle cx="8" cy="8.5" r="2.1" stroke="currentColor" stroke-width="1" fill="rgba(250,204,21,0.25)"/>`
+      );
+    case "restroom":
+      return wrap(
+        `<rect x="2.8" y="2.5" width="4.4" height="11" stroke="currentColor" stroke-width="1.2"/><rect x="8.8" y="2.5" width="4.4" height="11" stroke="currentColor" stroke-width="1.2"/><circle cx="5" cy="5.5" r="1" fill="#38bdf8"/><circle cx="11" cy="5.5" r="1" fill="#f472b6"/>`
+      );
+    case "clock_card":
+      return wrap(
+        `<rect x="3" y="2.2" width="10" height="11.6" stroke="currentColor" stroke-width="1.25"/><rect x="5" y="4" width="6" height="3.2" fill="#22c55e" stroke="currentColor" stroke-width="0.8"/><line x1="5" y1="9.5" x2="11" y2="9.5" stroke="currentColor" stroke-width="1.2"/>`
+      );
+    case "nudge":
+      return wrap(
+        `<path d="M8 2.2L13.5 8L11 8V13.8H5V8H2.5L8 2.2Z" stroke="currentColor" stroke-width="1.25" fill="rgba(245,158,11,0.28)"/>`
+      );
+    case "rotate":
+      return wrap(
+        `<path d="M12.5 6.5C11.7 4.2 9.6 2.8 7.2 3C4.6 3.2 2.8 5.4 3 8C3.2 10.6 5.4 12.5 8 12.3" stroke="currentColor" stroke-width="1.3"/><path d="M13 3.2V6.8H9.4" stroke="currentColor" stroke-width="1.3"/>`
+      );
+    case "demolish":
+      return wrap(
+        `<rect x="3.5" y="4.5" width="9" height="9" stroke="currentColor" stroke-width="1.25"/><line x1="2.2" y1="4.5" x2="13.8" y2="4.5" stroke="currentColor" stroke-width="1.4"/><line x1="6" y1="2.5" x2="10" y2="2.5" stroke="currentColor" stroke-width="1.3"/><line x1="6.3" y1="7" x2="6.3" y2="11.5" stroke="currentColor" stroke-width="1.1"/><line x1="9.7" y1="7" x2="9.7" y2="11.5" stroke="currentColor" stroke-width="1.1"/>`
+      );
+    case "room_stats":
+      return wrap(
+        `<rect x="2.2" y="2.5" width="11.6" height="11" stroke="currentColor" stroke-width="1.2"/><line x1="8" y1="2.5" x2="8" y2="13.5" stroke="currentColor" stroke-width="1.1"/><line x1="2.2" y1="8.2" x2="13.8" y2="8.2" stroke="currentColor" stroke-width="1.1"/><rect x="3.5" y="4" width="3" height="2.8" fill="#4ade80"/>`
+      );
   }
 }
 
@@ -148,7 +208,8 @@ interface PortraitPalette {
   collar: string;
   hair: string;
   skin: string;
-  hairStyle: "parted" | "tousled" | "bob";
+  hairStyle: "parted" | "tousled" | "bob" | "spiky" | "ponytail";
+  glasses?: boolean;
 }
 
 function getWorkerPalette(worker: WorkerView): PortraitPalette {
@@ -168,6 +229,23 @@ function getWorkerPalette(worker: WorkerView): PortraitPalette {
       hairStyle: "tousled"
     };
   }
+  if (worker.id.includes("shen") || worker.id.endsWith("-4")) {
+    return {
+      collar: "#a78bfa",
+      hair: "#312e81",
+      skin: "#eec6a4",
+      hairStyle: "spiky",
+      glasses: true
+    };
+  }
+  if (worker.id.includes("su") || worker.id.endsWith("-5")) {
+    return {
+      collar: "#f472b6",
+      hair: "#4c1d32",
+      skin: "#f5d4b9",
+      hairStyle: "ponytail"
+    };
+  }
   return {
     collar: "#34d399",
     hair: "#1e293b",
@@ -181,32 +259,35 @@ export function renderColonistPortraitSvg(worker: WorkerView): string {
   const hairBack =
     pal.hairStyle === "bob"
       ? `<path d="M10 18C10 9.5 15 6 22 6C29 6 34 9.5 34 18V27H30V22H14V27H10V18Z" fill="${pal.hair}" stroke="#12161b" stroke-width="1.4"/>`
-      : "";
+      : pal.hairStyle === "ponytail"
+        ? `<path d="M11 18C11 10 15.5 6.5 22 6.5C28.5 6.5 33 10 33 18V25H29V20H15V25H11V18Z" fill="${pal.hair}" stroke="#12161b" stroke-width="1.3"/><ellipse cx="34" cy="20" rx="3.2" ry="5.5" fill="${pal.hair}" stroke="#12161b" stroke-width="1.2"/>`
+        : "";
   const hairTop =
     pal.hairStyle === "parted"
       ? `<path d="M11 16C11 9.5 16 6.2 22.5 6.2C28.8 6.2 33 10 33 15.8C30 13.5 26 12.2 21.5 13C17.5 13.6 13.8 14.8 11 16Z" fill="${pal.hair}" stroke="#12161b" stroke-width="1.4"/>`
       : pal.hairStyle === "tousled"
         ? `<path d="M11 16.5C11 9.8 15.5 6 22 6C28.5 6 33.2 9.5 33 16.2L29.5 13.6L26 14.8L22 12.5L17.2 14.5L14 13.2L11 16.5Z" fill="${pal.hair}" stroke="#12161b" stroke-width="1.4"/>`
-        : `<path d="M11 15.5C11.5 9.8 16 6.8 22 6.8C28 6.8 32.5 9.8 33 15.5C29 12.8 25.5 12.2 22 12.8C18.5 12.2 15 12.8 11 15.5Z" fill="${pal.hair}" stroke="#12161b" stroke-width="1.4"/>`;
+        : pal.hairStyle === "spiky"
+          ? `<path d="M11 16L13 8.5L17.5 11L21 5.5L25.5 10.5L30.5 7.5L33 16C29.5 13 25 12.2 22 12.6C18.5 12.2 14.5 13.5 11 16Z" fill="${pal.hair}" stroke="#12161b" stroke-width="1.35"/>`
+          : `<path d="M11 15.5C11.5 9.8 16 6.8 22 6.8C28 6.8 32.5 9.8 33 15.5C29 12.8 25.5 12.2 22 12.8C18.5 12.2 15 12.8 11 15.5Z" fill="${pal.hair}" stroke="#12161b" stroke-width="1.4"/>`;
+
+  const glassesOverlay = pal.glasses
+    ? `<rect x="15.2" y="16.2" width="5.4" height="3.8" fill="rgba(186,230,253,0.18)" stroke="#1e293b" stroke-width="1"/><rect x="23.4" y="16.2" width="5.4" height="3.8" fill="rgba(186,230,253,0.18)" stroke="#1e293b" stroke-width="1"/><line x1="20.6" y1="17.8" x2="23.4" y2="17.8" stroke="#1e293b" stroke-width="1"/>`
+    : "";
 
   return `<svg class="colonist-portrait-svg" viewBox="0 0 44 44" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <rect x="0.5" y="0.5" width="43" height="43" fill="#1b2127"/>
     <path d="M0 32C4 31 8 34 12 32" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
     ${hairBack}
-    <!-- Lab Coat Shoulders -->
     <path d="M7 44V35.5C7 31.2 12.8 28.5 22 28.5C31.2 28.5 37 31.2 37 35.5V44H7Z" fill="#dce4ec" stroke="#12161b" stroke-width="1.5"/>
-    <!-- Colored Badge / Collar -->
     <path d="M17.5 28.8L22 36.2L26.5 28.8" fill="${pal.collar}" stroke="#12161b" stroke-width="1.3"/>
     <rect x="27" y="34" width="6" height="2.4" fill="${pal.collar}" stroke="#12161b" stroke-width="0.9"/>
-    <!-- Neck -->
     <rect x="19" y="25" width="6" height="4.5" fill="${pal.skin}" stroke="#12161b" stroke-width="1.2"/>
-    <!-- Head -->
     <circle cx="22" cy="18.2" r="9.4" fill="${pal.skin}" stroke="#12161b" stroke-width="1.5"/>
-    <!-- Eyes -->
     <circle cx="18.6" cy="18.4" r="1.15" fill="#171b20"/>
     <circle cx="25.4" cy="18.4" r="1.15" fill="#171b20"/>
-    <!-- Subtle brow/mouth -->
     <line x1="20.4" y1="22.4" x2="23.6" y2="22.4" stroke="#855a42" stroke-width="1.1"/>
+    ${glassesOverlay}
     ${hairTop}
   </svg>`;
 }

@@ -1,3 +1,9 @@
+import { renderAlertsStack } from "./alerts.js";
+import {
+  isPlacementLocallyValid,
+  nextOrientation,
+  type ArchitectState
+} from "./architect.js";
 import { renderDrawer, type DrawerKind } from "./controls.js";
 import { renderColonistPortraitSvg, svgIcon, type GameIconName } from "./icons.js";
 import { renderInspector, type InspectorTab } from "./inspector.js";
@@ -8,8 +14,11 @@ import {
   WasmLoadError,
   WorldClient,
   type BranchComparisonReport,
+  type GridPos,
   type SelectedEntity,
   type SimCommand,
+  type TileKind,
+  type TimeAssignment,
   type WorldView
 } from "./world-client.js";
 
@@ -52,6 +61,21 @@ function presetToCommands(preset: string): SimCommand[] {
   }
 }
 
+function phaseZh(phase: string): string {
+  switch (phase) {
+    case "dawn":
+      return "清晨";
+    case "day":
+      return "白昼";
+    case "dusk":
+      return "傍晚";
+    case "night":
+      return "夜间";
+    default:
+      return phase;
+  }
+}
+
 async function fetchScenarioJson(scenarioId: string): Promise<string> {
   const resp = await fetch(`./scenarios/${encodeURIComponent(scenarioId)}.json`);
   if (!resp.ok) {
@@ -77,17 +101,37 @@ function renderColonistBar(
       }
       if (w.carried_tool) carryIcons.push(svgIcon("sponge", 10));
 
-      const barColor = !w.active ? "#ef4444" : w.step_zh ? "#38bdf8" : "#4ade80";
+      const offShift = w.attendance === "off_site";
+      const barColor = !w.active
+        ? "#ef4444"
+        : w.is_slacking
+          ? "#f59e0b"
+          : offShift
+            ? "#64748b"
+            : w.step_zh
+              ? "#38bdf8"
+              : "#4ade80";
 
-      return `<div class="colonist-tile ${isSel ? "selected" : ""} ${w.active ? "" : "paused"}" data-col-worker="${esc(w.id)}" title="${esc(w.name_zh)}：单击选中，双击镜头定位">
+      const restPct = w.needs ? Math.max(0, Math.min(100, Math.round(w.needs.rest / 10))) : null;
+      const joyPct = w.needs ? Math.max(0, Math.min(100, Math.round(w.needs.joy / 10))) : null;
+
+      return `<div class="colonist-tile ${isSel ? "selected" : ""} ${!w.active || offShift ? "paused" : ""}" data-col-worker="${esc(w.id)}" title="${esc(w.name_zh)}：单击选中，双击镜头定位">
         <div class="colonist-portrait-frame">
           ${renderColonistPortraitSvg(w)}
-          ${!w.active ? `<span class="colonist-pause-badge">停</span>` : ""}
+          ${!w.active ? `<span class="colonist-pause-badge">停</span>` : w.is_slacking ? `<span class="colonist-pause-badge" style="border-color:#f59e0b;background:rgba(146,64,14,0.92);">摸</span>` : ""}
           ${carryIcons.length > 0 ? `<div class="colonist-carry-strip">${carryIcons.join("")}</div>` : ""}
           <div class="colonist-activity-bar"><div class="colonist-activity-fill" style="width:100%;background:${barColor};"></div></div>
         </div>
+        ${
+          restPct !== null && joyPct !== null
+            ? `<div class="colonist-mini-needs" title="精力 ${restPct}% · 娱乐 ${joyPct}%">
+                <div class="colonist-mini-track"><div class="colonist-mini-fill" style="width:${restPct}%;background:${restPct < 20 ? "#ef4444" : "#38bdf8"};"></div></div>
+                <div class="colonist-mini-track"><div class="colonist-mini-fill" style="width:${joyPct}%;background:${joyPct < 20 ? "#f59e0b" : "#4ade80"};"></div></div>
+              </div>`
+            : ""
+        }
         <div class="colonist-name-ribbon">${esc(w.name_zh)}</div>
-        <div class="colonist-toil-strip">${esc(w.step_zh ?? "空闲")}</div>
+        <div class="colonist-toil-strip">${esc(w.step_zh ?? (offShift ? "休班" : "空闲"))}</div>
       </div>`;
     })
     .join("");
@@ -101,7 +145,9 @@ function renderColonistBar(
 
 function decorateStaticButtons(): void {
   const drawerIcons: Record<string, GameIconName> = {
+    architect: "architect",
     workers: "work",
+    schedule: "schedule",
     orders: "bills",
     flow: "flow",
     ops: "save",
@@ -116,11 +162,40 @@ function decorateStaticButtons(): void {
 
   getEl("btn-next-event").innerHTML = `${svgIcon("step", 12)}<span>单步</span>`;
   getEl("btn-alt-mode").innerHTML = `${svgIcon("alt", 12)}<span>Alt</span>`;
+  getEl("btn-room-stats").innerHTML = `${svgIcon("room_stats", 12)}<span>洁净</span>`;
   getEl("btn-toggle-legend").innerHTML = `${svgIcon("legend", 12)}<span>图例</span>`;
   getEl("btn-zoom-in").innerHTML = svgIcon("zoom_in", 12);
   getEl("btn-zoom-out").innerHTML = svgIcon("zoom_out", 12);
   getEl("btn-center-map").innerHTML = `${svgIcon("center", 12)}<span>居中</span>`;
   getEl("btn-toggle-inspector").innerHTML = `${svgIcon("inspect", 12)}<span>面板</span>`;
+}
+
+function buildTileEdits(start: GridPos, end: GridPos, tile: TileKind): Array<{ pos: GridPos; tile: TileKind }> {
+  const edits: Array<{ pos: GridPos; tile: TileKind }> = [];
+  if (tile === "wall" || tile === "door") {
+    const dx = Math.abs(end.x - start.x);
+    const dy = Math.abs(end.y - start.y);
+    if (dx >= dy) {
+      const minX = Math.min(start.x, end.x);
+      const maxX = Math.max(start.x, end.x);
+      for (let x = minX; x <= maxX; x++) edits.push({ pos: { x, y: start.y }, tile });
+    } else {
+      const minY = Math.min(start.y, end.y);
+      const maxY = Math.max(start.y, end.y);
+      for (let y = minY; y <= maxY; y++) edits.push({ pos: { x: start.x, y }, tile });
+    }
+  } else {
+    const minX = Math.min(start.x, end.x);
+    const maxX = Math.max(start.x, end.x);
+    const minY = Math.min(start.y, end.y);
+    const maxY = Math.max(start.y, end.y);
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        edits.push({ pos: { x, y }, tile });
+      }
+    }
+  }
+  return edits.slice(0, 128);
 }
 
 async function bootstrap(): Promise<void> {
@@ -130,7 +205,7 @@ async function bootstrap(): Promise<void> {
 
   const params = new URLSearchParams(window.location.search);
   const wasmOverride = params.get("wasm_url") || undefined;
-  const initialScenarioId = params.get("scenario") || "pd_baseline";
+  const initialScenarioId = params.get("scenario") || "pd_campus_v3";
 
   let bindings;
   try {
@@ -163,18 +238,21 @@ async function bootstrap(): Promise<void> {
   if ([...scenarioSelect.options].some((o) => o.value === initialScenarioId)) {
     scenarioSelect.value = initialScenarioId;
   }
+  const pauseVignette = getEl("pause-vignette");
   const stockpilePill = getEl("stockpile-pill");
   const summaryOrders = getEl("summary-orders");
   const summaryBlocked = getEl("summary-blocked");
   const summaryReservations = getEl("summary-reservations");
   const summaryHash = getEl("summary-hash");
   const colonistBar = getEl("colonist-bar");
+  const alertsStack = getEl("alerts-stack");
   const clockDisplay = getEl("clock-display");
   const clockRaw = getEl("clock-ms-raw");
   const clockStateLabel = getEl("clock-state-label");
   const btnPlayPause = getEl<HTMLButtonElement>("btn-play-pause");
   const btnNextEvent = getEl<HTMLButtonElement>("btn-next-event");
   const btnAltMode = getEl<HTMLButtonElement>("btn-alt-mode");
+  const btnRoomStats = getEl<HTMLButtonElement>("btn-room-stats");
   const btnToggleLegend = getEl<HTMLButtonElement>("btn-toggle-legend");
   const legendPopover = getEl("legend-popover");
   const statusBanner = getEl("status-banner");
@@ -186,6 +264,7 @@ async function bootstrap(): Promise<void> {
   const btnToggleInspector = getEl("btn-toggle-inspector");
   const btnCloseInspector = getEl("btn-close-inspector");
   const drawerPanel = getEl("drawer-panel");
+  const hoverReadout = getEl("hover-readout");
 
   let activeDrawer: DrawerKind = null;
   let activeInspectorTab: InspectorTab = "overview";
@@ -195,6 +274,14 @@ async function bootstrap(): Promise<void> {
   let bannerTimer: number | null = null;
   let displayTimeMs = client.view.now_ms;
 
+  const architectState: ArchitectState = {
+    activeTool: null,
+    orientation: "south",
+    roomLabelInput: ""
+  };
+  let activeScheduleBrush: TimeAssignment = "work";
+  let scheduleClipboard: TimeAssignment[] | null = null;
+
   const showBanner = (msg: string, isError = false): void => {
     statusBanner.textContent = msg;
     statusBanner.classList.remove("hidden", "error");
@@ -203,13 +290,28 @@ async function bootstrap(): Promise<void> {
     bannerTimer = window.setTimeout(() => statusBanner.classList.add("hidden"), 4500);
   };
 
+  const focusEntity = (sel: SelectedEntity): void => {
+    const v = client.view;
+    if (sel.kind === "worker") {
+      const w = v.workers.find((x) => x.id === sel.id);
+      if (w) renderer.focusTile(w.pos);
+    } else if (sel.kind === "station") {
+      const st = v.stations.find((x) => x.id === sel.id);
+      if (st) renderer.focusTile(st.entry_pos);
+    } else if (sel.kind === "sample") {
+      const smp = v.samples.find((s) => s.id === sel.id);
+      if (smp) {
+        const st = v.stations.find((s) => s.id === smp.holder_id);
+        const w = v.workers.find((x) => x.id === smp.holder_id);
+        if (st) renderer.focusTile(st.entry_pos);
+        else if (w) renderer.focusTile(w.pos);
+      }
+    }
+  };
+
   const selectEntity = (sel: SelectedEntity | null): void => {
     client.selected = sel;
-    if (sel) {
-      inspectorOpen = true;
-    } else {
-      inspectorOpen = false;
-    }
+    inspectorOpen = sel !== null;
     syncDomPanels();
   };
 
@@ -221,6 +323,32 @@ async function bootstrap(): Promise<void> {
     } catch (err) {
       showBanner(`命令执行失败：${String(err)}`, true);
     }
+  };
+
+  const updateHoverReadout = (): void => {
+    const tile = renderer.hoverTile;
+    if (!tile) {
+      hoverReadout.textContent = "";
+      return;
+    }
+    const v = client.view;
+    const room = v.map.rooms.find(
+      (r) =>
+        (r.cells && r.cells.some((c) => c.x === tile.x && c.y === tile.y)) ||
+        (tile.x >= r.x && tile.x < r.x + r.width && tile.y >= r.y && tile.y < r.y + r.height)
+    );
+    const st = v.stations.find((s) =>
+      s.footprint.some((p) => p.x === tile.x && p.y === tile.y)
+    );
+    const worker = v.workers.find((w) => w.pos.x === tile.x && w.pos.y === tile.y);
+    const extra = worker
+      ? `${worker.name_zh}`
+      : st
+        ? `${st.name_zh}`
+        : room
+          ? `${room.name_zh} (${((room.work_speed_permille ?? 1000) / 1000).toFixed(2)}×)`
+          : "走廊/室外";
+    hoverReadout.textContent = `(${tile.x},${tile.y}) ${extra}`;
   };
 
   const stepNextEvent = (): void => {
@@ -242,20 +370,40 @@ async function bootstrap(): Promise<void> {
   const syncDomPanels = (): void => {
     const v = client.view;
     displayTimeMs = v.now_ms;
-    clockDisplay.textContent = formatSimTime(v.now_ms);
+
+    if (v.calendar) {
+      const hh = String(v.calendar.hour_of_day).padStart(2, "0");
+      const mm = String(v.calendar.minute_of_hour).padStart(2, "0");
+      clockDisplay.textContent = `第 ${v.calendar.day_index} 天 · ${hh}:${mm}`;
+    } else {
+      clockDisplay.textContent = formatSimTime(v.now_ms);
+    }
     clockRaw.textContent = `(${v.now_ms} ms)`;
 
     const paused = client.speedMultiplier === 0;
-    clockStateLabel.textContent = paused ? "已暂停" : `运行中 ${client.speedMultiplier}×`;
+    pauseVignette.classList.toggle("hidden", !paused);
+    clockStateLabel.textContent = paused
+      ? v.calendar
+        ? `已暂停 · ${phaseZh(v.calendar.phase_of_day)}`
+        : "已暂停"
+      : v.calendar
+        ? `${phaseZh(v.calendar.phase_of_day)} · ${client.speedMultiplier}×`
+        : `运行中 ${client.speedMultiplier}×`;
     clockStateLabel.classList.toggle("paused", paused);
 
     summaryHash.textContent = `hash: ${v.state_hash.slice(0, 12)}…`;
     summaryHash.title = v.state_hash;
 
-    const mat = v.materials[0];
-    if (mat) {
+    const totalReservable = v.materials.reduce((s, m) => s + m.shelf_reservable, 0);
+    const totalShelf = v.materials.reduce((s, m) => s + m.shelf_available_total, 0);
+    const totalIssued = v.materials.reduce((s, m) => s + m.issued_unconsumed, 0);
+    if (v.materials.length === 1) {
+      const mat = v.materials[0]!;
       stockpilePill.innerHTML = `<span class="rw-readout-label">${svgIcon("kit", 12)}<span>${esc(mat.name_zh)}</span></span><span class="rw-readout-val">${mat.shelf_reservable}/${mat.shelf_available_total}${mat.issued_unconsumed > 0 ? ` +${mat.issued_unconsumed}` : ""}</span>`;
       stockpilePill.classList.toggle("warn", mat.shelf_reservable === 0);
+    } else {
+      stockpilePill.innerHTML = `<span class="rw-readout-label">${svgIcon("kit", 12)}<span>试剂耗材(${v.materials.length}类)</span></span><span class="rw-readout-val">${totalReservable}/${totalShelf}${totalIssued > 0 ? ` +${totalIssued}` : ""}</span>`;
+      stockpilePill.classList.toggle("warn", v.materials.some((m) => m.shelf_reservable === 0));
     }
 
     summaryOrders.innerHTML = `<span class="rw-readout-label">${svgIcon("order", 12)}<span>实验委托</span></span><span class="rw-readout-val">${v.summary.completed_orders}/${v.summary.total_orders}</span>`;
@@ -275,12 +423,18 @@ async function bootstrap(): Promise<void> {
       }
     );
 
+    renderAlertsStack(alertsStack, v, (picked) => {
+      focusEntity(picked);
+      selectEntity(picked);
+    });
+
     btnPlayPause.innerHTML = paused
       ? `${svgIcon("play", 11)}<span>开始</span>`
       : `${svgIcon("pause", 11)}<span>暂停</span>`;
     btnPlayPause.classList.toggle("active-toggle", !paused);
 
     btnAltMode.classList.toggle("active-toggle", renderer.altOverlay);
+    btnRoomStats.classList.toggle("active-toggle", renderer.showRoomStats);
     btnToggleLegend.classList.toggle("active-toggle", legendOpen);
     legendPopover.classList.toggle("hidden", !legendOpen);
     btnToggleInspector.classList.toggle("active-toggle", inspectorOpen);
@@ -315,17 +469,52 @@ async function bootstrap(): Promise<void> {
       gizmoBar.innerHTML = "";
     }
 
+    renderer.architectTool = architectState.activeTool;
+    renderer.architectOrientation = architectState.orientation;
+
     renderDrawer(drawerPanel, activeDrawer, {
       view: v,
       recipeIds: scenarioMeta.recipes,
       snapshots: client.snapshots,
       lastComparison,
+      architect: architectState,
+      activeScheduleBrush,
+      scheduleClipboard,
       onCloseDrawer: () => {
         activeDrawer = null;
+        architectState.activeTool = null;
+        renderer.architectTool = null;
+        renderer.dragStartTile = null;
         syncDomPanels();
       },
-      onSelect: selectEntity,
+      onSelect: (sel) => {
+        focusEntity(sel);
+        selectEntity(sel);
+      },
       onCommand: handleCommand,
+      onPickArchitectTool: (tool) => {
+        architectState.activeTool = tool;
+        renderer.architectTool = tool;
+        renderer.dragStartTile = null;
+        syncDomPanels();
+      },
+      onRotateArchitect: () => {
+        architectState.orientation = nextOrientation(architectState.orientation);
+        renderer.architectOrientation = architectState.orientation;
+        syncDomPanels();
+      },
+      onRoomLabelChange: (label) => {
+        architectState.roomLabelInput = label;
+      },
+      onSetScheduleBrush: (a) => {
+        activeScheduleBrush = a;
+        syncDomPanels();
+      },
+      onCopySchedule: (hours) => {
+        scheduleClipboard = hours;
+        showBanner("已复制该研究员 24 小时排班模板，可点击其他行「粘贴」。");
+        syncDomPanels();
+      },
       onSaveSnapshot: (label) => {
         const entry = client.saveSnapshot(label);
         showBanner(`已保存快照「${entry.label}」(${entry.state_hash.slice(0, 18)}...)`);
@@ -391,6 +580,9 @@ async function bootstrap(): Promise<void> {
       const view = client.loadScenario(raw);
       lastComparison = null;
       inspectorOpen = false;
+      architectState.activeTool = null;
+      renderer.architectTool = null;
+      renderer.highlightedKind = null;
       renderer.centerMap(view);
       showBanner(`已加载场景「${view.scenario_name_zh}」`);
       syncDomPanels();
@@ -406,7 +598,7 @@ async function bootstrap(): Promise<void> {
 
   document.querySelectorAll<HTMLButtonElement>(".speed-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-      client.speedMultiplier = Number(btn.dataset.speed) as 1 | 3 | 10;
+      client.speedMultiplier = Number(btn.dataset.speed) as 1 | 3 | 10 | 30;
       syncDomPanels();
     });
   });
@@ -415,6 +607,11 @@ async function bootstrap(): Promise<void> {
 
   btnAltMode.addEventListener("click", () => {
     renderer.altOverlay = !renderer.altOverlay;
+    syncDomPanels();
+  });
+
+  btnRoomStats.addEventListener("click", () => {
+    renderer.showRoomStats = !renderer.showRoomStats;
     syncDomPanels();
   });
 
@@ -443,6 +640,11 @@ async function bootstrap(): Promise<void> {
     btn.addEventListener("click", () => {
       const target = btn.dataset.drawer as Exclude<DrawerKind, null>;
       activeDrawer = activeDrawer === target ? null : target;
+      if (activeDrawer !== "architect") {
+        architectState.activeTool = null;
+        renderer.architectTool = null;
+        renderer.dragStartTile = null;
+      }
       syncDomPanels();
     });
   });
@@ -451,7 +653,19 @@ async function bootstrap(): Promise<void> {
   getEl("btn-zoom-out").addEventListener("click", () => renderer.zoomBy(0.84));
   getEl("btn-center-map").addEventListener("click", () => renderer.centerMap(client.view));
 
-  // 原生桌面游戏快捷键 (RimWorld style)
+  const cycleWorker = (dir: number): void => {
+    const ws = client.view.workers;
+    if (ws.length === 0) return;
+    const curIdx =
+      client.selected?.kind === "worker"
+        ? ws.findIndex((w) => w.id === client.selected!.id)
+        : -1;
+    const nextIdx = (curIdx + dir + ws.length) % ws.length;
+    const picked = ws[nextIdx]!;
+    renderer.focusTile(picked.pos);
+    selectEntity({ kind: "worker", id: picked.id });
+  };
+
   window.addEventListener("keydown", (ev) => {
     const tag = (ev.target as HTMLElement | null)?.tagName ?? "";
     const isInputFocused = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
@@ -478,12 +692,29 @@ async function bootstrap(): Promise<void> {
     } else if (ev.key === "3") {
       client.speedMultiplier = 10;
       syncDomPanels();
+    } else if (ev.key === "4") {
+      client.speedMultiplier = 30;
+      syncDomPanels();
     } else if (ev.key === ".") {
       stepNextEvent();
+    } else if (ev.key === "[") {
+      cycleWorker(-1);
+    } else if (ev.key === "]" || ev.key === "Tab") {
+      ev.preventDefault();
+      cycleWorker(1);
+    } else if ((ev.key === "r" || ev.key === "R") && (architectState.activeTool || activeDrawer === "architect")) {
+      architectState.orientation = nextOrientation(architectState.orientation);
+      renderer.architectOrientation = architectState.orientation;
+      syncDomPanels();
     } else if (ev.key === "Home") {
       renderer.centerMap(client.view);
     } else if (ev.key === "Escape") {
-      if (activeDrawer) {
+      if (architectState.activeTool) {
+        architectState.activeTool = null;
+        renderer.architectTool = null;
+        renderer.dragStartTile = null;
+        syncDomPanels();
+      } else if (activeDrawer) {
         activeDrawer = null;
         syncDomPanels();
       } else if (legendOpen) {
@@ -495,20 +726,52 @@ async function bootstrap(): Promise<void> {
     }
   });
 
-  // Canvas drag pan + click hit-testing
+  // Canvas drag pan / Architect blueprint paint / click hit-testing / double-click highlight
   let dragging = false;
   let dragMoved = false;
   let lastClientX = 0;
   let lastClientY = 0;
 
+  canvas.addEventListener("contextmenu", (ev) => {
+    if (architectState.activeTool) {
+      ev.preventDefault();
+      architectState.activeTool = null;
+      renderer.architectTool = null;
+      renderer.dragStartTile = null;
+      syncDomPanels();
+    }
+  });
+
   canvas.addEventListener("mousedown", (ev) => {
+    if (ev.button === 0 && architectState.activeTool) {
+      const rect = canvas.getBoundingClientRect();
+      const tile = renderer.screenToTile(ev.clientX - rect.left, ev.clientY - rect.top, client.view);
+      if (tile && architectState.activeTool.mode === "tile") {
+        renderer.dragStartTile = tile;
+      }
+      return;
+    }
     dragging = true;
     dragMoved = false;
     lastClientX = ev.clientX;
     lastClientY = ev.clientY;
   });
 
+  canvas.addEventListener("mouseleave", () => {
+    renderer.hoverTile = null;
+    renderer.hoverEntity = null;
+    updateHoverReadout();
+  });
+
   window.addEventListener("mousemove", (ev) => {
+    const rect = canvas.getBoundingClientRect();
+    if (ev.target === canvas) {
+      const cx = ev.clientX - rect.left;
+      const cy = ev.clientY - rect.top;
+      renderer.hoverTile = renderer.screenToTile(cx, cy, client.view);
+      renderer.hoverEntity = architectState.activeTool ? null : renderer.hitTest(cx, cy);
+      updateHoverReadout();
+    }
     if (!dragging) return;
     const dx = ev.clientX - lastClientX;
     const dy = ev.clientY - lastClientY;
@@ -520,12 +783,76 @@ async function bootstrap(): Promise<void> {
   });
 
   window.addEventListener("mouseup", (ev) => {
+    if (ev.button === 0 && architectState.activeTool && ev.target === canvas) {
+      const rect = canvas.getBoundingClientRect();
+      const tile = renderer.screenToTile(ev.clientX - rect.left, ev.clientY - rect.top, client.view);
+      const tool = architectState.activeTool;
+      if (tile) {
+        if (tool.mode === "tile") {
+          const start = renderer.dragStartTile ?? tile;
+          renderer.dragStartTile = null;
+          const edits = buildTileEdits(start, tile, tool.tile);
+          const lbl = architectState.roomLabelInput.trim();
+          handleCommand({
+            kind: "paint_tiles",
+            edits,
+            room_label_zh: lbl.length > 0 ? lbl : null
+          });
+        } else if (tool.mode === "station") {
+          const ok = isPlacementLocallyValid(
+            client.view,
+            tool.stationKind,
+            tile,
+            architectState.orientation
+          );
+          if (!ok) {
+            showBanner("该坐标空间不足或与既有设备/墙体冲突，请换位或按 R 旋转。", true);
+          } else {
+            handleCommand({
+              kind: "place_station",
+              station_kind: tool.stationKind,
+              top_left: tile,
+              orientation: architectState.orientation
+            });
+          }
+        } else if (tool.mode === "demolish") {
+          const st = client.view.stations.find((s) =>
+            s.footprint.some((p) => p.x === tile.x && p.y === tile.y)
+          );
+          if (st) {
+            handleCommand({ kind: "demolish_station", station_id: st.id });
+          } else {
+            showBanner("请点击需要拆除的设备格位。", true);
+          }
+        }
+      }
+      return;
+    }
+
     if (!dragging) return;
     dragging = false;
     if (!dragMoved && ev.target === canvas) {
       const rect = canvas.getBoundingClientRect();
       const hit = renderer.hitTest(ev.clientX - rect.left, ev.clientY - rect.top);
+      if (!hit) renderer.highlightedKind = null;
       selectEntity(hit);
+    }
+  });
+
+  canvas.addEventListener("dblclick", (ev) => {
+    if (architectState.activeTool) return;
+    const rect = canvas.getBoundingClientRect();
+    const hit = renderer.hitTest(ev.clientX - rect.left, ev.clientY - rect.top);
+    if (hit?.kind === "station") {
+      const st = client.view.stations.find((s) => s.id === hit.id);
+      if (st) {
+        renderer.highlightedKind = renderer.highlightedKind === st.kind ? null : st.kind;
+        showBanner(
+          renderer.highlightedKind
+            ? `已高亮所有「${st.kind_zh}」同类设备（点击空白处取消）`
+            : "已取消同类设备高亮"
+        );
+      }
     }
   });
 

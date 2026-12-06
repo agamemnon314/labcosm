@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PD Lab World v0.2 — RimWorld × Factorio 实验室仿真</title>
+  <title>PD Lab World v0.3 — RimWorld × Biopharma PD Lab 仿真</title>
   <link rel="stylesheet" href="./src/styles.css" />
 </head>
 <body>
@@ -12,6 +12,9 @@
     <canvas id="lab-canvas"></canvas>
   </div>
 
+  <!-- 暂停态屏幕周边 RimWorld 琥珀警戒晕影 -->
+  <div id="pause-vignette" class="pause-vignette hidden" aria-hidden="true"></div>
+
   <!-- 原生桌面仿真游戏 IMGUI 悬浮层 (RimWorld-style HUD) -->
   <div id="hud-layer">
     <!-- 左上角：场景切换、内核哈希、资源统计与浮窗消息 -->
@@ -19,6 +22,7 @@
       <div id="scenario-strip" class="rw-frame rw-bar-strip">
         <span id="kernel-badge" class="rw-chip rw-chip-ok" title="Rust WASM 离散事件内核">WASM</span>
         <select id="scenario-select" class="rw-select" title="切换实验室仿真场景">
+          <option value="pd_campus_v3" selected>研发园区 v0.3 (5人8单)</option>
           <option value="pd_baseline">默认基线 (3人6单4耗材)</option>
           <option value="single_order">单订单手算验证</option>
           <option value="blocked_analysis">下游分析全停阻塞</option>
@@ -31,7 +35,7 @@
 
       <!-- RimWorld 风格左上角分类资源读数条 -->
       <div id="resource-readout" class="rw-readout-list" aria-label="实验室实时资源读数">
-        <div id="stockpile-pill" class="rw-readout-row" title="货架可预约 / 货架总计 · 已发未耗 · 已消耗">试剂盒 -/-</div>
+        <div id="stockpile-pill" class="rw-readout-row" title="货架可预约 / 货架总计 · 已发未耗 · 已消耗">试剂耗材 -/-</div>
         <div id="summary-orders" class="rw-readout-row" title="已完成实验委托 / 总实验委托">实验委托 0/0</div>
         <div id="summary-blocked" class="rw-readout-row" title="当前处于等待/阻塞状态的委托数">当前阻塞 0</div>
         <div id="summary-reservations" class="rw-readout-row" title="当前活跃原子 ReservationToken">活跃预占锁 0</div>
@@ -58,15 +62,19 @@
         </div>
         <div id="inspector-tabs" class="rw-subtabs" role="tablist">
           <button class="rw-subtab active" data-ins-tab="overview" type="button">概览</button>
+          <button class="rw-subtab" data-ins-tab="needs" type="button">需求与环境</button>
           <button class="rw-subtab" data-ins-tab="reservations" type="button">预占与等待</button>
           <button class="rw-subtab" data-ins-tab="metrics" type="button">统计分项</button>
         </div>
         <div id="inspector-body" class="rw-inspect-body"></div>
       </aside>
 
-      <!-- RimWorld 紧贴检查器右侧的 70×70 正方形 Gizmo 动作格 -->
+      <!-- RimWorld 紧贴检查器右侧的 72×72 正方形 Gizmo 动作格 -->
       <div id="gizmo-bar" class="gizmo-bar" aria-label="对象快捷指令栏"></div>
     </div>
+
+    <!-- 右侧边缘：RimWorld AlertsReadout 堆栈 -->
+    <div id="alerts-stack" class="rw-alerts-stack" aria-label="实验室实时警报"></div>
 
     <!-- 右下角：图例浮窗 + 时钟 + 倍速块 + PlaySettings 小图标 -->
     <div id="hud-bottom-right">
@@ -87,7 +95,7 @@
       <div id="clock-panel" class="rw-frame rw-clock-box">
         <div class="rw-clock-top">
           <span id="clock-state-label" class="rw-clock-state">已暂停</span>
-          <strong id="clock-display">00:00:00.000</strong>
+          <strong id="clock-display">第 1 天 · 08:00</strong>
         </div>
         <div class="rw-clock-sub">
           <span id="clock-ms-raw">(0 ms)</span>
@@ -99,11 +107,13 @@
         <button class="rw-speed-btn speed-btn" data-speed="1" type="button" title="1倍速 (快捷键 1)">1×</button>
         <button class="rw-speed-btn speed-btn" data-speed="3" type="button" title="3倍速 (快捷键 2)">3×</button>
         <button class="rw-speed-btn speed-btn" data-speed="10" type="button" title="10倍速 (快捷键 3)">10×</button>
+        <button class="rw-speed-btn speed-btn" data-speed="30" type="button" title="30倍速跨天快进 (快捷键 4)">30×</button>
         <button id="btn-next-event" class="rw-speed-btn" type="button" title="单步推进至下一离散事件 (快捷键 .)">单步</button>
       </div>
 
       <div id="play-settings-bar" class="rw-play-settings" aria-label="视口与图例开关">
         <button id="btn-alt-mode" class="rw-mini-btn active-toggle" type="button" title="切换预占连线与背压透视 (Alt)">Alt</button>
+        <button id="btn-room-stats" class="rw-mini-btn" type="button" title="显示房间洁净度与工效叠加层">洁净</button>
         <button id="btn-toggle-legend" class="rw-mini-btn" type="button" title="展开 / 收起状态颜色图例">图例</button>
         <button id="btn-zoom-in" class="rw-mini-btn" type="button" title="放大视口">＋</button>
         <button id="btn-zoom-out" class="rw-mini-btn" type="button" title="缩小视口">－</button>
@@ -112,20 +122,25 @@
       </div>
     </div>
 
-    <!-- 底部悬浮管理窗口 (Architect / Work / Bills / Flow / Saves / Log) -->
+    <!-- 底部悬浮管理窗口 (Architect / Work / Schedule / Bills / Flow / Saves / Log) -->
     <section id="drawer-panel" class="rw-frame rw-drawer-window hidden" aria-label="实验室管理面板"></section>
 
     <!-- 贴底 RimWorld Main Tab Bar (34px) -->
     <footer id="drawer-bar" class="rw-main-tabbar">
       <nav class="rw-main-tabs" aria-label="主管理标签栏">
+        <button class="rw-main-tab drawer-tab" data-drawer="architect" type="button">建造 Architect</button>
         <button class="rw-main-tab drawer-tab" data-drawer="workers" type="button">工作 Work</button>
+        <button class="rw-main-tab drawer-tab" data-drawer="schedule" type="button">日程 Schedule</button>
         <button class="rw-main-tab drawer-tab" data-drawer="orders" type="button">委托 Bills</button>
-        <button class="rw-main-tab drawer-tab" data-drawer="flow" type="button">产线流向 Flow</button>
-        <button class="rw-main-tab drawer-tab" data-drawer="ops" type="button">存档与分支 Saves</button>
-        <button class="rw-main-tab drawer-tab" data-drawer="log" type="button">事件日志 Log</button>
+        <button class="rw-main-tab drawer-tab" data-drawer="flow" type="button">流向 Flow</button>
+        <button class="rw-main-tab drawer-tab" data-drawer="ops" type="button">存档 Saves</button>
+        <button class="rw-main-tab drawer-tab" data-drawer="log" type="button">日志 Log</button>
       </nav>
-      <div id="hint-selection" class="rw-hotkey-hint">
-        Space 暂停/运行 · 1/2/3 调速 · . 下一事件 · Alt 预占透视 · Home 居中 · Esc 关闭窗口
+      <div class="rw-footer-right">
+        <span id="hover-readout" class="rw-hover-readout mono"></span>
+        <span id="hint-selection" class="rw-hotkey-hint">
+          Space 暂停 · 1/2/3/4 调速 · [ / ] / Tab 切人 · R 旋转建筑 · Alt 透视
+        </span>
       </div>
     </footer>
   </div>

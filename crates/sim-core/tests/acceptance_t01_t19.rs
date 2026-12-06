@@ -251,6 +251,7 @@ fn t04_atomic_multi_resource_reservation_rollback() {
             carried_tool: None,
             metrics_base: Default::default(),
             metrics_last_updated_ms: SimTime::ZERO,
+            colony: None,
         },
     );
     let samples: BTreeMap<_, Sample> = snap.state.samples.clone();

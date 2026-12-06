@@ -4,7 +4,7 @@ use crate::ids::{
     StationId, ToolId, WorkerId,
 };
 use crate::jobs::{OperationKind, OrderPriority, WorkRequestKind};
-use crate::scenario::{StationAvailability, StationKind, WorkCategory};
+use crate::scenario::{StationAvailability, StationKind, TimeAssignment, WorkCategory};
 use crate::spatial::{GridPos, MapDef, WorkerMotion};
 use crate::time::SimTime;
 use serde::{Deserialize, Serialize};
@@ -83,6 +83,14 @@ pub enum AuditEventKind {
     FaultInjected,
     StationRepaired,
     CommandRejected,
+    MapEdited,
+    StationBuilt,
+    StationDemolished,
+    WorkerScheduleChanged,
+    WorkerPunchedIn,
+    WorkerPunchedOut,
+    WorkerPersonalActivity,
+    WorkerNudged,
 }
 
 impl AuditEventKind {
@@ -115,6 +123,14 @@ impl AuditEventKind {
             Self::FaultInjected => "注入设备故障",
             Self::StationRepaired => "修复设备故障",
             Self::CommandRejected => "命令被拒绝",
+            Self::MapEdited => "园区基建改造",
+            Self::StationBuilt => "新建摆放设备",
+            Self::StationDemolished => "拆除设备",
+            Self::WorkerScheduleChanged => "调整排班日程",
+            Self::WorkerPunchedIn => "考勤打卡上班",
+            Self::WorkerPunchedOut => "考勤打卡下班",
+            Self::WorkerPersonalActivity => "生活与摸鱼动态",
+            Self::WorkerNudged => "督促摸鱼返岗",
         }
     }
 }
@@ -168,6 +184,37 @@ pub struct StationView {
     pub archived_count: usize,
     pub archive_capacity: Option<u32>,
     pub metrics: StationMetricsView,
+    pub facility_capacity: Option<u8>,
+    pub facility_occupants: Vec<WorkerId>,
+    pub room_id: Option<String>,
+    pub work_speed_permille: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkerNeedsView {
+    pub food: u16,
+    pub rest: u16,
+    pub joy: u16,
+    pub bladder: u16,
+    pub food_delta: i8,
+    pub rest_delta: i8,
+    pub joy_delta: i8,
+    pub bladder_delta: i8,
+    pub punch_in_count: u32,
+    pub punch_out_count: u32,
+    pub slack_count: u32,
+    pub personal_break_ms: u64,
+    pub overtime_ms: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CalendarView {
+    pub day_index: u32,
+    pub hour_of_day: u8,
+    pub minute_of_hour: u8,
+    pub phase_of_day: String,
+    pub ambient_light_permille: u16,
+    pub ms_per_game_hour: u64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -194,6 +241,15 @@ pub struct WorkerView {
     pub carried_materials: BTreeMap<MaterialId, u64>,
     pub carried_tool: Option<ToolId>,
     pub metrics: WorkerMetricsView,
+    pub step_kind: Option<String>,
+    pub target_station_id: Option<StationId>,
+    pub step_progress_permille: Option<u16>,
+    pub attendance: Option<String>,
+    pub is_slacking: bool,
+    pub needs: Option<WorkerNeedsView>,
+    pub schedule: Option<Vec<TimeAssignment>>,
+    pub current_time_assignment: Option<TimeAssignment>,
+    pub shift_label_zh: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -297,4 +353,5 @@ pub struct WorldView {
     pub waiting_reasons: Vec<WaitingReason>,
     pub recent_events: Vec<AuditEvent>,
     pub summary: WorldSummaryView,
+    pub calendar: Option<CalendarView>,
 }

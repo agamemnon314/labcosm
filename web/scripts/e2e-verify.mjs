@@ -46,6 +46,7 @@ try {
     ["/src/styles.css", "text/css"],
     ["/pkg/sim_wasm.js", "application/javascript"],
     ["/pkg/sim_wasm_bg.wasm", "application/wasm"],
+    ["/scenarios/pd_campus_v3.json", "application/json"],
     ["/scenarios/pd_baseline.json", "application/json"],
     ["/scenarios/blocked_analysis.json", "application/json"]
   ];
