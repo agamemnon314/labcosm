@@ -3,16 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PD Lab World v0.2 — 离散事件实验室模拟世界</title>
+  <title>PD Lab World v0.2 — RimWorld × Factorio 实验室离散事件仿真</title>
   <link rel="stylesheet" href="./src/styles.css" />
 </head>
 <body>
   <div id="app-shell">
-    <!-- 顶部状态与时间控制栏 -->
+    <!-- 顶部主控条 + RimWorld 殖民者栏 + 时间控制 -->
     <header id="top-bar">
       <div class="brand-block">
-        <strong>PD Lab World v0.2</strong>
-        <span id="kernel-badge" class="badge badge-wasm">WASM 真实内核</span>
+        <div class="brand-title">
+          <strong>PD Lab World</strong>
+          <span id="kernel-badge" class="badge badge-wasm">WASM 真实内核</span>
+        </div>
         <select id="scenario-select" title="切换预设场景">
           <option value="pd_baseline">默认基线 (3人6单4耗材)</option>
           <option value="single_order">单订单手算验证</option>
@@ -21,11 +23,15 @@
           <option value="fault_recovery">故障恢复演示</option>
           <option value="analysis_capacity_controlled">分析容量受控对照</option>
         </select>
+        <span id="stockpile-pill" class="stockpile-pill" title="货架可预约 / 货架总计 · 已发未耗 · 已消耗">📦 试剂盒 -/-</span>
       </div>
+
+      <!-- RimWorld 顶部殖民者/研究员实时状态栏 -->
+      <div id="colonist-bar" class="colonist-bar" aria-label="研究员实时队列"></div>
 
       <div class="clock-controls">
         <span class="clock-readout">
-          模拟时钟：<strong id="clock-display">00:00:00.000</strong>
+          <strong id="clock-display">00:00:00.000</strong>
           <small id="clock-ms-raw">(0 ms)</small>
         </span>
         <button id="btn-play-pause" class="btn btn-primary" type="button">开始</button>
@@ -34,12 +40,13 @@
           <button class="btn speed-btn" data-speed="3" type="button">3×</button>
           <button class="btn speed-btn" data-speed="10" type="button">10×</button>
         </div>
-        <button id="btn-next-event" class="btn" type="button">推进下一事件</button>
+        <button id="btn-next-event" class="btn" type="button">下一事件</button>
+        <button id="btn-alt-mode" class="btn active-toggle" type="button" title="切换 Factorio/RimWorld 预占连线与背压透视 (快捷键 Alt)">Alt透视</button>
       </div>
 
       <div class="summary-strip">
-        <span id="summary-orders">订单 0/0</span>
-        <span id="summary-blocked">阻塞 0</span>
+        <span id="summary-orders" class="stat-pill">订单 0/0</span>
+        <span id="summary-blocked" class="stat-pill">阻塞 0</span>
         <span id="summary-hash" class="mono-pill" title="Canonical State Hash">hash: -</span>
         <button id="btn-toggle-inspector" class="btn btn-small" type="button">收起检查器</button>
       </div>
@@ -53,16 +60,14 @@
       <section id="map-pane">
         <div id="map-toolbar">
           <div class="legend" aria-label="固定状态颜色图例">
-            <span class="legend-item"><i class="swatch sw-clean"></i>空闲已清洁</span>
-            <span class="swatch-sep"></span>
-            <span class="legend-item"><i class="swatch sw-manual"></i>人工上机</span>
-            <span class="legend-item"><i class="swatch sw-auto"></i>无人值守自动</span>
-            <span class="legend-item"><i class="swatch sw-output"></i>产物占位(待取)</span>
-            <span class="legend-item"><i class="swatch sw-dirty"></i>待清洁/清洁中</span>
+            <span class="legend-item"><i class="swatch sw-clean"></i>空闲就绪</span>
+            <span class="legend-item"><i class="swatch sw-manual"></i>人工/自动运行</span>
+            <span class="legend-item"><i class="swatch sw-output"></i>满槽待取 [1/1]</span>
+            <span class="legend-item"><i class="swatch sw-dirty"></i>待清洁/归还工具</span>
             <span class="legend-item"><i class="swatch sw-fault"></i>设备故障</span>
+            <span class="legend-item"><i class="swatch sw-reserved"></i>任务已预占</span>
             <span class="legend-item"><i class="swatch sw-standby"></i>备用/停接</span>
-            <span class="legend-item"><i class="swatch sw-sample"></i>样品(可点击)</span>
-            <span class="legend-item"><i class="swatch sw-worker"></i>研究员</span>
+            <span class="legend-item"><i class="swatch sw-sample"></i>样品管(置顶可点)</span>
           </div>
           <div class="camera-controls">
             <button id="btn-zoom-in" class="btn btn-small" type="button" title="放大">＋</button>
@@ -75,25 +80,26 @@
           <canvas id="lab-canvas"></canvas>
         </div>
 
-        <!-- 底部抽屉开关栏与内容区 -->
+        <!-- RimWorld Architect 风格底部抽屉栏 -->
         <div id="drawer-bar">
           <div class="drawer-tabs">
-            <button class="btn drawer-tab" data-drawer="orders" type="button">实验工单与等待</button>
-            <button class="btn drawer-tab" data-drawer="workers" type="button">人员偏好与物料库存</button>
-            <button class="btn drawer-tab" data-drawer="ops" type="button">事件日志 / 快照与分支对比</button>
+            <button class="btn drawer-tab" data-drawer="workers" type="button">工作分配 (Work 1-4) & 库存</button>
+            <button class="btn drawer-tab" data-drawer="orders" type="button">实验委托 (Bills) & 等待</button>
+            <button class="btn drawer-tab" data-drawer="flow" type="button">产线流向 & 背压透视</button>
+            <button class="btn drawer-tab" data-drawer="ops" type="button">事件 / 快照 & 分支对比</button>
           </div>
-          <span id="hint-selection" class="hint-text">提示：点击地图上的样品圆标、人员或设备以查看与操作</span>
+          <span id="hint-selection" class="hint-text">提示：点击顶部研究员或地图上的样品/设备；按 Alt 切换预占连线与背压箭头</span>
         </div>
         <section id="drawer-panel" class="hidden"></section>
       </section>
 
       <aside id="inspector-pane">
         <div class="inspector-header">
-          <h2>对象检查器</h2>
+          <h2>对象检查器 & 指令</h2>
           <span id="inspector-kind-badge" class="badge">未选中</span>
         </div>
         <div id="inspector-body" class="inspector-body">
-          <p class="muted">请在左侧地图点击任意样品、人员、设备或清洁工具，或在下方抽屉选择实验订单。</p>
+          <p class="muted">请在地图或顶部殖民者栏点击任意对象。</p>
         </div>
       </aside>
     </main>

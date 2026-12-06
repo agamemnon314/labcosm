@@ -3,7 +3,7 @@
   "engine_semantics_version": "0.2.0",
   "origin": {
     "kind": "snapshot",
-    "origin_snapshot_hash": "sha256:v1:779e501e2564823611d1ce5e30bafbeb7c38adef6fadd284f6c6f704355985dc",
+    "origin_snapshot_hash": "sha256:v1:8816c1e8cf80727212772a7b04697a6c6b0ff245b402e857c33e415bf31cc590",
     "origin_time_ms": 7200000,
     "start_command_sequence": 1
   },

@@ -4,78 +4,1313 @@
   "name_zh": "分析容量受控对照场景",
   "description_zh": "上游制备与层析各 3 台、人员 5 名且耗材充足，分析仪仅 1 启用 + 1 备用，用于验证启用备用分析仪的分支比较效果。",
   "map": {
-    "width": 18,
-    "height": 12,
+    "width": 31,
+    "height": 20,
     "tiles": [
-      "wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall",
-      "wall","floor","floor","floor","floor","wall","floor","floor","floor","floor","floor","wall","floor","floor","floor","floor","floor","wall",
-      "wall","floor","floor","floor","floor","wall","floor","floor","floor","floor","floor","wall","floor","floor","floor","floor","floor","wall",
-      "wall","floor","floor","floor","floor","wall","floor","floor","floor","floor","floor","wall","floor","floor","floor","floor","floor","wall",
-      "wall","floor","floor","floor","floor","wall","floor","floor","floor","floor","floor","wall","floor","floor","floor","floor","floor","wall",
-      "wall","wall","wall","door","wall","wall","wall","wall","door","wall","wall","wall","wall","wall","door","wall","wall","wall",
-      "wall","floor","floor","floor","floor","floor","floor","floor","floor","floor","floor","floor","floor","floor","floor","floor","floor","wall",
-      "wall","wall","wall","wall","wall","wall","door","wall","wall","wall","wall","wall","wall","wall","door","wall","wall","wall",
-      "wall","floor","floor","floor","floor","floor","floor","floor","floor","floor","floor","wall","floor","floor","floor","floor","floor","wall",
-      "wall","floor","floor","floor","floor","floor","floor","floor","floor","floor","floor","wall","floor","floor","floor","floor","floor","wall",
-      "wall","floor","floor","floor","floor","floor","floor","floor","floor","floor","floor","wall","floor","floor","floor","floor","floor","wall",
-      "wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall"
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "door",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "door",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "door",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "door",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "door",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "door",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall"
     ],
     "rooms": [
-      { "room_id": "storage_room", "name_zh": "库房与工具区", "x": 1, "y": 1, "width": 4, "height": 4 },
-      { "room_id": "prep_room", "name_zh": "样品制备室", "x": 6, "y": 1, "width": 5, "height": 4 },
-      { "room_id": "chrom_room", "name_zh": "层析纯化室", "x": 12, "y": 1, "width": 5, "height": 4 },
-      { "room_id": "corridor", "name_zh": "中央通道", "x": 1, "y": 6, "width": 16, "height": 1 },
-      { "room_id": "analytics_room", "name_zh": "分析检测室", "x": 1, "y": 8, "width": 10, "height": 3 },
-      { "room_id": "archive_room", "name_zh": "样品归档室", "x": 12, "y": 8, "width": 5, "height": 3 }
+      {
+        "room_id": "materials_room",
+        "name_zh": "物料间",
+        "x": 1,
+        "y": 1,
+        "width": 9,
+        "height": 7
+      },
+      {
+        "room_id": "prep_room",
+        "name_zh": "实验准备",
+        "x": 11,
+        "y": 1,
+        "width": 9,
+        "height": 7
+      },
+      {
+        "room_id": "chrom_room",
+        "name_zh": "纯化工艺",
+        "x": 21,
+        "y": 1,
+        "width": 9,
+        "height": 7
+      },
+      {
+        "room_id": "corridor",
+        "name_zh": "共享走廊",
+        "x": 1,
+        "y": 9,
+        "width": 29,
+        "height": 2
+      },
+      {
+        "room_id": "archive_room",
+        "name_zh": "研究员 · 样本归档",
+        "x": 1,
+        "y": 12,
+        "width": 9,
+        "height": 7
+      },
+      {
+        "room_id": "analytics_room",
+        "name_zh": "分析检测",
+        "x": 11,
+        "y": 12,
+        "width": 9,
+        "height": 7
+      },
+      {
+        "room_id": "cleaning_room",
+        "name_zh": "清洗 · 维护",
+        "x": 21,
+        "y": 12,
+        "width": 9,
+        "height": 7
+      }
     ]
   },
   "stations": [
-    { "id": "storage-1", "name_zh": "中心库房", "kind": "storage", "footprint": [{ "x": 1, "y": 1 }, { "x": 2, "y": 1 }], "entry_pos": { "x": 2, "y": 2 }, "initial_availability": "active", "clean_ms": 0 },
-    { "id": "tool-dock-1", "name_zh": "清洁工具架", "kind": "tool_dock", "footprint": [{ "x": 1, "y": 4 }], "entry_pos": { "x": 2, "y": 4 }, "initial_availability": "active", "clean_ms": 0 },
-    { "id": "prep-1", "name_zh": "准备台 1 号", "kind": "prep", "footprint": [{ "x": 6, "y": 1 }], "entry_pos": { "x": 6, "y": 2 }, "initial_availability": "active", "clean_ms": 10000 },
-    { "id": "prep-2", "name_zh": "准备台 2 号", "kind": "prep", "footprint": [{ "x": 8, "y": 1 }], "entry_pos": { "x": 8, "y": 2 }, "initial_availability": "active", "clean_ms": 10000 },
-    { "id": "prep-3", "name_zh": "准备台 3 号", "kind": "prep", "footprint": [{ "x": 10, "y": 1 }], "entry_pos": { "x": 10, "y": 2 }, "initial_availability": "active", "clean_ms": 10000 },
-    { "id": "chrom-1", "name_zh": "层析系统 A", "kind": "chromatography", "footprint": [{ "x": 12, "y": 1 }], "entry_pos": { "x": 12, "y": 2 }, "initial_availability": "active", "clean_ms": 15000 },
-    { "id": "chrom-2", "name_zh": "层析系统 B", "kind": "chromatography", "footprint": [{ "x": 14, "y": 1 }], "entry_pos": { "x": 14, "y": 2 }, "initial_availability": "active", "clean_ms": 15000 },
-    { "id": "chrom-3", "name_zh": "层析系统 C", "kind": "chromatography", "footprint": [{ "x": 16, "y": 1 }], "entry_pos": { "x": 16, "y": 2 }, "initial_availability": "active", "clean_ms": 15000 },
-    { "id": "ana-1", "name_zh": "分析仪 主机", "kind": "analytics", "footprint": [{ "x": 3, "y": 9 }, { "x": 4, "y": 9 }], "entry_pos": { "x": 4, "y": 8 }, "initial_availability": "active", "clean_ms": 20000 },
-    { "id": "ana-2", "name_zh": "分析仪 备机", "kind": "analytics", "footprint": [{ "x": 8, "y": 9 }, { "x": 9, "y": 9 }], "entry_pos": { "x": 8, "y": 8 }, "initial_availability": "standby", "clean_ms": 20000 },
-    { "id": "archive-1", "name_zh": "样品归档架", "kind": "archive", "footprint": [{ "x": 14, "y": 9 }, { "x": 15, "y": 9 }], "entry_pos": { "x": 14, "y": 8 }, "initial_availability": "active", "clean_ms": 0, "archive_capacity": 64 }
+    {
+      "id": "storage-1",
+      "name_zh": "耗材库",
+      "kind": "storage",
+      "footprint": [
+        {
+          "x": 3,
+          "y": 3
+        },
+        {
+          "x": 4,
+          "y": 3
+        },
+        {
+          "x": 5,
+          "y": 3
+        },
+        {
+          "x": 6,
+          "y": 3
+        },
+        {
+          "x": 3,
+          "y": 4
+        },
+        {
+          "x": 4,
+          "y": 4
+        },
+        {
+          "x": 5,
+          "y": 4
+        },
+        {
+          "x": 6,
+          "y": 4
+        }
+      ],
+      "entry_pos": {
+        "x": 5,
+        "y": 5
+      },
+      "initial_availability": "active",
+      "clean_ms": 0
+    },
+    {
+      "id": "prep-1",
+      "name_zh": "准备台 01",
+      "kind": "prep",
+      "footprint": [
+        {
+          "x": 12,
+          "y": 2
+        },
+        {
+          "x": 13,
+          "y": 2
+        },
+        {
+          "x": 14,
+          "y": 2
+        },
+        {
+          "x": 12,
+          "y": 3
+        },
+        {
+          "x": 13,
+          "y": 3
+        },
+        {
+          "x": 14,
+          "y": 3
+        }
+      ],
+      "entry_pos": {
+        "x": 13,
+        "y": 4
+      },
+      "initial_availability": "active",
+      "clean_ms": 10000
+    },
+    {
+      "id": "prep-2",
+      "name_zh": "准备台 02",
+      "kind": "prep",
+      "footprint": [
+        {
+          "x": 16,
+          "y": 5
+        },
+        {
+          "x": 17,
+          "y": 5
+        },
+        {
+          "x": 18,
+          "y": 5
+        },
+        {
+          "x": 16,
+          "y": 6
+        },
+        {
+          "x": 17,
+          "y": 6
+        },
+        {
+          "x": 18,
+          "y": 6
+        }
+      ],
+      "entry_pos": {
+        "x": 15,
+        "y": 6
+      },
+      "initial_availability": "active",
+      "clean_ms": 10000
+    },
+    {
+      "id": "chrom-1",
+      "name_zh": "层析系统 01",
+      "kind": "chromatography",
+      "footprint": [
+        {
+          "x": 22,
+          "y": 2
+        },
+        {
+          "x": 23,
+          "y": 2
+        },
+        {
+          "x": 24,
+          "y": 2
+        },
+        {
+          "x": 22,
+          "y": 3
+        },
+        {
+          "x": 23,
+          "y": 3
+        },
+        {
+          "x": 24,
+          "y": 3
+        }
+      ],
+      "entry_pos": {
+        "x": 23,
+        "y": 4
+      },
+      "initial_availability": "active",
+      "clean_ms": 15000
+    },
+    {
+      "id": "chrom-2",
+      "name_zh": "层析系统 02",
+      "kind": "chromatography",
+      "footprint": [
+        {
+          "x": 26,
+          "y": 5
+        },
+        {
+          "x": 27,
+          "y": 5
+        },
+        {
+          "x": 28,
+          "y": 5
+        },
+        {
+          "x": 26,
+          "y": 6
+        },
+        {
+          "x": 27,
+          "y": 6
+        },
+        {
+          "x": 28,
+          "y": 6
+        }
+      ],
+      "entry_pos": {
+        "x": 25,
+        "y": 6
+      },
+      "initial_availability": "active",
+      "clean_ms": 15000
+    },
+    {
+      "id": "archive-1",
+      "name_zh": "完成样本架",
+      "kind": "archive",
+      "footprint": [
+        {
+          "x": 3,
+          "y": 14
+        },
+        {
+          "x": 4,
+          "y": 14
+        },
+        {
+          "x": 5,
+          "y": 14
+        },
+        {
+          "x": 6,
+          "y": 14
+        },
+        {
+          "x": 3,
+          "y": 15
+        },
+        {
+          "x": 4,
+          "y": 15
+        },
+        {
+          "x": 5,
+          "y": 15
+        },
+        {
+          "x": 6,
+          "y": 15
+        }
+      ],
+      "entry_pos": {
+        "x": 5,
+        "y": 13
+      },
+      "initial_availability": "active",
+      "clean_ms": 0,
+      "archive_capacity": 64
+    },
+    {
+      "id": "ana-1",
+      "name_zh": "分析仪 01",
+      "kind": "analytics",
+      "footprint": [
+        {
+          "x": 12,
+          "y": 13
+        },
+        {
+          "x": 13,
+          "y": 13
+        },
+        {
+          "x": 14,
+          "y": 13
+        },
+        {
+          "x": 12,
+          "y": 14
+        },
+        {
+          "x": 13,
+          "y": 14
+        },
+        {
+          "x": 14,
+          "y": 14
+        }
+      ],
+      "entry_pos": {
+        "x": 13,
+        "y": 15
+      },
+      "initial_availability": "active",
+      "clean_ms": 12500
+    },
+    {
+      "id": "ana-2",
+      "name_zh": "分析仪 02",
+      "kind": "analytics",
+      "footprint": [
+        {
+          "x": 16,
+          "y": 16
+        },
+        {
+          "x": 17,
+          "y": 16
+        },
+        {
+          "x": 18,
+          "y": 16
+        },
+        {
+          "x": 16,
+          "y": 17
+        },
+        {
+          "x": 17,
+          "y": 17
+        },
+        {
+          "x": 18,
+          "y": 17
+        }
+      ],
+      "entry_pos": {
+        "x": 15,
+        "y": 16
+      },
+      "initial_availability": "standby",
+      "clean_ms": 12500
+    },
+    {
+      "id": "tool-dock-1",
+      "name_zh": "共享清洁站",
+      "kind": "tool_dock",
+      "footprint": [
+        {
+          "x": 23,
+          "y": 14
+        },
+        {
+          "x": 24,
+          "y": 14
+        },
+        {
+          "x": 25,
+          "y": 14
+        },
+        {
+          "x": 26,
+          "y": 14
+        },
+        {
+          "x": 23,
+          "y": 15
+        },
+        {
+          "x": 24,
+          "y": 15
+        },
+        {
+          "x": 25,
+          "y": 15
+        },
+        {
+          "x": 26,
+          "y": 15
+        }
+      ],
+      "entry_pos": {
+        "x": 25,
+        "y": 13
+      },
+      "initial_availability": "active",
+      "clean_ms": 0
+    },
+    {
+      "id": "prep-3",
+      "name_zh": "准备台 03",
+      "kind": "prep",
+      "footprint": [
+        {
+          "x": 12,
+          "y": 5
+        },
+        {
+          "x": 13,
+          "y": 5
+        },
+        {
+          "x": 14,
+          "y": 5
+        },
+        {
+          "x": 12,
+          "y": 6
+        },
+        {
+          "x": 13,
+          "y": 6
+        },
+        {
+          "x": 14,
+          "y": 6
+        }
+      ],
+      "entry_pos": {
+        "x": 13,
+        "y": 7
+      },
+      "initial_availability": "active",
+      "clean_ms": 10000
+    },
+    {
+      "id": "chrom-3",
+      "name_zh": "层析系统 03",
+      "kind": "chromatography",
+      "footprint": [
+        {
+          "x": 22,
+          "y": 5
+        },
+        {
+          "x": 23,
+          "y": 5
+        },
+        {
+          "x": 24,
+          "y": 5
+        },
+        {
+          "x": 22,
+          "y": 6
+        },
+        {
+          "x": 23,
+          "y": 6
+        },
+        {
+          "x": 24,
+          "y": 6
+        }
+      ],
+      "entry_pos": {
+        "x": 23,
+        "y": 7
+      },
+      "initial_availability": "active",
+      "clean_ms": 15000
+    }
   ],
   "materials": [
-    { "id": "prep_kit", "name_zh": "样品准备试剂盒", "unit_zh": "份", "initial_stock": 16 }
+    {
+      "id": "prep_kit",
+      "name_zh": "样品准备试剂盒",
+      "unit_zh": "份",
+      "initial_stock": 16
+    }
   ],
   "tools": [
-    { "id": "tool-clean-1", "name_zh": "清洁工具 1", "dock_station_id": "tool-dock-1", "initially_accepting": true },
-    { "id": "tool-clean-2", "name_zh": "清洁工具 2", "dock_station_id": "tool-dock-1", "initially_accepting": true }
+    {
+      "id": "tool-clean-1",
+      "name_zh": "清洁工具 1",
+      "dock_station_id": "tool-dock-1",
+      "initially_accepting": true
+    },
+    {
+      "id": "tool-clean-2",
+      "name_zh": "清洁工具 2",
+      "dock_station_id": "tool-dock-1",
+      "initially_accepting": true
+    }
   ],
   "workers": [
-    { "id": "w-1", "name_zh": "研究员 1", "start_pos": { "x": 3, "y": 3 }, "walk_ms_per_tile": 400, "initially_active": true, "preferences": { "prep": 1, "chromatography": 1, "analytics": 1, "archive": 1, "cleaning": 2 } },
-    { "id": "w-2", "name_zh": "研究员 2", "start_pos": { "x": 7, "y": 3 }, "walk_ms_per_tile": 400, "initially_active": true, "preferences": { "prep": 1, "chromatography": 1, "analytics": 1, "archive": 1, "cleaning": 2 } },
-    { "id": "w-3", "name_zh": "研究员 3", "start_pos": { "x": 13, "y": 3 }, "walk_ms_per_tile": 400, "initially_active": true, "preferences": { "chromatography": 1, "analytics": 1, "archive": 1, "cleaning": 1, "prep": 2 } },
-    { "id": "w-4", "name_zh": "研究员 4", "start_pos": { "x": 5, "y": 8 }, "walk_ms_per_tile": 400, "initially_active": true, "preferences": { "analytics": 1, "archive": 1, "cleaning": 1, "chromatography": 2, "prep": 2 } },
-    { "id": "w-5", "name_zh": "研究员 5", "start_pos": { "x": 10, "y": 8 }, "walk_ms_per_tile": 400, "initially_active": true, "preferences": { "analytics": 1, "cleaning": 1, "archive": 1, "prep": 2, "chromatography": 2 } }
+    {
+      "id": "w-1",
+      "name_zh": "林然",
+      "start_pos": {
+        "x": 5,
+        "y": 9
+      },
+      "walk_ms_per_tile": 350,
+      "initially_active": true,
+      "preferences": {
+        "prep": 1,
+        "chromatography": 1,
+        "analytics": 1,
+        "archive": 1,
+        "cleaning": 2
+      }
+    },
+    {
+      "id": "w-2",
+      "name_zh": "许言",
+      "start_pos": {
+        "x": 10,
+        "y": 9
+      },
+      "walk_ms_per_tile": 350,
+      "initially_active": true,
+      "preferences": {
+        "prep": 1,
+        "chromatography": 1,
+        "analytics": 1,
+        "archive": 1,
+        "cleaning": 2
+      }
+    },
+    {
+      "id": "w-3",
+      "name_zh": "陈澄",
+      "start_pos": {
+        "x": 15,
+        "y": 9
+      },
+      "walk_ms_per_tile": 350,
+      "initially_active": true,
+      "preferences": {
+        "chromatography": 1,
+        "analytics": 1,
+        "archive": 1,
+        "cleaning": 1,
+        "prep": 2
+      }
+    },
+    {
+      "id": "w-4",
+      "name_zh": "沈墨",
+      "start_pos": {
+        "x": 20,
+        "y": 9
+      },
+      "walk_ms_per_tile": 350,
+      "initially_active": true,
+      "preferences": {
+        "analytics": 1,
+        "archive": 1,
+        "cleaning": 1,
+        "chromatography": 2,
+        "prep": 2
+      }
+    },
+    {
+      "id": "w-5",
+      "name_zh": "苏微",
+      "start_pos": {
+        "x": 25,
+        "y": 9
+      },
+      "walk_ms_per_tile": 350,
+      "initially_active": true,
+      "preferences": {
+        "analytics": 1,
+        "cleaning": 1,
+        "archive": 1,
+        "prep": 2,
+        "chromatography": 2
+      }
+    }
   ],
   "recipes": [
     {
       "id": "rcp-ana-ctrl",
       "name_zh": "分析瓶颈受控流程",
       "stages": [
-        { "name_zh": "样品制备", "category": "prep", "station_kind": "prep", "manual_ms": 15000, "auto_ms": 30000, "consumables": { "prep_kit": 1 } },
-        { "name_zh": "层析纯化", "category": "chromatography", "station_kind": "chromatography", "manual_ms": 15000, "auto_ms": 45000, "consumables": {} },
-        { "name_zh": "分析检测", "category": "analytics", "station_kind": "analytics", "manual_ms": 20000, "auto_ms": 300000, "consumables": {} },
-        { "name_zh": "样品归档", "category": "archive", "station_kind": "archive", "manual_ms": 10000, "consumables": {} }
+        {
+          "name_zh": "样品制备",
+          "category": "prep",
+          "station_kind": "prep",
+          "manual_ms": 15000,
+          "auto_ms": 30000,
+          "consumables": {
+            "prep_kit": 1
+          }
+        },
+        {
+          "name_zh": "层析纯化",
+          "category": "chromatography",
+          "station_kind": "chromatography",
+          "manual_ms": 15000,
+          "auto_ms": 45000,
+          "consumables": {}
+        },
+        {
+          "name_zh": "分析检测",
+          "category": "analytics",
+          "station_kind": "analytics",
+          "manual_ms": 20000,
+          "auto_ms": 300000,
+          "consumables": {}
+        },
+        {
+          "name_zh": "样品归档",
+          "category": "archive",
+          "station_kind": "archive",
+          "manual_ms": 10000,
+          "consumables": {}
+        }
       ]
     }
   ],
   "initial_orders": [
-    { "order_code": "ORD-CTL-1", "recipe_id": "rcp-ana-ctrl", "priority": "normal" },
-    { "order_code": "ORD-CTL-2", "recipe_id": "rcp-ana-ctrl", "priority": "normal" },
-    { "order_code": "ORD-CTL-3", "recipe_id": "rcp-ana-ctrl", "priority": "normal" },
-    { "order_code": "ORD-CTL-4", "recipe_id": "rcp-ana-ctrl", "priority": "normal" },
-    { "order_code": "ORD-CTL-5", "recipe_id": "rcp-ana-ctrl", "priority": "normal" },
-    { "order_code": "ORD-CTL-6", "recipe_id": "rcp-ana-ctrl", "priority": "normal" },
-    { "order_code": "ORD-CTL-7", "recipe_id": "rcp-ana-ctrl", "priority": "normal" },
-    { "order_code": "ORD-CTL-8", "recipe_id": "rcp-ana-ctrl", "priority": "normal" }
+    {
+      "order_code": "ORD-CTL-1",
+      "recipe_id": "rcp-ana-ctrl",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-CTL-2",
+      "recipe_id": "rcp-ana-ctrl",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-CTL-3",
+      "recipe_id": "rcp-ana-ctrl",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-CTL-4",
+      "recipe_id": "rcp-ana-ctrl",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-CTL-5",
+      "recipe_id": "rcp-ana-ctrl",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-CTL-6",
+      "recipe_id": "rcp-ana-ctrl",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-CTL-7",
+      "recipe_id": "rcp-ana-ctrl",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-CTL-8",
+      "recipe_id": "rcp-ana-ctrl",
+      "priority": "normal"
+    }
   ]
 }

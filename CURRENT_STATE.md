@@ -1,13 +1,14 @@
 # CURRENT_STATE
 
-- 当前里程碑：**M2–M5 已完成，正在执行 M6（浏览器真实试玩、基准测试与交付文档）**
+- 当前里程碑：**M6（已完成全部交付与验收，范围严格截止于 M6）**
 - 更新时间：2026-12-06
 - 仓库分支与基线：`main`
 
 ## 已完成项
-1. 完成 `T01`–`T19` 全量 Rust 集成验收测试（17 项集成测试 + 2 项单元测试全部通过）。
-2. 通过 `sim-cli` 完成 `validate`、`run`、`replay`、`verify-snapshot`、`compare` 六大目标子命令验证。
-3. 完成完整中文游戏式 Canvas 2D Web 客户端，并通过 `npm --prefix web` 全部脚本（`ci`、`build:wasm`、`check`、`test`、`build`、`test:e2e`）。
+1. 完成 `M0`–`M6` 全部交付物：`sim-core`、`sim-cli`、`sim-wasm` 3-crate Rust DES 内核与工具、31×20 六分区 RimWorld × Factorio 风格 TypeScript/Canvas 2D Web 客户端、7 套场景及命令夹具、全量 `T01`–`T20` 验收、性能基准报告与文档体系。
+2. 完整记录第三方依赖（[THIRD_PARTY.md](THIRD_PARTY.md)）、机制调研来源边界（[docs/research/source-register.md](docs/research/source-register.md)）、验收矩阵（[docs/verification.md](docs/verification.md)）、性能基准（[docs/benchmarks.md](docs/benchmarks.md)）与已知限制（[docs/known-limitations.md](docs/known-limitations.md)）。
+3. 完成真实浏览器交互与视觉对照走查（`http://127.0.0.1:8000/`），并确认 `?wasm_url=./pkg/missing.wasm` 时严格拦截失败、不退回 JS 假数据。
 
-## 下一项可执行任务
-- **M6**：启动本地静态服务并用真实浏览器子代理按第 12.1 节三分钟演示脚本试玩（含 `?wasm_url=./pkg/missing.wasm` 故障页校验）；执行 `sim-cli benchmark`；整理 `docs/verification.md`、`docs/benchmarks.md`、`docs/known-limitations.md` 与根 `README.md`；核对第 15 节最终交付清单并提交 M6。
+## 后续工作（本轮之外）
+- 仓库根许可证（`LICENSE`）待项目负责人决策后补充；
+- 下一阶段（v0.3+）再行评估真实生化动力学、随机实验成功率、科研决策智能体（LLM/BO）及写时复制优化。

@@ -9,7 +9,7 @@ import {
   type WorldView
 } from "./world-client.js";
 
-export type DrawerKind = "orders" | "workers" | "ops" | null;
+export type DrawerKind = "orders" | "workers" | "flow" | "ops" | null;
 
 export interface DrawerContext {
   view: WorldView;
@@ -54,6 +54,8 @@ export function renderDrawer(
     renderOrdersDrawer(panel, ctx);
   } else if (activeDrawer === "workers") {
     renderWorkersAndMaterialsDrawer(panel, ctx);
+  } else if (activeDrawer === "flow") {
+    renderFlowAndBackpressureDrawer(panel, ctx);
   } else {
     renderOpsDrawer(panel, ctx);
   }
@@ -64,7 +66,7 @@ function renderOrdersDrawer(panel: HTMLElement, ctx: DrawerContext): void {
   panel.innerHTML = `
     <div class="drawer-columns">
       <div class="card" style="margin-bottom:0;">
-        <h4>实验工单列表 (${view.summary.completed_orders}/${view.summary.total_orders} 完成，阻塞 ${view.summary.blocked_orders})</h4>
+        <h4>实验委托列表 (Bills · ${view.summary.completed_orders}/${view.summary.total_orders} 完成，阻塞 ${view.summary.blocked_orders})</h4>
         <table class="data-table">
           <thead>
             <tr><th>工单</th><th>样品</th><th>阶段</th><th>优先级</th><th>状态</th></tr>
@@ -179,37 +181,43 @@ function renderWorkersAndMaterialsDrawer(panel: HTMLElement, ctx: DrawerContext)
     { k: "cleaning", l: "清洁" }
   ];
 
+  // RimWorld click cycle: 1 -> 2 -> 3 -> 4 -> 0 (disabled) -> 1
+  const nextRank = (cur: number): number => (cur === 0 ? 1 : cur >= 4 ? 0 : cur + 1);
+
   panel.innerHTML = `
     <div class="drawer-columns">
       <div class="card" style="margin-bottom:0;">
-        <h4>人员状态与类别偏好</h4>
+        <h4>RimWorld 工作分配矩阵 (点击数字格循环切换 1→2→3→4→禁)</h4>
         <table class="data-table">
           <thead>
-            <tr><th>人员</th><th>状态</th><th>当前步骤</th><th>偏好 (0禁,1..4)</th></tr>
+            <tr>
+              <th>研究员</th>
+              <th>状态</th>
+              <th>当前 Toil</th>
+              ${cats.map((c) => `<th style="text-align:center;">${c.l}</th>`).join("")}
+            </tr>
           </thead>
           <tbody>
             ${view.workers
               .map(
                 (w) => `<tr>
-                  <td><a href="#" data-pick-worker="${esc(w.id)}" style="color:#7dd3fc;">${esc(w.name_zh)}</a></td>
+                  <td><a href="#" data-pick-worker="${esc(w.id)}" style="color:#7dd3fc;font-weight:700;">${esc(w.name_zh)}</a></td>
                   <td>
                     <button class="btn btn-small ${w.active ? "btn-warn" : "btn-primary"} drw-worker-toggle" data-worker="${esc(w.id)}" data-active="${w.active ? "false" : "true"}" type="button">
                       ${w.active ? "停领" : "恢复"}
                     </button>
                   </td>
                   <td>${esc(w.step_zh ?? "空闲")}</td>
-                  <td>
-                    ${cats
-                      .map((c) => {
-                        const cur = w.preferences[c.k] ?? 0;
-                        return `<label style="margin-right:4px;font-size:11px;">${c.l}
-                          <select class="drw-pref" data-worker="${esc(w.id)}" data-cat="${c.k}" style="padding:1px 3px;">
-                            ${[0, 1, 2, 3, 4].map((r) => `<option value="${r}" ${cur === r ? "selected" : ""}>${r}</option>`).join("")}
-                          </select>
-                        </label>`;
-                      })
-                      .join("")}
-                  </td>
+                  ${cats
+                    .map((c) => {
+                      const cur = w.preferences[c.k] ?? 0;
+                      return `<td style="text-align:center;">
+                        <button type="button" class="work-prio-btn work-prio-${cur}" data-worker="${esc(w.id)}" data-cat="${c.k}" data-cur="${cur}" title="点击切换优先级">
+                          ${cur === 0 ? "—" : cur}
+                        </button>
+                      </td>`;
+                    })
+                    .join("")}
                 </tr>`
               )
               .join("")}
@@ -266,21 +274,82 @@ function renderWorkersAndMaterialsDrawer(panel: HTMLElement, ctx: DrawerContext)
     });
   });
 
-  panel.querySelectorAll<HTMLSelectElement>(".drw-pref").forEach((sel) => {
-    sel.addEventListener("change", () => {
+  panel.querySelectorAll<HTMLButtonElement>(".work-prio-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const cur = Number(btn.dataset.cur ?? "0");
       ctx.onCommand({
         kind: "set_worker_preference",
-        worker_id: sel.dataset.worker!,
-        category: sel.dataset.cat as WorkCategory,
-        rank: Number(sel.value)
+        worker_id: btn.dataset.worker!,
+        category: btn.dataset.cat as WorkCategory,
+        rank: nextRank(cur)
       });
     });
   });
 
   panel.querySelector("#drw-btn-restock")?.addEventListener("click", () => {
     const material_id = (panel.querySelector("#drw-restock-mat") as HTMLSelectElement).value;
-    const qty = Math.max(1, Math.floor(Number((panel.querySelector("#drw-restock-qty") as HTMLInputElement).value) || 1));
+    const qty = Math.max(
+      1,
+      Math.floor(Number((panel.querySelector("#drw-restock-qty") as HTMLInputElement).value) || 1)
+    );
     ctx.onCommand({ kind: "restock_material", material_id, quantity: qty });
+  });
+}
+
+function renderFlowAndBackpressureDrawer(panel: HTMLElement, ctx: DrawerContext): void {
+  const { view } = ctx;
+  const stages: Array<{ kind: string; title: string; stageIdx: number }> = [
+    { kind: "prep", title: "1. 样品制备 (Prep)", stageIdx: 0 },
+    { kind: "chromatography", title: "2. 层析纯化 (Chrom)", stageIdx: 1 },
+    { kind: "analytics", title: "3. 分析检测 (Analytics)", stageIdx: 2 },
+    { kind: "archive", title: "4. 归档入库 (Archive)", stageIdx: 3 }
+  ];
+
+  panel.innerHTML = `
+    <div class="flow-grid">
+      ${stages
+        .map((stInfo) => {
+          const machines = view.stations.filter((s) => s.kind === stInfo.kind);
+          const wip = view.orders.filter(
+            (o) => !o.completed && o.current_stage_index === stInfo.stageIdx
+          ).length;
+          return `<div class="card" style="margin-bottom:0;">
+            <h4>${stInfo.title}</h4>
+            <div class="muted" style="margin-bottom:6px;">
+              在制订单: <strong>${wip}</strong> · 活跃设备: <strong>${machines.filter((m) => m.availability === "active" && !m.faulted).length}/${machines.length}</strong>
+            </div>
+            ${machines
+              .map((m) => {
+                const badge = m.faulted
+                  ? `<span class="badge badge-danger">故障</span>`
+                  : m.availability !== "active"
+                    ? `<span class="badge">${esc(m.availability_zh)}</span>`
+                    : m.slot_kind === "output_ready"
+                      ? `<span class="badge badge-warn">满槽 [1/1]</span>`
+                      : m.cleanliness_kind !== "clean"
+                        ? `<span class="badge badge-warn">${esc(m.cleanliness_zh)}</span>`
+                        : m.slot_kind !== "empty"
+                          ? `<span class="badge badge-wasm">${esc(m.slot_zh)}</span>`
+                          : `<span class="badge">空闲 [0/1]</span>`;
+                return `<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0;border-top:1px solid #263849;cursor:pointer;" data-jump-st="${esc(m.id)}">
+                  <span>${esc(m.name_zh)}</span>
+                  ${badge}
+                </div>`;
+              })
+              .join("")}
+          </div>`;
+        })
+        .join("")}
+    </div>
+    <div style="margin-top:8px;" class="muted">
+      当前活跃原子预占令牌：<strong>${view.reservations.length}</strong> 条 · 阻塞原因：<strong>${view.waiting_reasons.length}</strong> 项（可同时存在多处阻塞，不伪造单一全局瓶颈）。
+    </div>
+  `;
+
+  panel.querySelectorAll<HTMLElement>("[data-jump-st]").forEach((row) => {
+    row.addEventListener("click", () => {
+      ctx.onSelect({ kind: "station", id: row.dataset.jumpSt! });
+    });
   });
 }
 
@@ -414,7 +483,10 @@ function renderOpsDrawer(panel: HTMLElement, ctx: DrawerContext): void {
     const snapId = (panel.querySelector("#drw-cmp-snap") as HTMLSelectElement).value;
     const presetA = (panel.querySelector("#drw-cmp-a") as HTMLSelectElement).value;
     const presetB = (panel.querySelector("#drw-cmp-b") as HTMLSelectElement).value;
-    const delta = Math.max(1000, Number((panel.querySelector("#drw-cmp-horizon") as HTMLInputElement).value) || 3_600_000);
+    const delta = Math.max(
+      1000,
+      Number((panel.querySelector("#drw-cmp-horizon") as HTMLInputElement).value) || 3_600_000
+    );
     ctx.onRunCompare(snapId, delta, presetA, presetB);
   });
 }

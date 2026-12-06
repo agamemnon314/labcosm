@@ -169,6 +169,23 @@ export interface ToolView {
   holder_worker_id: string | null;
 }
 
+export interface ReservationView {
+  token: string;
+  owner_kind: "assignment" | "operation" | "output_sample";
+  owner_id: string;
+  worker_id: string | null;
+  target_kind:
+    | "worker"
+    | "sample_pickup"
+    | "material_shelf"
+    | "station_capacity"
+    | "station_clean"
+    | "shared_tool";
+  target_id: string;
+  qty: number;
+  created_at_ms: number;
+}
+
 export interface AuditEvent {
   seq: number;
   time_ms: number;
@@ -207,6 +224,7 @@ export interface WorldView {
   orders: OrderView[];
   materials: MaterialView[];
   tools: ToolView[];
+  reservations: ReservationView[];
   waiting_reasons: WaitingReason[];
   recent_events: AuditEvent[];
   summary: WorldSummaryView;

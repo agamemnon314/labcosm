@@ -1,9 +1,17 @@
+import {
+  drawBevelWallTile,
+  drawNameplate,
+  drawSampleVialBadge,
+  drawSlidingDoorTile,
+  drawStationSprite,
+  drawWorkerPawn,
+  roundRectPath
+} from "./sprites.js";
 import type {
   GridPos,
   SampleView,
   SelectedEntity,
   StationView,
-  ToolView,
   WorkerView,
   WorldView
 } from "./world-client.js";
@@ -24,12 +32,26 @@ interface HitTarget {
   radius?: number;
 }
 
-const TILE_PX = 48;
+const TILE_PX = 42;
+
+const ROOM_THEMES: Record<string, { a: string; b: string; en: string }> = {
+  materials_room: { a: "#b4bec6", b: "#abb5bd", en: "MATERIALS" },
+  storage_room: { a: "#b4bec6", b: "#abb5bd", en: "MATERIALS" },
+  prep_room: { a: "#c0c7c0", b: "#b7beb7", en: "SAMPLE PREP" },
+  lab_main: { a: "#c0c7c0", b: "#b7beb7", en: "SAMPLE PREP" },
+  chrom_room: { a: "#b2bdc4", b: "#a9b4bb", en: "CHROMATOGRAPHY" },
+  corridor: { a: "#8e9ca7", b: "#86949f", en: "SHARED WORKFLOW" },
+  archive_room: { a: "#c5bba8", b: "#bcb29f", en: "PEOPLE & ARCHIVE" },
+  analytics_room: { a: "#aebcc6", b: "#a5b3bd", en: "ANALYTICAL" },
+  cleaning_room: { a: "#b5c1bb", b: "#acb8b2", en: "CLEANING" },
+  clean_lab: { a: "#b5c1bb", b: "#acb8b2", en: "CLEANING" }
+};
 
 export class LabRenderer {
   private hitTargets: HitTarget[] = [];
-  public camera: CameraState = { panX: 40, panY: 32, zoom: 1 };
+  public camera: CameraState = { panX: 20, panY: 20, zoom: 1 };
   private hasAutoCentered = false;
+  public altOverlay = true;
 
   constructor(private readonly canvas: HTMLCanvasElement) {}
 
@@ -39,17 +61,27 @@ export class LabRenderer {
     const ch = Math.max(240, rect.height || this.canvas.height);
     const mapPxW = view.map.width * TILE_PX;
     const mapPxH = view.map.height * TILE_PX;
-    const fitZoom = Math.min((cw - 48) / mapPxW, (ch - 48) / mapPxH, 1.45);
-    const zoom = Math.max(0.45, Math.min(2.5, fitZoom));
+    const fitZoom = Math.min((cw - 32) / mapPxW, (ch - 32) / mapPxH, 1.35);
+    const zoom = Math.max(0.4, Math.min(2.4, fitZoom));
     this.camera.zoom = zoom;
     this.camera.panX = Math.round((cw - mapPxW * zoom) / 2);
     this.camera.panY = Math.round((ch - mapPxH * zoom) / 2);
     this.hasAutoCentered = true;
   }
 
+  public focusTile(pos: GridPos): void {
+    const rect = this.canvas.getBoundingClientRect();
+    const cw = Math.max(300, rect.width || this.canvas.width);
+    const ch = Math.max(240, rect.height || this.canvas.height);
+    const worldX = pos.x * TILE_PX + TILE_PX / 2;
+    const worldY = pos.y * TILE_PX + TILE_PX / 2;
+    this.camera.panX = Math.round(cw / 2 - worldX * this.camera.zoom);
+    this.camera.panY = Math.round(ch / 2 - worldY * this.camera.zoom);
+  }
+
   public zoomBy(factor: number, anchorCanvasX?: number, anchorCanvasY?: number): void {
     const prevZoom = this.camera.zoom;
-    const nextZoom = Math.max(0.35, Math.min(3.2, prevZoom * factor));
+    const nextZoom = Math.max(0.35, Math.min(3.0, prevZoom * factor));
     if (nextZoom === prevZoom) return;
     const ax = anchorCanvasX ?? this.canvas.clientWidth / 2;
     const ay = anchorCanvasY ?? this.canvas.clientHeight / 2;
@@ -63,7 +95,7 @@ export class LabRenderer {
   public hitTest(canvasX: number, canvasY: number): SelectedEntity | null {
     const wx = (canvasX - this.camera.panX) / this.camera.zoom;
     const wy = (canvasY - this.camera.panY) / this.camera.zoom;
-    // Check in priority order: sample -> worker -> tool -> station
+    // Strict priority: sample -> worker -> tool -> station
     const order: Array<SelectedEntity["kind"]> = ["sample", "worker", "tool", "station"];
     for (const kind of order) {
       for (let i = this.hitTargets.length - 1; i >= 0; i--) {
@@ -105,193 +137,417 @@ export class LabRenderer {
     if (!ctx) return;
 
     this.hitTargets = [];
+    const animPhase = performance.now() / 1000;
 
     ctx.save();
     ctx.scale(dpr, dpr);
-    ctx.fillStyle = "#e4ebf1";
+    ctx.fillStyle = "#1d2730";
     ctx.fillRect(0, 0, cssW, cssH);
 
     ctx.translate(this.camera.panX, this.camera.panY);
     ctx.scale(this.camera.zoom, this.camera.zoom);
 
-    this.drawMap(ctx, view);
-    this.drawStations(ctx, view, selected);
-    this.drawDockedTools(ctx, view, selected);
+    this.drawFloorAndRooms(ctx, view);
+    this.drawStockpileZones(ctx, view);
+    this.drawInteractionSpots(ctx, view, selected);
+    this.drawWallsAndDoors(ctx, view);
+    this.drawStations(ctx, view, selected, animPhase);
+    this.drawStationWorldOverlays(ctx, view);
+    if (this.altOverlay) {
+      this.drawAltTelemetryOverlay(ctx, view, displayTimeMs);
+    }
+    this.drawWorkerPaths(ctx, view, selected, displayTimeMs);
     this.drawWorkers(ctx, view, selected, displayTimeMs);
-    // Samples ALWAYS rendered in top layer strictly above stations so they are visible and clickable.
+    // Samples ALWAYS rendered on top layer strictly above stations.
     this.drawSamplesLayer(ctx, view, selected, displayTimeMs);
 
     ctx.restore();
   }
 
-  private drawMap(ctx: CanvasRenderingContext2D, view: WorldView): void {
+  private drawFloorAndRooms(ctx: CanvasRenderingContext2D, view: WorldView): void {
     const { width, height, tiles, rooms } = view.map;
 
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        const t = tiles[y * width + x];
-        const px = x * TILE_PX;
-        const py = y * TILE_PX;
-        if (t === "wall") {
-          ctx.fillStyle = "#2b3a4a";
-          ctx.fillRect(px, py, TILE_PX, TILE_PX);
-          ctx.strokeStyle = "#1f2b37";
-          ctx.strokeRect(px + 0.5, py + 0.5, TILE_PX - 1, TILE_PX - 1);
-        } else if (t === "door") {
-          ctx.fillStyle = "#d8e6f0";
-          ctx.fillRect(px, py, TILE_PX, TILE_PX);
-          ctx.fillStyle = "#b08968";
-          ctx.fillRect(px + 4, py + TILE_PX * 0.38, TILE_PX - 8, TILE_PX * 0.24);
-          ctx.strokeStyle = "#c4d4e0";
-          ctx.strokeRect(px, py, TILE_PX, TILE_PX);
-        } else {
-          ctx.fillStyle = "#f8fafc";
-          ctx.fillRect(px, py, TILE_PX, TILE_PX);
-          ctx.strokeStyle = "#e2e8f0";
-          ctx.strokeRect(px, py, TILE_PX, TILE_PX);
+    // Outer frame shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+    ctx.fillRect(6, 8, width * TILE_PX, height * TILE_PX);
+
+    // Map each tile to room theme
+    const roomLookup = new Array<string>(width * height).fill("default");
+    for (const r of rooms) {
+      for (let ry = r.y; ry < r.y + r.height; ry++) {
+        for (let rx = r.x; rx < r.x + r.width; rx++) {
+          if (rx < width && ry < height) {
+            roomLookup[ry * width + rx] = r.room_id;
+          }
         }
       }
     }
 
-    // Room labels
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const idx = y * width + x;
+        const tile = tiles[idx];
+        if (tile === "wall") continue;
+        const themeId = roomLookup[idx]!;
+        const theme = ROOM_THEMES[themeId] ?? { a: "#b4bec6", b: "#abb5bd", en: "" };
+        const px = x * TILE_PX;
+        const py = y * TILE_PX;
+        ctx.fillStyle = (x + y) % 2 === 0 ? theme.a : theme.b;
+        ctx.fillRect(px, py, TILE_PX, TILE_PX);
+
+        // Subtle tile grout
+        ctx.strokeStyle = "rgba(18, 28, 38, 0.08)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(px + 0.5, py + 0.5, TILE_PX - 1, TILE_PX - 1);
+
+        // Soft ambient occlusion shadow cast south & east from adjacent walls
+        if (y > 0 && tiles[(y - 1) * width + x] === "wall") {
+          ctx.fillStyle = "rgba(15, 23, 32, 0.14)";
+          ctx.fillRect(px, py, TILE_PX, 7);
+        }
+        if (x > 0 && tiles[y * width + (x - 1)] === "wall") {
+          ctx.fillStyle = "rgba(15, 23, 32, 0.09)";
+          ctx.fillRect(px, py, 5, TILE_PX);
+        }
+      }
+    }
+
+    // Corridor lane dashed divider & watermark
+    const corridor = rooms.find((r) => r.room_id === "corridor");
+    if (corridor) {
+      const cy = (corridor.y + corridor.height / 2) * TILE_PX;
+      const cx0 = corridor.x * TILE_PX + 12;
+      const cx1 = (corridor.x + corridor.width) * TILE_PX - 12;
+      ctx.save();
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath();
+      ctx.moveTo(cx0, cy);
+      ctx.lineTo(cx1, cy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+      ctx.font = "bold 11px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("SHARED WORKFLOW CORRIDOR", (cx0 + cx1) / 2, cy + 4);
+      ctx.textAlign = "left";
+      ctx.restore();
+    }
+
+    // Bilingual RimWorld room titles
     ctx.save();
     for (const room of rooms) {
-      const rx = room.x * TILE_PX;
-      const ry = room.y * TILE_PX;
-      const rw = room.width * TILE_PX;
-      const rh = room.height * TILE_PX;
-      ctx.strokeStyle = "rgba(59, 130, 246, 0.22)";
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(rx + 2, ry + 2, rw - 4, rh - 4);
-      ctx.fillStyle = "rgba(30, 41, 59, 0.58)";
-      ctx.font = "bold 11px sans-serif";
-      ctx.fillText(room.name_zh, rx + 6, ry + 14);
+      if (room.room_id === "corridor") continue;
+      const rx = room.x * TILE_PX + 10;
+      const ry = room.y * TILE_PX + 20;
+      const theme = ROOM_THEMES[room.room_id];
+      ctx.fillStyle = "rgba(42, 54, 65, 0.78)";
+      ctx.font = "bold 13px sans-serif";
+      ctx.fillText(room.name_zh, rx, ry);
+
+      if (theme?.en) {
+        ctx.fillStyle = "rgba(42, 54, 65, 0.45)";
+        ctx.font = "bold 9px monospace";
+        ctx.fillText(theme.en, rx, ry + 12);
+      }
     }
     ctx.restore();
   }
 
-  private drawStations(
+  private drawStockpileZones(ctx: CanvasRenderingContext2D, view: WorldView): void {
+    const prepMat = view.materials[0];
+    for (const st of view.stations) {
+      if (st.kind !== "storage" && st.kind !== "archive") continue;
+      const b = footprintBounds(st.footprint);
+      const zx = (b.minX - 0.3) * TILE_PX;
+      const zy = (b.minY - 0.3) * TILE_PX;
+      const zw = (b.maxX - b.minX + 1.6) * TILE_PX;
+      const zh = (b.maxY - b.minY + 1.6) * TILE_PX;
+
+      ctx.save();
+      ctx.strokeStyle =
+        st.kind === "storage"
+          ? "rgba(20, 184, 166, 0.42)"
+          : "rgba(234, 179, 8, 0.42)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 4]);
+      ctx.strokeRect(zx, zy, zw, zh);
+      ctx.setLineDash([]);
+
+      // Stockpile RimWorld corner tag
+      ctx.fillStyle =
+        st.kind === "storage"
+          ? "rgba(15, 118, 110, 0.75)"
+          : "rgba(161, 98, 7, 0.78)";
+      const label =
+        st.kind === "storage"
+          ? `储藏区 · 试剂盒 ${prepMat ? `${prepMat.shelf_reservable}/${prepMat.shelf_available_total}` : "-"}`
+          : `归档区 · ${st.archived_count}/${st.archive_capacity ?? "-"}`;
+      ctx.font = "bold 9.5px sans-serif";
+      const tw = ctx.measureText(label).width + 10;
+      roundRectPath(ctx, zx + 4, zy - 9, tw, 15, 3);
+      ctx.fill();
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillText(label, zx + 9, zy + 2);
+      ctx.restore();
+    }
+  }
+
+  private drawInteractionSpots(
     ctx: CanvasRenderingContext2D,
     view: WorldView,
     selected: SelectedEntity | null
   ): void {
     for (const st of view.stations) {
-      const bounds = footprintBounds(st.footprint);
-      const bx = bounds.minX * TILE_PX + 4;
-      const by = bounds.minY * TILE_PX + 4;
-      const bw = (bounds.maxX - bounds.minX + 1) * TILE_PX - 8;
-      const bh = (bounds.maxY - bounds.minY + 1) * TILE_PX - 8;
-
-      // Entry position marker
-      const ex = st.entry_pos.x * TILE_PX + TILE_PX / 2;
-      const ey = st.entry_pos.y * TILE_PX + TILE_PX / 2;
-      ctx.save();
-      ctx.strokeStyle = "#94a3b8";
-      ctx.setLineDash([3, 3]);
-      ctx.beginPath();
-      ctx.arc(ex, ey, 10, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-
-      const fill = stationColor(st);
+      const cx = st.entry_pos.x * TILE_PX + TILE_PX / 2;
+      const cy = st.entry_pos.y * TILE_PX + TILE_PX / 2;
+      const isActive =
+        st.slot_kind === "manual_loading" ||
+        st.cleanliness_kind === "cleaning_in_progress" ||
+        Boolean(st.reserved_by);
       const isSelected = selected?.kind === "station" && selected.id === st.id;
 
       ctx.save();
-      ctx.fillStyle = fill;
-      ctx.strokeStyle = isSelected ? "#0284c7" : "#1e293b";
-      ctx.lineWidth = isSelected ? 3 : 1.5;
-      if (st.availability === "draining") {
-        ctx.setLineDash([5, 3]);
-      }
-      roundRect(ctx, bx, by, bw, bh, 6);
-      ctx.fill();
+      ctx.strokeStyle = isSelected
+        ? "rgba(56, 189, 248, 0.85)"
+        : isActive
+          ? "rgba(250, 204, 21, 0.55)"
+          : "rgba(255, 255, 255, 0.25)";
+      ctx.lineWidth = isSelected ? 2 : 1.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 10, 0, Math.PI * 2);
       ctx.stroke();
+
+      // Tiny inner RimWorld interaction cross-dot
+      ctx.fillStyle = isActive ? "rgba(250, 204, 21, 0.7)" : "rgba(255, 255, 255, 0.32)";
+      ctx.beginPath();
+      ctx.arc(cx, cy, 2.2, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
-
-      // Text label
-      ctx.save();
-      ctx.fillStyle = st.slot_kind === "empty" && st.cleanliness_kind === "clean" && !st.faulted && st.availability === "active"
-        ? "#0f172a"
-        : "#ffffff";
-      ctx.font = "bold 11px sans-serif";
-      ctx.fillText(st.name_zh, bx + 5, by + 15, bw - 10);
-
-      ctx.font = "10px sans-serif";
-      const statusText = st.faulted
-        ? "故障待修"
-        : st.availability !== "active"
-          ? st.availability_zh
-          : st.slot_kind !== "empty"
-            ? st.slot_zh
-            : st.cleanliness_kind !== "clean"
-              ? st.cleanliness_zh
-              : st.kind === "archive"
-                ? `归档 ${st.archived_count}/${st.archive_capacity ?? "-"}`
-                : st.kind === "storage"
-                  ? "库房就绪"
-                  : st.kind_zh;
-      ctx.fillText(statusText, bx + 5, by + 29, bw - 10);
-
-      // Separate progress bars: operation remaining vs fault repair countdown
-      let barY = by + bh - 16;
-      if (st.operation_total_ms && st.operation_remaining_ms !== null) {
-        const ratio = Math.max(0, Math.min(1, 1 - st.operation_remaining_ms / st.operation_total_ms));
-        ctx.fillStyle = "rgba(15, 23, 42, 0.55)";
-        ctx.fillRect(bx + 5, barY, bw - 10, 5);
-        ctx.fillStyle = st.operation_kind === "cleaning" ? "#fde047" : "#4ade80";
-        ctx.fillRect(bx + 5, barY, (bw - 10) * ratio, 5);
-        barY -= 7;
-      }
-      if (st.faulted) {
-        ctx.fillStyle = "rgba(0, 0, 0, 0.6)";
-        ctx.fillRect(bx + 5, barY, bw - 10, 5);
-        ctx.fillStyle = "#fca5a5";
-        ctx.fillRect(bx + 5, barY, bw - 10, 5);
-      }
-      ctx.restore();
-
-      this.hitTargets.push({ kind: "station", id: st.id, x: bx, y: by, w: bw, h: bh });
     }
   }
 
-  private drawDockedTools(
-    ctx: CanvasRenderingContext2D,
-    view: WorldView,
-    selected: SelectedEntity | null
-  ): void {
-    const stationMap = new Map<string, StationView>(view.stations.map((s) => [s.id, s]));
-    const dockedByDock = new Map<string, ToolView[]>();
-    for (const tool of view.tools) {
-      if (tool.state_kind === "docked") {
-        const list = dockedByDock.get(tool.dock_station_id) ?? [];
-        list.push(tool);
-        dockedByDock.set(tool.dock_station_id, list);
+  private drawWallsAndDoors(ctx: CanvasRenderingContext2D, view: WorldView): void {
+    const { width, height, tiles } = view.map;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const tile = tiles[y * width + x];
+        const px = x * TILE_PX;
+        const py = y * TILE_PX;
+        if (tile === "wall") {
+          const wallBelow = y + 1 < height && tiles[(y + 1) * width + x] === "wall";
+          drawBevelWallTile(ctx, px, py, TILE_PX, wallBelow);
+        } else if (tile === "door") {
+          const leftWall = x > 0 && tiles[y * width + (x - 1)] === "wall";
+          drawSlidingDoorTile(ctx, px, py, TILE_PX, leftWall);
+        }
       }
     }
+  }
 
-    for (const [dockId, tools] of dockedByDock) {
-      const dock = stationMap.get(dockId);
-      if (!dock) continue;
-      const b = footprintBounds(dock.footprint);
-      tools.forEach((tool, idx) => {
-        const tx = b.minX * TILE_PX + 14 + idx * 18;
-        const ty = b.maxY * TILE_PX + 2;
-        const isSel = selected?.kind === "tool" && selected.id === tool.id;
-        ctx.save();
-        ctx.fillStyle = tool.accepting_reservations ? "#facc15" : "#94a3b8";
-        ctx.strokeStyle = isSel ? "#0284c7" : "#422006";
-        ctx.lineWidth = isSel ? 2.5 : 1.5;
-        ctx.beginPath();
-        ctx.rect(tx - 7, ty - 7, 14, 14);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = "#422006";
-        ctx.font = "bold 9px sans-serif";
-        ctx.fillText("洁", tx - 4.5, ty + 3);
-        ctx.restore();
+  private drawStations(
+    ctx: CanvasRenderingContext2D,
+    view: WorldView,
+    selected: SelectedEntity | null,
+    animPhase: number
+  ): void {
+    const mat = view.materials[0];
+    const shelfRatio = mat
+      ? mat.total_received > 0
+        ? mat.shelf_available_total / Math.max(4, mat.total_received)
+        : 0
+      : 0;
 
-        this.hitTargets.push({ kind: "tool", id: tool.id, x: tx - 8, y: ty - 8, w: 16, h: 16 });
+    for (const st of view.stations) {
+      const b = footprintBounds(st.footprint);
+      const bx = b.minX * TILE_PX + 4;
+      const by = b.minY * TILE_PX + 4;
+      const bw = (b.maxX - b.minX + 1) * TILE_PX - 8;
+      const bh = (b.maxY - b.minY + 1) * TILE_PX - 8;
+      const isSel = selected?.kind === "station" && selected.id === st.id;
+
+      drawStationSprite(
+        ctx,
+        st,
+        bx,
+        by,
+        bw,
+        bh,
+        isSel,
+        shelfRatio,
+        view.tools,
+        animPhase
+      );
+
+      this.hitTargets.push({ kind: "station", id: st.id, x: bx, y: by, w: bw, h: bh });
+      if (st.kind === "tool_dock") {
+        for (const t of view.tools) {
+          if (t.state_kind === "docked" && t.dock_station_id === st.id) {
+            this.hitTargets.push({
+              kind: "tool",
+              id: t.id,
+              x: bx + bw * 0.72,
+              y: by + 6,
+              w: bw * 0.25,
+              h: bh - 12
+            });
+          }
+        }
+      }
+    }
+  }
+
+  private drawStationWorldOverlays(ctx: CanvasRenderingContext2D, view: WorldView): void {
+    for (const st of view.stations) {
+      if (st.kind !== "prep" && st.kind !== "chromatography" && st.kind !== "analytics") {
+        continue;
+      }
+      const b = footprintBounds(st.footprint);
+      const bx = b.minX * TILE_PX + 4;
+      const by = b.minY * TILE_PX + 4;
+      const bw = (b.maxX - b.minX + 1) * TILE_PX - 8;
+      const bh = (b.maxY - b.minY + 1) * TILE_PX - 8;
+
+      // World-space Toil/Auto progress bar
+      if (st.operation_total_ms && st.operation_remaining_ms !== null) {
+        const ratio = Math.max(0, Math.min(1, 1 - st.operation_remaining_ms / st.operation_total_ms));
+        const barW = bw - 14;
+        const barX = bx + 7;
+        const barY = by + bh - 8;
+        ctx.fillStyle = "#0f172a";
+        ctx.fillRect(barX, barY, barW, 5);
+        ctx.fillStyle =
+          st.operation_kind === "cleaning"
+            ? "#fde047"
+            : st.operation_kind === "auto_stage"
+              ? "#22c55e"
+              : "#38bdf8";
+        ctx.fillRect(barX + 1, barY + 1, Math.max(1, (barW - 2) * ratio), 3);
+      }
+
+      // Separate fault repair bar & alert pill
+      if (st.faulted) {
+        ctx.fillStyle = "#7f1d1d";
+        ctx.fillRect(bx + 7, by + bh - 15, bw - 14, 5);
+        ctx.fillStyle = "#f87171";
+        ctx.fillRect(bx + 8, by + bh - 14, bw - 16, 3);
+        drawPillTag(ctx, bx + bw / 2, by - 9, "⚡ 故障停机", "#b91c1c", "#fee2e2");
+      } else if (st.slot_kind === "output_ready") {
+        drawPillTag(ctx, bx + bw / 2, by - 9, "📤 满槽待取", "#b45309", "#fef3c7");
+      } else if (st.cleanliness_kind === "dirty") {
+        drawPillTag(ctx, bx + bw / 2, by - 9, "🧹 待清洁", "#78350f", "#fde68a");
+      } else if (st.cleanliness_kind === "waiting_tool_return") {
+        drawPillTag(ctx, bx + bw / 2, by - 9, "归还清洁工具", "#92400e", "#fef3c7");
+      }
+    }
+  }
+
+  private drawAltTelemetryOverlay(
+    ctx: CanvasRenderingContext2D,
+    view: WorldView,
+    _displayTimeMs: number
+  ): void {
+    const stationCenter = new Map<string, { x: number; y: number }>();
+    for (const st of view.stations) {
+      const b = footprintBounds(st.footprint);
+      stationCenter.set(st.id, {
+        x: ((b.minX + b.maxX + 1) / 2) * TILE_PX,
+        y: ((b.minY + b.maxY + 1) / 2) * TILE_PX
       });
+    }
+    const workerCenter = new Map<string, { x: number; y: number }>();
+    for (const w of view.workers) {
+      workerCenter.set(w.id, {
+        x: w.pos.x * TILE_PX + TILE_PX / 2,
+        y: w.pos.y * TILE_PX + TILE_PX / 2
+      });
+    }
+
+    // 1. Stage tags on stations (Factorio recipe Alt-overlay)
+    for (const st of view.stations) {
+      const tag =
+        st.kind === "prep"
+          ? "S1 制备"
+          : st.kind === "chromatography"
+            ? "S2 层析"
+            : st.kind === "analytics"
+              ? "S3 分析"
+              : null;
+      if (!tag) continue;
+      const b = footprintBounds(st.footprint);
+      const tx = b.minX * TILE_PX + 24;
+      const ty = b.minY * TILE_PX + 10;
+      ctx.save();
+      ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+      roundRectPath(ctx, tx, ty - 5, 42, 13, 3);
+      ctx.fill();
+      ctx.fillStyle = "#bae6fd";
+      ctx.font = "bold 8.5px sans-serif";
+      ctx.fillText(tag, tx + 4, ty + 4.5);
+      ctx.restore();
+    }
+
+    // 2. RimWorld Pre-Toil Reservation lock arcs from workers to reserved stations/tools
+    ctx.save();
+    for (const res of view.reservations) {
+      if (!res.worker_id) continue;
+      if (
+        res.target_kind !== "station_capacity" &&
+        res.target_kind !== "station_clean" &&
+        res.target_kind !== "shared_tool"
+      ) {
+        continue;
+      }
+      const from = workerCenter.get(res.worker_id);
+      let to = stationCenter.get(res.target_id);
+      if (!to && res.target_kind === "shared_tool") {
+        const tool = view.tools.find((t) => t.id === res.target_id);
+        if (tool) to = stationCenter.get(tool.dock_station_id);
+      }
+      if (!from || !to) continue;
+
+      ctx.strokeStyle =
+        res.target_kind === "station_clean" || res.target_kind === "shared_tool"
+          ? "rgba(250, 204, 21, 0.55)"
+          : "rgba(56, 189, 248, 0.55)";
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      const midX = (from.x + to.x) / 2;
+      const midY = (from.y + to.y) / 2 - 22;
+      ctx.quadraticCurveTo(midX, midY, to.x, to.y);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // 3. Factorio Backpressure propagation arrows when upstream OutputReady is blocked on downstream
+    const blockedUpstream = view.stations.filter(
+      (s) =>
+        s.slot_kind === "output_ready" &&
+        (s.kind === "prep" || s.kind === "chromatography")
+    );
+    if (blockedUpstream.length > 0) {
+      for (const up of blockedUpstream) {
+        const targetKind = up.kind === "prep" ? "chromatography" : "analytics";
+        const downStations = view.stations.filter((s) => s.kind === targetKind);
+        const allDownBusyOrClosed = downStations.every(
+          (d) =>
+            d.availability !== "active" ||
+            d.slot_kind !== "empty" ||
+            d.cleanliness_kind !== "clean" ||
+            d.faulted
+        );
+        if (!allDownBusyOrClosed || downStations.length === 0) continue;
+
+        const from = stationCenter.get(up.id);
+        const to = stationCenter.get(downStations[0]!.id);
+        if (!from || !to) continue;
+        drawArrow(ctx, from.x, from.y, to.x, to.y, "rgba(245, 158, 11, 0.85)");
+      }
     }
   }
 
@@ -312,86 +568,71 @@ export class LabRenderer {
     };
   }
 
+  private drawWorkerPaths(
+    ctx: CanvasRenderingContext2D,
+    view: WorldView,
+    selected: SelectedEntity | null,
+    displayTimeMs: number
+  ): void {
+    for (const w of view.workers) {
+      if (!w.motion || w.motion.path.length < 2) continue;
+      const isSel = selected?.kind === "worker" && selected.id === w.id;
+      if (!this.altOverlay && !isSel) continue;
+
+      const cur = this.workerVisualPos(w, displayTimeMs);
+      ctx.save();
+      ctx.strokeStyle = isSel ? "rgba(250, 204, 21, 0.85)" : "rgba(255, 255, 255, 0.45)";
+      ctx.lineWidth = isSel ? 2.4 : 1.5;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(cur.px, cur.py);
+      for (let i = w.motion.path_index; i < w.motion.path.length; i++) {
+        const pt = w.motion.path[i]!;
+        ctx.lineTo(pt.x * TILE_PX + TILE_PX / 2, pt.y * TILE_PX + TILE_PX / 2);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const goal = w.motion.path[w.motion.path.length - 1]!;
+      const gx = goal.x * TILE_PX + TILE_PX / 2;
+      const gy = goal.y * TILE_PX + TILE_PX / 2;
+      ctx.fillStyle = isSel ? "#facc15" : "#e2e8f0";
+      ctx.beginPath();
+      ctx.arc(gx, gy, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   private drawWorkers(
     ctx: CanvasRenderingContext2D,
     view: WorldView,
     selected: SelectedEntity | null,
     displayTimeMs: number
   ): void {
-    // Small offset if multiple workers occupy same tile
-    const seenCounts = new Map<string, number>();
-
+    const seen = new Map<string, number>();
     for (const w of view.workers) {
       const base = this.workerVisualPos(w, displayTimeMs);
-      const cellKey = `${Math.round(base.px / 8)},${Math.round(base.py / 8)}`;
-      const dup = seenCounts.get(cellKey) ?? 0;
-      seenCounts.set(cellKey, dup + 1);
-      const ox = (dup % 2 === 0 ? 0 : 8) * (dup > 0 ? 1 : 0);
-      const oy = dup > 1 ? 8 : 0;
-      const cx = base.px + ox;
-      const cy = base.py + oy;
-
-      // Path line when walking
-      if (w.motion && w.motion.path.length > 1) {
-        ctx.save();
-        ctx.strokeStyle = "rgba(2, 132, 199, 0.35)";
-        ctx.lineWidth = 2;
-        ctx.setLineDash([4, 3]);
-        ctx.beginPath();
-        w.motion.path.forEach((pt, idx) => {
-          const sx = pt.x * TILE_PX + TILE_PX / 2;
-          const sy = pt.y * TILE_PX + TILE_PX / 2;
-          if (idx === 0) ctx.moveTo(sx, sy);
-          else ctx.lineTo(sx, sy);
-        });
-        ctx.stroke();
-        ctx.restore();
-      }
-
+      const cellKey = `${Math.round(base.px / 10)},${Math.round(base.py / 10)}`;
+      const dup = seen.get(cellKey) ?? 0;
+      seen.set(cellKey, dup + 1);
+      const cx = base.px + (dup % 2 === 0 ? 0 : 12);
+      const cy = base.py + (dup > 1 ? 10 : 0);
       const isSel = selected?.kind === "worker" && selected.id === w.id;
-      ctx.save();
-      ctx.fillStyle = w.active ? "#0284c7" : "#64748b";
-      ctx.strokeStyle = isSel ? "#facc15" : "#082f49";
-      ctx.lineWidth = isSel ? 3 : 2;
-      ctx.beginPath();
-      ctx.arc(cx, cy, 13, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+      const bob = w.motion ? Math.sin(displayTimeMs / 90) * 1.8 : 0;
 
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 10px sans-serif";
-      const shortName = w.name_zh.slice(0, 2);
-      ctx.fillText(shortName, cx - 10, cy + 3.5);
-
-      // Carried tool badge
+      drawWorkerPawn(ctx, w, cx, cy, isSel, bob);
+      this.hitTargets.push({ kind: "worker", id: w.id, x: cx, y: cy, w: 28, h: 32, radius: 16 });
       if (w.carried_tool) {
-        ctx.fillStyle = "#facc15";
-        ctx.strokeStyle = "#422006";
-        ctx.lineWidth = 1.5;
-        ctx.fillRect(cx - 16, cy - 16, 11, 11);
-        ctx.strokeRect(cx - 16, cy - 16, 11, 11);
         this.hitTargets.push({
           kind: "tool",
           id: w.carried_tool,
-          x: cx - 16,
-          y: cy - 16,
-          w: 11,
-          h: 11
+          x: cx + 7,
+          y: cy - 2,
+          w: 12,
+          h: 14
         });
       }
-
-      // Carried material indicator
-      const matTotal = Object.values(w.carried_materials).reduce((a, b) => a + b, 0);
-      if (matTotal > 0) {
-        ctx.fillStyle = "#10b981";
-        ctx.beginPath();
-        ctx.arc(cx - 11, cy + 10, 5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      ctx.restore();
-
-      this.hitTargets.push({ kind: "worker", id: w.id, x: cx, y: cy, w: 26, h: 26, radius: 14 });
     }
   }
 
@@ -420,65 +661,50 @@ export class LabRenderer {
         const st = stationMap.get(smp.holder_id);
         if (!st) continue;
         const b = footprintBounds(st.footprint);
-        const sx = b.maxX * TILE_PX + TILE_PX - 12;
-        const sy = b.minY * TILE_PX + 12;
-        this.drawSampleToken(ctx, smp, sx, sy, selected);
+        const sx = (b.maxX + 1) * TILE_PX - 14;
+        const sy = b.minY * TILE_PX + 10;
+        const shortTag = smp.id.replace("smp-", "S");
+        drawSampleVialBadge(
+          ctx,
+          sx,
+          sy,
+          shortTag,
+          selected?.kind === "sample" && selected.id === smp.id,
+          false
+        );
+        this.hitTargets.push({ kind: "sample", id: smp.id, x: sx, y: sy, w: 24, h: 24, radius: 14 });
       } else if (smp.location_kind === "carried") {
         const w = workerMap.get(smp.holder_id);
         if (!w) continue;
         const wp = this.workerVisualPos(w, displayTimeMs);
-        this.drawSampleToken(ctx, smp, wp.px + 13, wp.py - 11, selected);
+        const sx = wp.px + 13;
+        const sy = wp.py - 10;
+        const shortTag = smp.id.replace("smp-", "S");
+        drawSampleVialBadge(
+          ctx,
+          sx,
+          sy,
+          shortTag,
+          selected?.kind === "sample" && selected.id === smp.id,
+          false
+        );
+        this.hitTargets.push({ kind: "sample", id: smp.id, x: sx, y: sy, w: 24, h: 24, radius: 14 });
       }
     }
 
-    // Draw clickable chips for stored / archived samples at bottom edge of Storage / Archive
+    // Stored / Archived sample vials on stockpile edges
     for (const [stId, list] of [...storedBuckets.entries(), ...archivedBuckets.entries()]) {
       const st = stationMap.get(stId);
       if (!st) continue;
       const b = footprintBounds(st.footprint);
-      list.slice(0, 6).forEach((smp, idx) => {
-        const sx = b.minX * TILE_PX + 12 + idx * 14;
-        const sy = (b.maxY + 1) * TILE_PX - 8;
-        this.drawSampleToken(ctx, smp, sx, sy, selected, 6.5);
+      list.slice(0, 8).forEach((smp, idx) => {
+        const sx = b.minX * TILE_PX + 10 + idx * 18;
+        const sy = (b.maxY + 1) * TILE_PX + 2;
+        const isSel = selected?.kind === "sample" && selected.id === smp.id;
+        drawSampleVialBadge(ctx, sx, sy, smp.id.replace("smp-", "S"), isSel, true);
+        this.hitTargets.push({ kind: "sample", id: smp.id, x: sx, y: sy, w: 18, h: 18, radius: 10 });
       });
     }
-  }
-
-  private drawSampleToken(
-    ctx: CanvasRenderingContext2D,
-    smp: SampleView,
-    cx: number,
-    cy: number,
-    selected: SelectedEntity | null,
-    radius = 8.5
-  ): void {
-    const isSel = selected?.kind === "sample" && selected.id === smp.id;
-    ctx.save();
-    ctx.fillStyle = "#ec4899";
-    ctx.strokeStyle = isSel ? "#fde047" : "#ffffff";
-    ctx.lineWidth = isSel ? 2.8 : 1.8;
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    if (radius >= 8) {
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 8px sans-serif";
-      const num = smp.id.replace("smp-", "");
-      ctx.fillText(num, cx - (num.length > 1 ? 4.5 : 2.5), cy + 3);
-    }
-    ctx.restore();
-
-    this.hitTargets.push({
-      kind: "sample",
-      id: smp.id,
-      x: cx,
-      y: cy,
-      w: radius * 2,
-      h: radius * 2,
-      radius: radius + 3
-    });
   }
 }
 
@@ -501,32 +727,55 @@ function footprintBounds(footprint: GridPos[]): {
   return { minX, maxX, minY, maxY };
 }
 
-function stationColor(st: StationView): string {
-  if (st.faulted) return "#dc2626";
-  if (st.availability !== "active") return "#64748b";
-  if (st.slot_kind === "manual_loading") return "#4a90e2";
-  if (st.slot_kind === "auto_running") return "#22a06b";
-  if (st.slot_kind === "output_ready") return "#f59e0b";
-  if (st.cleanliness_kind === "dirty") return "#8c6239";
-  if (st.cleanliness_kind === "cleaning_in_progress" || st.cleanliness_kind === "waiting_tool_return") {
-    return "#b45309";
-  }
-  return "#e6f2ec";
+function drawPillTag(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  text: string,
+  bg: string,
+  fg: string
+): void {
+  ctx.save();
+  ctx.font = "bold 9.5px sans-serif";
+  const w = ctx.measureText(text).width + 12;
+  roundRectPath(ctx, cx - w / 2, cy - 8, w, 15, 7);
+  ctx.fillStyle = bg;
+  ctx.fill();
+  ctx.fillStyle = fg;
+  ctx.textAlign = "center";
+  ctx.fillText(text, cx, cy + 3);
+  ctx.textAlign = "left";
+  ctx.restore();
 }
 
-function roundRect(
+function drawArrow(
   ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  color: string
 ): void {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 2.2;
+  ctx.setLineDash([6, 4]);
   ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  const angle = Math.atan2(y2 - y1, x2 - x1);
+  const headLen = 9;
+  ctx.beginPath();
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 6), y2 - headLen * Math.sin(angle - Math.PI / 6));
+  ctx.lineTo(x2 - headLen * Math.cos(angle + Math.PI / 6), y2 - headLen * Math.sin(angle + Math.PI / 6));
   ctx.closePath();
+  ctx.fill();
+
+  drawNameplate(ctx, (x1 + x2) / 2, (y1 + y2) / 2 - 10, "背压阻塞", "#92400e");
+  ctx.restore();
 }

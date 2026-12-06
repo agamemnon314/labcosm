@@ -7,7 +7,8 @@ import {
   WasmLoadError,
   WorldClient,
   type BranchComparisonReport,
-  type SimCommand
+  type SimCommand,
+  type WorldView
 } from "./world-client.js";
 
 interface LoadedScenarioMeta {
@@ -18,6 +19,14 @@ function getEl<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
   if (!el) throw new Error(`Missing DOM element #${id}`);
   return el as T;
+}
+
+function esc(s: string): string {
+  return s
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
 }
 
 function presetToCommands(preset: string): SimCommand[] {
@@ -47,6 +56,51 @@ async function fetchScenarioJson(scenarioId: string): Promise<string> {
     throw new Error(`加载场景 ${scenarioId} 失败 (HTTP ${resp.status})`);
   }
   return await resp.text();
+}
+
+function renderColonistBar(
+  container: HTMLElement,
+  view: WorldView,
+  selectedId: string | null,
+  onSelectWorker: (workerId: string) => void,
+  onFocusWorker: (workerId: string) => void
+): void {
+  container.innerHTML = view.workers
+    .map((w) => {
+      const bg =
+        w.id.includes("lin") || w.id.endsWith("-1")
+          ? "#0284c7"
+          : w.id.includes("zhou") || w.id.endsWith("-2")
+            ? "#d97706"
+            : "#059669";
+      const isSel = selectedId === w.id;
+      const carryIcons = [
+        w.carried_sample ? "🧪" : "",
+        Object.values(w.carried_materials).reduce((a, b) => a + b, 0) > 0 ? "📦" : "",
+        w.carried_tool ? "🧽" : ""
+      ]
+        .filter(Boolean)
+        .join("");
+
+      return `<div class="colonist-card ${isSel ? "selected" : ""} ${w.active ? "" : "paused"}" data-col-worker="${esc(w.id)}" title="单击查看检查器，双击镜头跟随">
+        <div class="colonist-avatar" style="background:${bg};">${esc(w.name_zh.slice(0, 1))}</div>
+        <div class="colonist-meta">
+          <div class="colonist-name">
+            <span>${esc(w.name_zh)}</span>
+            <span>${carryIcons}</span>
+            ${!w.active ? `<span style="color:#fca5a5;font-size:9px;">停</span>` : ""}
+          </div>
+          <div class="colonist-toil">${esc(w.step_zh ?? "空闲待命")}</div>
+        </div>
+      </div>`;
+    })
+    .join("");
+
+  container.querySelectorAll<HTMLElement>("[data-col-worker]").forEach((card) => {
+    const wid = card.dataset.colWorker!;
+    card.addEventListener("click", () => onSelectWorker(wid));
+    card.addEventListener("dblclick", () => onFocusWorker(wid));
+  });
 }
 
 async function bootstrap(): Promise<void> {
@@ -87,10 +141,13 @@ async function bootstrap(): Promise<void> {
   if ([...scenarioSelect.options].some((o) => o.value === initialScenarioId)) {
     scenarioSelect.value = initialScenarioId;
   }
+  const stockpilePill = getEl("stockpile-pill");
+  const colonistBar = getEl("colonist-bar");
   const clockDisplay = getEl("clock-display");
   const clockRaw = getEl("clock-ms-raw");
   const btnPlayPause = getEl<HTMLButtonElement>("btn-play-pause");
   const btnNextEvent = getEl<HTMLButtonElement>("btn-next-event");
+  const btnAltMode = getEl<HTMLButtonElement>("btn-alt-mode");
   const summaryOrders = getEl("summary-orders");
   const summaryBlocked = getEl("summary-blocked");
   const summaryHash = getEl("summary-hash");
@@ -124,7 +181,29 @@ async function bootstrap(): Promise<void> {
     summaryHash.textContent = `hash: ${v.state_hash.slice(0, 18)}…`;
     summaryHash.title = v.state_hash;
 
+    const mat = v.materials[0];
+    if (mat) {
+      stockpilePill.textContent = `📦 ${mat.name_zh}: 可约 ${mat.shelf_reservable}/${mat.shelf_available_total} · 在途 ${mat.issued_unconsumed} · 已耗 ${mat.consumed}`;
+    }
+
+    renderColonistBar(
+      colonistBar,
+      v,
+      client.selected?.kind === "worker" ? client.selected.id : null,
+      (wid) => {
+        client.selected = { kind: "worker", id: wid };
+        syncDomPanels();
+      },
+      (wid) => {
+        client.selected = { kind: "worker", id: wid };
+        const w = client.view.workers.find((x) => x.id === wid);
+        if (w) renderer.focusTile(w.pos);
+        syncDomPanels();
+      }
+    );
+
     btnPlayPause.textContent = client.speedMultiplier === 0 ? "开始" : "暂停";
+    btnAltMode.classList.toggle("active-toggle", renderer.altOverlay);
     document.querySelectorAll<HTMLButtonElement>(".speed-btn").forEach((btn) => {
       const sp = Number(btn.dataset.speed);
       btn.classList.toggle("active-toggle", client.speedMultiplier === sp);
@@ -223,7 +302,6 @@ async function bootstrap(): Promise<void> {
     }
   };
 
-  // Top bar & camera listeners
   scenarioSelect.addEventListener("change", async () => {
     const id = scenarioSelect.value;
     try {
@@ -265,6 +343,19 @@ async function bootstrap(): Promise<void> {
       showBanner(`推进至 ${formatSimTime(report.to_ms)} (处理 ${report.events_processed} 个事件)`);
     }
     syncDomPanels();
+  });
+
+  btnAltMode.addEventListener("click", () => {
+    renderer.altOverlay = !renderer.altOverlay;
+    syncDomPanels();
+  });
+
+  window.addEventListener("keydown", (ev) => {
+    if (ev.key === "Alt") {
+      ev.preventDefault();
+      renderer.altOverlay = !renderer.altOverlay;
+      syncDomPanels();
+    }
   });
 
   btnToggleInspector.addEventListener("click", () => {
@@ -333,21 +424,15 @@ async function bootstrap(): Promise<void> {
     { passive: false }
   );
 
-  // Main render & bounded playback loop
   let lastWallTime = performance.now();
   let lastDomSyncWall = 0;
   let pendingSimAdvanceMs = 0;
-
-  // Expose debug hook for automated e2e inspection (read-only view + direct test handle)
-  (window as unknown as Record<string, unknown>).__PD_CLIENT__ = client;
 
   const frame = (wallNow: number): void => {
     const dtWall = Math.min(100, Math.max(0, wallNow - lastWallTime));
     lastWallTime = wallNow;
 
     if (client.speedMultiplier > 0) {
-      // Scale: 1x = 1 sim sec / wall sec -> 1000 sim ms per 1000 wall ms;
-      // use 4x real-time base factor so 1x feels lively on 20-300s lab stages!
       const simDelta = dtWall * client.speedMultiplier * 4;
       pendingSimAdvanceMs += simDelta;
       if (pendingSimAdvanceMs >= 40) {

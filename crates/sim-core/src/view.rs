@@ -1,6 +1,7 @@
 use crate::hash::StateHash;
 use crate::ids::{
-    AssignmentId, MaterialId, OperationId, OrderId, RecipeId, SampleId, StationId, ToolId, WorkerId,
+    AssignmentId, MaterialId, OperationId, OrderId, RecipeId, ReservationTokenId, SampleId,
+    StationId, ToolId, WorkerId,
 };
 use crate::jobs::{OperationKind, OrderPriority, WorkRequestKind};
 use crate::scenario::{StationAvailability, StationKind, WorkCategory};
@@ -252,6 +253,18 @@ pub struct ToolView {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReservationView {
+    pub token: ReservationTokenId,
+    pub owner_kind: String,
+    pub owner_id: String,
+    pub worker_id: Option<WorkerId>,
+    pub target_kind: String,
+    pub target_id: String,
+    pub qty: u64,
+    pub created_at_ms: SimTime,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldSummaryView {
     pub total_orders: usize,
     pub completed_orders: usize,
@@ -280,6 +293,7 @@ pub struct WorldView {
     pub orders: Vec<OrderView>,
     pub materials: Vec<MaterialView>,
     pub tools: Vec<ToolView>,
+    pub reservations: Vec<ReservationView>,
     pub waiting_reasons: Vec<WaitingReason>,
     pub recent_events: Vec<AuditEvent>,
     pub summary: WorldSummaryView,

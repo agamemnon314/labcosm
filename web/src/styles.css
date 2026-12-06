@@ -1,16 +1,15 @@
 :root {
-  --bg-shell: #0f1720;
-  --bg-panel: #16222f;
-  --bg-card: #1d2c3c;
-  --border: #2c4054;
-  --text-main: #e7eff6;
-  --text-muted: #98aebf;
-  --accent: #2ea8df;
-  --accent-strong: #1b8ec4;
-  --ok: #29b36b;
-  --warn: #e09f24;
-  --danger: #e25555;
-  --violet: #9b6ef3;
+  --bg-shell: #10171e;
+  --bg-panel: #16202a;
+  --bg-card: #1d2a36;
+  --border: #2c3e4f;
+  --text-main: #e8eff5;
+  --text-muted: #93a7b8;
+  --accent: #38bdf8;
+  --accent-strong: #0284c7;
+  --ok: #22c55e;
+  --warn: #f59e0b;
+  --danger: #ef4444;
 }
 
 * {
@@ -25,7 +24,7 @@ html, body {
   background: var(--bg-shell);
   color: var(--text-main);
   font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui, -apple-system, sans-serif;
-  font-size: 13px;
+  font-size: 12.5px;
   overflow: hidden;
 }
 
@@ -40,18 +39,108 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 8px 14px;
-  background: #0c141c;
+  gap: 10px;
+  padding: 6px 12px;
+  background: #0d141b;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
 .brand-block, .clock-controls, .summary-strip {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   flex-wrap: wrap;
+}
+
+.brand-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stockpile-pill {
+  background: #142834;
+  border: 1px solid #264d63;
+  color: #bae6fd;
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* RimWorld Colonist Bar */
+.colonist-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.colonist-card {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  background: #182532;
+  border: 1.5px solid #334a60;
+  border-radius: 5px;
+  cursor: pointer;
+  min-width: 122px;
+  max-width: 170px;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.colonist-card:hover {
+  background: #203142;
+  border-color: #4f7394;
+}
+
+.colonist-card.selected {
+  border-color: #facc15;
+  background: #24374a;
+}
+
+.colonist-card.paused {
+  border-color: #991b1b;
+  opacity: 0.78;
+}
+
+.colonist-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 11px;
+  color: #fff;
+  flex-shrink: 0;
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+}
+
+.colonist-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.colonist-name {
+  font-weight: 700;
+  font-size: 11.5px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.colonist-toil {
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .badge {
@@ -59,13 +148,13 @@ html, body {
   padding: 2px 7px;
   border-radius: 999px;
   font-size: 11px;
-  background: #22384c;
+  background: #223547;
   color: #a9d5f0;
-  border: 1px solid #355470;
+  border: 1px solid #34506a;
 }
 
 .badge-wasm {
-  background: #143d2c;
+  background: #123c2a;
   color: #82eab0;
   border-color: #246a4d;
 }
@@ -82,10 +171,18 @@ html, body {
   border-color: #843138;
 }
 
+.stat-pill {
+  background: #17232f;
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+}
+
 .mono-pill {
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 11px;
-  background: #182534;
+  background: #17232f;
   padding: 3px 8px;
   border-radius: 4px;
   border: 1px solid var(--border);
@@ -97,7 +194,7 @@ select, input, textarea {
   color: var(--text-main);
   border: 1px solid var(--border);
   border-radius: 4px;
-  padding: 4px 8px;
+  padding: 4px 7px;
   font-size: 12px;
 }
 
@@ -106,7 +203,7 @@ select, input, textarea {
   color: var(--text-main);
   border: 1px solid #35516a;
   border-radius: 4px;
-  padding: 5px 10px;
+  padding: 4px 9px;
   cursor: pointer;
   font-size: 12px;
   transition: background 0.12s ease;
@@ -139,7 +236,7 @@ select, input, textarea {
 }
 
 .btn-small {
-  padding: 3px 8px;
+  padding: 3px 7px;
   font-size: 11px;
 }
 
@@ -155,8 +252,8 @@ select, input, textarea {
 }
 
 .clock-readout {
-  font-size: 13px;
-  margin-right: 4px;
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
 }
 
 .clock-readout small {
@@ -164,7 +261,7 @@ select, input, textarea {
 }
 
 .status-banner {
-  padding: 6px 14px;
+  padding: 5px 14px;
   background: #193247;
   border-bottom: 1px solid #2b5475;
   color: #d9f0ff;
@@ -201,7 +298,7 @@ select, input, textarea {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 6px 12px;
+  padding: 5px 12px;
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
@@ -224,21 +321,20 @@ select, input, textarea {
 
 .swatch {
   display: inline-block;
-  width: 11px;
-  height: 11px;
+  width: 10px;
+  height: 10px;
   border-radius: 2px;
   border: 1px solid rgba(255, 255, 255, 0.35);
 }
 
-.sw-clean { background: #e6f2ec; }
-.sw-manual { background: #4a90e2; }
-.sw-auto { background: #22a06b; }
-.sw-output { background: #f59e0b; }
-.sw-dirty { background: #8c6239; }
-.sw-fault { background: #dc2626; }
+.sw-clean { background: #cfd8df; }
+.sw-manual { background: #22c55e; border-radius: 50%; }
+.sw-output { background: #f59e0b; border-radius: 50%; }
+.sw-dirty { background: #8c5a2b; }
+.sw-fault { background: #ef4444; border-radius: 50%; }
+.sw-reserved { background: #38bdf8; border-radius: 50%; }
 .sw-standby { background: #64748b; }
 .sw-sample { background: #ec4899; border-radius: 50%; }
-.sw-worker { background: #0284c7; border-radius: 50%; }
 
 .camera-controls {
   display: flex;
@@ -249,8 +345,8 @@ select, input, textarea {
 #canvas-wrap {
   position: relative;
   flex: 1 1 auto;
-  min-height: 240px;
-  background: #edf2f6;
+  min-height: 220px;
+  background: #1d2730;
   overflow: hidden;
 }
 
@@ -278,6 +374,7 @@ select, input, textarea {
 .drawer-tabs {
   display: flex;
   gap: 6px;
+  flex-wrap: wrap;
 }
 
 .hint-text {
@@ -286,16 +383,16 @@ select, input, textarea {
 }
 
 #drawer-panel {
-  height: 255px;
+  height: 268px;
   overflow-y: auto;
-  background: #121c27;
+  background: #111a23;
   border-top: 1px solid var(--border);
   padding: 10px 14px;
   flex-shrink: 0;
 }
 
 #inspector-pane {
-  width: 340px;
+  width: 356px;
   flex-shrink: 0;
   background: var(--bg-panel);
   border-left: 1px solid var(--border);
@@ -312,17 +409,17 @@ select, input, textarea {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 14px;
+  padding: 9px 14px;
   border-bottom: 1px solid var(--border);
 }
 
 .inspector-header h2 {
   margin: 0;
-  font-size: 14px;
+  font-size: 13.5px;
 }
 
 .inspector-body {
-  padding: 12px 14px;
+  padding: 10px 12px;
   overflow-y: auto;
   flex: 1 1 auto;
 }
@@ -331,18 +428,18 @@ select, input, textarea {
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 10px;
-  margin-bottom: 10px;
+  padding: 9px 10px;
+  margin-bottom: 9px;
 }
 
 .card h3, .card h4 {
-  margin: 0 0 8px 0;
-  font-size: 13px;
+  margin: 0 0 7px 0;
+  font-size: 12.5px;
 }
 
 .kv-grid {
   display: grid;
-  grid-template-columns: 96px 1fr;
+  grid-template-columns: 92px 1fr;
   gap: 4px 8px;
   font-size: 12px;
 }
@@ -360,20 +457,128 @@ select, input, textarea {
 
 .muted {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 11.5px;
+}
+
+/* RimWorld Square Gizmos */
+.gizmo-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 6px;
+}
+
+.gizmo-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 78px;
+  height: 62px;
+  padding: 4px;
+  background: linear-gradient(180deg, #25384b 0%, #192735 100%);
+  border: 1.5px solid #486884;
+  border-radius: 5px;
+  color: #eef6ff;
+  cursor: pointer;
+  font-size: 10.5px;
+  text-align: center;
+  line-height: 1.15;
+}
+
+.gizmo-btn:hover {
+  border-color: #7dd3fc;
+  background: linear-gradient(180deg, #2e465e 0%, #1f3142 100%);
+}
+
+.gizmo-btn.gizmo-danger {
+  border-color: #a83c45;
+  background: linear-gradient(180deg, #4b2024 0%, #311417 100%);
+}
+
+.gizmo-btn.gizmo-warn {
+  border-color: #a87621;
+  background: linear-gradient(180deg, #473212 0%, #2f200b 100%);
+}
+
+.gizmo-icon {
+  font-size: 16px;
+  line-height: 1;
+}
+
+/* RimWorld Work Priority 1-4 Cells */
+.work-prio-btn {
+  width: 34px;
+  height: 26px;
+  border-radius: 4px;
+  border: 1px solid #3b4f63;
+  font-weight: 800;
+  font-size: 13px;
+  cursor: pointer;
+  color: #f8fafc;
+}
+
+.work-prio-0 { background: #1a242e; color: #64748b; }
+.work-prio-1 { background: #15803d; border-color: #4ade80; color: #dcfce7; }
+.work-prio-2 { background: #65a30d; border-color: #bef264; color: #ecfccb; }
+.work-prio-3 { background: #ca8a04; border-color: #fde047; color: #fef9c3; }
+.work-prio-4 { background: #475569; border-color: #94a3b8; color: #e2e8f0; }
+
+/* 4-Stage Pipeline Stepper */
+.pipeline-stepper {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.pipe-step {
+  flex: 1 1 0;
+  text-align: center;
+  padding: 4px 2px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  background: #131c25;
+  border: 1px solid #2a3b4c;
+  color: var(--text-muted);
+}
+
+.pipe-step.done {
+  background: #143d2b;
+  border-color: #22c55e;
+  color: #bbf7d0;
+}
+
+.pipe-step.active {
+  background: #183a54;
+  border-color: #38bdf8;
+  color: #e0f2fe;
+  font-weight: 700;
+}
+
+/* Stacked Metrics Bar */
+.stacked-bar {
+  display: flex;
+  height: 10px;
+  width: 100%;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #0f1720;
+  border: 1px solid #2b3e50;
+  margin: 6px 0;
 }
 
 .data-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .data-table th, .data-table td {
   text-align: left;
-  padding: 5px 8px;
+  padding: 5px 7px;
   border-bottom: 1px solid #243647;
-  vertical-align: top;
+  vertical-align: middle;
 }
 
 .data-table th {
@@ -383,8 +588,14 @@ select, input, textarea {
 
 .drawer-columns {
   display: grid;
-  grid-template-columns: 1.4fr 1fr;
+  grid-template-columns: 1.45fr 1fr;
   gap: 12px;
+}
+
+.flow-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
 }
 
 .reason-box {
@@ -408,12 +619,12 @@ select, input, textarea {
 
 .progress-fill-op {
   height: 100%;
-  background: #22a06b;
+  background: #22c55e;
 }
 
 .progress-fill-fault {
   height: 100%;
-  background: #dc2626;
+  background: #ef4444;
 }
 
 .fatal-overlay {

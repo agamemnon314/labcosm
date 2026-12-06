@@ -17,8 +17,8 @@ use crate::lab::{
     WorkerState, evaluate_waiting_reasons, step_label_zh, try_reserve_all,
 };
 use crate::resources::{
-    MaterialLedger, ReservationIndex, ReservationOwner, ResourceRequest, Sample, SampleLocation,
-    SharedTool, SharedToolState,
+    MaterialLedger, ReservationIndex, ReservationOwner, ReservationTarget, ResourceRequest, Sample,
+    SampleLocation, SharedTool, SharedToolState,
 };
 use crate::scenario::{Scenario, ScenarioError, StationAvailability, StationKind, WorkCategory};
 use crate::snapshot::{
@@ -28,8 +28,8 @@ use crate::snapshot::{
 use crate::spatial::{GridMap, GridPos, WorkerMotion};
 use crate::time::SimTime;
 use crate::view::{
-    AuditEvent, AuditEventKind, MaterialView, OrderView, SampleView, StationView, ToolView,
-    WaitingKind, WaitingReason, WorkerView, WorldSummaryView, WorldView,
+    AuditEvent, AuditEventKind, MaterialView, OrderView, ReservationView, SampleView, StationView,
+    ToolView, WaitingKind, WaitingReason, WorkerView, WorldSummaryView, WorldView,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -1060,6 +1060,59 @@ impl World {
             })
             .collect();
 
+        let reservations = self
+            .reservations
+            .records
+            .values()
+            .map(|r| {
+                let (owner_kind, owner_id, worker_id) = match &r.owner {
+                    ReservationOwner::Assignment { id } => (
+                        "assignment".to_string(),
+                        id.to_string(),
+                        self.assignments.get(id).map(|a| a.worker_id.clone()),
+                    ),
+                    ReservationOwner::Operation { id } => (
+                        "operation".to_string(),
+                        id.to_string(),
+                        self.operations.get(id).and_then(|o| o.worker_id.clone()),
+                    ),
+                    ReservationOwner::OutputSample { id } => {
+                        ("output_sample".to_string(), id.to_string(), None)
+                    }
+                };
+                let (target_kind, target_id, qty) = match &r.target {
+                    ReservationTarget::Worker { worker_id } => {
+                        ("worker".to_string(), worker_id.to_string(), 1)
+                    }
+                    ReservationTarget::SamplePickup { sample_id } => {
+                        ("sample_pickup".to_string(), sample_id.to_string(), 1)
+                    }
+                    ReservationTarget::MaterialShelf { material_id, qty } => {
+                        ("material_shelf".to_string(), material_id.to_string(), *qty)
+                    }
+                    ReservationTarget::StationCapacity { station_id } => {
+                        ("station_capacity".to_string(), station_id.to_string(), 1)
+                    }
+                    ReservationTarget::StationClean { station_id } => {
+                        ("station_clean".to_string(), station_id.to_string(), 1)
+                    }
+                    ReservationTarget::SharedTool { tool_id } => {
+                        ("shared_tool".to_string(), tool_id.to_string(), 1)
+                    }
+                };
+                ReservationView {
+                    token: r.token,
+                    owner_kind,
+                    owner_id,
+                    worker_id,
+                    target_kind,
+                    target_id,
+                    qty,
+                    created_at_ms: r.created_at_ms,
+                }
+            })
+            .collect();
+
         let total_orders = orders.len();
         let in_progress_orders = total_orders.saturating_sub(completed_orders);
         let all_orders_completed = total_orders > 0 && completed_orders == total_orders;
@@ -1093,6 +1146,7 @@ impl World {
             orders,
             materials,
             tools,
+            reservations,
             waiting_reasons: all_reasons,
             recent_events: self.audit_log[recent_start..].to_vec(),
             summary: WorldSummaryView {

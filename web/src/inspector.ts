@@ -1,10 +1,12 @@
 import {
   formatSimTime,
   type OrderPriority,
+  type ReservationView,
+  type SelectedEntity,
   type SimCommand,
+  type StationMetricsView,
   type WorkCategory,
-  type WorldView,
-  type SelectedEntity
+  type WorldView
 } from "./world-client.js";
 
 const WORK_CATEGORIES: Array<{ key: WorkCategory; label: string }> = [
@@ -15,12 +17,67 @@ const WORK_CATEGORIES: Array<{ key: WorkCategory; label: string }> = [
   { key: "cleaning", label: "设备清洁" }
 ];
 
+const PIPELINE_NAMES = ["制备", "层析", "分析", "归档"];
+
 function esc(s: string): string {
   return s
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
+}
+
+function renderPipelineStepper(stageIndex: number, completed: boolean, totalStages: number): string {
+  const steps = Array.from({ length: totalStages }, (_, idx) => {
+    const label = totalStages === 4 ? (PIPELINE_NAMES[idx] ?? `S${idx + 1}`) : idx === totalStages - 1 ? "归档" : `S${idx + 1}`;
+    const cls = completed || idx < stageIndex ? "done" : idx === stageIndex ? "active" : "";
+    return `<div class="pipe-step ${cls}">${esc(label)}</div>`;
+  });
+  return `<div class="pipeline-stepper">${steps.join("")}</div>`;
+}
+
+function renderReservationList(resList: ReservationView[], title: string): string {
+  if (resList.length === 0) return "";
+  return `<div class="card">
+    <h4>${esc(title)} (${resList.length})</h4>
+    ${resList
+      .map(
+        (r) => `<div class="muted" style="margin-bottom:3px;">
+          <code>${esc(r.token)}</code> · <strong>${esc(r.owner_id)}</strong> → ${esc(r.target_kind)}: <code>${esc(r.target_id)}</code>${r.qty > 1 ? ` ×${r.qty}` : ""}
+        </div>`
+      )
+      .join("")}
+  </div>`;
+}
+
+function renderStationStackedBar(m: StationMetricsView): string {
+  const total =
+    m.reserved_ms +
+    m.manual_work_ms +
+    m.auto_run_ms +
+    m.output_blocked_ms +
+    m.dirty_wait_ms +
+    m.cleaning_ms +
+    m.faulted_ms;
+  if (total <= 0) {
+    return `<div class="stacked-bar" title="暂无累计占用"></div>`;
+  }
+  const segs: Array<{ val: number; color: string; label: string }> = [
+    { val: m.manual_work_ms, color: "#38bdf8", label: "人工" },
+    { val: m.auto_run_ms, color: "#22c55e", label: "自动" },
+    { val: m.output_blocked_ms, color: "#f59e0b", label: "满槽等待" },
+    { val: m.dirty_wait_ms, color: "#92400e", label: "待洁" },
+    { val: m.cleaning_ms, color: "#fde047", label: "清洁" },
+    { val: m.reserved_ms, color: "#6366f1", label: "预占" },
+    { val: m.faulted_ms, color: "#ef4444", label: "故障" }
+  ];
+  return `<div class="stacked-bar">${segs
+    .filter((s) => s.val > 0)
+    .map(
+      (s) =>
+        `<div style="width:${((s.val / total) * 100).toFixed(2)}%;background:${s.color};" title="${s.label}: ${s.val} ms"></div>`
+    )
+    .join("")}</div>`;
 }
 
 export function renderInspector(
@@ -34,16 +91,18 @@ export function renderInspector(
   if (!selected) {
     badgeEl.textContent = "未选中";
     badgeEl.className = "badge";
-    container.innerHTML = `<p class="muted">请在左侧地图点击任意样品圆标、人员、设备或清洁工具，或在下方抽屉选择实验订单。</p>
+    container.innerHTML = `<p class="muted">请在地图或顶部殖民者栏点击任意样品管、研究员、设备或清洁站。</p>
       <div class="card">
-        <h4>当前世界总览</h4>
+        <h4>实时调度总览 (RimWorld × Factorio)</h4>
         <div class="kv-grid">
-          <span class="k">场景</span><span>${esc(view.scenario_name_zh)}</span>
-          <span class="k">总订单</span><span>${view.summary.total_orders}（已完成 ${view.summary.completed_orders}，在制 ${view.summary.in_progress_orders}，阻塞 ${view.summary.blocked_orders}）</span>
+          <span class="k">当前场景</span><span>${esc(view.scenario_name_zh)}</span>
+          <span class="k">订单进度</span><span>${view.summary.completed_orders}/${view.summary.total_orders} 完成（在制 ${view.summary.in_progress_orders}，阻塞 ${view.summary.blocked_orders}）</span>
+          <span class="k">活跃预占</span><span>${view.reservations.length} 条原子 ReservationToken</span>
           <span class="k">实验室净稳</span><span>${view.summary.lab_settled_and_clean ? "是（全单归档且全设备已清洁）" : "否"}</span>
           <span class="k">已处理事件</span><span>${view.summary.events_processed_total}</span>
         </div>
-      </div>`;
+      </div>
+      ${renderReservationList(view.reservations.slice(0, 10), "当前活跃预占令牌")}`;
     return;
   }
 
@@ -55,6 +114,9 @@ export function renderInspector(
       return;
     }
     const ord = view.orders.find((o) => o.id === smp.order_id);
+    const res = view.reservations.filter(
+      (r) => r.target_id === smp.id || r.owner_id === smp.id
+    );
     badgeEl.textContent = "样品";
     badgeEl.className = "badge badge-wasm";
     container.innerHTML = `
@@ -62,17 +124,22 @@ export function renderInspector(
         <h3>样品 ${esc(smp.id)}</h3>
         <div class="kv-grid">
           <span class="k">所属订单</span><span>${esc(smp.order_code)} (${esc(smp.order_id)})</span>
-          <span class="k">当前位置</span><span>${esc(smp.location_zh)}</span>
-          <span class="k">位置类型</span><span>${esc(smp.location_kind)}</span>
-          <span class="k">当前工序</span><span>第 ${smp.current_stage_index + 1} 步 · ${esc(smp.current_stage_zh)}</span>
+          <span class="k">物理位置</span><span>${esc(smp.location_zh)}</span>
+          <span class="k">当前工序</span><span>${esc(smp.current_stage_zh)}</span>
         </div>
+        ${ord ? renderPipelineStepper(ord.current_stage_index, ord.completed, ord.total_stages) : ""}
         <div class="action-row">
           ${ord ? `<button class="btn btn-small" data-jump-kind="order" data-jump-id="${esc(ord.id)}">查看关联订单</button>` : ""}
-          ${smp.location_kind === "on_station" || smp.location_kind === "stored" || smp.location_kind === "archived"
-            ? `<button class="btn btn-small" data-jump-kind="station" data-jump-id="${esc(smp.holder_id)}">查看所在设备 (${esc(smp.holder_id)})</button>`
-            : `<button class="btn btn-small" data-jump-kind="worker" data-jump-id="${esc(smp.holder_id)}">查看携带人员 (${esc(smp.holder_id)})</button>`}
+          ${
+            smp.location_kind === "on_station" ||
+            smp.location_kind === "stored" ||
+            smp.location_kind === "archived"
+              ? `<button class="btn btn-small" data-jump-kind="station" data-jump-id="${esc(smp.holder_id)}">定位设备 (${esc(smp.holder_id)})</button>`
+              : `<button class="btn btn-small" data-jump-kind="worker" data-jump-id="${esc(smp.holder_id)}">定位携带人 (${esc(smp.holder_id)})</button>`
+          }
         </div>
       </div>
+      ${renderReservationList(res, "样品关联预占令牌")}
       ${ord && ord.waiting_reasons.length > 0 ? renderWaitingCards(ord.waiting_reasons) : ""}
     `;
   } else if (selected.kind === "station") {
@@ -87,8 +154,12 @@ export function renderInspector(
 
     const opPct =
       st.operation_total_ms && st.operation_remaining_ms !== null
-        ? Math.max(0, Math.min(100, Math.round((1 - st.operation_remaining_ms / st.operation_total_ms) * 100)))
+        ? Math.max(
+            0,
+            Math.min(100, Math.round((1 - st.operation_remaining_ms / st.operation_total_ms) * 100))
+          )
         : 0;
+    const res = view.reservations.filter((r) => r.target_id === st.id);
 
     container.innerHTML = `
       <div class="card">
@@ -96,13 +167,13 @@ export function renderInspector(
         <div class="kv-grid">
           <span class="k">启用状态</span><span>${esc(st.availability_zh)}</span>
           <span class="k">清洁状态</span><span>${esc(st.cleanliness_zh)}</span>
-          <span class="k">槽位占用</span><span>${esc(st.slot_zh)}</span>
-          <span class="k">入口坐标</span><span>(${st.entry_pos.x}, ${st.entry_pos.y})</span>
-          <span class="k">样品</span><span>${st.sample_id ? esc(st.sample_id) : "无"}</span>
-          <span class="k">当前预约</span><span>${st.reserved_by ? esc(st.reserved_by) : "无"}</span>
+          <span class="k">输出槽位</span><span>${esc(st.slot_zh)} ${st.kind === "prep" || st.kind === "chromatography" || st.kind === "analytics" ? (st.slot_kind === "output_ready" ? "[1/1 占满]" : "[0/1]") : ""}</span>
+          <span class="k">入口站位</span><span>(${st.entry_pos.x}, ${st.entry_pos.y})</span>
+          <span class="k">当前样品</span><span>${st.sample_id ? esc(st.sample_id) : "无"}</span>
+          <span class="k">占用主体</span><span>${st.reserved_by ? esc(st.reserved_by) : "无"}</span>
           ${st.archive_capacity !== null ? `<span class="k">归档容量</span><span>${st.archived_count} / ${st.archive_capacity}</span>` : ""}
         </div>
-        ${st.sample_id ? `<div class="action-row"><button class="btn btn-small" data-jump-kind="sample" data-jump-id="${esc(st.sample_id)}">选中槽内样品 ${esc(st.sample_id)}</button></div>` : ""}
+        ${st.sample_id ? `<div class="action-row"><button class="btn btn-small" data-jump-kind="sample" data-jump-id="${esc(st.sample_id)}">选中样品管 ${esc(st.sample_id)}</button></div>` : ""}
       </div>
 
       ${
@@ -134,30 +205,31 @@ export function renderInspector(
       ${
         st.kind === "prep" || st.kind === "chromatography" || st.kind === "analytics"
           ? `<div class="card">
-              <h4>设备干预控制</h4>
-              <div class="action-row">
+              <h4>RimWorld 指令面板 (Gizmos)</h4>
+              <div class="gizmo-grid">
                 ${
                   st.availability === "standby"
-                    ? `<button id="ins-enable-standby" class="btn btn-primary btn-small">启用备用设备</button>`
+                    ? `<button id="ins-enable-standby" class="gizmo-btn"><span class="gizmo-icon">⚡</span><span>启用备用设备</span></button>`
                     : st.availability === "active"
-                      ? `<button id="ins-toggle-station" data-active="false" class="btn btn-warn btn-small">停接新单 (Draining)</button>`
-                      : `<button id="ins-toggle-station" data-active="true" class="btn btn-primary btn-small">恢复运行 (Active)</button>`
+                      ? `<button id="ins-toggle-station" data-active="false" class="gizmo-btn gizmo-warn"><span class="gizmo-icon">⏸</span><span>停接新单<br/>(Draining)</span></button>`
+                      : `<button id="ins-toggle-station" data-active="true" class="gizmo-btn"><span class="gizmo-icon">▶</span><span>恢复运行<br/>(Active)</span></button>`
                 }
                 ${
                   st.faulted
-                    ? `<button id="ins-repair-station" class="btn btn-primary btn-small">立即手动修复</button>`
-                    : `<button id="ins-inject-fault-manual" class="btn btn-danger btn-small">注入故障 (手动待修)</button>
-                       <button id="ins-inject-fault-auto" class="btn btn-danger btn-small">注入故障 (30s 自修)</button>`
+                    ? `<button id="ins-repair-station" class="gizmo-btn"><span class="gizmo-icon">🔧</span><span>立即手动修复</span></button>`
+                    : `<button id="ins-inject-fault-manual" class="gizmo-btn gizmo-danger"><span class="gizmo-icon">⚠</span><span>注入故障<br/>(手动待修)</span></button>
+                       <button id="ins-inject-fault-auto" class="gizmo-btn gizmo-danger"><span class="gizmo-icon">⏱</span><span>注入故障<br/>(30s 自修)</span></button>`
                 }
               </div>
             </div>
             <div class="card">
-              <h4>设备占用分项统计 (ms)</h4>
+              <h4>设备时间利用分项 (ms)</h4>
+              ${renderStationStackedBar(st.metrics)}
               <div class="kv-grid">
                 <span class="k">预约占用</span><span>${st.metrics.reserved_ms}</span>
                 <span class="k">人工上机</span><span>${st.metrics.manual_work_ms}</span>
                 <span class="k">无人自动</span><span>${st.metrics.auto_run_ms}</span>
-                <span class="k">输出等待</span><span>${st.metrics.output_blocked_ms}</span>
+                <span class="k">满槽阻塞</span><span>${st.metrics.output_blocked_ms}</span>
                 <span class="k">待洁等待</span><span>${st.metrics.dirty_wait_ms}</span>
                 <span class="k">清洁占用</span><span>${st.metrics.cleaning_ms}</span>
                 <span class="k">故障停机</span><span>${st.metrics.faulted_ms}</span>
@@ -165,6 +237,7 @@ export function renderInspector(
             </div>`
           : ""
       }
+      ${renderReservationList(res, "设备当前预占令牌")}
     `;
   } else if (selected.kind === "worker") {
     const w = view.workers.find((x) => x.id === selected.id);
@@ -179,6 +252,7 @@ export function renderInspector(
     const mats = Object.entries(w.carried_materials)
       .map(([k, v]) => `${k}×${v}`)
       .join(", ");
+    const res = view.reservations.filter((r) => r.worker_id === w.id || r.target_id === w.id);
 
     container.innerHTML = `
       <div class="card">
@@ -186,16 +260,17 @@ export function renderInspector(
         <div class="kv-grid">
           <span class="k">接单状态</span><span>${w.active ? "正常接新任务" : "已停领新任务（当前任务安全收尾）"}</span>
           <span class="k">当前位置</span><span>(${w.pos.x}, ${w.pos.y})</span>
-          <span class="k">当前动作</span><span>${esc(w.step_zh ?? "空闲待命")}</span>
+          <span class="k">当前 Toil</span><span>${esc(w.step_zh ?? "空闲待命")}</span>
           <span class="k">携带样品</span><span>${w.carried_sample ? esc(w.carried_sample) : "无"}</span>
           <span class="k">携带耗材</span><span>${mats ? esc(mats) : "无"}</span>
           <span class="k">携带工具</span><span>${w.carried_tool ? esc(w.carried_tool) : "无"}</span>
         </div>
-        <div class="action-row">
-          <button id="ins-toggle-worker" data-active="${w.active ? "false" : "true"}" class="btn ${w.active ? "btn-warn" : "btn-primary"} btn-small">
-            ${w.active ? "停领新任务" : "恢复接领新任务"}
+        <div class="gizmo-grid">
+          <button id="ins-toggle-worker" data-active="${w.active ? "false" : "true"}" class="gizmo-btn ${w.active ? "gizmo-warn" : ""}">
+            <span class="gizmo-icon">${w.active ? "🛑" : "▶"}</span>
+            <span>${w.active ? "停领新任务" : "恢复接单"}</span>
           </button>
-          ${w.carried_sample ? `<button class="btn btn-small" data-jump-kind="sample" data-jump-id="${esc(w.carried_sample)}">查看携带样品</button>` : ""}
+          ${w.carried_sample ? `<button class="gizmo-btn" data-jump-kind="sample" data-jump-id="${esc(w.carried_sample)}"><span class="gizmo-icon">🧪</span><span>查看样品<br/>${esc(w.carried_sample)}</span></button>` : ""}
         </div>
       </div>
       <div class="card">
@@ -216,8 +291,9 @@ export function renderInspector(
           }).join("")}
         </div>
       </div>
+      ${renderReservationList(res, "人员持有预占 (Pre-Toil)")}
       <div class="card">
-        <h4>人员时间统计 (ms)</h4>
+        <h4>人员工时统计 (ms)</h4>
         <div class="kv-grid">
           <span class="k">空闲</span><span>${w.metrics.idle_ms}</span>
           <span class="k">行走搬运</span><span>${w.metrics.walking_ms}</span>
@@ -241,12 +317,13 @@ export function renderInspector(
         <h3>${esc(t.name_zh)} <small class="muted">(${esc(t.id)})</small></h3>
         <div class="kv-grid">
           <span class="k">当前状态</span><span>${esc(t.state_zh)}</span>
-          <span class="k">归属工具架</span><span>${esc(t.dock_station_id)}</span>
+          <span class="k">归属工位</span><span>${esc(t.dock_station_id)}</span>
           <span class="k">接受预约</span><span>${t.accepting_reservations ? "是" : "否（已借出仍可归还）"}</span>
         </div>
-        <div class="action-row">
-          <button id="ins-toggle-tool" data-accepting="${t.accepting_reservations ? "false" : "true"}" class="btn btn-small ${t.accepting_reservations ? "btn-warn" : "btn-primary"}">
-            ${t.accepting_reservations ? "暂停清洁工具新预约" : "恢复清洁工具预约"}
+        <div class="gizmo-grid">
+          <button id="ins-toggle-tool" data-accepting="${t.accepting_reservations ? "false" : "true"}" class="gizmo-btn ${t.accepting_reservations ? "gizmo-warn" : ""}">
+            <span class="gizmo-icon">${t.accepting_reservations ? "🔒" : "🔓"}</span>
+            <span>${t.accepting_reservations ? "暂停新预约" : "恢复预约"}</span>
           </button>
         </div>
       </div>
@@ -277,9 +354,10 @@ export function renderInspector(
             </select>
           </span>
         </div>
-        <div class="action-row">
-          <button class="btn btn-small" data-jump-kind="sample" data-jump-id="${esc(ord.sample_id)}">定位绑定样品 (${esc(ord.sample_id)})</button>
-          <button id="ins-cancel-order" class="btn btn-small btn-danger">尝试取消订单</button>
+        ${renderPipelineStepper(ord.current_stage_index, ord.completed, ord.total_stages)}
+        <div class="gizmo-grid">
+          <button class="gizmo-btn" data-jump-kind="sample" data-jump-id="${esc(ord.sample_id)}"><span class="gizmo-icon">🧪</span><span>定位样品<br/>${esc(ord.sample_id)}</span></button>
+          <button id="ins-cancel-order" class="gizmo-btn gizmo-danger"><span class="gizmo-icon">✖</span><span>尝试取消订单</span></button>
         </div>
       </div>
       ${ord.waiting_reasons.length > 0 ? renderWaitingCards(ord.waiting_reasons) : ""}
