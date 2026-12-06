@@ -1,6 +1,6 @@
 # PD Lab World v0.4
 
-基于离散事件仿真（DES）与 RimWorld / Factorio 机制启发的工艺开发（PD）实验室模拟世界。同一套 Rust 规则内核（`sim-core`）同时驱动无界面命令行（`sim-cli`）、外接智能体会话协议（`sim-cli agent-session`）与浏览器 WASM 客户端（`sim-wasm` + TypeScript/Canvas 2D）。
+基于离散事件仿真（DES）与 RimWorld / Factorio 机制启发的工艺开发（PD）实验室模拟世界。同一套 Rust 规则内核（`sim-core`）同时驱动**纯原生 Windows 桌面端（`crates/sim-desktop` → `pd-world.exe`，零浏览器 / 零 HTTP 服务器）**、无界面命令行（`sim-cli`）、外接智能体会话协议（`sim-cli agent-session`）与浏览器 WASM 客户端（`sim-wasm` + TypeScript/Canvas 2D）。
 
 > 工程规格与阶段验收计划保留在 [PD_LAB_RUST_CODEX_PLAN.md](PD_LAB_RUST_CODEX_PLAN.md) 与 [TASKS.md](TASKS.md)；RimWorld Clean-Room 架构映射见 [docs/research/rimworld-architecture-mapping.md](docs/research/rimworld-architecture-mapping.md)。
 
@@ -23,6 +23,7 @@
 ## 仓库结构
 
 - `crates/sim-core`：纯 Rust 确定性离散事件世界内核（整数模拟毫秒、不可重用 ID、纯 Rust SHA-256 canonical hash、4 邻接 BFS、原子多资源预占 `try_reserve_all`、物料守恒账本、房间围合拓扑与昼夜行为树、完整快照与分支对比）
+- `crates/sim-desktop`：纯原生 Windows 桌面可执行端（`pd-world.exe`，基于 `eframe/egui` `0.29.1` + OpenGL `glow` + Windows 系统字体 `Deng.ttf` / `msyh.ttc` / `simhei.ttf`），直接链接 `sim-core`（**零浏览器、零 WebView、零 HTTP 服务**），内置全部标准剧本、AI 演示日志、`saved_scenarios/` 本地持久化、Win32 原生文件对话框与 `--smoke-screenshot` 自动化截图验证。
 - `crates/sim-cli`：命令行校验、运行、命令重放、快照验证、分支比较与性能基准工具
 - `crates/sim-wasm`：`wasm-bindgen`（`=0.2.130`）薄绑定层（JSON 字符串边界 + JS 安全整数时间检查）
 - `web/`：TypeScript + Canvas 2D 全屏游戏式客户端（v0.4 默认以 Pure Policy 模式加载 `pd_campus_v3`，内置 `Policies` 策略面板、`Scenario Studio` 6 页签剧本工坊、`God Mode` 沙盒、以及 AI `CommandLogFile` 决策回放器，零 `<select>`、零 emoji、零远程请求）
@@ -40,6 +41,17 @@
 若工具安装在上级 `..\..\tools\pd-world`，请使用仓库内置包装脚本执行下述任意命令（如 `.\scripts\dev-run.cmd cargo test --workspace --locked`）。macOS / Linux 或系统全局已安装工具时直接运行对应命令即可。
 
 ## 快速验证、构建与运行
+
+### 0. 纯原生桌面版直连启动（零浏览器 / 零服务器 EXE）
+项目根目录可直接使用或重新构建独立 Windows 可执行文件 [`pd-world.exe`](pd-world.exe)：
+- **直接双击启动**：双击仓库根目录 `pd-world.exe`，直接打开 OpenGL 原生桌面窗口开玩（无需浏览器、无需 Python HTTP 服务、无需任何外置静态文件）。
+- **源码编译或直接运行 Release**：
+```bash
+cargo run --release -p sim-desktop --bin pd-world --locked
+# 或重新构建 Release 二进制：
+cargo build --release -p sim-desktop --bin pd-world --locked
+```
+- 所有内置标准剧本与 AI 演示决策轨迹均通过 `include_str!` 编译进可执行文件内；在向导中点击「存为本地剧本」会保存在 `saved_scenarios/`（已加入 `.gitignore`）。
 
 ### 1. 代码检查与测试
 ```bash

@@ -36,10 +36,11 @@
 
 ## 2. 最新全量构建与浏览器走查实测记录 (v0.4)
 
-1. **Rust 内核静态与单元测试**：
+1. **Rust 内核与纯原生桌面端静态与单元测试**：
    - `cargo fmt --all -- --check`：通过（退出码 0）
    - `cargo clippy --workspace --all-targets --locked -- -D warnings`：通过（0 警告）
-   - `cargo test --workspace --locked`：通过，共 25/25（`sim-core` 单元测试 2/2 + `acceptance_t01_t19` 17/17 + `acceptance_v03_t21_t23` 3/3 + `acceptance_v04_t24_t27` 3/3）
+   - `cargo test --workspace --locked`：通过，共 28/28（`sim-core` 单元测试 2/2 + `acceptance_t01_t19` 17/17 + `acceptance_v03_t21_t23` 3/3 + `acceptance_v04_t24_t27` 3/3 + `sim-desktop` 单元测试 3/3）
+   - `cargo build --release -p sim-desktop --bin pd-world --locked` + `pd-world.exe --smoke-screenshot`：通过（退出码 0），实机 OpenGL 渲染输出玩法主界面、三步立项向导与全屏实景 `蓝图测绘模式` 三张截图并完成视觉检查。
 2. **AI Agent JSON-Lines 会话与 WASM / E2E 对齐**：
    - `node scripts/demo-heuristic-agent.mjs`：通过，`pd_campus_v3` 完成 `8/8` 委托且 `tainted=false`（`t=2280000ms`，`sim-cli replay` 校验一致）
    - `npm --prefix web run check`、`npm --prefix web run build`：退出码 0

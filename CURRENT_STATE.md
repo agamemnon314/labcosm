@@ -13,9 +13,13 @@
    - [crates/sim-wasm/src/lib.rs](crates/sim-wasm/src/lib.rs)：暴露 `validate_scenario_json`、`apply_ui_command_json`、`legal_actions_json`、`export_scenario_json`。
 3. **RimWorld 原生三步剧本立项流 + 全屏实景蓝图测绘 + 游戏化 HUD**：
    - 新增 [web/src/scenario-preview.ts](web/src/scenario-preview.ts)、[web/src/blueprint-editor.ts](web/src/blueprint-editor.ts)，重写 [web/src/scenario-studio.ts](web/src/scenario-studio.ts) 实现真正的三步立项流（`剧本设定` `ScenPart` 部件栈 + `编辑模式` + `LabRenderer` 真实微缩预览 → `运行规程` 叙事者卡片 → `科研团队` 三栏配置与工种覆盖检查）与全屏实景主画布蓝图测绘模式；清理 `policies-drawer.ts` / `inspector.ts` / `architect.ts` / `controls.ts` 内全部英文开发调试字样与 `ms` 原始数值。
-4. **全套自动化与真机浏览器验收**：
-   - `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings`、`cargo test --workspace --locked`（25/25，含 `T01`–`T26`）、`node scripts/demo-heuristic-agent.mjs`、`npm --prefix web run check`、`build`、`test`（5/5，含 `T27`）、`test:e2e` 全部通过。
-   - `http://127.0.0.1:8000/` 在 `1440×900` 实机浏览器完成三步立项流（`Page 1`、`Page 2`、`Page 3` 2×12 作息网格）、全屏实景 `实地蓝图测绘`（含房间洁净度叠加、画布选中改配、工具坞切换）、`Policies` 条例配置、`God Mode` 增派与 `10×` 智能体回放验收（`0` 报错、`0` `<select>`、`0` `<textarea>`）。
+4. **纯原生 Windows 桌面端 `pd-world.exe`（`crates/sim-desktop`，零浏览器 / 零 HTTP 服务）**：
+   - 基于 `eframe/egui` `0.29.1` + OpenGL `glow` + Windows CJK 系统字体（`Deng.ttf` / `msyh.ttc` / `simhei.ttf`）与 Win32 文件对话框直接链接 `sim-core` 编译出独立 `pd-world.exe`（位于仓库根且已列入 `.gitignore`）。
+   - 完整实现 RimWorld 风格 HUD（资源读数、科研人员头像栏、4 页签检查器与 Gizmos、`AlertsStack`、`Policies/Architect/Work/Schedule/Bills/Flow/Saves/Log` 8 大功能抽屉、`Esc` 系统菜单）、3 步立项向导、`ScenPart` + 实时底图预览、全屏实景 `蓝图测绘模式` 及 `10×` AI 策略回放。
+5. **全套自动化与双端实机验收**：
+   - `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings`、`cargo test --workspace --locked`（28/28，含 `sim-core` 25/25 与 `sim-desktop` 3/3）、`node scripts/demo-heuristic-agent.mjs`、`npm --prefix web run check`、`build`、`test`（5/5，含 `T27`）、`test:e2e` 全部通过。
+   - 原生桌面端通过 `pd-world.exe --smoke-screenshot` 实机 OpenGL 渲染并视觉复核全部 3 张高清截图（玩法主界面、`1. 剧本设定` 向导、全屏实景 `蓝图测绘模式`）。
+   - Web 端 `http://127.0.0.1:8000/` 在 `1440×900` 实机浏览器完成三步立项流、`实地蓝图测绘`、`Policies`、`God Mode` 与 `10×` AI 回放验收。
 
 ## 后续工作（本轮之外）
 - 仓库根许可证（`LICENSE`）待项目负责人决策后补充；

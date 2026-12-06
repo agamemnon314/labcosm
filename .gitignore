@@ -3,6 +3,8 @@ node_modules/
 dist/
 web/pkg/
 artifacts/
+/pd-world.exe
+/saved_scenarios/
 .env
 .env.*
 !.env.example
