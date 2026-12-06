@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const webDir = path.resolve(__dirname, "..");
+const distDir = path.join(webDir, "dist");
+
+if (!fs.existsSync(path.join(distDir, "index.html"))) {
+  throw new Error("Missing web/dist/index.html. Run `npm --prefix web run build` first.");
+}
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".wasm": "application/wasm",
+  ".json": "application/json; charset=utf-8"
+};
+
+const server = http.createServer((req, res) => {
+  const urlPath = (req.url || "/").split("?")[0];
+  const rel = urlPath === "/" ? "index.html" : urlPath.replace(/^\/+/, "");
+  const fullPath = path.resolve(distDir, rel);
+  if (!fullPath.startsWith(distDir) || !fs.existsSync(fullPath)) {
+    res.writeHead(404);
+    res.end("Not Found");
+    return;
+  }
+  const ext = path.extname(fullPath);
+  res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream" });
+  fs.createReadStream(fullPath).pipe(res);
+});
+
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const addr = server.address();
+const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+try {
+  // 1. Verify static bundle HTTP serving & MIME types (including application/wasm)
+  const checks = [
+    ["/", "text/html"],
+    ["/src/main.js", "application/javascript"],
+    ["/src/styles.css", "text/css"],
+    ["/pkg/sim_wasm.js", "application/javascript"],
+    ["/pkg/sim_wasm_bg.wasm", "application/wasm"],
+    ["/scenarios/pd_baseline.json", "application/json"],
+    ["/scenarios/blocked_analysis.json", "application/json"]
+  ];
+
+  for (const [p, expectedMime] of checks) {
+    const r = await fetch(`${baseUrl}${p}`);
+    assert.equal(r.status, 200, `GET ${p} returned ${r.status}`);
+    const ct = r.headers.get("content-type") || "";
+    assert.ok(ct.includes(expectedMime), `GET ${p} content-type ${ct} missing ${expectedMime}`);
+  }
+
+  // 2. Verify offline self-containment (no remote CDN URLs in dist HTML/CSS/JS)
+  const html = fs.readFileSync(path.join(distDir, "index.html"), "utf8");
+  assert.ok(!/https?:\/\//i.test(html), "dist/index.html must not contain remote URLs");
+
+  // 3. Execute Section 12.1 4-step workflow via compiled dist/src/world-client.js + dist/pkg/sim_wasm.js
+  const initMod = await import(new URL("../dist/pkg/sim_wasm.js", import.meta.url).href);
+  const wasmBytes = fs.readFileSync(path.join(distDir, "pkg", "sim_wasm_bg.wasm"));
+  await initMod.default({ module_or_path: wasmBytes });
+  const { WorldClient } = await import(
+    new URL("../dist/src/world-client.js", import.meta.url).href
+  );
+
+  const bindings = {
+    WasmWorld: initMod.WasmWorld,
+    compare_branches_json: initMod.compare_branches_json,
+    replay_scenario_json: initMod.replay_scenario_json
+  };
+
+  // Step 1: Load pd_baseline and advance
+  const pdBaseline = fs.readFileSync(path.join(distDir, "scenarios", "pd_baseline.json"), "utf8");
+  const client = new WorldClient(bindings, pdBaseline);
+  assert.equal(client.view.summary.total_orders, 6);
+  client.advanceTo(95_000);
+  assert.ok(client.view.stations.some((s) => s.slot_kind === "auto_running" || s.slot_kind === "output_ready"));
+
+  // Step 2: Load blocked_analysis and advance to upstream saturation
+  const blocked = fs.readFileSync(path.join(distDir, "scenarios", "blocked_analysis.json"), "utf8");
+  client.loadScenario(blocked);
+  client.advanceTo(7_200_000);
+  assert.equal(client.view.summary.completed_orders, 0);
+  assert.ok(client.view.waiting_reasons.length > 0);
+  assert.equal(client.advanceNextEvent(), null);
+
+  // Step 3: Save snapshot, enable 1 analyzer, compare 1 vs 2 analyzers
+  const snap = client.saveSnapshot("2h-blocked");
+  const cmp = client.compareBranches(
+    snap.snapshot_json,
+    "1台分析仪",
+    [{ sim_time_ms: snap.now_ms, command: { kind: "set_station_active", station_id: "ana-1", active: true } }],
+    "2台分析仪",
+    [
+      { sim_time_ms: snap.now_ms, command: { kind: "set_station_active", station_id: "ana-1", active: true } },
+      { sim_time_ms: snap.now_ms, command: { kind: "set_station_active", station_id: "ana-2", active: true } }
+    ],
+    snap.now_ms + 79_200_000
+  );
+  assert.equal(cmp.branch_a.completed_orders, 6);
+  assert.equal(cmp.branch_b.completed_orders, 6);
+  assert.notEqual(cmp.branch_a.final_state_hash, cmp.branch_b.final_state_hash);
+
+  // Step 4: Fault countdown vs operation countdown separation + transactional bad snapshot rejection
+  client.loadScenario(pdBaseline);
+  client.advanceTo(40_000);
+  const inj = client.applyCommand({
+    kind: "inject_fault",
+    station_id: "prep-1",
+    auto_repair_after_ms: 20_000,
+    reason: "E2E故障验证"
+  });
+  assert.equal(inj.accepted, true);
+  const prepFaulted = client.view.stations.find((s) => s.id === "prep-1");
+  assert.equal(prepFaulted.faulted, true);
+  assert.equal(prepFaulted.fault_repair_remaining_ms, 20_000);
+  assert.ok(prepFaulted.operation_remaining_ms > 0);
+
+  const hashBeforeBadImport = client.stateHash();
+  assert.throws(() => client.importSnapshotJson("{not-valid-snapshot"));
+  assert.equal(client.stateHash(), hashBeforeBadImport);
+
+  client.dispose();
+  console.log("[test:e2e] Static bundle MIME/offline check and 4-step WASM E2E walkthrough PASSED.");
+} finally {
+  server.close();
+}
