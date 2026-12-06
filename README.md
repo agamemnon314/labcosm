@@ -10,7 +10,7 @@
   - 默认以**纯净运营模式（`AuthorityLevel::AgentPolicy`）**开局，人类与外部 AI 智能体处于 100% 同等动作权限集合（`LegalActionSpace`），局内默认隐藏作弊型 `Architect` 建造与 `[GOD]` 故障注入/瞬时拆改控件；
   - 仅在菜单显式打开 **God Mode（`SetGodMode`）** 时才解锁 `[GOD] 建造 Architect`、空投物料（`DirectorGrantMaterial`）、增派/移除人员（`SpawnWorker`/`RemoveWorker`）、故障注入与导出再创作，并打上不可擦除的 `god_mode_tainted` 标记。
 - **声明式常驻策略 + Storyteller 预定突发事件流**（`crates/sim-core/src/policy.rs`）：支持自动安全库存请购（含可选到货提前期 `procurement_lead_time_ms` / `MaterialDelivered`）、工序积压备用机自动启停（`BacklogStandbyRule`）、脏台清洁提权（`DirtyCleaningBoostRule`）与可编排剧本事件流（`ScheduledIncidentDef`）。
-- **全屏可视化剧本工坊 `Scenario Studio`**（[web/src/scenario-studio.ts](web/src/scenario-studio.ts)）：对照 RimWorld `Page_ScenarioEditor`，提供 6 页签地图/设备/人物/物料/配方/事件流编辑器，实时调用 `sim-wasm::validate_scenario_json` 校验连通性与配方闭环并直接开局，支持从局内 `export_as_scenario` 导出至工坊二次修改。
+- **RimWorld 原生三步剧本立项流 + 全屏实景蓝图测绘**（[web/src/scenario-studio.ts](web/src/scenario-studio.ts)、[web/src/blueprint-editor.ts](web/src/blueprint-editor.ts)）：按 `Page_SelectScenario / Page_ScenarioEditor`（`Listing_ScenEdit` `ScenPart` 模块卡 + `编辑模式` + `FloatMenu` + 实时 `LabRenderer` 缩略预览） → `Page_SelectStoryteller`（4 组运行规程与交期预设） → `Page_ConfigureStartingPawns`（三栏团员编制、24h 排班与团队工种覆盖检查）顺序立项；支持一键进入全屏主画布进行建筑与设备实时测绘校验，全程无开发者字段或 `<select>` 控件。
 - **同源人机智能体协议与浏览器 AI 观战回放**（`crates/sim-cli/src/main.rs`、`web/src/agent-replay.ts`）：新增 `sim-cli agent-session` JSON-Lines 交互模式（`observe` / `legal_actions` / `act` / `step_next_event` / `step_until` / `fork_rollout` / `export_log`），附带可跑通 `pd_campus_v3` `8/8` 委托的启发式策略演示脚本 `scripts/demo-heuristic-agent.mjs` 与浏览器内 **AI Demo 回放（10×）**。
 
 ## v0.3 基础核心特性（保留并 100% 兼容 v0.2）

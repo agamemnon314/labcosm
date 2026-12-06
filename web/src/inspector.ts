@@ -1,4 +1,5 @@
 import { svgIcon } from "./icons.js";
+import { formatAssignmentLabelZh, formatDurationHumanZh } from "./scenario-preview.js";
 import {
   formatSimTime,
   type OrderPriority,
@@ -453,7 +454,7 @@ export function renderInspector(
             <span class="k">输出槽位</span><span>${esc(st.slot_zh)}${PROCESS_STATION_KINDS.has(st.kind) ? (st.slot_kind === "output_ready" ? " [1/1]" : " [0/1]") : ""}</span>
             <span class="k">入口站位</span><span class="mono">(${st.entry_pos.x}, ${st.entry_pos.y})</span>
             <span class="k">当前样品</span><span class="mono">${st.sample_id ? esc(st.sample_id) : "无"}</span>
-            <span class="k">占用主体</span><span class="mono">${st.reserved_by ? esc(st.reserved_by) : "无"}</span>
+            <span class="k">占用主体</span><span>${esc(formatAssignmentLabelZh(st.reserved_by))}</span>
             ${st.archive_capacity !== null ? `<span class="k">归档容量</span><span class="mono">${st.archived_count} / ${st.archive_capacity}</span>` : ""}
             ${st.facility_capacity !== null ? `<span class="k">设施席位</span><span class="mono">${st.facility_occupants.length} / ${st.facility_capacity}</span>` : ""}
           </div>
@@ -461,9 +462,9 @@ export function renderInspector(
         ${
           st.operation_id
             ? `<div class="rw-section">
-                <div class="rw-section-heading">工序 / 清洁进度 (${esc(st.operation_id)})</div>
+                <div class="rw-section-heading">当前工序 / 洗消进度</div>
                 <div class="kv-grid">
-                  <span class="k">剩余时间</span><span class="mono"><strong>${st.operation_remaining_ms ?? 0} ms</strong> / ${st.operation_total_ms ?? 0} ms</span>
+                  <span class="k">剩余耗时</span><span class="mono"><strong>${formatDurationHumanZh(st.operation_remaining_ms ?? 0)}</strong> / ${formatDurationHumanZh(st.operation_total_ms ?? 0)}</span>
                 </div>
                 <div class="progress-track"><div class="progress-fill-op" style="width:${opPct}%"></div></div>
               </div>`
@@ -473,10 +474,10 @@ export function renderInspector(
           st.faulted
             ? `<div class="rw-section">
                 <div class="fault-box">
-                  <strong>设备故障停机（工序与维修计时独立）</strong>
+                  <strong>设备故障停机（工序进度已挂起）</strong>
                   <div class="kv-grid" style="margin-top:4px;">
-                    <span class="k">原因</span><span>${esc(st.fault_reason_zh ?? "未知")}</span>
-                    <span class="k">维修剩余</span><span class="mono">${st.fault_repair_remaining_ms !== null ? `${st.fault_repair_remaining_ms} ms` : "需手动修复"}</span>
+                    <span class="k">故障原因</span><span>${esc(st.fault_reason_zh ?? "未知")}</span>
+                    <span class="k">恢复方式</span><span class="mono">${st.fault_repair_remaining_ms !== null ? `剩余 ${formatDurationHumanZh(st.fault_repair_remaining_ms)}` : "需手动修复"}</span>
                   </div>
                   <div class="progress-track"><div class="progress-fill-fault" style="width:100%"></div></div>
                 </div>
@@ -505,17 +506,17 @@ export function renderInspector(
 
       if (view.god_mode) {
         gizmosHtml += st.faulted
-          ? `<button id="ins-repair-station" class="gizmo-btn gizmo-active" type="button" title="[GOD] 立即修复故障">
+          ? `<button id="ins-repair-station" class="gizmo-btn gizmo-active" type="button" title="立即修复故障">
               <span class="gizmo-icon">${svgIcon("wrench", 22)}</span>
-              <span class="gizmo-label">[GOD]<br/>手动修复</span>
+              <span class="gizmo-label">手动修复</span>
             </button>`
-          : `<button id="ins-inject-fault-manual" class="gizmo-btn gizmo-danger" type="button" title="[GOD] 注入手动故障">
+          : `<button id="ins-inject-fault-manual" class="gizmo-btn gizmo-danger" type="button" title="模拟手动故障">
               <span class="gizmo-icon">${svgIcon("alert", 22)}</span>
-              <span class="gizmo-label">[GOD]<br/>注入故障</span>
+              <span class="gizmo-label">触发故障</span>
             </button>
-            <button id="ins-inject-fault-auto" class="gizmo-btn gizmo-danger" type="button" title="[GOD] 注入30s自修故障">
+            <button id="ins-inject-fault-auto" class="gizmo-btn gizmo-danger" type="button" title="模拟30秒自修故障">
               <span class="gizmo-icon">${svgIcon("timer", 22)}</span>
-              <span class="gizmo-label">[GOD]<br/>30s自修故障</span>
+              <span class="gizmo-label">30s故障</span>
             </button>`;
       }
     } else if (st.kind === "storage" && view.materials[0]) {
@@ -527,9 +528,9 @@ export function renderInspector(
     }
 
     if (view.god_mode && REMOVABLE_STATION_KINDS.has(st.kind)) {
-      gizmosHtml += `<button id="ins-demolish-station" class="gizmo-btn gizmo-danger" type="button" title="[GOD] 立即拆除设备">
+      gizmosHtml += `<button id="ins-demolish-station" class="gizmo-btn gizmo-danger" type="button" title="立即拆除设备">
         <span class="gizmo-icon">${svgIcon("demolish", 22)}</span>
-        <span class="gizmo-label">[GOD]<br/>拆除设备</span>
+        <span class="gizmo-label">拆除设备</span>
       </button>`;
     }
 
@@ -658,9 +659,9 @@ export function renderInspector(
       }
       ${
         canRemoveWorker
-          ? `<button id="ins-remove-worker" class="gizmo-btn gizmo-danger" type="button" title="[GOD] 移除该研究员">
+          ? `<button id="ins-remove-worker" class="gizmo-btn gizmo-danger" type="button" title="移除该研究员">
               <span class="gizmo-icon">${svgIcon("demolish", 22)}</span>
-              <span class="gizmo-label">[GOD]<br/>移除人员</span>
+              <span class="gizmo-label">调离人员</span>
             </button>`
           : ""
       }

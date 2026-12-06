@@ -5,6 +5,7 @@ import {
   nextOrientation,
   type ArchitectState
 } from "./architect.js";
+import { BlueprintEditorController } from "./blueprint-editor.js";
 import { renderDrawer, type DrawerKind } from "./controls.js";
 import { renderColonistPortraitSvg, svgIcon, type GameIconName } from "./icons.js";
 import { renderInspector, type InspectorTab } from "./inspector.js";
@@ -18,6 +19,7 @@ import {
   type BranchComparisonReport,
   type CommandLogFile,
   type GridPos,
+  type ScenarioData,
   type SelectedEntity,
   type SimCommand,
   type TileKind,
@@ -253,6 +255,7 @@ async function bootstrap(): Promise<void> {
   const btnCloseGameMenu = getEl("btn-close-game-menu");
   const btnResumeGame = getEl("btn-resume-game");
   const btnOpenScenarioStudio = getEl("btn-open-scenario-studio");
+  const btnOpenBlueprintEditor = getEl("btn-open-blueprint-editor");
   const btnToggleGodMode = getEl("btn-toggle-god-mode");
   const btnWatchAiDemo = getEl("btn-watch-ai-demo");
   const btnMenuOpenSaves = getEl("btn-menu-open-saves");
@@ -263,7 +266,13 @@ async function bootstrap(): Promise<void> {
   const agentReplayBanner = getEl("agent-replay-banner");
   const agentReplayStatus = getEl("agent-replay-status");
   const btnStopAgentReplay = getEl("btn-stop-agent-replay");
+  const blueprintEditorHud = getEl("blueprint-editor-hud");
   const scenarioStudioOverlay = getEl("scenario-studio-overlay");
+  const resourceReadout = getEl("resource-readout");
+  const colonistBarWrap = getEl("colonist-bar-wrap");
+  const hudBottomLeft = getEl("hud-bottom-left");
+  const hudBottomRight = getEl("hud-bottom-right");
+  const drawerBar = getEl("drawer-bar");
   const colonistBar = getEl("colonist-bar");
   const alertsStack = getEl("alerts-stack");
   const clockDisplay = getEl("clock-display");
@@ -418,6 +427,22 @@ async function bootstrap(): Promise<void> {
     menuScenarioHash.textContent = `scenario: ${v.scenario_hash.slice(0, 14)}…`;
     menuScenarioHash.title = v.scenario_hash;
 
+    const bpActive = blueprintEditor.active;
+    resourceReadout.classList.toggle("hidden", bpActive);
+    colonistBarWrap.classList.toggle("hidden", bpActive);
+    hudBottomLeft.classList.toggle("hidden", bpActive);
+    alertsStack.classList.toggle("hidden", bpActive);
+    hudBottomRight.classList.toggle("hidden", bpActive);
+    drawerBar.classList.toggle("hidden", bpActive);
+    if (bpActive) {
+      drawerPanel.classList.add("hidden");
+      gameMenuOverlay.classList.add("hidden");
+      godModeBanner.classList.add("hidden");
+      agentReplayBanner.classList.add("hidden");
+      pauseVignette.classList.add("hidden");
+      return;
+    }
+
     gameMenuOverlay.classList.toggle("hidden", !gameMenuOpen);
     btnGameMenu.classList.toggle("active-toggle", gameMenuOpen);
     godModeBanner.classList.toggle("hidden", !v.god_mode);
@@ -429,8 +454,8 @@ async function bootstrap(): Promise<void> {
       renderer.dragStartTile = null;
     }
     btnToggleGodMode.textContent = v.god_mode
-      ? "退出上帝模式 (God Mode 开启中)"
-      : "开启上帝模式 (God Mode)";
+      ? "退出开发者模式 (开启中)"
+      : "开启开发者模式";
     btnToggleGodMode.classList.toggle("rw-btn-danger", v.god_mode);
 
     agentReplayBanner.classList.toggle("hidden", !agentReplay.active);
@@ -638,25 +663,82 @@ async function bootstrap(): Promise<void> {
     activeDrawer = null;
     architectState.activeTool = null;
     renderer.architectTool = null;
+    renderer.blueprintDiagnostics = [];
     renderer.highlightedKind = null;
     renderer.centerMap(view);
     showBanner(`已加载场景「${view.scenario_name_zh}」`);
     syncDomPanels();
   };
 
+  const tryValidView = (json: string): WorldView | null => {
+    try {
+      const tmp = new bindings.WasmWorld(json);
+      const v = JSON.parse(tmp.view_json()) as WorldView;
+      tmp.free();
+      return v;
+    } catch {
+      return null;
+    }
+  };
+
+  let openedBlueprintFromMenu = false;
+  let returnToStudioPage: "scenario" | "pawns" = "scenario";
+
+  const blueprintEditor = new BlueprintEditorController(blueprintEditorHud, renderer, {
+    validateFn: (json) => client.validateScenarioJson(json),
+    tryValidView,
+    onSaveAndReturn: (updated) => {
+      blueprintEditor.close();
+      if (openedBlueprintFromMenu) {
+        studio.open(JSON.stringify(updated, null, 2), returnToStudioPage);
+      } else {
+        studio.returnFromBlueprint(updated, returnToStudioPage);
+      }
+      syncDomPanels();
+      showBanner("蓝图修改已保存至当前立项草稿。");
+    },
+    onLaunchDirect: (updated) => {
+      blueprintEditor.close();
+      applyLoadedScenarioRaw(JSON.stringify(updated, null, 2));
+    },
+    onCancel: () => {
+      blueprintEditor.close();
+      if (openedBlueprintFromMenu) {
+        gameMenuOpen = true;
+      } else {
+        const draft = studio.getDraft() ?? (JSON.parse(currentScenarioJson) as ScenarioData);
+        studio.returnFromBlueprint(draft, returnToStudioPage);
+      }
+      syncDomPanels();
+    },
+    onNotify: showBanner
+  });
+
   const studio = new ScenarioStudio(
     scenarioStudioOverlay,
     (json) => client.validateScenarioJson(json),
-    (launchedJson) => {
+    tryValidView,
+    (launchedJson, startInGodMode) => {
       try {
         applyLoadedScenarioRaw(launchedJson);
+        if (startInGodMode) {
+          handleCommand({ kind: "set_god_mode", enabled: true });
+        }
       } catch (err) {
         showBanner(`启动自定义剧本失败：${String(err)}`, true);
       }
     },
+    (draft, focusWorkerIdx) => {
+      openedBlueprintFromMenu = false;
+      returnToStudioPage = focusWorkerIdx !== undefined ? "pawns" : "scenario";
+      blueprintEditor.open(draft, focusWorkerIdx);
+      syncDomPanels();
+    },
+    fetchScenarioJson,
     () => {
       syncDomPanels();
-    }
+    },
+    showBanner
   );
 
   const loadScenarioById = async (id: string): Promise<void> => {
@@ -741,6 +823,15 @@ async function bootstrap(): Promise<void> {
     syncDomPanels();
   });
 
+  btnOpenBlueprintEditor.addEventListener("click", () => {
+    gameMenuOpen = false;
+    openedBlueprintFromMenu = true;
+    returnToStudioPage = "scenario";
+    const parsed = JSON.parse(currentScenarioJson) as ScenarioData;
+    blueprintEditor.open(parsed);
+    syncDomPanels();
+  });
+
   btnToggleGodMode.addEventListener("click", () => {
     gameMenuOpen = false;
     handleCommand({ kind: "set_god_mode", enabled: !client.view.god_mode });
@@ -753,11 +844,11 @@ async function bootstrap(): Promise<void> {
   btnExportGodScenario.addEventListener("click", () => {
     const exported = client.exportCurrentScenarioJson(
       `${client.view.scenario_id}_edited`,
-      `${client.view.scenario_name_zh} (改装)`
+      `${client.view.scenario_name_zh}（自建改装）`
     );
     studio.open(exported);
     syncDomPanels();
-    showBanner("已将当前地图布局与配置导出至剧本工坊！");
+    showBanner("已将当前布局与配置导入剧本立项草稿。");
   });
 
   btnWatchAiDemo.addEventListener("click", () => {
@@ -888,14 +979,21 @@ async function bootstrap(): Promise<void> {
     } else if (ev.key === "]" || ev.key === "Tab") {
       ev.preventDefault();
       cycleWorker(1);
-    } else if ((ev.key === "r" || ev.key === "R") && (architectState.activeTool || activeDrawer === "architect")) {
-      architectState.orientation = nextOrientation(architectState.orientation);
-      renderer.architectOrientation = architectState.orientation;
-      syncDomPanels();
+    } else if ((ev.key === "r" || ev.key === "R") && (blueprintEditor.active || architectState.activeTool || activeDrawer === "architect")) {
+      if (blueprintEditor.active) {
+        blueprintEditor.rotateOrientation();
+      } else {
+        architectState.orientation = nextOrientation(architectState.orientation);
+        renderer.architectOrientation = architectState.orientation;
+        syncDomPanels();
+      }
     } else if (ev.key === "Home") {
-      renderer.centerMap(client.view);
+      renderer.centerMap(blueprintEditor.active && blueprintEditor.previewView ? blueprintEditor.previewView : client.view);
     } else if (ev.key === "Escape") {
-      if (studio.isOpen()) {
+      if (blueprintEditor.active) {
+        blueprintEditor.handleEscape();
+        syncDomPanels();
+      } else if (studio.isOpen()) {
         studio.close();
         syncDomPanels();
       } else if (gameMenuOpen) {
@@ -928,6 +1026,10 @@ async function bootstrap(): Promise<void> {
   let lastClientY = 0;
 
   canvas.addEventListener("contextmenu", (ev) => {
+    if (blueprintEditor.active && blueprintEditor.cancelActiveTool()) {
+      ev.preventDefault();
+      return;
+    }
     if (architectState.activeTool) {
       ev.preventDefault();
       architectState.activeTool = null;
@@ -938,6 +1040,13 @@ async function bootstrap(): Promise<void> {
   });
 
   canvas.addEventListener("mousedown", (ev) => {
+    const activeView = blueprintEditor.active && blueprintEditor.previewView ? blueprintEditor.previewView : client.view;
+    if (ev.button === 0 && blueprintEditor.active && blueprintEditor.isPaintingMode()) {
+      const rect = canvas.getBoundingClientRect();
+      const tile = renderer.screenToTile(ev.clientX - rect.left, ev.clientY - rect.top, activeView);
+      if (blueprintEditor.handleCanvasMouseDown(tile)) return;
+      return;
+    }
     if (ev.button === 0 && architectState.activeTool) {
       const rect = canvas.getBoundingClientRect();
       const tile = renderer.screenToTile(ev.clientX - rect.left, ev.clientY - rect.top, client.view);
@@ -959,13 +1068,17 @@ async function bootstrap(): Promise<void> {
   });
 
   window.addEventListener("mousemove", (ev) => {
+    const activeView = blueprintEditor.active && blueprintEditor.previewView ? blueprintEditor.previewView : client.view;
     const rect = canvas.getBoundingClientRect();
     if (ev.target === canvas) {
       const cx = ev.clientX - rect.left;
       const cy = ev.clientY - rect.top;
-      renderer.hoverTile = renderer.screenToTile(cx, cy, client.view);
-      renderer.hoverEntity = architectState.activeTool ? null : renderer.hitTest(cx, cy);
-      updateHoverReadout();
+      renderer.hoverTile = renderer.screenToTile(cx, cy, activeView);
+      renderer.hoverEntity =
+        (blueprintEditor.active && blueprintEditor.isPaintingMode()) || architectState.activeTool
+          ? null
+          : renderer.hitTest(cx, cy);
+      if (!blueprintEditor.active) updateHoverReadout();
     }
     if (!dragging) return;
     const dx = ev.clientX - lastClientX;
@@ -978,6 +1091,13 @@ async function bootstrap(): Promise<void> {
   });
 
   window.addEventListener("mouseup", (ev) => {
+    if (ev.button === 0 && blueprintEditor.active && blueprintEditor.isPaintingMode() && ev.target === canvas) {
+      const activeView = blueprintEditor.previewView ?? client.view;
+      const rect = canvas.getBoundingClientRect();
+      const tile = renderer.screenToTile(ev.clientX - rect.left, ev.clientY - rect.top, activeView);
+      blueprintEditor.handleCanvasClickOrDrop(tile, null);
+      return;
+    }
     if (ev.button === 0 && architectState.activeTool && ev.target === canvas) {
       const rect = canvas.getBoundingClientRect();
       const tile = renderer.screenToTile(ev.clientX - rect.left, ev.clientY - rect.top, client.view);
@@ -1028,7 +1148,15 @@ async function bootstrap(): Promise<void> {
     dragging = false;
     if (!dragMoved && ev.target === canvas) {
       const rect = canvas.getBoundingClientRect();
-      const hit = renderer.hitTest(ev.clientX - rect.left, ev.clientY - rect.top);
+      const cx = ev.clientX - rect.left;
+      const cy = ev.clientY - rect.top;
+      const hit = renderer.hitTest(cx, cy);
+      if (blueprintEditor.active) {
+        const activeView = blueprintEditor.previewView ?? client.view;
+        const tile = renderer.screenToTile(cx, cy, activeView);
+        blueprintEditor.handleCanvasClickOrDrop(tile, hit);
+        return;
+      }
       if (!hit) renderer.highlightedKind = null;
       selectEntity(hit);
     }
@@ -1073,7 +1201,13 @@ async function bootstrap(): Promise<void> {
     const dtWall = Math.min(100, Math.max(0, wallNow - lastWallTime));
     lastWallTime = wallNow;
 
-    if (client.speedMultiplier > 0) {
+    if (blueprintEditor.active && blueprintEditor.previewView) {
+      renderer.render(blueprintEditor.previewView, blueprintEditor.selected, 0);
+      requestAnimationFrame(frame);
+      return;
+    }
+
+    if (!studio.isOpen() && client.speedMultiplier > 0) {
       const simDelta = dtWall * client.speedMultiplier * 4;
       pendingSimAdvanceMs += simDelta;
       if (pendingSimAdvanceMs >= 40) {

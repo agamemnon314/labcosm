@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PD Lab World v0.4 — RimWorld × Biopharma PD Lab 仿真</title>
+  <title>PD Lab World — 生物医药研发实验室仿真</title>
   <link rel="stylesheet" href="./src/styles.css" />
 </head>
 <body>
@@ -36,17 +36,17 @@
       <div id="colonist-bar" class="colonist-bar" aria-label="研究员实时队列"></div>
     </div>
 
-    <!-- 顶部中央：上帝模式横幅 / AI 回放横幅 -->
+    <!-- 顶部中央：开发者模式 / 自动回放状态栏 -->
     <div id="god-mode-banner" class="god-mode-banner hidden" role="status">
-      <span class="rw-chip rw-chip-warn">GOD MODE</span>
-      <span>导演沙盒已开启（本局已标记 god_mode_tainted）</span>
-      <button id="btn-export-god-scenario" class="rw-btn" type="button">导出到剧本工坊</button>
-      <button id="btn-exit-god-mode" class="rw-btn rw-btn-danger" type="button">退出上帝模式</button>
+      <span class="rw-chip rw-chip-warn">开发者模式</span>
+      <span>已开启即时扩建、人员增派与故障测试（沙盒演练）</span>
+      <button id="btn-export-god-scenario" class="rw-btn" type="button">转为剧本草稿</button>
+      <button id="btn-exit-god-mode" class="rw-btn rw-btn-danger" type="button">退出开发者模式</button>
     </div>
 
     <div id="agent-replay-banner" class="agent-replay-banner hidden" role="status">
-      <span class="rw-chip rw-chip-ok">AI REPLAY</span>
-      <span id="agent-replay-status">正在重放 AI 策略轨迹...</span>
+      <span class="rw-chip rw-chip-ok">策略回放</span>
+      <span id="agent-replay-status">正在重放自动运营策略轨迹...</span>
       <button id="btn-stop-agent-replay" class="rw-btn rw-btn-warn" type="button">停止回放</button>
     </div>
 
@@ -129,7 +129,7 @@
     <footer id="drawer-bar" class="rw-main-tabbar">
       <nav class="rw-main-tabs" aria-label="主管理标签栏">
         <button class="rw-main-tab drawer-tab" data-drawer="policies" type="button">策略 Policies</button>
-        <button class="rw-main-tab drawer-tab hidden" data-drawer="architect" type="button">[GOD] 建造 Architect</button>
+        <button class="rw-main-tab drawer-tab hidden" data-drawer="architect" type="button">建造 Architect</button>
         <button class="rw-main-tab drawer-tab" data-drawer="workers" type="button">工作 Work</button>
         <button class="rw-main-tab drawer-tab" data-drawer="schedule" type="button">日程 Schedule</button>
         <button class="rw-main-tab drawer-tab" data-drawer="orders" type="button">委托 Bills</button>
@@ -157,27 +157,28 @@
       <div class="game-menu-body">
         <div class="game-menu-actions god-menu-grid">
           <button id="btn-resume-game" class="rw-btn rw-btn-primary" type="button">继续实验 (Esc)</button>
-          <button id="btn-open-scenario-studio" class="rw-btn" type="button">剧本工坊 Studio</button>
-          <button id="btn-toggle-god-mode" class="rw-btn" type="button">开启上帝模式 (God Mode)</button>
-          <button id="btn-watch-ai-demo" class="rw-btn" type="button">观战 AI 运营回放</button>
+          <button id="btn-open-scenario-studio" class="rw-btn" type="button">新建 / 编辑剧本</button>
+          <button id="btn-open-blueprint-editor" class="rw-btn" type="button">实地蓝图测绘</button>
+          <button id="btn-toggle-god-mode" class="rw-btn" type="button">开启开发者模式</button>
+          <button id="btn-watch-ai-demo" class="rw-btn" type="button">观战智能体回放</button>
           <button id="btn-menu-open-saves" class="rw-btn" type="button">存档与分支推演</button>
           <button id="btn-menu-center-map" class="rw-btn" type="button">居中复位视角</button>
         </div>
 
         <div class="rw-section">
-          <div class="rw-section-heading">实验剧本选择 (Select Scenario)</div>
+          <div class="rw-section-heading">选择实验剧本 (Select Scenario)</div>
           <div class="scenario-card-list">
             <button class="scenario-card" data-load-scenario="pd_campus_v3" type="button">
               <div class="scenario-card-head">
                 <span class="scenario-card-title">生物医药研发园区</span>
-                <span class="rw-chip rw-chip-ok">v0.3 完整园区</span>
+                <span class="rw-chip rw-chip-ok">标准完整园区</span>
               </div>
               <div class="scenario-card-desc">42×24 完整园区 · 5名研究员跨班次考勤与生理需求 · 6步单抗工艺 · 东侧扩建区</div>
             </button>
             <button class="scenario-card" data-load-scenario="pd_baseline" type="button">
               <div class="scenario-card-head">
                 <span class="scenario-card-title">标准 PD 工艺室</span>
-                <span class="rw-chip">v0.2 经典布局</span>
+                <span class="rw-chip">经典六室布局</span>
               </div>
               <div class="scenario-card-desc">31×20 经典六室布局 · 3名研究员 · 6份委托与耗材补给基线</div>
             </button>
@@ -211,8 +212,11 @@
     </div>
   </div>
 
-  <!-- 剧本工坊全屏编辑模态层 -->
-  <div id="scenario-studio-overlay" class="scenario-studio-overlay hidden" role="dialog" aria-modal="true" aria-label="剧本工坊 Scenario Studio"></div>
+  <!-- 实地蓝图测绘模式全屏 HUD -->
+  <div id="blueprint-editor-hud" class="blueprint-hud hidden" aria-label="实地蓝图测绘"></div>
+
+  <!-- 立项与剧本编辑器向导 -->
+  <div id="scenario-studio-overlay" class="scenario-studio-overlay hidden" role="dialog" aria-modal="true" aria-label="新实验立项"></div>
 
   <!-- WASM 故障阻塞弹窗（不伪造 JS 仿真回退） -->
   <div id="wasm-fatal-overlay" class="fatal-overlay hidden" role="alertdialog" aria-modal="true">

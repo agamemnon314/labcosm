@@ -112,33 +112,33 @@ export function renderPoliciesDrawer(
   body.innerHTML = `
     <div class="drawer-columns">
       <div class="rw-panel-block">
-        <h4>人机同权净运营计分卡 (Agent Scorecard)</h4>
+        <h4>运营绩效总览</h4>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
           ${
             sc.god_mode_tainted
-              ? `<span class="rw-chip rw-chip-warn">导演沙盒干预局 (God Mode Tainted)</span>`
-              : `<span class="rw-chip rw-chip-ok">纯净运营模式 (Pure Policy · 人机同权基准)</span>`
+              ? `<span class="rw-chip rw-chip-warn">开发者沙盒演练</span>`
+              : `<span class="rw-chip rw-chip-ok">标准受控运行</span>`
           }
           <span class="muted mono">在途请购单: ${pendingTotal}</span>
         </div>
         <div class="kv-grid">
           <span class="k">委托完成</span><span class="mono"><strong>${sc.completed_orders} / ${sc.total_orders}</strong> (阻塞 ${sc.blocked_orders})</span>
-          <span class="k">平均交付</span><span class="mono">${sc.mean_completed_cycle_ms !== null ? `${Math.round(sc.mean_completed_cycle_ms / 1000)} s` : "-"}</span>
-          <span class="k">员工摸鱼</span><span class="mono">${sc.total_worker_slack_count} 次</span>
+          <span class="k">平均交付</span><span class="mono">${sc.mean_completed_cycle_ms !== null ? `${Math.round(sc.mean_completed_cycle_ms / 1000)} 秒` : "-"}</span>
+          <span class="k">离岗摸鱼</span><span class="mono">${sc.total_worker_slack_count} 次</span>
           <span class="k">待洁台数</span><span class="mono">${sc.pending_dirty_stations} 台</span>
         </div>
         <div class="action-row" style="margin-top:10px;">
           <button id="pol-btn-preset" class="rw-btn rw-btn-primary" type="button">
-            ${svgIcon("policy", 13)}<span>一键启用全自动防断料与扩能策略</span>
+            ${svgIcon("policy", 13)}<span>一键启用全自动防断料与扩能条例</span>
           </button>
         </div>
         <p class="muted" style="margin:8px 0 0 0;font-size:10.5px;">
-          此处的常驻策略在纯运营模式及 CLI AI 智能体会话中完全同权可用，会在每次调度边界按确定性规则自动触发执行。
+          已启用的常驻运营条例将在耗材触及安全线、工序排队积压或待洁设备增多时自动触发调度指令。
         </p>
       </div>
 
       <div class="rw-panel-block">
-        <h4>声明式常驻策略规则 (Standing Policies · 借鉴 RimWorld Policy/Bill)</h4>
+        <h4>自动采购与扩能条例</h4>
         <div class="rw-section-heading">1. 安全库存自动请购 (Auto-Restock)</div>
         ${
           draft.auto_restock.length === 0

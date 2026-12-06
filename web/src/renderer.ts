@@ -18,6 +18,7 @@ import type {
   GridPos,
   Orientation,
   SampleView,
+  ScenarioDiagnostic,
   SelectedEntity,
   StationKind,
   StationView,
@@ -79,6 +80,7 @@ export class LabRenderer {
   public architectTool: ArchitectTool | null = null;
   public architectOrientation: Orientation = "south";
   public dragStartTile: GridPos | null = null;
+  public blueprintDiagnostics: ScenarioDiagnostic[] = [];
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.shadowCanvas = document.createElement("canvas");
@@ -211,6 +213,10 @@ export class LabRenderer {
       this.drawArchitectGhost(ctx, view);
     } else if (this.hoverEntity) {
       this.drawHoverBracket(ctx);
+    }
+
+    if (this.blueprintDiagnostics.length > 0) {
+      this.drawBlueprintDiagnostics(ctx);
     }
 
     ctx.restore();
@@ -947,6 +953,27 @@ export class LabRenderer {
       ctx.strokeStyle = "#f87171";
       ctx.lineWidth = 2.2;
       ctx.strokeRect(hover.x * TILE_PX + 3, hover.y * TILE_PX + 3, TILE_PX - 6, TILE_PX - 6);
+    }
+    ctx.restore();
+  }
+
+  private drawBlueprintDiagnostics(ctx: CanvasRenderingContext2D): void {
+    ctx.save();
+    for (const d of this.blueprintDiagnostics) {
+      if (!d.pos) continue;
+      const x = d.pos.x * TILE_PX;
+      const y = d.pos.y * TILE_PX;
+      ctx.fillStyle = "rgba(239, 68, 68, 0.22)";
+      ctx.fillRect(x + 2, y + 2, TILE_PX - 4, TILE_PX - 4);
+      ctx.strokeStyle = "#ef4444";
+      ctx.lineWidth = 2.2;
+      ctx.strokeRect(x + 2, y + 2, TILE_PX - 4, TILE_PX - 4);
+      ctx.beginPath();
+      ctx.moveTo(x + 8, y + 8);
+      ctx.lineTo(x + TILE_PX - 8, y + TILE_PX - 8);
+      ctx.moveTo(x + TILE_PX - 8, y + 8);
+      ctx.lineTo(x + 8, y + TILE_PX - 8);
+      ctx.stroke();
     }
     ctx.restore();
   }

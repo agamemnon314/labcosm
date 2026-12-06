@@ -1,54 +1,57 @@
-import { nextOrientation, orientationLabelZh, stationBlueprintGeometry } from "./architect.js";
-import { svgIcon } from "./icons.js";
+import { renderColonistPortraitSvg, svgIcon } from "./icons.js";
+import { LabRenderer } from "./renderer.js";
+import {
+  ALL_WORK_CATEGORIES_ZH,
+  BUILTIN_SCENARIOS,
+  SHIFT_TEMPLATES,
+  STORYTELLER_PRESETS,
+  applyStorytellerPreset,
+  buildPreviewWorldView,
+  buildStandingPoliciesForMode,
+  createRandomWorker,
+  deleteCustomScenario,
+  formatDurationHumanZh,
+  groupOrdersIntoBatches,
+  incidentSummaryZh,
+  loadCustomScenarios,
+  materializeOrderBatches,
+  priorityLabelZh,
+  randomChineseResearcherName,
+  saveCustomScenario,
+  stationKindLabelZh,
+  storytellerEmblemSvg,
+  workerDefToView,
+  type CustomScenarioEntry,
+  type StorytellerPresetId
+} from "./scenario-preview.js";
 import type {
-  GridPos,
   OrderPriority,
-  Orientation,
   ScenarioData,
   ScenarioValidationReport,
   ScheduledIncidentDef,
-  StationAvailability,
   StationKind,
-  TileKind,
+  TimeAssignment,
   WorkCategory,
-  WorkerDef
+  WorldView
 } from "./world-client.js";
 
-export type StudioTab = "meta" | "map" | "workers" | "materials" | "recipes" | "orders";
+export type StudioPage = "scenario" | "storyteller" | "pawns";
 
-type StudioBrush =
-  | { mode: "select" }
-  | { mode: "tile"; tile: TileKind }
-  | { mode: "station"; kind: StationKind }
-  | { mode: "erase_station" }
-  | { mode: "pick_worker_pos"; workerIdx: number };
-
-const STATION_KINDS: Array<{ k: StationKind; l: string }> = [
-  { k: "storage", l: "库房" },
-  { k: "buffer_prep", l: "配液柜" },
-  { k: "prep", l: "准备台" },
-  { k: "centrifuge", l: "离心机" },
-  { k: "chromatography", l: "层析系统" },
-  { k: "tff", l: "超滤系统" },
-  { k: "analytics", l: "分析仪" },
-  { k: "archive", l: "归档冷柜" },
-  { k: "tool_dock", l: "洗消站" },
-  { k: "campus_gate", l: "门禁大门" },
-  { k: "timeclock", l: "打卡机" },
-  { k: "cafeteria", l: "员工餐厅" },
-  { k: "lounge", l: "休息角" },
-  { k: "restroom", l: "卫生间" }
+const SCHEDULE_CYCLE: Array<{ key: TimeAssignment; short: string; label: string }> = [
+  { key: "work", short: "工", label: "工作" },
+  { key: "joy", short: "休", label: "休息" },
+  { key: "sleep", short: "睡", label: "睡眠" },
+  { key: "anything", short: "由", label: "自由" }
 ];
 
-const ALL_WORK_CATS: Array<{ k: WorkCategory; l: string }> = [
-  { k: "buffer_prep", l: "配液" },
-  { k: "prep", l: "制备" },
-  { k: "centrifuge", l: "离心" },
-  { k: "chromatography", l: "层析" },
-  { k: "tff", l: "超滤" },
-  { k: "analytics", l: "分析" },
-  { k: "archive", l: "归档" },
-  { k: "cleaning", l: "清洁" }
+const SOP_STATION_KINDS: StationKind[] = [
+  "buffer_prep",
+  "prep",
+  "centrifuge",
+  "chromatography",
+  "tff",
+  "analytics",
+  "archive"
 ];
 
 function esc(s: string): string {
@@ -59,849 +62,1216 @@ function esc(s: string): string {
     .replaceAll('"', "&quot;");
 }
 
-function stationCategory(kind: StationKind): WorkCategory {
-  switch (kind) {
-    case "buffer_prep":
-      return "buffer_prep";
-    case "prep":
-      return "prep";
-    case "centrifuge":
-      return "centrifuge";
-    case "chromatography":
-      return "chromatography";
-    case "tff":
-      return "tff";
-    case "analytics":
-      return "analytics";
-    default:
-      return "archive";
-  }
-}
-
-function defaultCleanMs(kind: StationKind): number {
-  if (kind === "buffer_prep" || kind === "prep") return 18_000;
-  if (kind === "centrifuge") return 20_000;
-  if (kind === "chromatography" || kind === "tff") return 25_000;
-  if (kind === "analytics") return 22_000;
-  return 0;
-}
-
 export class ScenarioStudio {
-  private readonly root: HTMLElement;
+  private openState = false;
+  private page: StudioPage = "scenario";
+  private editMode = false;
+  private floatMenuOpen = false;
   private draft: ScenarioData | null = null;
-  private activeTab: StudioTab = "meta";
-  private brush: StudioBrush = { mode: "select" };
-  private orientation: Orientation = "south";
-  private selectedStationIdx = 0;
+  private report: ScenarioValidationReport = { valid: true, diagnostics: [] };
+  private activeSourceId = "pd_campus_v3";
+  private customScenarios: CustomScenarioEntry[] = [];
+  private selectedStageIdx = 0;
   private selectedWorkerIdx = 0;
-  private selectedRecipeIdx = 0;
-  private jsonIoText = "";
-  private report: ScenarioValidationReport = { valid: false, diagnostics: [] };
-
-  private readonly validateFn: (json: string) => ScenarioValidationReport;
-  private readonly onLaunch: (scenarioJson: string) => void;
-  private readonly onClose: () => void;
+  private activeScheduleBrush: TimeAssignment = "work";
+  private selectedStoryteller: StorytellerPresetId = "linmo";
+  private startInGodMode = false;
+  private miniRenderer: LabRenderer | null = null;
 
   constructor(
-    root: HTMLElement,
-    validateFn: (json: string) => ScenarioValidationReport,
-    onLaunch: (scenarioJson: string) => void,
-    onClose: () => void
-  ) {
-    this.root = root;
-    this.validateFn = validateFn;
-    this.onLaunch = onLaunch;
-    this.onClose = onClose;
-  }
+    private readonly root: HTMLElement,
+    private readonly validateFn: (json: string) => ScenarioValidationReport,
+    private readonly tryValidView: (json: string) => WorldView | null,
+    private readonly onLaunch: (scenarioJson: string, startInGodMode: boolean) => void,
+    private readonly onEnterBlueprint: (draft: ScenarioData, focusWorkerIdx?: number) => void,
+    private readonly onFetchBuiltin: (scenarioId: string) => Promise<string>,
+    private readonly onClose: () => void,
+    private readonly onNotify: (msg: string, isError?: boolean) => void
+  ) {}
 
   public isOpen(): boolean {
-    return !this.root.classList.contains("hidden");
+    return this.openState;
   }
 
-  public open(initialScenarioJson: string): void {
-    this.draft = JSON.parse(initialScenarioJson) as ScenarioData;
-    if (!this.draft.standing_policies) {
-      this.draft.standing_policies = {
-        auto_restock: [],
-        backlog_standby: [],
-        dirty_cleaning_boost: { enabled: false, trigger_dirty_count: 2 }
-      };
-    }
-    if (!this.draft.scheduled_incidents) {
-      this.draft.scheduled_incidents = [];
-    }
-    this.activeTab = "meta";
-    this.brush = { mode: "select" };
-    this.selectedStationIdx = 0;
+  public getDraft(): ScenarioData | null {
+    return this.draft;
+  }
+
+  public open(initialScenarioJson: string, initialPage: StudioPage = "scenario"): void {
+    const parsed = JSON.parse(initialScenarioJson) as ScenarioData;
+    this.draft = JSON.parse(JSON.stringify(parsed)) as ScenarioData;
+    this.activeSourceId = parsed.scenario_id;
+    this.customScenarios = loadCustomScenarios();
+    this.page = initialPage;
+    this.editMode = false;
+    this.floatMenuOpen = false;
+    this.selectedStageIdx = 0;
     this.selectedWorkerIdx = 0;
-    this.selectedRecipeIdx = 0;
-    this.jsonIoText = "";
+    this.selectedStoryteller =
+      (parsed.scheduled_incidents?.length ?? 0) > 0
+        ? (parsed.procurement_lead_time_ms ?? 0) > 0
+          ? "zhoulan"
+          : "chengong"
+        : "linmo";
+    this.startInGodMode = false;
+    this.openState = true;
+    this.root.classList.remove("hidden");
+    this.revalidateAndRender();
+  }
+
+  public returnFromBlueprint(updatedDraft: ScenarioData, targetPage?: StudioPage): void {
+    this.draft = JSON.parse(JSON.stringify(updatedDraft)) as ScenarioData;
+    if (targetPage) this.page = targetPage;
+    this.openState = true;
+    this.editMode = true;
     this.root.classList.remove("hidden");
     this.revalidateAndRender();
   }
 
   public close(): void {
+    this.openState = false;
+    this.floatMenuOpen = false;
     this.root.classList.add("hidden");
     this.root.innerHTML = "";
-    this.onClose();
-  }
-
-  private revalidate(): void {
-    if (!this.draft) return;
-    this.report = this.validateFn(JSON.stringify(this.draft));
+    this.miniRenderer = null;
   }
 
   private revalidateAndRender(): void {
-    this.revalidate();
+    if (!this.draft) return;
+    this.report = this.validateFn(JSON.stringify(this.draft));
     this.render();
   }
 
-  private resizeMap(newW: number, newH: number): void {
-    if (!this.draft) return;
-    const w = Math.max(12, Math.min(60, Math.floor(newW)));
-    const h = Math.max(10, Math.min(40, Math.floor(newH)));
-    const oldW = this.draft.map.width;
-    const oldH = this.draft.map.height;
-    const nextTiles: TileKind[] = [];
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        if (x < oldW && y < oldH) {
-          nextTiles.push(this.draft.map.tiles[y * oldW + x] ?? "floor");
-        } else {
-          nextTiles.push(x === 0 || y === 0 || x === w - 1 || y === h - 1 ? "wall" : "outdoor");
-        }
-      }
-    }
-    this.draft.map.width = w;
-    this.draft.map.height = h;
-    this.draft.map.tiles = nextTiles;
-    this.revalidateAndRender();
-  }
+  private render(): void {
+    if (!this.openState || !this.draft) return;
+    const d = this.draft;
 
-  private handleCanvasTileClick(pos: GridPos): void {
-    if (!this.draft) return;
-    const { width, height, tiles } = this.draft.map;
-    if (pos.x < 0 || pos.y < 0 || pos.x >= width || pos.y >= height) return;
+    const pageTitle =
+      this.page === "scenario"
+        ? "新实验立项 · 第一步：选择与定制实验剧本"
+        : this.page === "storyteller"
+          ? "新实验立项 · 第二步：运行规程与外部干扰"
+          : "新实验立项 · 第三步：遴选初始科研团队";
 
-    if (this.brush.mode === "tile") {
-      tiles[pos.y * width + pos.x] = this.brush.tile;
-      this.revalidateAndRender();
-      return;
-    }
-
-    if (this.brush.mode === "pick_worker_pos") {
-      const w = this.draft.workers[this.brush.workerIdx];
-      if (w) {
-        w.start_pos = { x: pos.x, y: pos.y };
-        this.brush = { mode: "select" };
-        this.revalidateAndRender();
-      }
-      return;
-    }
-
-    const hitIdx = this.draft.stations.findIndex((st) =>
-      st.footprint.some((p) => p.x === pos.x && p.y === pos.y)
-    );
-
-    if (this.brush.mode === "erase_station") {
-      if (hitIdx >= 0) {
-        this.draft.stations.splice(hitIdx, 1);
-        this.selectedStationIdx = Math.max(0, Math.min(this.selectedStationIdx, this.draft.stations.length - 1));
-        this.revalidateAndRender();
-      }
-      return;
-    }
-
-    if (this.brush.mode === "station") {
-      const kind = this.brush.kind;
-      const geom = stationBlueprintGeometry(kind, pos, this.orientation);
-      const id = `${kind.replace("_", "-")}-${this.draft.stations.length + 1}`;
-      const label = STATION_KINDS.find((s) => s.k === kind)?.l ?? kind;
-      this.draft.stations.push({
-        id,
-        name_zh: `${label} #${this.draft.stations.length + 1}`,
-        kind,
-        footprint: geom.footprint,
-        entry_pos: geom.entryPos,
-        initial_availability: "active",
-        clean_ms: defaultCleanMs(kind),
-        archive_capacity: kind === "archive" ? 64 : null,
-        facility_capacity:
-          kind === "cafeteria" || kind === "lounge" || kind === "timeclock"
-            ? 4
-            : kind === "restroom"
-              ? 2
-              : kind === "campus_gate"
-                ? 16
-                : null
-      });
-      this.selectedStationIdx = this.draft.stations.length - 1;
-      this.revalidateAndRender();
-      return;
-    }
-
-    if (hitIdx >= 0) {
-      this.selectedStationIdx = hitIdx;
-      this.activeTab = "map";
-      this.render();
-    }
-  }
-
-  private drawStudioCanvas(canvas: HTMLCanvasElement): void {
-    if (!this.draft) return;
-    const { width, height, tiles } = this.draft.map;
-    const maxW = Math.max(360, canvas.parentElement?.clientWidth ?? 640);
-    const maxH = Math.max(280, canvas.parentElement?.clientHeight ?? 480);
-    const tilePx = Math.max(10, Math.min(24, Math.floor(Math.min(maxW / width, maxH / height))));
-    canvas.width = width * tilePx;
-    canvas.height = height * tilePx;
-
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    ctx.fillStyle = "#0e1318";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        const t = tiles[y * width + x];
-        if (t === "wall") ctx.fillStyle = "#5c6874";
-        else if (t === "door") ctx.fillStyle = "#0ea5e9";
-        else if (t === "outdoor") ctx.fillStyle = "#16261d";
-        else ctx.fillStyle = (x + y) % 2 === 0 ? "#242c34" : "#212930";
-        ctx.fillRect(x * tilePx, y * tilePx, tilePx - 0.5, tilePx - 0.5);
-      }
-    }
-
-    this.draft.stations.forEach((st, idx) => {
-      const sel = idx === this.selectedStationIdx;
-      ctx.fillStyle = st.kind === "storage" || st.kind === "archive" ? "#3b5978" : "#2d6a4f";
-      for (const p of st.footprint) {
-        ctx.fillRect(p.x * tilePx + 1, p.y * tilePx + 1, tilePx - 2, tilePx - 2);
-      }
-      if (sel && st.footprint.length > 0) {
-        const xs = st.footprint.map((p) => p.x);
-        const ys = st.footprint.map((p) => p.y);
-        const minX = Math.min(...xs);
-        const minY = Math.min(...ys);
-        const wSpan = Math.max(...xs) - minX + 1;
-        const hSpan = Math.max(...ys) - minY + 1;
-        ctx.strokeStyle = "#f4c869";
-        ctx.lineWidth = 2;
-        ctx.strokeRect(minX * tilePx + 1, minY * tilePx + 1, wSpan * tilePx - 2, hSpan * tilePx - 2);
-      }
-      // Entry marker
-      ctx.fillStyle = "#fde047";
-      ctx.beginPath();
-      ctx.arc(
-        (st.entry_pos.x + 0.5) * tilePx,
-        (st.entry_pos.y + 0.5) * tilePx,
-        Math.max(2, tilePx * 0.18),
-        0,
-        Math.PI * 2
-      );
-      ctx.fill();
-
-      if (st.footprint[0] && tilePx >= 12) {
-        ctx.fillStyle = "#e2e8f0";
-        ctx.font = `bold ${Math.max(8, Math.floor(tilePx * 0.45))}px sans-serif`;
-        ctx.fillText(st.name_zh.slice(0, 5), st.footprint[0].x * tilePx + 2, (st.footprint[0].y + 0.72) * tilePx);
-      }
-    });
-
-    // Workers start pos
-    this.draft.workers.forEach((w, idx) => {
-      ctx.fillStyle = idx === this.selectedWorkerIdx ? "#f4c869" : "#38bdf8";
-      ctx.beginPath();
-      ctx.arc((w.start_pos.x + 0.5) * tilePx, (w.start_pos.y + 0.5) * tilePx, tilePx * 0.34, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#0f172a";
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-    });
-
-    // Diagnostic error markers
-    for (const d of this.report.diagnostics) {
-      if (!d.pos) continue;
-      ctx.strokeStyle = "#ef4444";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(d.pos.x * tilePx + 1, d.pos.y * tilePx + 1, tilePx - 2, tilePx - 2);
-    }
-
-    canvas.onclick = (ev) => {
-      const rect = canvas.getBoundingClientRect();
-      const x = Math.floor(((ev.clientX - rect.left) / rect.width) * width);
-      const y = Math.floor(((ev.clientY - rect.top) / rect.height) * height);
-      this.handleCanvasTileClick({ x, y });
-    };
-  }
-
-  private renderTabContent(): string {
-    const d = this.draft!;
-    if (this.activeTab === "meta") {
-      const hasDay = Boolean(d.day_cycle);
-      return `
-        <div class="rw-panel-block">
-          <h4>剧本标识与基础元数据</h4>
-          <div class="kv-grid">
-            <span class="k">剧本 ID</span><span><input id="st-meta-id" class="rw-input mono" value="${esc(d.scenario_id)}" style="width:100%;"/></span>
-            <span class="k">剧本标题</span><span><input id="st-meta-name" class="rw-input" value="${esc(d.name_zh)}" style="width:100%;"/></span>
-            <span class="k">剧本简介</span><span><input id="st-meta-desc" class="rw-input" value="${esc(d.description_zh)}" style="width:100%;"/></span>
+    this.root.innerHTML = `
+      <div class="rw-frame rw-page-shell">
+        <div class="rw-win-titlebar">
+          <span>${pageTitle}</span>
+          <div class="rw-win-title-right">
+            <div class="rw-step-pills">
+              <button type="button" class="rw-seg-btn st-nav-page ${this.page === "scenario" ? "active" : ""}" data-page="scenario">1. 剧本设定</button>
+              <button type="button" class="rw-seg-btn st-nav-page ${this.page === "storyteller" ? "active" : ""}" data-page="storyteller">2. 运行规程</button>
+              <button type="button" class="rw-seg-btn st-nav-page ${this.page === "pawns" ? "active" : ""}" data-page="pawns">3. 科研团队</button>
+            </div>
+            <button id="st-btn-close" class="rw-close-btn" type="button" title="返回当前实验室">×</button>
           </div>
         </div>
-        <div class="rw-panel-block" style="margin-top:8px;">
-          <h4>网格尺寸、昼夜历法与采购延迟</h4>
-          <div class="action-row">
-            <span class="muted">宽×高:</span>
-            <input id="st-map-w" class="rw-input mono" type="number" min="12" max="60" value="${d.map.width}" style="width:58px;"/>
-            <input id="st-map-h" class="rw-input mono" type="number" min="10" max="40" value="${d.map.height}" style="width:58px;"/>
-            <button id="st-btn-resize" class="rw-btn" type="button">应用尺寸</button>
-          </div>
-          <div class="action-row" style="margin-top:8px;">
-            <span class="muted">昼夜排班:</span>
-            <button id="st-btn-toggle-day" class="rw-seg-btn ${hasDay ? "active" : ""}" type="button">${hasDay ? "开启跨天日夜与生活需要" : "关闭（连续稳态基准）"}</button>
+
+        <div class="rw-page-body">
+          ${
+            this.page === "scenario"
+              ? this.renderScenarioPage(d)
+              : this.page === "storyteller"
+                ? this.renderStorytellerPage(d)
+                : this.renderPawnsPage(d)
+          }
+        </div>
+
+        <div class="rw-bottom-nav">
+          <div class="rw-bottom-left">
             ${
-              d.day_cycle
-                ? `<span class="muted">每时(ms):</span><input id="st-day-ms" class="rw-input mono" type="number" min="1000" step="1000" value="${d.day_cycle.ms_per_game_hour}" style="width:76px;"/>
-                   <span class="muted">起始时:</span><input id="st-day-hr" class="rw-input mono" type="number" min="0" max="23" value="${d.day_cycle.start_hour}" style="width:48px;"/>`
+              this.page === "scenario"
+                ? `<button id="st-btn-back" class="rw-btn" type="button">返回实验室</button>`
+                : `<button id="st-btn-prev" class="rw-btn" type="button">上一步</button>`
+            }
+          </div>
+          <div class="rw-bottom-mid">
+            <span class="rw-chip ${this.report.valid ? "rw-chip-ok" : "rw-chip-danger"}">
+              ${this.report.valid ? "剧本校验通过" : `待修正 ${this.report.diagnostics.length} 处问题`}
+            </span>
+            <input id="st-file-import" type="file" accept=".json,application/json" style="display:none;" />
+            <button id="st-btn-file-import" class="rw-btn" type="button">导入剧本文件</button>
+            <button id="st-btn-file-export" class="rw-btn" type="button">导出剧本文件</button>
+          </div>
+          <div class="rw-bottom-right">
+            ${
+              this.page !== "pawns"
+                ? `<button id="st-btn-launch-quick" class="rw-btn" type="button" ${this.report.valid ? "" : "disabled"}>直接开局</button>
+                   <button id="st-btn-next" class="rw-btn rw-btn-primary" type="button">下一步</button>`
+                : `<button id="st-btn-launch" class="rw-btn rw-btn-primary" type="button" ${this.report.valid ? "" : "disabled"}>开始实验</button>`
+            }
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.bindEvents(d);
+    if (this.page === "scenario") {
+      this.paintMiniMapCanvas(d);
+    }
+  }
+
+  private renderScenarioPage(d: ScenarioData): string {
+    const batches = groupOrdersIntoBatches(d.initial_orders);
+    const incidents = d.scheduled_incidents ?? [];
+    const curRecipe = d.recipes[0];
+    const selStage = curRecipe?.stages[this.selectedStageIdx] ?? curRecipe?.stages[0];
+
+    return `
+      <div class="rw-scen-cols">
+        <aside class="rw-scen-left">
+          <div class="rw-panel-block rw-scen-list-box">
+            <h4>标准内置剧本 (${BUILTIN_SCENARIOS.length})</h4>
+            <div class="rw-scen-list">
+              ${BUILTIN_SCENARIOS.map(
+                (b) => `<button type="button" class="rw-scen-item st-pick-builtin ${this.activeSourceId === b.id ? "active" : ""}" data-id="${b.id}">
+                  <div class="rw-scen-item-title">${esc(b.title_zh)}</div>
+                  <div class="rw-scen-item-sub">${esc(b.subtitle_zh)}</div>
+                </button>`
+              ).join("")}
+            </div>
+            ${
+              this.customScenarios.length > 0
+                ? `<h4 style="margin-top:10px;">本地自建剧本 (${this.customScenarios.length})</h4>
+                   <div class="rw-scen-list">
+                     ${this.customScenarios
+                       .map(
+                         (c) => `<div class="rw-scen-item-wrap">
+                           <button type="button" class="rw-scen-item st-pick-custom ${this.activeSourceId === c.id ? "active" : ""}" data-id="${esc(c.id)}">
+                             <div class="rw-scen-item-title">${esc(c.name_zh)}</div>
+                             <div class="rw-scen-item-sub">保存于 ${esc(c.saved_at)}</div>
+                           </button>
+                           <button type="button" class="rw-close-btn st-del-custom" data-id="${esc(c.id)}" title="删除本地剧本">×</button>
+                         </div>`
+                       )
+                       .join("")}
+                   </div>`
                 : ""
             }
           </div>
-          <div class="action-row" style="margin-top:8px;">
-            <span class="muted">请购到货提前期(秒, 0=即时到库):</span>
-            <input id="st-lead-sec" class="rw-input mono" type="number" min="0" value="${Math.round((d.procurement_lead_time_ms ?? 0) / 1000)}" style="width:68px;"/>
-          </div>
-        </div>
-      `;
-    }
 
-    if (this.activeTab === "map") {
-      const selSt = d.stations[this.selectedStationIdx];
-      return `
-        <div class="rw-panel-block">
-          <h4>画笔工具（点击右侧地图网格绘制/选取/摆放）</h4>
-          <div class="rw-seg-group" style="margin-bottom:6px;">
-            <button type="button" class="rw-seg-btn st-brush ${this.brush.mode === "select" ? "active" : ""}" data-brush="select">选取设备</button>
-            <button type="button" class="rw-seg-btn st-brush ${this.brush.mode === "tile" && this.brush.tile === "floor" ? "active" : ""}" data-brush="tile:floor">铺地板</button>
-            <button type="button" class="rw-seg-btn st-brush ${this.brush.mode === "tile" && this.brush.tile === "wall" ? "active" : ""}" data-brush="tile:wall">砌隔墙</button>
-            <button type="button" class="rw-seg-btn st-brush ${this.brush.mode === "tile" && this.brush.tile === "door" ? "active" : ""}" data-brush="tile:door">装门</button>
-            <button type="button" class="rw-seg-btn st-brush ${this.brush.mode === "tile" && this.brush.tile === "outdoor" ? "active" : ""}" data-brush="tile:outdoor">户外区</button>
-            <button type="button" class="rw-seg-btn st-brush ${this.brush.mode === "erase_station" ? "active" : ""}" data-brush="erase">删设备</button>
-            <button type="button" id="st-btn-rot" class="rw-btn">${svgIcon("rotate", 12)} ${orientationLabelZh(this.orientation)}</button>
+          <div class="rw-panel-block rw-scen-editor-controls">
+            <div class="rw-edit-toggle-row">
+              <button type="button" id="st-chk-edit-mode" class="rw-check-btn ${this.editMode ? "checked" : ""}">
+                <span class="rw-check-box">${this.editMode ? "✓" : ""}</span>
+                <span>编辑模式（修改剧本规则与部件）</span>
+              </button>
+            </div>
+            <div class="action-row" style="margin-top:8px;position:relative;">
+              <button type="button" id="st-btn-add-part" class="rw-btn ${this.editMode ? "rw-btn-primary" : ""}" ${this.editMode ? "" : "disabled"}>+ 添加规则部件</button>
+              <button type="button" id="st-btn-save-local" class="rw-btn">存为本地剧本</button>
+              ${
+                this.floatMenuOpen && this.editMode
+                  ? `<div id="st-float-menu" class="rw-float-menu rw-frame">
+                      <button type="button" class="rw-float-item st-add-part-opt" data-kind="fault">突发事件：预定设备故障</button>
+                      <button type="button" class="rw-float-item st-add-part-opt" data-kind="arrive_order">突发事件：临床紧急插单</button>
+                      <button type="button" class="rw-float-item st-add-part-opt" data-kind="supply">突发事件：冷链试剂补给</button>
+                      <button type="button" class="rw-float-item st-add-part-opt" data-kind="material">开局物资：新增耗材品类</button>
+                      <button type="button" class="rw-float-item st-add-part-opt" data-kind="order_batch">初始任务：新增一批次委托</button>
+                    </div>`
+                  : ""
+              }
+            </div>
           </div>
-          <div class="rw-seg-group">
-            ${STATION_KINDS.map(
-              (k) =>
-                `<button type="button" class="rw-seg-btn st-brush ${this.brush.mode === "station" && this.brush.kind === k.k ? "active" : ""}" data-brush="st:${k.k}">${k.l}</button>`
-            ).join("")}
+        </aside>
+
+        <main class="rw-scen-right">
+          <div class="rw-scen-sheet">
+            ${
+              this.editMode
+                ? `<div class="kv-grid">
+                    <span class="k">剧本标题</span>
+                    <span><input id="st-meta-name" class="rw-input" value="${esc(d.name_zh)}" style="width:100%;font-weight:700;"/></span>
+                    <span class="k">实验简报</span>
+                    <span><input id="st-meta-desc" class="rw-input" value="${esc(d.description_zh)}" style="width:100%;"/></span>
+                  </div>`
+                : `<h2 class="rw-scen-hero-title">${esc(d.name_zh)}</h2>
+                   <p class="rw-scen-hero-desc">${esc(d.description_zh)}</p>`
+            }
+            ${
+              !this.report.valid
+                ? `<div class="fault-box" style="margin-top:8px;">
+                    <strong>开局校验提示：</strong> ${esc(this.report.diagnostics[0]?.message_zh ?? "请完善配置")}
+                    <div class="muted">${esc(this.report.diagnostics[0]?.hint_zh ?? "")}</div>
+                  </div>`
+                : ""
+            }
           </div>
-        </div>
-        ${
-          selSt
-            ? `<div class="rw-panel-block" style="margin-top:8px;">
-                <h4>编辑已选中设备 (${this.selectedStationIdx + 1}/${d.stations.length})</h4>
-                <div class="kv-grid">
-                  <span class="k">设备 ID</span><span><input id="st-sel-id" class="rw-input mono" value="${esc(selSt.id)}" style="width:100%;"/></span>
-                  <span class="k">设备名称</span><span><input id="st-sel-name" class="rw-input" value="${esc(selSt.name_zh)}" style="width:100%;"/></span>
-                  <span class="k">初始状态</span><span class="rw-seg-group">
-                    ${(["active", "standby", "draining"] as StationAvailability[])
-                      .map(
-                        (av) =>
-                          `<button type="button" class="rw-seg-btn st-sel-av ${selSt.initial_availability === av ? "active" : ""}" data-av="${av}">${av}</button>`
-                      )
-                      .join("")}
-                  </span>
-                  <span class="k">清洁(ms)</span><span><input id="st-sel-clean" class="rw-input mono" type="number" min="0" step="1000" value="${selSt.clean_ms}" style="width:90px;"/></span>
+
+          <div class="rw-scenpart-list">
+            <!-- ScenPart 1: 园区场地与建筑蓝图 -->
+            <div class="rw-scenpart-card">
+              <div class="rw-scenpart-head">
+                <span class="rw-chip">场地底图</span>
+                <strong>园区建筑规划与实景设备布局</strong>
+              </div>
+              <div class="rw-scenpart-body rw-map-part-body">
+                <div class="rw-minimap-frame">
+                  <canvas id="st-minimap-canvas"></canvas>
                 </div>
-              </div>`
-            : ""
-        }
-      `;
+                <div class="rw-map-part-meta">
+                  <div class="kv-grid">
+                    <span class="k">园区尺度</span><span class="mono">${d.map.width} × ${d.map.height} 格</span>
+                    <span class="k">工艺与设施</span><span>${d.stations.length} 台套设备</span>
+                    <span class="k">开局编组</span><span>${d.workers.length} 名科研人员 · ${d.initial_orders.length} 份实验委托</span>
+                  </div>
+                  <div class="action-row" style="margin-top:10px;">
+                    <button id="st-btn-enter-blueprint" class="rw-btn rw-btn-primary" type="button">
+                      ${svgIcon("architect", 13)}<span>进入实景蓝图测绘</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ScenPart 2: 作息与历法 -->
+            <div class="rw-scenpart-card">
+              <div class="rw-scenpart-head">
+                <span class="rw-chip">作息制度</span>
+                <strong>跨天排班历法与洁净度工效</strong>
+              </div>
+              <div class="rw-scenpart-body">
+                <div class="action-row" style="margin-top:0;align-items:center;flex-wrap:wrap;">
+                  <button type="button" id="st-btn-toggle-day" class="rw-seg-btn ${d.day_cycle ? "active" : ""}" ${this.editMode ? "" : "disabled"}>
+                    ${d.day_cycle ? "启用跨天昼夜与生理需求" : "连续无休稳态运行"}
+                  </button>
+                  ${
+                    d.day_cycle
+                      ? `<span class="muted">开局时刻: <strong class="mono">${String(d.day_cycle.start_hour).padStart(2, "0")}:00</strong></span>
+                         ${
+                           this.editMode
+                             ? `<button type="button" class="rw-mini-btn st-dayhr-step" data-delta="-1">-1时</button>
+                                <button type="button" class="rw-mini-btn st-dayhr-step" data-delta="1">+1时</button>`
+                             : ""
+                         }
+                         <span class="muted">时间流速:</span>
+                         <div class="rw-seg-group">
+                           ${[30, 60, 90]
+                             .map(
+                               (sec) =>
+                                 `<button type="button" class="rw-seg-btn st-hour-sec ${Math.round(d.day_cycle!.ms_per_game_hour / 1000) === sec ? "active" : ""}" data-sec="${sec}" ${this.editMode ? "" : "disabled"}>1游戏时=${sec}秒</button>`
+                             )
+                             .join("")}
+                         </div>`
+                      : ""
+                  }
+                </div>
+              </div>
+            </div>
+
+            <!-- ScenPart 3: 开局科研队伍 -->
+            <div class="rw-scenpart-card">
+              <div class="rw-scenpart-head">
+                <span class="rw-chip">人员编制</span>
+                <strong>初始科研团队 (${d.workers.length} 名)</strong>
+              </div>
+              <div class="rw-scenpart-body">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    ${d.workers.map((w) => `<span class="rw-chip">${esc(w.name_zh)}</span>`).join("")}
+                  </div>
+                  <div class="action-row" style="margin-top:0;">
+                    ${
+                      this.editMode
+                        ? `<button type="button" id="st-w-dec" class="rw-mini-btn" ${d.workers.length <= 1 ? "disabled" : ""}>-1人</button>
+                           <button type="button" id="st-w-inc" class="rw-mini-btn">+1人</button>`
+                        : ""
+                    }
+                    <button type="button" id="st-btn-goto-pawns" class="rw-btn">调配团队成员与分工</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ScenPart 4: 开局物资与洗消工具 -->
+            <div class="rw-scenpart-card">
+              <div class="rw-scenpart-head">
+                <span class="rw-chip">开局物资</span>
+                <strong>库房起始试剂耗材与共享洗消工具</strong>
+              </div>
+              <div class="rw-scenpart-body">
+                <div class="rw-thing-grid">
+                  ${d.materials
+                    .map(
+                      (m, idx) => `<div class="rw-thing-row">
+                        <span class="rw-thing-name">
+                          ${svgIcon("kit", 12)}
+                          ${
+                            this.editMode
+                              ? `<input class="rw-input st-mat-name" data-idx="${idx}" value="${esc(m.name_zh)}" style="width:130px;"/>`
+                              : `<strong>${esc(m.name_zh)}</strong>`
+                          }
+                        </span>
+                        <span class="mono"><strong>${m.initial_stock}</strong> ${esc(m.unit_zh)}</span>
+                        ${
+                          this.editMode
+                            ? `<span class="rw-step-btns">
+                                <button type="button" class="rw-mini-btn st-mat-step" data-idx="${idx}" data-delta="-5">-5</button>
+                                <button type="button" class="rw-mini-btn st-mat-step" data-idx="${idx}" data-delta="-1">-1</button>
+                                <button type="button" class="rw-mini-btn st-mat-step" data-idx="${idx}" data-delta="1">+1</button>
+                                <button type="button" class="rw-mini-btn st-mat-step" data-idx="${idx}" data-delta="5">+5</button>
+                                ${d.materials.length > 1 ? `<button type="button" class="rw-mini-btn st-mat-del" data-idx="${idx}">删</button>` : ""}
+                              </span>`
+                            : ""
+                        }
+                      </div>`
+                    )
+                    .join("")}
+                </div>
+                <div class="muted" style="margin-top:6px;">
+                  配套共享洗消工具：${d.tools.map((t) => `${esc(t.name_zh)}（停靠于 ${esc(d.stations.find((s) => s.id === t.dock_station_id)?.name_zh ?? t.dock_station_id)}）`).join(" · ")}
+                </div>
+              </div>
+            </div>
+
+            <!-- ScenPart 5: 工艺规程 SOP -->
+            ${
+              curRecipe
+                ? `<div class="rw-scenpart-card">
+                    <div class="rw-scenpart-head">
+                      <span class="rw-chip">工艺规程</span>
+                      <strong>${esc(curRecipe.name_zh)}（共 ${curRecipe.stages.length} 道工序）</strong>
+                    </div>
+                    <div class="rw-scenpart-body">
+                      <div class="rw-sop-strip">
+                        ${curRecipe.stages
+                          .map((stg, idx) => {
+                            const secText = stg.auto_ms
+                              ? `${Math.round(stg.manual_ms / 1000)}+${Math.round(stg.auto_ms / 1000)}秒`
+                              : `${Math.round(stg.manual_ms / 1000)}秒`;
+                            return `<button type="button" class="rw-seg-btn st-pick-stage ${idx === this.selectedStageIdx ? "active" : ""}" data-idx="${idx}">
+                              ${idx + 1}. ${esc(stg.name_zh)} (${secText})
+                            </button>`;
+                          })
+                          .join("")}
+                        ${
+                          this.editMode
+                            ? `<button type="button" id="st-btn-add-stage" class="rw-mini-btn">+ 新增工序</button>`
+                            : ""
+                        }
+                      </div>
+                      ${
+                        this.editMode && selStage
+                          ? `<div class="rw-stage-editor">
+                              <div class="action-row" style="margin-top:0;align-items:center;flex-wrap:wrap;">
+                                <span class="muted">工序名称:</span>
+                                <input id="st-stg-name" class="rw-input" value="${esc(selStage.name_zh)}" style="width:110px;"/>
+                                <span class="muted">人工时长(秒):</span>
+                                <input id="st-stg-man" class="rw-input mono" type="number" min="1" value="${Math.round(selStage.manual_ms / 1000)}" style="width:58px;"/>
+                                <span class="muted">机器自转(秒):</span>
+                                <input id="st-stg-auto" class="rw-input mono" type="number" min="0" value="${Math.round((selStage.auto_ms ?? 0) / 1000)}" style="width:58px;"/>
+                                ${
+                                  curRecipe.stages.length > 1
+                                    ? `<button type="button" id="st-stg-del" class="rw-btn rw-btn-danger">删除此工序</button>`
+                                    : ""
+                                }
+                              </div>
+                              <div class="rw-seg-group" style="margin-top:6px;">
+                                ${SOP_STATION_KINDS.map(
+                                  (sk) =>
+                                    `<button type="button" class="rw-seg-btn st-stg-kind ${selStage.station_kind === sk ? "active" : ""}" data-sk="${sk}">${stationKindLabelZh(sk)}</button>`
+                                ).join("")}
+                              </div>
+                            </div>`
+                          : ""
+                      }
+                    </div>
+                  </div>`
+                : ""
+            }
+
+            <!-- ScenPart 6: 初始待办委托批次 -->
+            <div class="rw-scenpart-card">
+              <div class="rw-scenpart-head">
+                <span class="rw-chip">初始任务</span>
+                <strong>开局待办实验委托（共 ${d.initial_orders.length} 份）</strong>
+              </div>
+              <div class="rw-scenpart-body">
+                ${
+                  batches.length === 0
+                    ? `<div class="muted">尚未配置开局委托单。</div>`
+                    : `<div class="rw-thing-grid">
+                        ${batches
+                          .map((b, bIdx) => {
+                            const rName = d.recipes.find((r) => r.id === b.recipe_id)?.name_zh ?? b.recipe_id;
+                            return `<div class="rw-thing-row">
+                              <span><strong>${esc(rName)}</strong> · <span class="rw-chip">${priorityLabelZh(b.priority)}</span></span>
+                              <span class="mono"><strong>${b.count}</strong> 份</span>
+                              ${
+                                this.editMode
+                                  ? `<span class="rw-step-btns">
+                                      ${(["low", "normal", "high", "urgent"] as OrderPriority[])
+                                        .map(
+                                          (p) =>
+                                            `<button type="button" class="rw-mini-btn st-batch-prio ${b.priority === p ? "active-toggle" : ""}" data-bidx="${bIdx}" data-prio="${p}">${priorityLabelZh(p)}</button>`
+                                        )
+                                        .join("")}
+                                      <button type="button" class="rw-mini-btn st-batch-step" data-bidx="${bIdx}" data-delta="-1">-1</button>
+                                      <button type="button" class="rw-mini-btn st-batch-step" data-bidx="${bIdx}" data-delta="1">+1</button>
+                                    </span>`
+                                  : ""
+                              }
+                            </div>`;
+                          })
+                          .join("")}
+                      </div>`
+                }
+              </div>
+            </div>
+
+            <!-- ScenPart 7..N: 独立突发事件部件卡 (ScenPart_CreateIncident) -->
+            ${incidents
+              .map(
+                (inc, iIdx) => `<div class="rw-scenpart-card">
+                  <div class="rw-scenpart-head">
+                    <span class="rw-chip rw-chip-warn">突发事件 #${iIdx + 1}</span>
+                    <strong>${esc(incidentSummaryZh(inc, d.stations, d.materials))}</strong>
+                    ${
+                      this.editMode
+                        ? `<button type="button" class="rw-close-btn st-inc-del" data-idx="${iIdx}" title="移除该规则部件">×</button>`
+                        : ""
+                    }
+                  </div>
+                  ${
+                    this.editMode
+                      ? `<div class="rw-scenpart-body">
+                          <div class="action-row" style="margin-top:0;align-items:center;flex-wrap:wrap;">
+                            <span class="muted">触发时刻（开局后分钟数）:</span>
+                            <button type="button" class="rw-mini-btn st-inc-time" data-idx="${iIdx}" data-delta="-60000">-1分</button>
+                            <span class="mono">${formatDurationHumanZh(inc.at_ms)}</span>
+                            <button type="button" class="rw-mini-btn st-inc-time" data-idx="${iIdx}" data-delta="60000">+1分</button>
+                            ${
+                              inc.kind === "inject_station_fault"
+                                ? `<button type="button" class="rw-seg-btn st-inc-repair" data-idx="${iIdx}">${inc.auto_repair_after_ms ? "45秒自检修复" : "需人工抢修"}</button>`
+                                : inc.kind === "supply_delivery"
+                                  ? `<button type="button" class="rw-mini-btn st-inc-qty" data-idx="${iIdx}" data-delta="-2">-2份</button>
+                                     <button type="button" class="rw-mini-btn st-inc-qty" data-idx="${iIdx}" data-delta="2">+2份</button>`
+                                  : ""
+                            }
+                          </div>
+                        </div>`
+                      : ""
+                  }
+                </div>`
+              )
+              .join("")}
+          </div>
+        </main>
+      </div>
+    `;
+  }
+
+  private renderStorytellerPage(d: ScenarioData): string {
+    const activePreset =
+      STORYTELLER_PRESETS.find((p) => p.id === this.selectedStoryteller) ?? STORYTELLER_PRESETS[0]!;
+    const leadSec = Math.round((d.procurement_lead_time_ms ?? 0) / 1000);
+    const hasAutoRestock = (d.standing_policies?.auto_restock ?? []).length > 0;
+    const hasFullAuto = hasAutoRestock && (d.standing_policies?.backlog_standby ?? []).length > 0;
+    const policyMode = hasFullAuto ? "full_auto" : hasAutoRestock ? "restock_only" : "none";
+
+    return `
+      <div class="rw-storyteller-cols">
+        <div class="rw-storyteller-list">
+          ${STORYTELLER_PRESETS.map(
+            (p) => `<button type="button" class="rw-storyteller-card st-pick-story ${this.selectedStoryteller === p.id ? "active" : ""}" data-id="${p.id}">
+              <div class="rw-story-emblem">${storytellerEmblemSvg(p.id)}</div>
+              <div class="rw-story-text">
+                <div class="rw-story-title">${esc(p.name_zh)}</div>
+                <div class="rw-story-sub">${esc(p.subtitle_zh)}</div>
+              </div>
+            </button>`
+          ).join("")}
+        </div>
+
+        <div class="rw-story-detail rw-panel-block">
+          <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;">
+            ${storytellerEmblemSvg(activePreset.id)}
+            <div>
+              <h3 style="margin:0;color:var(--rw-amber-bright);">${esc(activePreset.name_zh)}</h3>
+              <div class="muted">${esc(activePreset.subtitle_zh)}</div>
+            </div>
+          </div>
+          <p style="margin:0 0 12px 0;line-height:1.55;">${esc(activePreset.summary_zh)}</p>
+
+          <div class="rw-section-heading">供应链采购交期</div>
+          <div class="rw-seg-group" style="margin-bottom:12px;">
+            ${[
+              { s: 0, l: "即时入库" },
+              { s: 15, l: "冷链 15 秒" },
+              { s: 30, l: "加急 30 秒" },
+              { s: 60, l: "常规 60 秒" }
+            ]
+              .map(
+                (opt) =>
+                  `<button type="button" class="rw-seg-btn st-lead-opt ${leadSec === opt.s ? "active" : ""}" data-sec="${opt.s}">${opt.l}</button>`
+              )
+              .join("")}
+          </div>
+
+          <div class="rw-section-heading">开局预置运营策略条例</div>
+          <div class="rw-seg-group" style="margin-bottom:12px;">
+            <button type="button" class="rw-seg-btn st-pol-mode ${policyMode === "none" ? "active" : ""}" data-mode="none">不预置（手动或外接智能体控局）</button>
+            <button type="button" class="rw-seg-btn st-pol-mode ${policyMode === "restock_only" ? "active" : ""}" data-mode="restock_only">仅开启自动安全库存补料</button>
+            <button type="button" class="rw-seg-btn st-pol-mode ${policyMode === "full_auto" ? "active" : ""}" data-mode="full_auto">全自动防断料 + 积压扩能</button>
+          </div>
+
+          <div class="rw-section-heading">已挂载开局突发事件 (${(d.scheduled_incidents ?? []).length})</div>
+          ${
+            (d.scheduled_incidents ?? []).length === 0
+              ? `<div class="muted">当前运行规程下无预设突发意外，全流程严格遵循工艺排程运行。</div>`
+              : `<ul class="rw-clean-ul">
+                  ${(d.scheduled_incidents ?? [])
+                    .map((inc) => `<li>${esc(incidentSummaryZh(inc, d.stations, d.materials))}</li>`)
+                    .join("")}
+                </ul>`
+          }
+
+          <div class="rw-section-heading" style="margin-top:12px;">对局权限属性</div>
+          ${
+            this.startInGodMode
+              ? `<div class="rw-chip rw-chip-warn">开发者沙盒模式 · 开局即解锁实地扩建、物资空投与故障调试</div>`
+              : `<div class="rw-chip rw-chip-ok">标准运营对局 · 公平策略规则与可比交付计时</div>`
+          }
+        </div>
+      </div>
+    `;
+  }
+
+  private renderPawnsPage(d: ScenarioData): string {
+    const idx = Math.min(this.selectedWorkerIdx, Math.max(0, d.workers.length - 1));
+    const selW = d.workers[idx];
+    const usedCats = new Set<WorkCategory>(["cleaning"]);
+    for (const r of d.recipes) {
+      for (const s of r.stages) usedCats.add(s.category);
     }
 
-    if (this.activeTab === "workers") {
-      const selW = d.workers[this.selectedWorkerIdx];
-      return `
-        <div class="rw-panel-block">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <div class="rw-seg-group">
+    const activeBrushLabel =
+      SCHEDULE_CYCLE.find((c) => c.key === this.activeScheduleBrush)?.label ?? "工作";
+
+    return `
+      <div class="rw-pawn-cols">
+        <!-- Left Column: Roster + Team Skills Coverage -->
+        <div class="rw-pawn-col-left">
+          <div class="rw-panel-block" style="flex:1 1 auto;min-height:0;display:flex;flex-direction:column;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <h4 style="margin:0;border:none;">在编团队 (${d.workers.length})</h4>
+              <button id="st-pawn-reroll-team" class="rw-mini-btn" type="button">重抽全队</button>
+            </div>
+            <div class="rw-pawn-roster">
               ${d.workers
                 .map(
-                  (w, idx) =>
-                    `<button type="button" class="rw-seg-btn st-pick-w ${idx === this.selectedWorkerIdx ? "active" : ""}" data-idx="${idx}">${esc(w.name_zh)}</button>`
+                  (w, wIdx) => `<button type="button" class="rw-pawn-row st-pick-pawn ${wIdx === idx ? "active" : ""}" data-idx="${wIdx}">
+                    <span class="rw-pawn-mini-face">${renderColonistPortraitSvg(workerDefToView(w))}</span>
+                    <span class="rw-pawn-meta">
+                      <strong>${esc(w.name_zh)}</strong>
+                      <small class="muted">${esc(w.shift_label_zh ?? "常规班")}</small>
+                    </span>
+                  </button>`
                 )
                 .join("")}
             </div>
-            <button id="st-btn-add-w" class="rw-btn rw-btn-primary" type="button">+ 新增研究员</button>
+            <div class="action-row" style="margin-top:8px;">
+              <button id="st-pawn-add" class="rw-btn rw-btn-primary" type="button">+ 增募人员</button>
+              <button id="st-pawn-del" class="rw-btn rw-btn-danger" type="button" ${d.workers.length <= 1 ? "disabled" : ""}>裁撤</button>
+            </div>
           </div>
+
+          <div class="rw-panel-block rw-team-skills-box">
+            <h4>团队工种覆盖检查</h4>
+            <div class="rw-coverage-grid">
+              ${ALL_WORK_CATEGORIES_ZH.filter((c) => usedCats.has(c.k))
+                .map((c) => {
+                  const count = d.workers.filter((w) => (w.preferences[c.k] ?? 0) > 0).length;
+                  return `<div class="rw-cov-item ${count === 0 ? "miss" : ""}">
+                    <span>${c.l}</span>
+                    <strong class="mono">${count}人</strong>
+                  </div>`;
+                })
+                .join("")}
+            </div>
+          </div>
+        </div>
+
+        <!-- Center Column: Colonist Dossier & 24h Schedule -->
+        <div class="rw-pawn-col-mid rw-panel-block">
           ${
             selW
-              ? `<div class="kv-grid">
-                  <span class="k">ID / 姓名</span><span style="display:flex;gap:4px;">
-                    <input id="st-w-id" class="rw-input mono" value="${esc(selW.id)}" style="width:90px;"/>
-                    <input id="st-w-name" class="rw-input" value="${esc(selW.name_zh)}" style="width:90px;"/>
-                    ${d.workers.length > 1 ? `<button id="st-w-del" class="rw-btn rw-btn-danger" type="button">删除</button>` : ""}
-                  </span>
-                  <span class="k">起点坐标</span><span style="display:flex;gap:6px;align-items:center;">
-                    <span class="mono">(${selW.start_pos.x}, ${selW.start_pos.y})</span>
-                    <button id="st-w-pick-pos" class="rw-seg-btn ${this.brush.mode === "pick_worker_pos" ? "active" : ""}" type="button">点右图设起点</button>
-                  </span>
-                  <span class="k">移速/班次</span><span style="display:flex;gap:4px;">
-                    <input id="st-w-walk" class="rw-input mono" type="number" min="100" step="50" value="${selW.walk_ms_per_tile}" style="width:72px;"/>
-                    <input id="st-w-shift" class="rw-input" value="${esc(selW.shift_label_zh ?? "")}" placeholder="班次标签" style="width:96px;"/>
-                  </span>
+              ? `<div class="rw-dossier-head">
+                  <div class="rw-dossier-portrait">
+                    ${renderColonistPortraitSvg(workerDefToView(selW))}
+                  </div>
+                  <div style="flex:1 1 auto;">
+                    <div class="action-row" style="margin-top:0;">
+                      <input id="st-pawn-name" class="rw-input" value="${esc(selW.name_zh)}" style="width:130px;font-weight:700;" />
+                      <button id="st-pawn-reroll-one" class="rw-btn" type="button">随机换人</button>
+                    </div>
+                    <div class="muted" style="margin-top:6px;">
+                      初始站位: <span class="mono">(${selW.start_pos.x}, ${selW.start_pos.y})</span>
+                      · <button id="st-btn-pick-worker-bp" class="rw-mini-btn" type="button">实景地图重选位置</button>
+                    </div>
+                  </div>
                 </div>
-                <div class="rw-section-heading" style="margin-top:8px;">Work 1-4 技能偏好 (左/右键循环)</div>
-                <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                  ${ALL_WORK_CATS.map((c) => {
-                    const cur = selW.preferences[c.k] ?? 0;
-                    return `<div style="display:flex;flex-direction:column;align-items:center;gap:2px;">
-                      <span class="muted" style="font-size:10px;">${c.l}</span>
-                      <button type="button" class="work-prio-btn work-prio-${cur} st-w-pref" data-cat="${c.k}" data-cur="${cur}">${cur === 0 ? "" : cur}</button>
+
+                <div class="rw-section-heading" style="margin-top:10px;">班次模板</div>
+                <div class="rw-seg-group">
+                  ${SHIFT_TEMPLATES.map(
+                    (sh) =>
+                      `<button type="button" class="rw-seg-btn st-pawn-shift ${(selW.shift_label_zh ?? "") === (sh.label_zh.split(" ")[0] ?? "") ? "active" : ""}" data-shift="${sh.id}">${sh.label_zh}</button>`
+                  ).join("")}
+                </div>
+
+                <div class="rw-section-heading" style="margin-top:10px;">移动步态速度</div>
+                <div class="rw-seg-group">
+                  ${[
+                    { ms: 800, l: "敏捷 (0.8秒/格)" },
+                    { ms: 1000, l: "标准 (1.0秒/格)" },
+                    { ms: 1150, l: "沉稳 (1.15秒/格)" }
+                  ]
+                    .map(
+                      (sp) =>
+                        `<button type="button" class="rw-seg-btn st-pawn-speed ${selW.walk_ms_per_tile === sp.ms ? "active" : ""}" data-ms="${sp.ms}">${sp.l}</button>`
+                    )
+                    .join("")}
+                </div>
+
+                <div class="rw-section-heading" style="margin-top:12px;">24小时作息涂抹（当前画刷：${activeBrushLabel}）</div>
+                <div class="rw-seg-group" style="margin-bottom:6px;">
+                  ${SCHEDULE_CYCLE.map(
+                    (c) =>
+                      `<button type="button" class="rw-seg-btn st-pawn-brush ${this.activeScheduleBrush === c.key ? "active" : ""}" data-brush="${c.key}">${c.label} (${c.short})</button>`
+                  ).join("")}
+                </div>
+                <div class="rw-mini-sched-strip">
+                  ${Array.from({ length: 24 }, (_, h) => {
+                    const slot = selW.initial_schedule?.[h] ?? (h >= 8 && h < 17 ? "work" : "anything");
+                    const meta = SCHEDULE_CYCLE.find((c) => c.key === slot) ?? SCHEDULE_CYCLE[0]!;
+                    return `<button type="button" class="sched-cell sched-${slot} st-pawn-hour" data-hr="${h}" title="${String(h).padStart(2, "0")}:00 ${meta.label}">${String(h).padStart(2, "0")}${meta.short}</button>`;
+                  }).join("")}
+                </div>`
+              : `<div class="muted">请从左侧选择科研人员</div>`
+          }
+        </div>
+
+        <!-- Right Column: RimWorld Skills & Work Priority Bars -->
+        <div class="rw-pawn-col-right rw-panel-block">
+          <h4>专业分工擅长度与工种优先级 (左键 1→2→3→4→停用)</h4>
+          ${
+            selW
+              ? `<div class="rw-skill-list">
+                  ${ALL_WORK_CATEGORIES_ZH.map((c) => {
+                    const prio = selW.preferences[c.k] ?? 0;
+                    const barPct = prio === 1 ? 95 : prio === 2 ? 75 : prio === 3 ? 52 : prio === 4 ? 32 : 8;
+                    const skillLabel =
+                      prio === 1 ? "核心主责" : prio === 2 ? "熟练协同" : prio === 3 ? "常规支援" : prio === 4 ? "应急补位" : "禁止指派";
+                    return `<div class="rw-skill-row">
+                      <span class="rw-skill-name">${c.l}</span>
+                      <div class="rw-skill-bar-track">
+                        <div class="rw-skill-bar-fill ${prio === 0 ? "off" : ""}" style="width:${barPct}%;"></div>
+                        <span class="rw-skill-bar-text">${skillLabel}</span>
+                      </div>
+                      <button type="button" class="work-prio-btn work-prio-${prio} st-pawn-prio" data-cat="${c.k}" data-cur="${prio}" title="点击切换 1→2→3→4→空">${prio === 0 ? "" : prio}</button>
                     </div>`;
                   }).join("")}
                 </div>`
               : ""
           }
+          <p class="muted" style="margin-top:10px;font-size:10.5px;">
+            提示：优先级数字越小越先响应调度（1 为最高优先），空白表示该研究员不主动承接该类任务。确保左侧「团队工种覆盖检查」无红色缺岗项可避免产线阻塞。
+          </p>
         </div>
-      `;
-    }
-
-    if (this.activeTab === "materials") {
-      const docks = d.stations.filter((s) => s.kind === "tool_dock");
-      return `
-        <div class="rw-panel-block">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-            <h4 style="margin:0;border:none;">物料字典与初始库存 (${d.materials.length})</h4>
-            <button id="st-btn-add-mat" class="rw-btn rw-btn-primary" type="button">+ 新增耗材</button>
-          </div>
-          <table class="data-table">
-            <thead><tr><th>ID</th><th>名称</th><th>单位</th><th>初存</th><th></th></tr></thead>
-            <tbody>
-              ${d.materials
-                .map(
-                  (m, idx) => `<tr>
-                    <td><input class="rw-input mono st-mat-id" data-idx="${idx}" value="${esc(m.id)}" style="width:92px;"/></td>
-                    <td><input class="rw-input st-mat-name" data-idx="${idx}" value="${esc(m.name_zh)}" style="width:92px;"/></td>
-                    <td><input class="rw-input st-mat-unit" data-idx="${idx}" value="${esc(m.unit_zh)}" style="width:44px;"/></td>
-                    <td><input class="rw-input mono st-mat-qty" data-idx="${idx}" type="number" min="0" value="${m.initial_stock}" style="width:52px;"/></td>
-                    <td>${d.materials.length > 1 ? `<button class="rw-mini-btn st-mat-del" data-idx="${idx}" type="button">删</button>` : ""}</td>
-                  </tr>`
-                )
-                .join("")}
-            </tbody>
-          </table>
-        </div>
-        <div class="rw-panel-block" style="margin-top:8px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-            <h4 style="margin:0;border:none;">共享清洁工具 (${d.tools.length})</h4>
-            <button id="st-btn-add-tool" class="rw-btn" type="button">+ 新增工具</button>
-          </div>
-          ${d.tools
-            .map(
-              (t, idx) => `<div class="action-row" style="align-items:center;">
-                <input class="rw-input mono st-tool-id" data-idx="${idx}" value="${esc(t.id)}" style="width:80px;"/>
-                <input class="rw-input st-tool-name" data-idx="${idx}" value="${esc(t.name_zh)}" style="width:96px;"/>
-                <div class="rw-seg-group">
-                  ${docks
-                    .map(
-                      (dk) =>
-                        `<button type="button" class="rw-seg-btn st-tool-dock ${t.dock_station_id === dk.id ? "active" : ""}" data-idx="${idx}" data-dock="${esc(dk.id)}">${esc(dk.id)}</button>`
-                    )
-                    .join("")}
-                </div>
-                ${d.tools.length > 1 ? `<button class="rw-mini-btn st-tool-del" data-idx="${idx}" type="button">删</button>` : ""}
-              </div>`
-            )
-            .join("")}
-        </div>
-      `;
-    }
-
-    if (this.activeTab === "recipes") {
-      const rec = d.recipes[this.selectedRecipeIdx];
-      return `
-        <div class="rw-panel-block">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <div class="rw-seg-group">
-              ${d.recipes
-                .map(
-                  (r, idx) =>
-                    `<button type="button" class="rw-seg-btn st-pick-rec ${idx === this.selectedRecipeIdx ? "active" : ""}" data-idx="${idx}">${esc(r.name_zh)}</button>`
-                )
-                .join("")}
-            </div>
-            <button id="st-btn-add-rec" class="rw-btn rw-btn-primary" type="button">+ 新增配方</button>
-          </div>
-          ${
-            rec
-              ? `<div class="action-row" style="margin-bottom:6px;">
-                  <input id="st-rec-id" class="rw-input mono" value="${esc(rec.id)}" style="width:110px;"/>
-                  <input id="st-rec-name" class="rw-input" value="${esc(rec.name_zh)}" style="width:150px;"/>
-                  <button id="st-btn-add-stage" class="rw-btn" type="button">+ 新增工序</button>
-                  ${d.recipes.length > 1 ? `<button id="st-btn-del-rec" class="rw-btn rw-btn-danger" type="button">删配方</button>` : ""}
-                </div>
-                ${rec.stages
-                  .map(
-                    (stg, sIdx) => `<div style="border:1px solid #2b343e;padding:5px;margin-bottom:5px;background:#13171b;">
-                      <div class="action-row" style="margin-top:0;align-items:center;">
-                        <span class="mono muted">#${sIdx + 1}</span>
-                        <input class="rw-input st-stg-name" data-s="${sIdx}" value="${esc(stg.name_zh)}" style="width:110px;"/>
-                        <span class="muted">人工(ms):</span><input class="rw-input mono st-stg-man" data-s="${sIdx}" type="number" min="1000" step="1000" value="${stg.manual_ms}" style="width:66px;"/>
-                        <span class="muted">自动:</span><input class="rw-input mono st-stg-auto" data-s="${sIdx}" type="number" min="0" step="1000" value="${stg.auto_ms ?? 0}" style="width:66px;"/>
-                        ${rec.stages.length > 1 ? `<button class="rw-mini-btn st-stg-del" data-s="${sIdx}" type="button">删</button>` : ""}
-                      </div>
-                      <div class="rw-seg-group" style="margin-top:4px;">
-                        ${(["buffer_prep", "prep", "centrifuge", "chromatography", "tff", "analytics", "archive"] as StationKind[])
-                          .map(
-                            (sk) =>
-                              `<button type="button" class="rw-seg-btn st-stg-kind ${stg.station_kind === sk ? "active" : ""}" data-s="${sIdx}" data-sk="${sk}">${STATION_KINDS.find((x) => x.k === sk)?.l ?? sk}</button>`
-                          )
-                          .join("")}
-                      </div>
-                      <div class="action-row" style="margin-top:4px;align-items:center;">
-                        <span class="muted">消耗物料:</span>
-                        ${d.materials
-                          .map(
-                            (m) =>
-                              `<label class="muted" style="font-size:10px;">${esc(m.name_zh)} <input class="rw-input mono st-stg-mat" data-s="${sIdx}" data-m="${esc(m.id)}" type="number" min="0" value="${stg.consumables[m.id] ?? 0}" style="width:42px;"/></label>`
-                          )
-                          .join("")}
-                      </div>
-                    </div>`
-                  )
-                  .join("")}`
-              : ""
-          }
-        </div>
-      `;
-    }
-
-    // Tab 6: Initial orders + Storyteller incidents
-    const procStations = d.stations.filter((s) => s.kind !== "storage" && s.kind !== "archive");
-    const incidents = d.scheduled_incidents ?? [];
-    return `
-      <div class="rw-panel-block">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-          <h4 style="margin:0;border:none;">初始实验委托 (${d.initial_orders.length})</h4>
-          <button id="st-btn-add-ord" class="rw-btn rw-btn-primary" type="button">+ 新增委托</button>
-        </div>
-        ${d.initial_orders
-          .map(
-            (o, idx) => `<div class="action-row" style="align-items:center;">
-              <input class="rw-input mono st-ord-code" data-idx="${idx}" value="${esc(o.order_code)}" style="width:92px;"/>
-              <div class="rw-seg-group">
-                ${d.recipes
-                  .map(
-                    (r) =>
-                      `<button type="button" class="rw-seg-btn st-ord-rec ${o.recipe_id === r.id ? "active" : ""}" data-idx="${idx}" data-rec="${esc(r.id)}">${esc(r.name_zh)}</button>`
-                  )
-                  .join("")}
-              </div>
-              <div class="rw-seg-group">
-                ${(["urgent", "high", "normal", "low"] as OrderPriority[])
-                  .map(
-                    (p) =>
-                      `<button type="button" class="rw-seg-btn st-ord-prio ${o.priority === p ? "active" : ""}" data-idx="${idx}" data-prio="${p}">${p}</button>`
-                  )
-                  .join("")}
-              </div>
-              <button class="rw-mini-btn st-ord-del" data-idx="${idx}" type="button">删</button>
-            </div>`
-          )
-          .join("")}
-      </div>
-      <div class="rw-panel-block" style="margin-top:8px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;flex-wrap:wrap;gap:4px;">
-          <h4 style="margin:0;border:none;">预定突发事件流 Storyteller (${incidents.length})</h4>
-          <div class="rw-seg-group">
-            <button id="st-btn-inc-fault" class="rw-btn" type="button">+ 预定设备故障</button>
-            <button id="st-btn-inc-order" class="rw-btn" type="button">+ 预定紧急插单</button>
-            <button id="st-btn-inc-supply" class="rw-btn" type="button">+ 预定定时补给</button>
-          </div>
-        </div>
-        ${
-          incidents.length === 0
-            ? `<div class="muted">暂无预定外部事件。可通过上方按钮编排压力测试场景。</div>`
-            : incidents
-                .map((inc, idx) => {
-                  const sec = Math.round(inc.at_ms / 1000);
-                  if (inc.kind === "inject_station_fault") {
-                    return `<div class="action-row" style="align-items:center;border-top:1px solid #28313b;padding-top:4px;">
-                      <span class="rw-chip rw-chip-danger">故障</span>
-                      <span class="muted">时刻(s):</span><input class="rw-input mono st-inc-at" data-idx="${idx}" type="number" min="0" value="${sec}" style="width:54px;"/>
-                      <div class="rw-seg-group">${procStations.slice(0, 5).map((s) => `<button type="button" class="rw-seg-btn st-inc-st ${inc.station_id === s.id ? "active" : ""}" data-idx="${idx}" data-st="${esc(s.id)}">${esc(s.id)}</button>`).join("")}</div>
-                      <button class="rw-mini-btn st-inc-del" data-idx="${idx}" type="button">删</button>
-                    </div>`;
-                  }
-                  if (inc.kind === "arrive_order") {
-                    return `<div class="action-row" style="align-items:center;border-top:1px solid #28313b;padding-top:4px;">
-                      <span class="rw-chip rw-chip-warn">急单</span>
-                      <span class="muted">时刻(s):</span><input class="rw-input mono st-inc-at" data-idx="${idx}" type="number" min="0" value="${sec}" style="width:54px;"/>
-                      <input class="rw-input mono st-inc-code" data-idx="${idx}" value="${esc(inc.order_code)}" style="width:86px;"/>
-                      <button class="rw-mini-btn st-inc-del" data-idx="${idx}" type="button">删</button>
-                    </div>`;
-                  }
-                  return `<div class="action-row" style="align-items:center;border-top:1px solid #28313b;padding-top:4px;">
-                    <span class="rw-chip rw-chip-ok">补给</span>
-                    <span class="muted">时刻(s):</span><input class="rw-input mono st-inc-at" data-idx="${idx}" type="number" min="0" value="${sec}" style="width:54px;"/>
-                    <div class="rw-seg-group">${d.materials.map((m) => `<button type="button" class="rw-seg-btn st-inc-mat ${inc.material_id === m.id ? "active" : ""}" data-idx="${idx}" data-mat="${esc(m.id)}">${esc(m.name_zh)}</button>`).join("")}</div>
-                    <input class="rw-input mono st-inc-qty" data-idx="${idx}" type="number" min="1" value="${inc.quantity}" style="width:46px;"/>
-                    <button class="rw-mini-btn st-inc-del" data-idx="${idx}" type="button">删</button>
-                  </div>`;
-                })
-                .join("")
-        }
       </div>
     `;
   }
 
-  private render(): void {
-    if (!this.draft) return;
-    const d = this.draft;
-    const rep = this.report;
-    const tabs: Array<{ k: StudioTab; l: string }> = [
-      { k: "meta", l: "1.基础历法" },
-      { k: "map", l: "2.地图设备" },
-      { k: "workers", l: "3.研究员" },
-      { k: "materials", l: "4.物料工具" },
-      { k: "recipes", l: "5.工艺配方" },
-      { k: "orders", l: "6.委托事件" }
-    ];
-
-    this.root.innerHTML = `
-      <div class="rw-frame studio-shell">
-        <div class="rw-win-titlebar">
-          <span>${svgIcon("studio", 13)} 剧本工坊 Scenario Studio (借鉴 RimWorld Page_ScenarioEditor)</span>
-          <div class="rw-win-title-right">
-            <span class="rw-chip ${rep.valid ? "rw-chip-ok" : "rw-chip-danger"}">${rep.valid ? "校验通过 · 可直接开局" : `待修复 ${rep.diagnostics.length} 项`}</span>
-            <button id="st-btn-close" class="rw-close-btn" type="button">×</button>
-          </div>
-        </div>
-        <div class="studio-main">
-          <div class="studio-left">
-            <div class="rw-subtabs">
-              ${tabs.map((t) => `<button type="button" class="rw-subtab studio-tab ${this.activeTab === t.k ? "active" : ""}" data-tab="${t.k}">${t.l}</button>`).join("")}
-            </div>
-            <div class="studio-left-scroll">
-              ${this.renderTabContent()}
-              <div class="rw-panel-block" style="margin-top:8px;">
-                <h4>剧本 JSON 文本交换 (${rep.scenario_hash ? esc(rep.scenario_hash.slice(0, 22)) + "..." : "未通过校验"})</h4>
-                <textarea id="st-json-io" class="rw-textarea" rows="2" style="width:100%;" placeholder="点击下方导出当前草稿 JSON，或粘贴外部 Scenario JSON 后导入">${esc(this.jsonIoText)}</textarea>
-                <div class="action-row">
-                  <button id="st-btn-export-json" class="rw-btn" type="button">导出剧本 JSON 到框内</button>
-                  <button id="st-btn-import-json" class="rw-btn rw-btn-warn" type="button">从框内导入 Scenario JSON</button>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="studio-right">
-            <div class="studio-canvas-wrap">
-              <canvas id="studio-canvas"></canvas>
-            </div>
-            <div class="studio-diag-bar">
-              ${
-                rep.valid
-                  ? `<span class="rw-chip rw-chip-ok">全部结构、可达性与配方校验通过 (${d.map.width}×${d.map.height}, ${d.stations.length} 设备, ${d.workers.length} 研究员)</span>`
-                  : rep.diagnostics
-                      .slice(0, 4)
-                      .map((diag) => `<div class="reason-box" style="margin-top:2px;"><strong>${esc(diag.code)}</strong>: ${esc(diag.message_zh)} — <span class="muted">${esc(diag.hint_zh)}</span></div>`)
-                      .join("")
-              }
-            </div>
-          </div>
-        </div>
-        <div class="studio-footer">
-          <button id="st-btn-back" class="rw-btn" type="button">返回当前实验室</button>
-          <button id="st-btn-launch" class="rw-btn rw-btn-primary" type="button" ${rep.valid ? "" : "disabled"}>以此自定义剧本开新局</button>
-        </div>
-      </div>
-    `;
-
-    const canvas = this.root.querySelector<HTMLCanvasElement>("#studio-canvas");
-    if (canvas) this.drawStudioCanvas(canvas);
-    this.bindEvents();
+  private paintMiniMapCanvas(d: ScenarioData): void {
+    const canvas = this.root.querySelector<HTMLCanvasElement>("#st-minimap-canvas");
+    if (!canvas) return;
+    canvas.width = 336;
+    canvas.height = 192;
+    const previewView = buildPreviewWorldView(d, this.report.valid ? this.tryValidView : undefined);
+    this.miniRenderer = new LabRenderer(canvas);
+    this.miniRenderer.altOverlay = false;
+    this.miniRenderer.blueprintDiagnostics = this.report.diagnostics;
+    this.miniRenderer.centerMap(previewView);
+    this.miniRenderer.render(previewView, null, 0);
   }
 
-  private bindEvents(): void {
-    const d = this.draft!;
-    this.root.querySelector("#st-btn-close")?.addEventListener("click", () => this.close());
-    this.root.querySelector("#st-btn-back")?.addEventListener("click", () => this.close());
-    this.root.querySelector("#st-btn-launch")?.addEventListener("click", () => {
-      if (this.report.valid) {
-        const payload = JSON.stringify(d);
-        this.root.classList.add("hidden");
-        this.root.innerHTML = "";
-        this.onLaunch(payload);
-      }
+  private bindEvents(d: ScenarioData): void {
+    // Top bar & bottom nav
+    this.root.querySelector("#st-btn-close")?.addEventListener("click", () => {
+      this.close();
+      this.onClose();
     });
-
-    this.root.querySelectorAll<HTMLButtonElement>(".studio-tab").forEach((btn) => {
+    this.root.querySelector("#st-btn-back")?.addEventListener("click", () => {
+      this.close();
+      this.onClose();
+    });
+    this.root.querySelector("#st-btn-prev")?.addEventListener("click", () => {
+      this.page = this.page === "pawns" ? "storyteller" : "scenario";
+      this.render();
+    });
+    this.root.querySelector("#st-btn-next")?.addEventListener("click", () => {
+      this.page = this.page === "scenario" ? "storyteller" : "pawns";
+      this.render();
+    });
+    this.root.querySelectorAll<HTMLButtonElement>(".st-nav-page").forEach((btn) => {
       btn.addEventListener("click", () => {
-        this.activeTab = btn.dataset.tab as StudioTab;
+        this.page = btn.dataset.page as StudioPage;
+        this.floatMenuOpen = false;
         this.render();
       });
     });
 
-    this.root.querySelector("#st-btn-export-json")?.addEventListener("click", () => {
-      this.jsonIoText = JSON.stringify(d, null, 2);
-      this.render();
-    });
+    const launchNow = () => {
+      if (!this.report.valid) return;
+      const json = JSON.stringify(d, null, 2);
+      const god = this.startInGodMode;
+      this.close();
+      this.onLaunch(json, god);
+    };
+    this.root.querySelector("#st-btn-launch")?.addEventListener("click", launchNow);
+    this.root.querySelector("#st-btn-launch-quick")?.addEventListener("click", launchNow);
 
-    this.root.querySelector("#st-btn-import-json")?.addEventListener("click", () => {
-      const ta = this.root.querySelector<HTMLTextAreaElement>("#st-json-io");
-      if (!ta) return;
+    // File import / export (native picker & blob download)
+    const fileInput = this.root.querySelector<HTMLInputElement>("#st-file-import");
+    this.root.querySelector("#st-btn-file-import")?.addEventListener("click", () => fileInput?.click());
+    fileInput?.addEventListener("change", async () => {
+      const file = fileInput.files?.[0];
+      if (!file) return;
       try {
-        const parsed = JSON.parse(ta.value) as ScenarioData;
+        const text = await file.text();
+        const parsed = JSON.parse(text) as ScenarioData;
+        if (!parsed.map || !Array.isArray(parsed.stations) || !Array.isArray(parsed.workers)) {
+          throw new Error("文件缺少标准剧本结构");
+        }
         this.draft = parsed;
-        this.jsonIoText = ta.value;
+        this.activeSourceId = parsed.scenario_id;
         this.revalidateAndRender();
-      } catch {
-        this.report = {
-          valid: false,
-          diagnostics: [
-            {
-              severity: "error",
-              code: "PARSE_ERROR",
-              message_zh: "粘贴内容不是有效的 JSON 对象",
-              hint_zh: "检查括号与逗号格式"
-            }
-          ]
-        };
-        this.render();
+        this.onNotify(`已导入剧本文件「${parsed.name_zh}」`);
+      } catch (err) {
+        this.onNotify(`读取剧本文件失败：${String(err)}`, true);
       }
     });
 
-    // Tab 1 bindings
-    this.root.querySelector<HTMLInputElement>("#st-meta-id")?.addEventListener("change", (ev) => {
-      d.scenario_id = (ev.currentTarget as HTMLInputElement).value.trim() || "custom_lab";
-      this.revalidateAndRender();
+    this.root.querySelector("#st-btn-file-export")?.addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(d, null, 2)], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${d.scenario_id || "custom_lab"}.scenario.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      this.onNotify(`已导出剧本「${d.name_zh}」`);
     });
+
+    // Page 1 bindings
+    this.root.querySelectorAll<HTMLButtonElement>(".st-pick-builtin").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.id!;
+        try {
+          const text = await this.onFetchBuiltin(id);
+          this.draft = JSON.parse(text) as ScenarioData;
+          this.activeSourceId = id;
+          this.selectedStageIdx = 0;
+          this.selectedWorkerIdx = 0;
+          this.floatMenuOpen = false;
+          this.revalidateAndRender();
+        } catch (err) {
+          this.onNotify(`加载剧本失败：${String(err)}`, true);
+        }
+      });
+    });
+
+    this.root.querySelectorAll<HTMLButtonElement>(".st-pick-custom").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const entry = this.customScenarios.find((c) => c.id === btn.dataset.id);
+        if (!entry) return;
+        this.draft = JSON.parse(entry.json) as ScenarioData;
+        this.activeSourceId = entry.id;
+        this.floatMenuOpen = false;
+        this.revalidateAndRender();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLButtonElement>(".st-del-custom").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        this.customScenarios = deleteCustomScenario(btn.dataset.id!);
+        this.render();
+      });
+    });
+
+    this.root.querySelector("#st-chk-edit-mode")?.addEventListener("click", () => {
+      this.editMode = !this.editMode;
+      this.floatMenuOpen = false;
+      this.render();
+    });
+
+    this.root.querySelector("#st-btn-add-part")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (!this.editMode) return;
+      this.floatMenuOpen = !this.floatMenuOpen;
+      this.render();
+    });
+
+    this.root.querySelector("#st-btn-save-local")?.addEventListener("click", () => {
+      const savedCopy = JSON.parse(JSON.stringify(d)) as ScenarioData;
+      if (BUILTIN_SCENARIOS.some((b) => b.id === savedCopy.scenario_id)) {
+        savedCopy.scenario_id = `${savedCopy.scenario_id}_custom_${Date.now() % 10000}`;
+        if (!savedCopy.name_zh.includes("自建")) {
+          savedCopy.name_zh = `${savedCopy.name_zh}（自建）`;
+        }
+      }
+      this.draft = savedCopy;
+      this.activeSourceId = savedCopy.scenario_id;
+      this.customScenarios = saveCustomScenario(savedCopy);
+      this.revalidateAndRender();
+      this.onNotify(`已将「${savedCopy.name_zh}」保存至本地剧本库`);
+    });
+
+    this.root.querySelectorAll<HTMLButtonElement>(".st-add-part-opt").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const kind = btn.dataset.kind!;
+        this.floatMenuOpen = false;
+        d.scheduled_incidents = d.scheduled_incidents ?? [];
+        if (kind === "fault") {
+          const st =
+            d.stations.find((s) => s.kind === "chromatography" || s.kind === "analytics") ??
+            d.stations.find((s) => s.kind !== "storage" && s.kind !== "archive");
+          if (st) {
+            d.scheduled_incidents.push({
+              kind: "inject_station_fault",
+              at_ms: 180_000,
+              station_id: st.id,
+              auto_repair_after_ms: 45_000,
+              reason_zh: "预定工艺设备故障测试"
+            });
+          }
+        } else if (kind === "arrive_order") {
+          const recId = d.recipes[0]?.id;
+          if (recId) {
+            d.scheduled_incidents.push({
+              kind: "arrive_order",
+              at_ms: 240_000,
+              order_code: `EMG-${d.scheduled_incidents.length + 1}`,
+              recipe_id: recId,
+              priority: "urgent"
+            });
+          }
+        } else if (kind === "supply") {
+          const mat = d.materials[0];
+          if (mat) {
+            d.scheduled_incidents.push({
+              kind: "supply_delivery",
+              at_ms: 300_000,
+              material_id: mat.id,
+              quantity: 4
+            });
+          }
+        } else if (kind === "material") {
+          d.materials.push({
+            id: `reagent_${d.materials.length + 1}`,
+            name_zh: `补充试剂 ${d.materials.length + 1}`,
+            unit_zh: "份",
+            initial_stock: 6
+          });
+        } else if (kind === "order_batch") {
+          const recId = d.recipes[0]?.id;
+          if (recId) {
+            d.initial_orders.push({
+              order_code: `ORD-${String(d.initial_orders.length + 1).padStart(3, "0")}`,
+              recipe_id: recId,
+              priority: "high"
+            });
+          }
+        }
+        this.revalidateAndRender();
+      });
+    });
+
     this.root.querySelector<HTMLInputElement>("#st-meta-name")?.addEventListener("change", (ev) => {
-      d.name_zh = (ev.currentTarget as HTMLInputElement).value;
+      d.name_zh = (ev.currentTarget as HTMLInputElement).value.trim() || d.name_zh;
       this.revalidateAndRender();
     });
     this.root.querySelector<HTMLInputElement>("#st-meta-desc")?.addEventListener("change", (ev) => {
       d.description_zh = (ev.currentTarget as HTMLInputElement).value;
       this.revalidateAndRender();
     });
-    this.root.querySelector("#st-btn-resize")?.addEventListener("click", () => {
-      const w = Number(this.root.querySelector<HTMLInputElement>("#st-map-w")?.value ?? d.map.width);
-      const h = Number(this.root.querySelector<HTMLInputElement>("#st-map-h")?.value ?? d.map.height);
-      this.resizeMap(w, h);
+
+    this.root.querySelector("#st-btn-enter-blueprint")?.addEventListener("click", () => {
+      this.close();
+      this.onEnterBlueprint(d);
     });
+    this.root.querySelector("#st-btn-goto-pawns")?.addEventListener("click", () => {
+      this.page = "pawns";
+      this.render();
+    });
+
     this.root.querySelector("#st-btn-toggle-day")?.addEventListener("click", () => {
       d.day_cycle = d.day_cycle ? null : { ms_per_game_hour: 60_000, start_hour: 8, apply_room_speed_effects: true };
       this.revalidateAndRender();
     });
-    this.root.querySelector<HTMLInputElement>("#st-day-ms")?.addEventListener("change", (ev) => {
-      if (d.day_cycle) {
-        d.day_cycle.ms_per_game_hour = Math.max(1000, Number((ev.currentTarget as HTMLInputElement).value) || 60_000);
+    this.root.querySelectorAll<HTMLButtonElement>(".st-dayhr-step").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!d.day_cycle) return;
+        d.day_cycle.start_hour = (d.day_cycle.start_hour + Number(btn.dataset.delta) + 24) % 24;
+        this.revalidateAndRender();
+      });
+    });
+    this.root.querySelectorAll<HTMLButtonElement>(".st-hour-sec").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!d.day_cycle) return;
+        d.day_cycle.ms_per_game_hour = Number(btn.dataset.sec) * 1000;
+        this.revalidateAndRender();
+      });
+    });
+
+    this.root.querySelector("#st-w-dec")?.addEventListener("click", () => {
+      if (d.workers.length > 1) {
+        d.workers.pop();
         this.revalidateAndRender();
       }
     });
-    this.root.querySelector<HTMLInputElement>("#st-day-hr")?.addEventListener("change", (ev) => {
-      if (d.day_cycle) {
-        d.day_cycle.start_hour = Math.max(0, Math.min(23, Number((ev.currentTarget as HTMLInputElement).value) || 0));
-        this.revalidateAndRender();
-      }
-    });
-    this.root.querySelector<HTMLInputElement>("#st-lead-sec")?.addEventListener("change", (ev) => {
-      const sec = Math.max(0, Number((ev.currentTarget as HTMLInputElement).value) || 0);
-      d.procurement_lead_time_ms = sec > 0 ? sec * 1000 : null;
+    this.root.querySelector("#st-w-inc")?.addEventListener("click", () => {
+      d.workers.push(createRandomWorker(d));
       this.revalidateAndRender();
     });
 
-    // Tab 2 bindings
-    this.root.querySelectorAll<HTMLButtonElement>(".st-brush").forEach((btn) => {
+    this.root.querySelectorAll<HTMLInputElement>(".st-mat-name").forEach((el) => {
+      el.addEventListener("change", () => {
+        const m = d.materials[Number(el.dataset.idx)];
+        if (m) m.name_zh = el.value.trim() || m.name_zh;
+        this.revalidateAndRender();
+      });
+    });
+    this.root.querySelectorAll<HTMLButtonElement>(".st-mat-step").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const b = btn.dataset.brush!;
-        if (b === "select") this.brush = { mode: "select" };
-        else if (b === "erase") this.brush = { mode: "erase_station" };
-        else if (b.startsWith("tile:")) this.brush = { mode: "tile", tile: b.slice(5) as TileKind };
-        else if (b.startsWith("st:")) this.brush = { mode: "station", kind: b.slice(3) as StationKind };
-        this.render();
+        const m = d.materials[Number(btn.dataset.idx)];
+        if (!m) return;
+        m.initial_stock = Math.max(0, m.initial_stock + Number(btn.dataset.delta));
+        this.revalidateAndRender();
       });
     });
-    this.root.querySelector("#st-btn-rot")?.addEventListener("click", () => {
-      this.orientation = nextOrientation(this.orientation);
-      this.render();
-    });
-    const selSt = d.stations[this.selectedStationIdx];
-    if (selSt) {
-      this.root.querySelector<HTMLInputElement>("#st-sel-id")?.addEventListener("change", (ev) => {
-        selSt.id = (ev.currentTarget as HTMLInputElement).value.trim() || selSt.id;
-        this.revalidateAndRender();
-      });
-      this.root.querySelector<HTMLInputElement>("#st-sel-name")?.addEventListener("change", (ev) => {
-        selSt.name_zh = (ev.currentTarget as HTMLInputElement).value;
-        this.revalidateAndRender();
-      });
-      this.root.querySelector<HTMLInputElement>("#st-sel-clean")?.addEventListener("change", (ev) => {
-        selSt.clean_ms = Math.max(0, Number((ev.currentTarget as HTMLInputElement).value) || 0);
-        this.revalidateAndRender();
-      });
-      this.root.querySelectorAll<HTMLButtonElement>(".st-sel-av").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          selSt.initial_availability = btn.dataset.av as StationAvailability;
+    this.root.querySelectorAll<HTMLButtonElement>(".st-mat-del").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (d.materials.length > 1) {
+          d.materials.splice(Number(btn.dataset.idx), 1);
           this.revalidateAndRender();
+        }
+      });
+    });
+
+    const curRecipe = d.recipes[0];
+    if (curRecipe) {
+      this.root.querySelectorAll<HTMLButtonElement>(".st-pick-stage").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          this.selectedStageIdx = Number(btn.dataset.idx);
+          this.render();
         });
       });
+      this.root.querySelector("#st-btn-add-stage")?.addEventListener("click", () => {
+        curRecipe.stages.push({
+          name_zh: `扩展工序 ${curRecipe.stages.length + 1}`,
+          category: "prep",
+          station_kind: "prep",
+          manual_ms: 10_000,
+          auto_ms: 15_000,
+          consumables: {}
+        });
+        this.selectedStageIdx = curRecipe.stages.length - 1;
+        this.revalidateAndRender();
+      });
+      const selStg = curRecipe.stages[this.selectedStageIdx];
+      if (selStg && this.editMode) {
+        this.root.querySelector<HTMLInputElement>("#st-stg-name")?.addEventListener("change", (ev) => {
+          selStg.name_zh = (ev.currentTarget as HTMLInputElement).value.trim() || selStg.name_zh;
+          this.revalidateAndRender();
+        });
+        this.root.querySelector<HTMLInputElement>("#st-stg-man")?.addEventListener("change", (ev) => {
+          selStg.manual_ms = Math.max(1, Number((ev.currentTarget as HTMLInputElement).value) || 1) * 1000;
+          this.revalidateAndRender();
+        });
+        this.root.querySelector<HTMLInputElement>("#st-stg-auto")?.addEventListener("change", (ev) => {
+          const sec = Math.max(0, Number((ev.currentTarget as HTMLInputElement).value) || 0);
+          selStg.auto_ms = sec > 0 ? sec * 1000 : null;
+          this.revalidateAndRender();
+        });
+        this.root.querySelector("#st-stg-del")?.addEventListener("click", () => {
+          if (curRecipe.stages.length > 1) {
+            curRecipe.stages.splice(this.selectedStageIdx, 1);
+            this.selectedStageIdx = Math.max(0, this.selectedStageIdx - 1);
+            this.revalidateAndRender();
+          }
+        });
+        this.root.querySelectorAll<HTMLButtonElement>(".st-stg-kind").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const sk = btn.dataset.sk as StationKind;
+            selStg.station_kind = sk;
+            selStg.category = (sk === "analytics" ? "analytics" : sk === "archive" ? "archive" : sk) as WorkCategory;
+            this.revalidateAndRender();
+          });
+        });
+      }
     }
 
-    // Tab 3 bindings (Workers)
-    this.root.querySelectorAll<HTMLButtonElement>(".st-pick-w").forEach((btn) => {
+    this.root.querySelectorAll<HTMLButtonElement>(".st-batch-prio").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const batches = groupOrdersIntoBatches(d.initial_orders);
+        const b = batches[Number(btn.dataset.bidx)];
+        if (!b) return;
+        b.priority = btn.dataset.prio as OrderPriority;
+        d.initial_orders = materializeOrderBatches(batches);
+        this.revalidateAndRender();
+      });
+    });
+    this.root.querySelectorAll<HTMLButtonElement>(".st-batch-step").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const batches = groupOrdersIntoBatches(d.initial_orders);
+        const b = batches[Number(btn.dataset.bidx)];
+        if (!b) return;
+        b.count = Math.max(0, b.count + Number(btn.dataset.delta));
+        d.initial_orders = materializeOrderBatches(batches.filter((x) => x.count > 0));
+        this.revalidateAndRender();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLButtonElement>(".st-inc-del").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        d.scheduled_incidents?.splice(Number(btn.dataset.idx), 1);
+        this.revalidateAndRender();
+      });
+    });
+    this.root.querySelectorAll<HTMLButtonElement>(".st-inc-time").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const inc = d.scheduled_incidents?.[Number(btn.dataset.idx)];
+        if (!inc) return;
+        inc.at_ms = Math.max(60_000, inc.at_ms + Number(btn.dataset.delta));
+        this.revalidateAndRender();
+      });
+    });
+    this.root.querySelectorAll<HTMLButtonElement>(".st-inc-repair").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const inc = d.scheduled_incidents?.[Number(btn.dataset.idx)] as ScheduledIncidentDef | undefined;
+        if (inc?.kind === "inject_station_fault") {
+          inc.auto_repair_after_ms = inc.auto_repair_after_ms ? null : 45_000;
+          this.revalidateAndRender();
+        }
+      });
+    });
+    this.root.querySelectorAll<HTMLButtonElement>(".st-inc-qty").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const inc = d.scheduled_incidents?.[Number(btn.dataset.idx)];
+        if (inc?.kind === "supply_delivery") {
+          inc.quantity = Math.max(1, inc.quantity + Number(btn.dataset.delta));
+          this.revalidateAndRender();
+        }
+      });
+    });
+
+    // Page 2 bindings (Storyteller)
+    this.root.querySelectorAll<HTMLButtonElement>(".st-pick-story").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const pid = btn.dataset.id as StorytellerPresetId;
+        this.selectedStoryteller = pid;
+        const preset = STORYTELLER_PRESETS.find((x) => x.id === pid);
+        this.startInGodMode = Boolean(preset?.starts_god_mode);
+        applyStorytellerPreset(d, pid);
+        this.revalidateAndRender();
+      });
+    });
+    this.root.querySelectorAll<HTMLButtonElement>(".st-lead-opt").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const sec = Number(btn.dataset.sec);
+        d.procurement_lead_time_ms = sec > 0 ? sec * 1000 : null;
+        this.revalidateAndRender();
+      });
+    });
+    this.root.querySelectorAll<HTMLButtonElement>(".st-pol-mode").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.mode as "none" | "restock_only" | "full_auto";
+        d.standing_policies = buildStandingPoliciesForMode(d, mode, d.procurement_lead_time_ms ?? 0);
+        this.revalidateAndRender();
+      });
+    });
+
+    // Page 3 bindings (Pawns)
+    this.root.querySelectorAll<HTMLButtonElement>(".st-pick-pawn").forEach((btn) => {
       btn.addEventListener("click", () => {
         this.selectedWorkerIdx = Number(btn.dataset.idx);
         this.render();
       });
     });
-    this.root.querySelector("#st-btn-add-w")?.addEventListener("click", () => {
-      const storage = d.stations.find((s) => s.kind === "storage") ?? d.stations[0];
-      const pos = storage?.entry_pos ?? d.workers[0]?.start_pos ?? { x: 2, y: 2 };
-      const nw: WorkerDef = {
-        id: `w-custom-${d.workers.length + 1}`,
-        name_zh: `研究员${d.workers.length + 1}`,
-        start_pos: { ...pos },
-        walk_ms_per_tile: 1000,
-        initially_active: true,
-        preferences: { buffer_prep: 2, prep: 2, centrifuge: 2, chromatography: 2, tff: 2, analytics: 2, archive: 2, cleaning: 2 },
-        shift_label_zh: "机动班"
-      };
-      d.workers.push(nw);
+    this.root.querySelector("#st-pawn-reroll-team")?.addEventListener("click", () => {
+      const count = d.workers.length;
+      d.workers = [];
+      for (let i = 0; i < count; i++) d.workers.push(createRandomWorker(d, i));
+      this.selectedWorkerIdx = 0;
+      this.revalidateAndRender();
+    });
+    this.root.querySelector("#st-pawn-add")?.addEventListener("click", () => {
+      d.workers.push(createRandomWorker(d));
       this.selectedWorkerIdx = d.workers.length - 1;
       this.revalidateAndRender();
     });
+    this.root.querySelector("#st-pawn-del")?.addEventListener("click", () => {
+      if (d.workers.length > 1) {
+        d.workers.splice(this.selectedWorkerIdx, 1);
+        this.selectedWorkerIdx = Math.max(0, this.selectedWorkerIdx - 1);
+        this.revalidateAndRender();
+      }
+    });
+
     const selW = d.workers[this.selectedWorkerIdx];
     if (selW) {
-      this.root.querySelector<HTMLInputElement>("#st-w-id")?.addEventListener("change", (ev) => {
-        selW.id = (ev.currentTarget as HTMLInputElement).value.trim() || selW.id;
+      this.root.querySelector<HTMLInputElement>("#st-pawn-name")?.addEventListener("change", (ev) => {
+        selW.name_zh = (ev.currentTarget as HTMLInputElement).value.trim() || selW.name_zh;
         this.revalidateAndRender();
       });
-      this.root.querySelector<HTMLInputElement>("#st-w-name")?.addEventListener("change", (ev) => {
-        selW.name_zh = (ev.currentTarget as HTMLInputElement).value;
+      this.root.querySelector("#st-pawn-reroll-one")?.addEventListener("click", () => {
+        const fresh = createRandomWorker(d, this.selectedWorkerIdx);
+        fresh.id = selW.id;
+        fresh.start_pos = selW.start_pos;
+        fresh.name_zh = randomChineseResearcherName(new Set(d.workers.filter((w) => w.id !== selW.id).map((w) => w.name_zh)));
+        d.workers[this.selectedWorkerIdx] = fresh;
         this.revalidateAndRender();
       });
-      this.root.querySelector<HTMLInputElement>("#st-w-walk")?.addEventListener("change", (ev) => {
-        selW.walk_ms_per_tile = Math.max(100, Number((ev.currentTarget as HTMLInputElement).value) || 1000);
-        this.revalidateAndRender();
+      this.root.querySelector("#st-btn-pick-worker-bp")?.addEventListener("click", () => {
+        const wIdx = this.selectedWorkerIdx;
+        this.close();
+        this.onEnterBlueprint(d, wIdx);
       });
-      this.root.querySelector<HTMLInputElement>("#st-w-shift")?.addEventListener("change", (ev) => {
-        selW.shift_label_zh = (ev.currentTarget as HTMLInputElement).value || null;
-        this.revalidateAndRender();
-      });
-      this.root.querySelector("#st-w-del")?.addEventListener("click", () => {
-        if (d.workers.length > 1) {
-          d.workers.splice(this.selectedWorkerIdx, 1);
-          this.selectedWorkerIdx = Math.max(0, this.selectedWorkerIdx - 1);
+      this.root.querySelectorAll<HTMLButtonElement>(".st-pawn-shift").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const sh = SHIFT_TEMPLATES.find((s) => s.id === btn.dataset.shift);
+          if (!sh) return;
+          selW.initial_schedule = [...sh.hours];
+          selW.shift_label_zh = sh.label_zh.split(" ")[0] ?? "常规班";
           this.revalidateAndRender();
-        }
+        });
       });
-      this.root.querySelector("#st-w-pick-pos")?.addEventListener("click", () => {
-        this.brush = { mode: "pick_worker_pos", workerIdx: this.selectedWorkerIdx };
-        this.render();
+      this.root.querySelectorAll<HTMLButtonElement>(".st-pawn-speed").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          selW.walk_ms_per_tile = Number(btn.dataset.ms);
+          this.revalidateAndRender();
+        });
       });
-      this.root.querySelectorAll<HTMLButtonElement>(".st-w-pref").forEach((btn) => {
+      this.root.querySelectorAll<HTMLButtonElement>(".st-pawn-brush").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          this.activeScheduleBrush = btn.dataset.brush as TimeAssignment;
+          this.render();
+        });
+      });
+      this.root.querySelectorAll<HTMLButtonElement>(".st-pawn-hour").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const h = Number(btn.dataset.hr);
+          if (!selW.initial_schedule || selW.initial_schedule.length !== 24) {
+            selW.initial_schedule = [...SHIFT_TEMPLATES[0]!.hours];
+          }
+          selW.initial_schedule[h] = this.activeScheduleBrush;
+          this.revalidateAndRender();
+        });
+      });
+      this.root.querySelectorAll<HTMLButtonElement>(".st-pawn-prio").forEach((btn) => {
         const nextL = (c: number) => (c === 0 ? 1 : c >= 4 ? 0 : c + 1);
         const nextR = (c: number) => (c === 0 ? 4 : c <= 1 ? 0 : c - 1);
         btn.addEventListener("click", () => {
@@ -915,253 +1285,5 @@ export class ScenarioStudio {
         });
       });
     }
-
-    // Tab 4 bindings (Materials & Tools)
-    this.root.querySelector("#st-btn-add-mat")?.addEventListener("click", () => {
-      d.materials.push({ id: `mat_${d.materials.length + 1}`, name_zh: `试剂#${d.materials.length + 1}`, unit_zh: "份", initial_stock: 6 });
-      this.revalidateAndRender();
-    });
-    this.root.querySelectorAll<HTMLInputElement>(".st-mat-id").forEach((el) =>
-      el.addEventListener("change", () => {
-        d.materials[Number(el.dataset.idx)]!.id = el.value.trim();
-        this.revalidateAndRender();
-      })
-    );
-    this.root.querySelectorAll<HTMLInputElement>(".st-mat-name").forEach((el) =>
-      el.addEventListener("change", () => {
-        d.materials[Number(el.dataset.idx)]!.name_zh = el.value;
-        this.revalidateAndRender();
-      })
-    );
-    this.root.querySelectorAll<HTMLInputElement>(".st-mat-unit").forEach((el) =>
-      el.addEventListener("change", () => {
-        d.materials[Number(el.dataset.idx)]!.unit_zh = el.value;
-        this.revalidateAndRender();
-      })
-    );
-    this.root.querySelectorAll<HTMLInputElement>(".st-mat-qty").forEach((el) =>
-      el.addEventListener("change", () => {
-        d.materials[Number(el.dataset.idx)]!.initial_stock = Math.max(0, Number(el.value) || 0);
-        this.revalidateAndRender();
-      })
-    );
-    this.root.querySelectorAll<HTMLButtonElement>(".st-mat-del").forEach((el) =>
-      el.addEventListener("click", () => {
-        d.materials.splice(Number(el.dataset.idx), 1);
-        this.revalidateAndRender();
-      })
-    );
-    this.root.querySelector("#st-btn-add-tool")?.addEventListener("click", () => {
-      const dock = d.stations.find((s) => s.kind === "tool_dock")?.id ?? "dock-1";
-      d.tools.push({ id: `tool-${d.tools.length + 1}`, name_zh: `清洁套件#${d.tools.length + 1}`, dock_station_id: dock, initially_accepting: true });
-      this.revalidateAndRender();
-    });
-    this.root.querySelectorAll<HTMLInputElement>(".st-tool-id").forEach((el) =>
-      el.addEventListener("change", () => {
-        d.tools[Number(el.dataset.idx)]!.id = el.value.trim();
-        this.revalidateAndRender();
-      })
-    );
-    this.root.querySelectorAll<HTMLInputElement>(".st-tool-name").forEach((el) =>
-      el.addEventListener("change", () => {
-        d.tools[Number(el.dataset.idx)]!.name_zh = el.value;
-        this.revalidateAndRender();
-      })
-    );
-    this.root.querySelectorAll<HTMLButtonElement>(".st-tool-dock").forEach((el) =>
-      el.addEventListener("click", () => {
-        d.tools[Number(el.dataset.idx)]!.dock_station_id = el.dataset.dock!;
-        this.revalidateAndRender();
-      })
-    );
-    this.root.querySelectorAll<HTMLButtonElement>(".st-tool-del").forEach((el) =>
-      el.addEventListener("click", () => {
-        d.tools.splice(Number(el.dataset.idx), 1);
-        this.revalidateAndRender();
-      })
-    );
-
-    // Tab 5 bindings (Recipes)
-    this.root.querySelectorAll<HTMLButtonElement>(".st-pick-rec").forEach((btn) =>
-      btn.addEventListener("click", () => {
-        this.selectedRecipeIdx = Number(btn.dataset.idx);
-        this.render();
-      })
-    );
-    this.root.querySelector("#st-btn-add-rec")?.addEventListener("click", () => {
-      d.recipes.push({
-        id: `recipe_${d.recipes.length + 1}`,
-        name_zh: `自定义工艺#${d.recipes.length + 1}`,
-        stages: [
-          { name_zh: "制备", category: "prep", station_kind: "prep", manual_ms: 8000, auto_ms: null, consumables: {} },
-          { name_zh: "归档入库", category: "archive", station_kind: "archive", manual_ms: 4000, auto_ms: null, consumables: {} }
-        ]
-      });
-      this.selectedRecipeIdx = d.recipes.length - 1;
-      this.revalidateAndRender();
-    });
-    const rec = d.recipes[this.selectedRecipeIdx];
-    if (rec) {
-      this.root.querySelector<HTMLInputElement>("#st-rec-id")?.addEventListener("change", (ev) => {
-        rec.id = (ev.currentTarget as HTMLInputElement).value.trim() || rec.id;
-        this.revalidateAndRender();
-      });
-      this.root.querySelector<HTMLInputElement>("#st-rec-name")?.addEventListener("change", (ev) => {
-        rec.name_zh = (ev.currentTarget as HTMLInputElement).value;
-        this.revalidateAndRender();
-      });
-      this.root.querySelector("#st-btn-del-rec")?.addEventListener("click", () => {
-        d.recipes.splice(this.selectedRecipeIdx, 1);
-        this.selectedRecipeIdx = Math.max(0, this.selectedRecipeIdx - 1);
-        this.revalidateAndRender();
-      });
-      this.root.querySelector("#st-btn-add-stage")?.addEventListener("click", () => {
-        const idx = Math.max(0, rec.stages.length - 1);
-        rec.stages.splice(idx, 0, {
-          name_zh: "新增工序",
-          category: "prep",
-          station_kind: "prep",
-          manual_ms: 6000,
-          auto_ms: 8000,
-          consumables: {}
-        });
-        this.revalidateAndRender();
-      });
-      this.root.querySelectorAll<HTMLInputElement>(".st-stg-name").forEach((el) =>
-        el.addEventListener("change", () => {
-          rec.stages[Number(el.dataset.s)]!.name_zh = el.value;
-          this.revalidateAndRender();
-        })
-      );
-      this.root.querySelectorAll<HTMLInputElement>(".st-stg-man").forEach((el) =>
-        el.addEventListener("change", () => {
-          rec.stages[Number(el.dataset.s)]!.manual_ms = Math.max(1000, Number(el.value) || 1000);
-          this.revalidateAndRender();
-        })
-      );
-      this.root.querySelectorAll<HTMLInputElement>(".st-stg-auto").forEach((el) =>
-        el.addEventListener("change", () => {
-          const v = Math.max(0, Number(el.value) || 0);
-          rec.stages[Number(el.dataset.s)]!.auto_ms = v > 0 ? v : null;
-          this.revalidateAndRender();
-        })
-      );
-      this.root.querySelectorAll<HTMLButtonElement>(".st-stg-kind").forEach((el) =>
-        el.addEventListener("click", () => {
-          const stg = rec.stages[Number(el.dataset.s)]!;
-          const sk = el.dataset.sk as StationKind;
-          stg.station_kind = sk;
-          stg.category = stationCategory(sk);
-          if (sk === "archive") stg.auto_ms = null;
-          this.revalidateAndRender();
-        })
-      );
-      this.root.querySelectorAll<HTMLInputElement>(".st-stg-mat").forEach((el) =>
-        el.addEventListener("change", () => {
-          const stg = rec.stages[Number(el.dataset.s)]!;
-          const q = Math.max(0, Math.floor(Number(el.value) || 0));
-          if (q > 0) stg.consumables[el.dataset.m!] = q;
-          else delete stg.consumables[el.dataset.m!];
-          this.revalidateAndRender();
-        })
-      );
-      this.root.querySelectorAll<HTMLButtonElement>(".st-stg-del").forEach((el) =>
-        el.addEventListener("click", () => {
-          rec.stages.splice(Number(el.dataset.s), 1);
-          this.revalidateAndRender();
-        })
-      );
-    }
-
-    // Tab 6 bindings (Orders + Storyteller Incidents)
-    this.root.querySelector("#st-btn-add-ord")?.addEventListener("click", () => {
-      const rId = d.recipes[0]?.id ?? "";
-      d.initial_orders.push({ order_code: `ORD-CUST-${d.initial_orders.length + 1}`, recipe_id: rId, priority: "normal" });
-      this.revalidateAndRender();
-    });
-    this.root.querySelectorAll<HTMLInputElement>(".st-ord-code").forEach((el) =>
-      el.addEventListener("change", () => {
-        d.initial_orders[Number(el.dataset.idx)]!.order_code = el.value.trim();
-        this.revalidateAndRender();
-      })
-    );
-    this.root.querySelectorAll<HTMLButtonElement>(".st-ord-rec").forEach((el) =>
-      el.addEventListener("click", () => {
-        d.initial_orders[Number(el.dataset.idx)]!.recipe_id = el.dataset.rec!;
-        this.revalidateAndRender();
-      })
-    );
-    this.root.querySelectorAll<HTMLButtonElement>(".st-ord-prio").forEach((el) =>
-      el.addEventListener("click", () => {
-        d.initial_orders[Number(el.dataset.idx)]!.priority = el.dataset.prio as OrderPriority;
-        this.revalidateAndRender();
-      })
-    );
-    this.root.querySelectorAll<HTMLButtonElement>(".st-ord-del").forEach((el) =>
-      el.addEventListener("click", () => {
-        d.initial_orders.splice(Number(el.dataset.idx), 1);
-        this.revalidateAndRender();
-      })
-    );
-
-    const ensureInc = (): ScheduledIncidentDef[] => {
-      if (!d.scheduled_incidents) d.scheduled_incidents = [];
-      return d.scheduled_incidents;
-    };
-    this.root.querySelector("#st-btn-inc-fault")?.addEventListener("click", () => {
-      const stId = d.stations.find((s) => s.kind !== "storage" && s.kind !== "archive")?.id ?? d.stations[0]?.id ?? "prep-1";
-      ensureInc().push({ kind: "inject_station_fault", at_ms: 120_000, station_id: stId, auto_repair_after_ms: 30_000, reason_zh: "剧本预定过载停机" });
-      this.revalidateAndRender();
-    });
-    this.root.querySelector("#st-btn-inc-order")?.addEventListener("click", () => {
-      const rId = d.recipes[0]?.id ?? "";
-      ensureInc().push({ kind: "arrive_order", at_ms: 180_000, order_code: `URG-${ensureInc().length + 1}`, recipe_id: rId, priority: "urgent" });
-      this.revalidateAndRender();
-    });
-    this.root.querySelector("#st-btn-inc-supply")?.addEventListener("click", () => {
-      const mId = d.materials[0]?.id ?? "prep_kit";
-      ensureInc().push({ kind: "supply_delivery", at_ms: 240_000, material_id: mId, quantity: 4 });
-      this.revalidateAndRender();
-    });
-    this.root.querySelectorAll<HTMLInputElement>(".st-inc-at").forEach((el) =>
-      el.addEventListener("change", () => {
-        ensureInc()[Number(el.dataset.idx)]!.at_ms = Math.max(0, Number(el.value) || 0) * 1000;
-        this.revalidateAndRender();
-      })
-    );
-    this.root.querySelectorAll<HTMLButtonElement>(".st-inc-st").forEach((el) =>
-      el.addEventListener("click", () => {
-        const inc = ensureInc()[Number(el.dataset.idx)];
-        if (inc && inc.kind === "inject_station_fault") inc.station_id = el.dataset.st!;
-        this.revalidateAndRender();
-      })
-    );
-    this.root.querySelectorAll<HTMLInputElement>(".st-inc-code").forEach((el) =>
-      el.addEventListener("change", () => {
-        const inc = ensureInc()[Number(el.dataset.idx)];
-        if (inc && inc.kind === "arrive_order") inc.order_code = el.value.trim();
-        this.revalidateAndRender();
-      })
-    );
-    this.root.querySelectorAll<HTMLButtonElement>(".st-inc-mat").forEach((el) =>
-      el.addEventListener("click", () => {
-        const inc = ensureInc()[Number(el.dataset.idx)];
-        if (inc && inc.kind === "supply_delivery") inc.material_id = el.dataset.mat!;
-        this.revalidateAndRender();
-      })
-    );
-    this.root.querySelectorAll<HTMLInputElement>(".st-inc-qty").forEach((el) =>
-      el.addEventListener("change", () => {
-        const inc = ensureInc()[Number(el.dataset.idx)];
-        if (inc && inc.kind === "supply_delivery") inc.quantity = Math.max(1, Number(el.value) || 1);
-        this.revalidateAndRender();
-      })
-    );
-    this.root.querySelectorAll<HTMLButtonElement>(".st-inc-del").forEach((el) =>
-      el.addEventListener("click", () => {
-        ensureInc().splice(Number(el.dataset.idx), 1);
-        this.revalidateAndRender();
-      })
-    );
   }
 }

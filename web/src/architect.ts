@@ -199,7 +199,7 @@ export function renderArchitectDrawer(
   body.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;padding:5px 8px;background:#13171b;border:1px solid #303943;">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <span class="rw-chip rw-chip-warn">GOD MODE · 导演即时造物</span>
+        <span class="rw-chip rw-chip-warn">开发者造物台</span>
         <span class="muted">当前方向：<strong style="color:#f4c869;">${orientationLabelZh(state.orientation)}</strong></span>
         <button id="arch-btn-rotate" class="rw-btn" type="button">${svgIcon("rotate", 12)}<span>旋转方向 (R)</span></button>
         <input id="arch-room-label" class="rw-input" type="text" placeholder="新扩建房间名称(可选)" value="${state.roomLabelInput.replaceAll('"', "&quot;")}" style="width:160px;" />
@@ -242,17 +242,17 @@ export function renderArchitectDrawer(
         </div>`
       ).join("")}
       <div class="rw-panel-block">
-        <h4>[GOD] 导演空投与人员调配</h4>
+        <h4>人员增派与应急补给</h4>
         <div class="action-row" style="flex-wrap:wrap;gap:6px;">
-          <button id="arch-btn-spawn-worker" class="rw-btn rw-btn-danger" type="button">[GOD] 现场增派研究员</button>
+          <button id="arch-btn-spawn-worker" class="rw-btn rw-btn-danger" type="button">现场增派研究员</button>
           ${view.materials
             .map(
               (m) =>
-                `<button class="rw-btn arch-btn-grant-mat" data-grant-mat="${m.material_id}" type="button">[GOD] 空投 ${m.name_zh} +5</button>`
+                `<button class="rw-btn arch-btn-grant-mat" data-grant-mat="${m.material_id}" type="button">空投 ${m.name_zh} +5</button>`
             )
             .join("")}
         </div>
-        <div class="muted" style="margin-top:6px;">提示：空投耗材无采购提前期，并会将本局标记为导演沙盒模式。</div>
+        <div class="muted" style="margin-top:6px;">提示：空投耗材即时到库并会标记本局为开发者沙盒演练。</div>
       </div>
     </div>
   `;

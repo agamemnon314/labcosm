@@ -88,9 +88,9 @@ function esc(s: string): string {
 function drawerTitle(kind: Exclude<DrawerKind, null>): string {
   switch (kind) {
     case "policies":
-      return "常驻运营策略规则 (Policies — 人类与 AI 智能体共享同源策略引擎)";
+      return "实验室常驻运营条例 (Policies)";
     case "architect":
-      return "GOD MODE 园区造物与空投台 (Architect — 右键取消 · R 旋转朝向)";
+      return "建筑规划与现场调度 (Architect — 右键取消 · R 旋转朝向)";
     case "workers":
       return "工作优先级矩阵 (Work 1-4) 与多物料台账";
     case "schedule":
@@ -339,7 +339,7 @@ function renderWorkersAndMaterialsDrawer(body: HTMLElement, ctx: DrawerContext):
   body.innerHTML = `
     <div class="drawer-columns">
       <div class="rw-panel-block">
-        <h4>RimWorld 手动工作优先级 (左键 1→2→3→4→空 · 右键 反向循环)</h4>
+        <h4>团队分工优先级 (左键 1→2→3→4→空 · 右键 反向循环)</h4>
         <table class="data-table">
           <thead>
             <tr>
