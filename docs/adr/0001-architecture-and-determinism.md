@@ -1,8 +1,8 @@
 # ADR-0001：架构边界、确定性内核与跨平台契约
 
-- 状态：已采纳（M0 冻结）
+- 状态：已采纳（M0 基线）；客户端架构由 [ADR-0002](0002-unified-client.md) 更新
 - 日期：2026-12-06
-- 关联文档：[PD_LAB_RUST_CODEX_PLAN.md](../../PD_LAB_RUST_CODEX_PLAN.md), [time-and-command-semantics.md](../spec/time-and-command-semantics.md)
+- 关联文档：[PD_LAB_RUST_CODEX_PLAN.md](../archive/PD_LAB_RUST_CODEX_PLAN.md), [time-and-command-semantics.md](../spec/time-and-command-semantics.md)
 
 ## 背景
 

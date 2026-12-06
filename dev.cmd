@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0"
 for %%I in ("%~dp0..\..\tools\pd-world") do set "PD_TOOLS=%%~fI"
 if not exist "%PD_TOOLS%\cargo\bin\rustup.exe" (
-  echo Portable tools missing. See ENVIRONMENT.md.
+  echo Portable tools missing. See docs/development.md.
   exit /b 1
 )
 set "CARGO_HOME=%PD_TOOLS%\cargo"

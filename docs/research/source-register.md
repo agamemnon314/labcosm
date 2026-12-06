@@ -7,7 +7,7 @@
 
 - 当前仓库（`pd-world`）尚未包含根 `LICENSE` 文件，项目整体开源/商用许可状态为：**待定（TBD / Unlicensed pending project owner decision）**。
 - 本轮不导入任何 RimWorld 官方 DLL、XML、纹理、音频或反编译代码，也不将任何 GPL 代码（如 Project Porcupine / 旧版 v0.1 原型）逐句翻译为 Rust。
-- 调研时确认工作区相邻目录（`C:\Users\agame\Documents\Codex\projects\`）中不存在旧浏览器版 `v0.1` 源码目录，因此 v0.2 完全依据 `PD_LAB_RUST_CODEX_PLAN.md` 中独立表述的 PD 业务规格实现。
+- 调研时确认当时的工作区相邻目录中不存在旧浏览器版 `v0.1` 源码目录，因此 v0.2 完全依据 [初始工程计划](../archive/PD_LAB_RUST_CODEX_PLAN.md)中独立表述的 PD 业务规格实现。
 
 ## 2. 外部资料核实记录
 
