@@ -2,6 +2,8 @@
 
 本文档记录 `sim-cli --release --locked benchmark --out artifacts/benchmarks.json` 的真实测量结果（绝不推算未实测数据）。
 
+本文为 v0.2 的历史实测记录；其中 Canvas 2D 客户端已由统一 Rust 客户端替代，数据未在 v0.4 重新测量。
+
 ## 1. 测试环境与工具链
 
 - **处理器**：AMD Ryzen 7 5800X3D 8-Core Processor（8 核 / 16 线程）

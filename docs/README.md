@@ -1,0 +1,26 @@
+# 项目文档
+
+## 开始开发
+
+- [开发指南](development.md)：工具链、构建、CLI、Agent 会话、测试及协作。
+- [当前进度与范围](status.md)：已实现能力及后续边界。
+- [已知限制](known-limitations.md)：尚未实现的模拟机制与平台限制。
+
+## 架构与规格
+
+- [ADR-0001：确定性内核与跨平台契约](adr/0001-architecture-and-determinism.md)（原始 v0.2 决策；客户端架构已演进）
+- [ADR-0002：统一 Rust 客户端](adr/0002-unified-client.md)
+- [时间、命令、事件队列与重放语义](spec/time-and-command-semantics.md)（M0 基线）
+- [PD 业务范围、生命周期与验收规格](spec/scope-and-scenarios.md)（M0 基线）
+- [RimWorld 机制映射](research/rimworld-architecture-mapping.md)
+- [调研来源台账](research/source-register.md)
+- [第三方依赖说明](../THIRD_PARTY.md)
+
+## 验证
+
+- [验收矩阵与测试记录](verification.md)：T01–T27。
+- [性能基准](benchmarks.md)：v0.2 历史性能数据，不代表当前版本重新实测结果。
+
+## 历史资料
+
+[初始工程计划与 Codex 执行记录](archive/README.md)仅供追溯早期决策，不作为现行开发指令。
