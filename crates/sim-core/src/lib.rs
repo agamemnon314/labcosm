@@ -1,11 +1,13 @@
 #![forbid(unsafe_code)]
 
+pub mod agent;
 pub mod commands;
 pub mod event;
 pub mod hash;
 pub mod ids;
 pub mod jobs;
 pub mod lab;
+pub mod policy;
 pub mod resources;
 pub mod rooms;
 pub mod scenario;
@@ -16,6 +18,9 @@ pub mod time;
 pub mod view;
 pub mod world;
 
+pub use agent::{
+    ActionAffordance, AgentScorecard, AuthorityLevel, CommandDomain, LegalActionSpace,
+};
 pub use commands::{
     AdvanceReport, COMMAND_LOG_SCHEMA_VERSION, Command, CommandLogFile, CommandLogOrigin,
     CommandLogRecord, CommandOutcome, ENGINE_SEMANTICS_VERSION, TileEdit,
@@ -26,9 +31,13 @@ pub use ids::{
     StationId, ToolId, WorkRequestId, WorkerId,
 };
 pub use jobs::OrderPriority;
+pub use policy::{
+    AutoRestockRule, BacklogStandbyRule, DirtyCleaningBoostRule, ScenarioDiagnostic,
+    ScenarioValidationReport, ScheduledIncidentDef, StandingPolicySet,
+};
 pub use scenario::{
     DayCycleConfig, SCENARIO_SCHEMA_VERSION, Scenario, ScenarioError, StationAvailability,
-    StationKind, TimeAssignment, WorkCategory,
+    StationKind, TimeAssignment, WorkCategory, WorkerDef,
 };
 pub use snapshot::{
     BranchComparisonReport, BranchRunSummary, ReplayReport, SNAPSHOT_SCHEMA_VERSION, Snapshot,

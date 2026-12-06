@@ -1,4 +1,4 @@
-use crate::ids::{AssignmentId, OperationId, StationId, WorkerId};
+use crate::ids::{AssignmentId, MaterialId, OperationId, StationId, WorkerId};
 use crate::time::SimTime;
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
@@ -31,6 +31,14 @@ pub enum EventPayload {
     StationAutoRepaired {
         station_id: StationId,
         repair_generation: u64,
+    },
+    MaterialDelivered {
+        material_id: MaterialId,
+        quantity: u64,
+        is_policy_auto: bool,
+    },
+    ScheduledIncident {
+        index: usize,
     },
     CalendarTick,
     DispatchWakeup,

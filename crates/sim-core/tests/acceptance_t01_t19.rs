@@ -892,6 +892,7 @@ fn t19_branch_isolation_and_controlled_capacity_comparison() {
             },
             accepted: true,
             reason_code: "OK".into(),
+            authority: None,
         }],
     };
 

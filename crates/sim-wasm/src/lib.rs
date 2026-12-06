@@ -1,6 +1,9 @@
 #![forbid(unsafe_code)]
 
-use sim_core::{Command, CommandLogFile, MAX_SAFE_SIM_TIME_MS, Scenario, SimTime, Snapshot, World};
+use sim_core::{
+    AuthorityLevel, Command, CommandLogFile, MAX_SAFE_SIM_TIME_MS, Scenario, ScenarioDiagnostic,
+    ScenarioValidationReport, SimTime, Snapshot, World,
+};
 use wasm_bindgen::prelude::*;
 
 fn js_err(msg: impl Into<String>) -> JsValue {
@@ -68,6 +71,42 @@ impl WasmWorld {
             .apply_command_now(cmd)
             .map_err(|e| js_err(e.to_string()))?;
         serde_json::to_string(&outcome).map_err(|e| js_err(e.to_string()))
+    }
+
+    pub fn apply_ui_command_json(&mut self, command_json: &str) -> Result<String, JsValue> {
+        let cmd: Command = serde_json::from_str(command_json)
+            .map_err(|e| js_err(format!("command JSON parse error: {e}")))?;
+        let authority = if matches!(cmd, Command::SetGodMode { .. }) || self.inner.god_mode() {
+            AuthorityLevel::DirectorGodMode
+        } else {
+            AuthorityLevel::AgentPolicy
+        };
+        let outcome = self
+            .inner
+            .apply_command_checked(cmd, authority)
+            .map_err(|e| js_err(e.to_string()))?;
+        serde_json::to_string(&outcome).map_err(|e| js_err(e.to_string()))
+    }
+
+    pub fn legal_actions_json(&self, as_agent_only: bool) -> Result<String, JsValue> {
+        let auth = if as_agent_only || !self.inner.god_mode() {
+            AuthorityLevel::AgentPolicy
+        } else {
+            AuthorityLevel::DirectorGodMode
+        };
+        let space = self.inner.legal_actions(auth);
+        serde_json::to_string(&space).map_err(|e| js_err(e.to_string()))
+    }
+
+    pub fn export_scenario_json(
+        &self,
+        scenario_id: &str,
+        name_zh: &str,
+    ) -> Result<String, JsValue> {
+        let sc = self
+            .inner
+            .export_as_scenario(scenario_id.to_string(), name_zh.to_string());
+        serde_json::to_string_pretty(&sc).map_err(|e| js_err(e.to_string()))
     }
 
     pub fn view_json(&self) -> Result<String, JsValue> {
@@ -144,5 +183,25 @@ pub fn compare_branches_json(
     let report =
         World::compare_branches(snap, branch_a_name, &log_a, branch_b_name, &log_b, target)
             .map_err(|e| js_err(e.to_string()))?;
+    serde_json::to_string(&report).map_err(|e| js_err(e.to_string()))
+}
+
+#[wasm_bindgen]
+pub fn validate_scenario_json(scenario_json: &str) -> Result<String, JsValue> {
+    let report = match serde_json::from_str::<Scenario>(scenario_json) {
+        Ok(sc) => sc.validate_report(),
+        Err(e) => ScenarioValidationReport {
+            valid: false,
+            scenario_hash: None,
+            diagnostics: vec![ScenarioDiagnostic {
+                severity: "error".to_string(),
+                code: "JSON_PARSE_ERROR".to_string(),
+                message_zh: format!("剧本 JSON 解析失败: {e}"),
+                hint_zh: "检查字段格式、类型或枚举名是否正确。".to_string(),
+                entity_id: None,
+                pos: None,
+            }],
+        },
+    };
     serde_json::to_string(&report).map_err(|e| js_err(e.to_string()))
 }

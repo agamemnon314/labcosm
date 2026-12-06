@@ -1,0 +1,111 @@
+{
+  "schema_version": "pd-world-command-log-v1",
+  "engine_semantics_version": "0.2.0",
+  "origin": {
+    "kind": "scenario",
+    "scenario_hash": "sha256:v1:2a4c2345c0d3146dfb1fa7fb0564e13ae2b9dafca833d2cb8aa9eee9991746b0"
+  },
+  "records": [
+    {
+      "command_sequence": 1,
+      "sim_time_ms": 0,
+      "boundary": "after_settle",
+      "command": {
+        "kind": "inject_fault",
+        "station_id": "ana-1",
+        "auto_repair_after_ms": null,
+        "reason": "cheat"
+      },
+      "accepted": false,
+      "reason_code": "DIRECTOR_MODE_REQUIRED",
+      "authority": "agent_policy"
+    },
+    {
+      "command_sequence": 2,
+      "sim_time_ms": 0,
+      "boundary": "after_settle",
+      "command": {
+        "kind": "set_god_mode",
+        "enabled": true
+      },
+      "accepted": false,
+      "reason_code": "DIRECTOR_MODE_REQUIRED",
+      "authority": "agent_policy"
+    },
+    {
+      "command_sequence": 3,
+      "sim_time_ms": 0,
+      "boundary": "after_settle",
+      "command": {
+        "kind": "set_standing_policies",
+        "policies": {
+          "auto_restock": [
+            {
+              "material_id": "buffer_salt",
+              "enabled": true,
+              "trigger_at_or_below": 2,
+              "order_qty": 4,
+              "lead_time_ms": 15000,
+              "max_pending": 2
+            },
+            {
+              "material_id": "filter_cassette",
+              "enabled": true,
+              "trigger_at_or_below": 2,
+              "order_qty": 4,
+              "lead_time_ms": 15000,
+              "max_pending": 2
+            },
+            {
+              "material_id": "prep_kit",
+              "enabled": true,
+              "trigger_at_or_below": 2,
+              "order_qty": 4,
+              "lead_time_ms": 15000,
+              "max_pending": 2
+            }
+          ],
+          "backlog_standby": [
+            {
+              "station_kind": "analytics",
+              "enabled": true,
+              "activate_at_backlog": 1,
+              "drain_at_or_below": 0
+            }
+          ],
+          "dirty_cleaning_boost": {
+            "enabled": true,
+            "trigger_dirty_count": 1
+          }
+        }
+      },
+      "accepted": true,
+      "reason_code": "OK",
+      "authority": "agent_policy"
+    },
+    {
+      "command_sequence": 4,
+      "sim_time_ms": 540000,
+      "boundary": "after_settle",
+      "command": {
+        "kind": "nudge_worker",
+        "worker_id": "w-shen"
+      },
+      "accepted": true,
+      "reason_code": "OK",
+      "authority": "agent_policy"
+    },
+    {
+      "command_sequence": 5,
+      "sim_time_ms": 1920000,
+      "boundary": "after_settle",
+      "command": {
+        "kind": "nudge_worker",
+        "worker_id": "w-chen"
+      },
+      "accepted": true,
+      "reason_code": "OK",
+      "authority": "agent_policy"
+    }
+  ]
+}

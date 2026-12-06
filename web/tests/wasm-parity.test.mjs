@@ -144,3 +144,25 @@ test("T16/T19 in WASM: replay_scenario_json and compare_branches_json match nati
   assert.notEqual(cmp.branch_a.final_state_hash, cmp.branch_b.final_state_hash);
   assert.ok(cmp.branch_b.completed_orders >= cmp.branch_a.completed_orders);
 });
+
+test("T27: pd_campus_v3 agent_campus_v3_demo.json replay matches native CLI in WASM", () => {
+  const agentLogPath = path.join(repoDir, "fixtures", "commands", "agent_campus_v3_demo.json");
+  if (!fs.existsSync(agentLogPath)) return;
+
+  const cliReplay = runCli([
+    "replay",
+    "scenarios/pd_campus_v3.json",
+    "fixtures/commands/agent_campus_v3_demo.json",
+    "--until-ms",
+    "2280000"
+  ]);
+  const wasmReplay = JSON.parse(
+    replay_scenario_json(
+      readScenario("pd_campus_v3"),
+      fs.readFileSync(agentLogPath, "utf8"),
+      2_280_000
+    )
+  );
+  assert.equal(wasmReplay.completed_orders, 8);
+  assert.equal(wasmReplay.final_state_hash, cliReplay.final_state_hash);
+});

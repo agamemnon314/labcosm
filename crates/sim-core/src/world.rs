@@ -1,3 +1,6 @@
+use crate::agent::{
+    ActionAffordance, AgentScorecard, AuthorityLevel, CommandDomain, LegalActionSpace,
+};
 use crate::commands::{
     AdvanceReport, COMMAND_LOG_SCHEMA_VERSION, Command, CommandLogFile, CommandLogOrigin,
     CommandLogRecord, CommandOutcome, ENGINE_SEMANTICS_VERSION, TileEdit,
@@ -16,13 +19,15 @@ use crate::lab::{
     CandidateWork, DispatchKey, ProcessSlot, StationCleanliness, StationFault, StationState,
     WorkerState, evaluate_waiting_reasons, step_label_zh, try_reserve_all,
 };
+use crate::policy::{ScheduledIncidentDef, StandingPolicySet};
 use crate::resources::{
     MaterialLedger, ReservationIndex, ReservationOwner, ReservationTarget, ResourceRequest, Sample,
     SampleLocation, SharedTool, SharedToolState,
 };
 use crate::rooms;
 use crate::scenario::{
-    Scenario, ScenarioError, StationAvailability, StationKind, TimeAssignment, WorkCategory,
+    Scenario, ScenarioError, StationAvailability, StationDef, StationKind, TimeAssignment,
+    WorkCategory, WorkerDef,
 };
 use crate::snapshot::{
     BranchComparisonReport, BranchRunSummary, CanonicalWorldState, ReplayReport,
@@ -127,6 +132,10 @@ pub struct World {
     map_override: Option<MapDef>,
     next_custom_station_num: u64,
     custom_room_names: BTreeMap<String, String>,
+    god_mode: bool,
+    god_mode_tainted: bool,
+    standing_policies: StandingPolicySet,
+    pending_deliveries: BTreeMap<MaterialId, u8>,
 }
 
 impl World {
@@ -239,6 +248,7 @@ impl World {
             None
         };
 
+        let initial_standing_policies = scenario.standing_policies.clone();
         let mut world = Self {
             scenario: scenario.clone(),
             scenario_hash: scenario_hash.clone(),
@@ -268,6 +278,10 @@ impl World {
             map_override,
             next_custom_station_num: 0,
             custom_room_names: BTreeMap::new(),
+            god_mode: false,
+            god_mode_tainted: false,
+            standing_policies: initial_standing_policies,
+            pending_deliveries: BTreeMap::new(),
         };
 
         world.push_audit(
@@ -292,6 +306,20 @@ impl World {
                     "init",
                 )
                 .map_err(ScenarioError::new)?;
+        }
+
+        for (index, inc) in world
+            .scenario
+            .scheduled_incidents
+            .clone()
+            .iter()
+            .enumerate()
+        {
+            world.push_event(
+                inc.at_ms(),
+                EventPhase::WorldChange,
+                EventPayload::ScheduledIncident { index },
+            );
         }
 
         if let Some(dc) = world.scenario.day_cycle.clone() {
@@ -469,6 +497,10 @@ impl World {
             map_override: snapshot.state.map_override,
             next_custom_station_num: snapshot.state.next_custom_station_num,
             custom_room_names: snapshot.state.custom_room_names,
+            god_mode: snapshot.state.god_mode,
+            god_mode_tainted: snapshot.state.god_mode_tainted,
+            standing_policies: snapshot.state.standing_policies,
+            pending_deliveries: snapshot.state.pending_deliveries,
         };
 
         world
@@ -527,12 +559,457 @@ impl World {
         Ok(Some(report))
     }
 
+    pub fn god_mode(&self) -> bool {
+        self.god_mode
+    }
+
+    pub fn scorecard(&self) -> AgentScorecard {
+        let mut completed = 0usize;
+        let mut durations = Vec::new();
+        for o in self.orders.values() {
+            if let OrderStatus::Completed { completed_at_ms } = o.status {
+                completed += 1;
+                durations.push(completed_at_ms.saturating_sub(o.created_at_ms));
+            }
+        }
+        let total = self.orders.len();
+        let in_prog = total.saturating_sub(completed);
+        let raw_reasons = evaluate_waiting_reasons(
+            &self.scenario,
+            self.now_ms,
+            &self.orders,
+            &self.samples,
+            &self.stations,
+            &self.materials,
+            &self.workers,
+            &self.tools,
+            &self.reservations,
+            &self.waiting_since,
+        );
+        let blocked_subjects: BTreeSet<String> = raw_reasons.into_iter().map(|(s, _)| s).collect();
+        let blocked = self
+            .orders
+            .values()
+            .filter(|o| {
+                matches!(o.status, OrderStatus::Active)
+                    && blocked_subjects.contains(&o.id.to_string())
+            })
+            .count();
+        let mean_completed_cycle_ms = if durations.is_empty() {
+            None
+        } else {
+            Some(durations.iter().sum::<u64>() / (durations.len() as u64))
+        };
+        let total_worker_slack_count = self
+            .workers
+            .values()
+            .filter_map(|w| w.colony.as_ref().map(|c| c.slack_count))
+            .sum();
+        let pending_dirty_stations = self
+            .stations
+            .values()
+            .filter(|s| {
+                s.kind.is_processing() && !matches!(s.cleanliness, StationCleanliness::Clean)
+            })
+            .count();
+
+        AgentScorecard {
+            now_ms: self.now_ms,
+            completed_orders: completed,
+            total_orders: total,
+            in_progress_orders: in_prog,
+            blocked_orders: blocked,
+            mean_completed_cycle_ms,
+            total_worker_slack_count,
+            pending_dirty_stations,
+            god_mode_tainted: self.god_mode_tainted,
+        }
+    }
+
+    pub fn legal_actions(&self, authority: AuthorityLevel) -> LegalActionSpace {
+        let mut entity_affordances: BTreeMap<String, Vec<ActionAffordance>> = BTreeMap::new();
+        let dir_allowed = authority == AuthorityLevel::DirectorGodMode;
+        let dir_reason = || {
+            (
+                "DIRECTOR_MODE_REQUIRED".to_string(),
+                "仅导演/上帝模式下可用".to_string(),
+            )
+        };
+
+        for st in self.stations.values() {
+            let mut list = Vec::new();
+            if st.kind.is_processing() {
+                let can_enable_standby = st.availability == StationAvailability::Standby;
+                list.push(ActionAffordance {
+                    action_key: "enable_standby".to_string(),
+                    domain: CommandDomain::Policy,
+                    allowed: can_enable_standby,
+                    reason_code: if can_enable_standby {
+                        "OK".to_string()
+                    } else {
+                        "NOT_STANDBY".to_string()
+                    },
+                    reason_zh: if can_enable_standby {
+                        "可启用该备用设备".to_string()
+                    } else {
+                        "仅备用停机设备可执行启用".to_string()
+                    },
+                });
+                let can_pause = st.availability == StationAvailability::Active;
+                list.push(ActionAffordance {
+                    action_key: "set_draining".to_string(),
+                    domain: CommandDomain::Policy,
+                    allowed: can_pause,
+                    reason_code: if can_pause {
+                        "OK".to_string()
+                    } else {
+                        "NOT_ACTIVE".to_string()
+                    },
+                    reason_zh: if can_pause {
+                        "可设为停接新单 (Draining)".to_string()
+                    } else {
+                        "设备当前未处于运行启用态".to_string()
+                    },
+                });
+                let can_resume = st.availability == StationAvailability::Draining;
+                list.push(ActionAffordance {
+                    action_key: "set_active".to_string(),
+                    domain: CommandDomain::Policy,
+                    allowed: can_resume,
+                    reason_code: if can_resume {
+                        "OK".to_string()
+                    } else {
+                        "NOT_DRAINING".to_string()
+                    },
+                    reason_zh: if can_resume {
+                        "可恢复接单运行".to_string()
+                    } else {
+                        "仅停接新单态可恢复运行".to_string()
+                    },
+                });
+
+                if st.fault.is_some() {
+                    let (rc, rz) = if dir_allowed {
+                        ("OK".to_string(), "导演模式：立即秒修故障".to_string())
+                    } else {
+                        dir_reason()
+                    };
+                    list.push(ActionAffordance {
+                        action_key: "director_repair".to_string(),
+                        domain: CommandDomain::Director,
+                        allowed: dir_allowed,
+                        reason_code: rc,
+                        reason_zh: rz,
+                    });
+                } else {
+                    let (rc, rz) = if dir_allowed {
+                        ("OK".to_string(), "导演模式：注入测试故障".to_string())
+                    } else {
+                        dir_reason()
+                    };
+                    list.push(ActionAffordance {
+                        action_key: "director_inject_fault".to_string(),
+                        domain: CommandDomain::Director,
+                        allowed: dir_allowed,
+                        reason_code: rc,
+                        reason_zh: rz,
+                    });
+                }
+            }
+
+            if !matches!(
+                st.kind,
+                StationKind::Storage
+                    | StationKind::Archive
+                    | StationKind::ToolDock
+                    | StationKind::CampusGate
+                    | StationKind::Timeclock
+            ) || self.stations.values().filter(|s| s.kind == st.kind).count() > 1
+            {
+                let in_use = !matches!(st.slot, ProcessSlot::Empty)
+                    || !matches!(st.cleanliness, StationCleanliness::Clean)
+                    || !st.stored_samples.is_empty()
+                    || !st.archived_samples.is_empty()
+                    || !st.facility_occupants.is_empty()
+                    || self.reservations.station_tokens.contains_key(&st.id);
+                let (allowed, rc, rz) = if !dir_allowed {
+                    let (c, z) = dir_reason();
+                    (false, c, z)
+                } else if in_use {
+                    (
+                        false,
+                        "STATION_IN_USE".to_string(),
+                        "设备正占用或待洁，无法直接拆除".to_string(),
+                    )
+                } else {
+                    (true, "OK".to_string(), "导演模式：拆除设备".to_string())
+                };
+                list.push(ActionAffordance {
+                    action_key: "director_demolish".to_string(),
+                    domain: CommandDomain::Director,
+                    allowed,
+                    reason_code: rc,
+                    reason_zh: rz,
+                });
+            }
+
+            entity_affordances.insert(st.id.to_string(), list);
+        }
+
+        for w in self.workers.values() {
+            let mut list = Vec::new();
+            list.push(ActionAffordance {
+                action_key: if w.active {
+                    "pause_worker".to_string()
+                } else {
+                    "resume_worker".to_string()
+                },
+                domain: CommandDomain::Policy,
+                allowed: true,
+                reason_code: "OK".to_string(),
+                reason_zh: if w.active {
+                    "可暂停领用新任务".to_string()
+                } else {
+                    "可恢复接单".to_string()
+                },
+            });
+            let is_slacking = w
+                .assignment_id
+                .and_then(|aid| self.assignments.get(&aid))
+                .is_some_and(|a| {
+                    matches!(a.kind, WorkRequestKind::Personal { activity, .. } if activity.is_slack())
+                });
+            list.push(ActionAffordance {
+                action_key: "nudge_worker".to_string(),
+                domain: CommandDomain::Policy,
+                allowed: is_slacking,
+                reason_code: if is_slacking {
+                    "OK".to_string()
+                } else {
+                    "NOT_SLACKING".to_string()
+                },
+                reason_zh: if is_slacking {
+                    "督促摸鱼研究员立即返岗".to_string()
+                } else {
+                    "仅摸鱼状态研究员可督促返岗".to_string()
+                },
+            });
+            let idle_clean = w.assignment_id.is_none()
+                && w.carried_sample.is_none()
+                && w.carried_tool.is_none()
+                && self.workers.len() > 1;
+            let (rem_ok, rem_rc, rem_rz) = if !dir_allowed {
+                let (c, z) = dir_reason();
+                (false, c, z)
+            } else if !idle_clean {
+                (
+                    false,
+                    "WORKER_BUSY_OR_LAST".to_string(),
+                    "仅空闲且非最后一名员工可在导演模式移除".to_string(),
+                )
+            } else {
+                (true, "OK".to_string(), "导演模式：移除该研究员".to_string())
+            };
+            list.push(ActionAffordance {
+                action_key: "director_remove_worker".to_string(),
+                domain: CommandDomain::Director,
+                allowed: rem_ok,
+                reason_code: rem_rc,
+                reason_zh: rem_rz,
+            });
+            entity_affordances.insert(w.id.to_string(), list);
+        }
+
+        for o in self.orders.values() {
+            let active = matches!(o.status, OrderStatus::Active);
+            let mut list = vec![ActionAffordance {
+                action_key: "set_priority".to_string(),
+                domain: CommandDomain::Policy,
+                allowed: active,
+                reason_code: if active {
+                    "OK".to_string()
+                } else {
+                    "ORDER_COMPLETED".to_string()
+                },
+                reason_zh: if active {
+                    "可调整等待中委托优先级".to_string()
+                } else {
+                    "已完成委托不可再改优".to_string()
+                },
+            }];
+            list.push(ActionAffordance {
+                action_key: "cancel_order".to_string(),
+                domain: CommandDomain::Policy,
+                allowed: false,
+                reason_code: "CANCEL_UNSUPPORTED".to_string(),
+                reason_zh: "流程规则不允许中途销毁已收样工单".to_string(),
+            });
+            entity_affordances.insert(o.id.to_string(), list);
+        }
+
+        let global_actions = vec![
+            ActionAffordance {
+                action_key: "add_order".to_string(),
+                domain: CommandDomain::Policy,
+                allowed: !self.scenario.recipes.is_empty(),
+                reason_code: "OK".to_string(),
+                reason_zh: "接收新原始样品并创建委托".to_string(),
+            },
+            ActionAffordance {
+                action_key: "restock_material".to_string(),
+                domain: CommandDomain::Policy,
+                allowed: !self.materials.is_empty(),
+                reason_code: "OK".to_string(),
+                reason_zh: "向库房请购补料".to_string(),
+            },
+            ActionAffordance {
+                action_key: "set_standing_policies".to_string(),
+                domain: CommandDomain::Policy,
+                allowed: true,
+                reason_code: "OK".to_string(),
+                reason_zh: "配置常驻自动化策略规则".to_string(),
+            },
+            ActionAffordance {
+                action_key: "spawn_worker".to_string(),
+                domain: CommandDomain::Director,
+                allowed: dir_allowed,
+                reason_code: if dir_allowed {
+                    "OK".to_string()
+                } else {
+                    "DIRECTOR_MODE_REQUIRED".to_string()
+                },
+                reason_zh: if dir_allowed {
+                    "导演模式：现场调入新研究员".to_string()
+                } else {
+                    "仅导演/上帝模式下可用".to_string()
+                },
+            },
+        ];
+
+        LegalActionSpace {
+            authority,
+            god_mode_active: self.god_mode,
+            god_mode_tainted: self.god_mode_tainted,
+            entity_affordances,
+            available_recipe_ids: self.scenario.recipes.iter().map(|r| r.id.clone()).collect(),
+            available_material_ids: self.materials.keys().cloned().collect(),
+            global_actions,
+        }
+    }
+
+    pub fn export_as_scenario(&self, scenario_id: String, name_zh: String) -> Scenario {
+        let mut sc = self.scenario.clone();
+        sc.scenario_id = scenario_id;
+        sc.name_zh = name_zh;
+        sc.map = self.active_map().clone();
+        sc.stations = self
+            .stations
+            .values()
+            .map(|st| StationDef {
+                id: st.id.clone(),
+                name_zh: st.name_zh.clone(),
+                kind: st.kind,
+                footprint: st.footprint.clone(),
+                entry_pos: st.entry_pos,
+                initial_availability: st.availability,
+                clean_ms: st.clean_ms,
+                archive_capacity: st.archive_capacity,
+                facility_capacity: st.facility_capacity,
+            })
+            .collect();
+        sc.tools = self
+            .tools
+            .values()
+            .map(|t| crate::scenario::ToolDef {
+                id: t.id.clone(),
+                name_zh: t.name_zh.clone(),
+                dock_station_id: t.dock_station_id.clone(),
+                initially_accepting: t.accepting_reservations,
+            })
+            .collect();
+        sc.workers = self
+            .workers
+            .values()
+            .map(|w| WorkerDef {
+                id: w.id.clone(),
+                name_zh: w.name_zh.clone(),
+                start_pos: w.pos,
+                walk_ms_per_tile: w.walk_ms_per_tile,
+                initially_active: w.active,
+                preferences: w.preferences.clone(),
+                initial_schedule: w.colony.as_ref().map(|c| c.schedule.clone()),
+                shift_label_zh: w.colony.as_ref().map(|c| c.shift_label_zh.clone()),
+            })
+            .collect();
+        sc.materials = self
+            .materials
+            .values()
+            .map(|m| crate::scenario::MaterialInitDef {
+                id: m.material_id.clone(),
+                name_zh: m.name_zh.clone(),
+                unit_zh: m.unit_zh.clone(),
+                initial_stock: m.reservable().max(1),
+            })
+            .collect();
+        sc.standing_policies = self.standing_policies.clone();
+        sc
+    }
+
     pub fn apply_command_now(&mut self, command: Command) -> Result<CommandOutcome, SimError> {
+        self.apply_command_internal(command, None)
+    }
+
+    pub fn apply_command_checked(
+        &mut self,
+        command: Command,
+        authority: AuthorityLevel,
+    ) -> Result<CommandOutcome, SimError> {
+        self.apply_command_internal(command, Some(authority))
+    }
+
+    fn apply_command_internal(
+        &mut self,
+        command: Command,
+        authority_opt: Option<AuthorityLevel>,
+    ) -> Result<CommandOutcome, SimError> {
         let seq = self.next_command_sequence;
         self.next_command_sequence += 1;
         let now = self.now_ms;
         let source_ref = format!("cmd-{seq}");
 
+        if let Some(authority) = authority_opt
+            && authority == AuthorityLevel::AgentPolicy
+            && command.domain() != CommandDomain::Policy
+        {
+            let msg = "当前为纯运营/智能体权限，无法执行导演/上帝模式越权操作".to_string();
+            let reason_code = "DIRECTOR_MODE_REQUIRED".to_string();
+            self.command_records.push(CommandLogRecord {
+                command_sequence: seq,
+                sim_time_ms: now,
+                boundary: "after_settle".to_string(),
+                command,
+                accepted: false,
+                reason_code: reason_code.clone(),
+                authority: authority_opt,
+            });
+            self.push_audit(
+                AuditEventKind::CommandRejected,
+                "agent",
+                vec![],
+                &source_ref,
+                msg.clone(),
+            );
+            return Ok(CommandOutcome {
+                command_sequence: seq,
+                sim_time_ms: now,
+                boundary: "after_settle".to_string(),
+                accepted: false,
+                reason_code,
+                message_zh: msg,
+            });
+        }
+
+        let cmd_domain = command.domain();
         let (accepted, reason_code, message_zh, should_dispatch) = match command.clone() {
             Command::AddOrder {
                 order_code,
@@ -579,25 +1056,66 @@ impl World {
                         false,
                     )
                 } else if let Some(ledger) = self.materials.get_mut(&material_id) {
-                    ledger
-                        .receive(quantity)
-                        .map_err(|m| SimError::InvariantViolation { message: m })?;
-                    let msg = format!(
-                        "已补料 {} {} {}（当前货架可预约 {}）",
-                        quantity,
-                        ledger.unit_zh,
-                        ledger.name_zh,
-                        ledger.reservable()
-                    );
-                    let name_zh = ledger.name_zh.clone();
-                    self.push_audit(
-                        AuditEventKind::MaterialRestocked,
-                        "player",
-                        vec![material_id.to_string()],
-                        &source_ref,
-                        format!("补充 {name_zh} +{quantity}"),
-                    );
-                    (true, "OK".to_string(), msg, true)
+                    if let Some(lead_ms) = self.scenario.procurement_lead_time_ms.filter(|&d| d > 0)
+                    {
+                        *self
+                            .pending_deliveries
+                            .entry(material_id.clone())
+                            .or_insert(0) += 1;
+                        let deliveries = now
+                            .checked_add_ms(lead_ms)
+                            .map_err(|m| SimError::InvariantViolation { message: m })?;
+                        let name_zh = ledger.name_zh.clone();
+                        let unit_zh = ledger.unit_zh.clone();
+                        self.push_event(
+                            deliveries,
+                            EventPhase::WorldChange,
+                            EventPayload::MaterialDelivered {
+                                material_id: material_id.clone(),
+                                quantity,
+                                is_policy_auto: false,
+                            },
+                        );
+                        self.push_audit(
+                            AuditEventKind::MaterialRestocked,
+                            "player",
+                            vec![material_id.to_string()],
+                            &source_ref,
+                            format!(
+                                "请购 {name_zh} +{quantity}（预计 {}s 到货）",
+                                lead_ms / 1000
+                            ),
+                        );
+                        (
+                            true,
+                            "OK".to_string(),
+                            format!(
+                                "已提交 {quantity} {unit_zh} {name_zh} 采购申请，预计 {}s 后到货入库",
+                                lead_ms / 1000
+                            ),
+                            false,
+                        )
+                    } else {
+                        ledger
+                            .receive(quantity)
+                            .map_err(|m| SimError::InvariantViolation { message: m })?;
+                        let msg = format!(
+                            "已补料 {} {} {}（当前货架可预约 {}）",
+                            quantity,
+                            ledger.unit_zh,
+                            ledger.name_zh,
+                            ledger.reservable()
+                        );
+                        let name_zh = ledger.name_zh.clone();
+                        self.push_audit(
+                            AuditEventKind::MaterialRestocked,
+                            "player",
+                            vec![material_id.to_string()],
+                            &source_ref,
+                            format!("补充 {name_zh} +{quantity}"),
+                        );
+                        (true, "OK".to_string(), msg, true)
+                    }
                 } else {
                     (
                         false,
@@ -879,7 +1397,86 @@ impl World {
             Command::NudgeWorker { worker_id } => {
                 self.handle_nudge_worker(&worker_id, &source_ref)?
             }
+            Command::SetStandingPolicies { policies } => {
+                self.handle_set_standing_policies(policies, &source_ref)
+            }
+            Command::SetGodMode { enabled } => {
+                self.god_mode = enabled;
+                if enabled {
+                    self.god_mode_tainted = true;
+                }
+                self.push_audit(
+                    AuditEventKind::GodModeChanged,
+                    "player",
+                    vec![],
+                    &source_ref,
+                    if enabled {
+                        "已开启导演/上帝模式 (God Mode · 当前局已标记沙盒干预)".to_string()
+                    } else {
+                        "已退出导演/上帝模式，恢复纯粹主任运营视角".to_string()
+                    },
+                );
+                (
+                    true,
+                    "OK".to_string(),
+                    if enabled {
+                        "已开启导演/上帝模式 (God Mode)".to_string()
+                    } else {
+                        "已关闭导演/上帝模式".to_string()
+                    },
+                    false,
+                )
+            }
+            Command::SpawnWorker { worker } => self.handle_spawn_worker(worker, &source_ref)?,
+            Command::RemoveWorker { worker_id } => {
+                self.handle_remove_worker(&worker_id, &source_ref)?
+            }
+            Command::DirectorGrantMaterial {
+                material_id,
+                quantity,
+            } => {
+                if quantity == 0 {
+                    (
+                        false,
+                        "INVALID_QUANTITY".to_string(),
+                        "数量必须大于 0".to_string(),
+                        false,
+                    )
+                } else if let Some(ledger) = self.materials.get_mut(&material_id) {
+                    ledger
+                        .receive(quantity)
+                        .map_err(|m| SimError::InvariantViolation { message: m })?;
+                    let name_zh = ledger.name_zh.clone();
+                    self.push_audit(
+                        AuditEventKind::MaterialRestocked,
+                        "director",
+                        vec![material_id.to_string()],
+                        &source_ref,
+                        format!("[导演空投] 注入 {name_zh} +{quantity}"),
+                    );
+                    (
+                        true,
+                        "OK".to_string(),
+                        format!("[导演模式] 已直接入库 {name_zh} +{quantity}"),
+                        true,
+                    )
+                } else {
+                    (
+                        false,
+                        "UNKNOWN_MATERIAL".to_string(),
+                        format!("未知物料 {material_id}"),
+                        false,
+                    )
+                }
+            }
         };
+
+        if accepted
+            && authority_opt == Some(AuthorityLevel::DirectorGodMode)
+            && cmd_domain == CommandDomain::Director
+        {
+            self.god_mode_tainted = true;
+        }
 
         self.command_records.push(CommandLogRecord {
             command_sequence: seq,
@@ -888,6 +1485,7 @@ impl World {
             command,
             accepted,
             reason_code: reason_code.clone(),
+            authority: authority_opt,
         });
 
         if !accepted && reason_code != "CANCEL_UNSUPPORTED" {
@@ -1387,6 +1985,13 @@ impl World {
 
         let recent_start = self.audit_log.len().saturating_sub(MAX_RECENT_AUDIT_EVENTS);
 
+        let scorecard = self.scorecard();
+        let affordances = self.legal_actions(if self.god_mode {
+            AuthorityLevel::DirectorGodMode
+        } else {
+            AuthorityLevel::AgentPolicy
+        });
+
         WorldView {
             scenario_id: self.scenario.scenario_id.clone(),
             scenario_name_zh: self.scenario.name_zh.clone(),
@@ -1417,6 +2022,12 @@ impl World {
                 events_processed_total: self.events_processed_total,
             },
             calendar,
+            god_mode: self.god_mode,
+            god_mode_tainted: self.god_mode_tainted,
+            standing_policies: self.standing_policies.clone(),
+            pending_deliveries: self.pending_deliveries.clone(),
+            scorecard,
+            affordances,
         }
     }
 
@@ -1693,7 +2304,10 @@ impl World {
                 });
             }
             self.advance_to(rec.sim_time_ms)?;
-            let outcome = self.apply_command_now(rec.command.clone())?;
+            let outcome = match rec.authority {
+                Some(auth) => self.apply_command_checked(rec.command.clone(), auth)?,
+                None => self.apply_command_now(rec.command.clone())?,
+            };
             if outcome.accepted != rec.accepted || outcome.reason_code != rec.reason_code {
                 return Err(SimError::ReplayMismatch {
                     message: format!(
@@ -1747,6 +2361,10 @@ impl World {
             map_override: self.map_override.clone(),
             next_custom_station_num: self.next_custom_station_num,
             custom_room_names: self.custom_room_names.clone(),
+            god_mode: self.god_mode,
+            god_mode_tainted: self.god_mode_tainted,
+            standing_policies: self.standing_policies.clone(),
+            pending_deliveries: self.pending_deliveries.clone(),
         }
     }
 
@@ -1853,6 +2471,10 @@ impl World {
                 .and_then(|s| s.fault.as_ref())
                 .map(|f| f.repair_generation == *repair_generation)
                 .unwrap_or(false),
+            EventPayload::MaterialDelivered { .. } => true,
+            EventPayload::ScheduledIncident { index } => {
+                *index < self.scenario.scheduled_incidents.len()
+            }
             EventPayload::CalendarTick => self.scenario.day_cycle.is_some(),
             EventPayload::DispatchWakeup => self.pending_dispatch_at == Some(ev.time_ms),
         }
@@ -1968,6 +2590,42 @@ impl World {
                 if valid {
                     self.clear_station_fault(&station_id, now, &source_ref, true)?;
                 }
+            }
+            EventPayload::MaterialDelivered {
+                material_id,
+                quantity,
+                is_policy_auto,
+            } => {
+                if let Some(cnt) = self.pending_deliveries.get_mut(&material_id)
+                    && *cnt > 0
+                {
+                    *cnt -= 1;
+                    if *cnt == 0 {
+                        self.pending_deliveries.remove(&material_id);
+                    }
+                }
+                if let Some(ledger) = self.materials.get_mut(&material_id) {
+                    ledger
+                        .receive(quantity)
+                        .map_err(|m| SimError::InvariantViolation { message: m })?;
+                    let name_zh = ledger.name_zh.clone();
+                    let reservable = ledger.reservable();
+                    self.push_audit(
+                        if is_policy_auto {
+                            AuditEventKind::PolicyAutoAction
+                        } else {
+                            AuditEventKind::MaterialRestocked
+                        },
+                        if is_policy_auto { "policy" } else { "supply" },
+                        vec![material_id.to_string()],
+                        &source_ref,
+                        format!("采购到货：{name_zh} +{quantity}（可预约 {reservable}）"),
+                    );
+                    self.schedule_dispatch(now);
+                }
+            }
+            EventPayload::ScheduledIncident { index } => {
+                self.handle_scheduled_incident(index, now, &source_ref)?;
             }
             EventPayload::CalendarTick => {
                 self.handle_calendar_tick(now)?;
@@ -3540,6 +4198,7 @@ impl World {
         let default_storage = self.default_storage_id();
         let mut dist_tables: BTreeMap<GridPos, Vec<u32>> = BTreeMap::new();
         self.flush_all_colony_needs(now);
+        let boost_dirty_cleaning = self.evaluate_standing_policies(now, source_ref)?;
 
         if let Some(dc) = self.scenario.day_cycle.clone() {
             let free_ids: Vec<WorkerId> = self
@@ -3784,10 +4443,15 @@ impl World {
                             }
                         };
 
-                    let pref_rank = worker.preferences.get(&cat).copied().unwrap_or(0);
-                    if pref_rank == 0 {
+                    let raw_pref = worker.preferences.get(&cat).copied().unwrap_or(0);
+                    if raw_pref == 0 {
                         continue;
                     }
+                    let pref_rank = if boost_dirty_cleaning && cat == WorkCategory::Cleaning {
+                        1
+                    } else {
+                        raw_pref
+                    };
                     let mut total_tiles = 0u32;
                     let mut cur_pos = worker.pos;
                     let mut reachable = true;
@@ -4876,6 +5540,473 @@ impl World {
             format!("已督促 {wname} 返回岗位！"),
             true,
         ))
+    }
+
+    fn handle_set_standing_policies(
+        &mut self,
+        policies: StandingPolicySet,
+        source_ref: &str,
+    ) -> (bool, String, String, bool) {
+        for r in &policies.auto_restock {
+            if !self.materials.contains_key(&r.material_id) {
+                return (
+                    false,
+                    "UNKNOWN_MATERIAL".to_string(),
+                    format!("自动请购规则引用了未知物料 {}", r.material_id),
+                    false,
+                );
+            }
+        }
+        self.standing_policies = policies;
+        self.push_audit(
+            AuditEventKind::StandingPolicyUpdated,
+            "player",
+            vec![],
+            source_ref,
+            "更新实验室常驻运营策略规则".to_string(),
+        );
+        (
+            true,
+            "OK".to_string(),
+            "已更新实验室常驻运营策略规则".to_string(),
+            true,
+        )
+    }
+
+    fn handle_spawn_worker(
+        &mut self,
+        worker: WorkerDef,
+        source_ref: &str,
+    ) -> Result<(bool, String, String, bool), SimError> {
+        if self.workers.contains_key(&worker.id) {
+            return Ok((
+                false,
+                "DUPLICATE_WORKER_ID".to_string(),
+                format!("研究员 ID {} 已存在", worker.id),
+                false,
+            ));
+        }
+        if worker.walk_ms_per_tile == 0 {
+            return Ok((
+                false,
+                "INVALID_WALK_SPEED".to_string(),
+                "移速毫秒必须大于 0".to_string(),
+                false,
+            ));
+        }
+        if !self.grid.is_walkable(worker.start_pos) {
+            return Ok((
+                false,
+                "POSITION_BLOCKED".to_string(),
+                format!(
+                    "({}, {}) 不可通行，无法投放人员",
+                    worker.start_pos.x, worker.start_pos.y
+                ),
+                false,
+            ));
+        }
+        if let Some(storage_id) = self.default_storage_id()
+            && self
+                .grid
+                .find_path(worker.start_pos, self.stations[&storage_id].entry_pos)
+                .is_none()
+        {
+            return Ok((
+                false,
+                "POSITION_UNREACHABLE".to_string(),
+                "该坐标无法到达库房工作区".to_string(),
+                false,
+            ));
+        }
+
+        let colony = self.scenario.day_cycle.as_ref().map(|dc| {
+            let schedule = worker
+                .initial_schedule
+                .clone()
+                .filter(|s| s.len() == 24)
+                .unwrap_or_else(|| vec![TimeAssignment::Work; 24]);
+            let shift_label = worker
+                .shift_label_zh
+                .clone()
+                .unwrap_or_else(|| "增援班次".to_string());
+            let mut col = WorkerColonyState::new(
+                dc.ms_per_game_hour,
+                self.workers.len(),
+                schedule,
+                shift_label,
+                dc.start_hour,
+            );
+            col.needs_last_updated_ms = self.now_ms;
+            col.attendance = AttendanceState::OnDuty;
+            col
+        });
+
+        let wid = worker.id.clone();
+        let wname = worker.name_zh.clone();
+        self.workers.insert(
+            wid.clone(),
+            WorkerState {
+                id: wid.clone(),
+                name_zh: wname.clone(),
+                pos: worker.start_pos,
+                walk_ms_per_tile: worker.walk_ms_per_tile,
+                active: worker.initially_active,
+                preferences: worker.preferences,
+                assignment_id: None,
+                motion: None,
+                carried_sample: None,
+                carried_tool: None,
+                metrics_base: Default::default(),
+                metrics_last_updated_ms: self.now_ms,
+                colony,
+            },
+        );
+        self.push_audit(
+            AuditEventKind::WorkerSpawned,
+            "director",
+            vec![wid.to_string()],
+            source_ref,
+            format!("[导演模式] 现场增派研究员 {wname} ({wid})"),
+        );
+        Ok((
+            true,
+            "OK".to_string(),
+            format!("[导演模式] 已现场增派研究员 {wname}"),
+            true,
+        ))
+    }
+
+    fn handle_remove_worker(
+        &mut self,
+        worker_id: &WorkerId,
+        source_ref: &str,
+    ) -> Result<(bool, String, String, bool), SimError> {
+        if self.workers.len() <= 1 {
+            return Ok((
+                false,
+                "CANNOT_REMOVE_LAST_WORKER".to_string(),
+                "至少须保留一名研究员".to_string(),
+                false,
+            ));
+        }
+        let Some(w) = self.workers.get(worker_id) else {
+            return Ok((
+                false,
+                "UNKNOWN_WORKER".to_string(),
+                format!("未知人员 {worker_id}"),
+                false,
+            ));
+        };
+        if w.assignment_id.is_some()
+            || w.carried_sample.is_some()
+            || w.carried_tool.is_some()
+            || self.reservations.worker_tokens.contains_key(worker_id)
+        {
+            return Ok((
+                false,
+                "WORKER_BUSY".to_string(),
+                format!("{} 当前正执行任务或携带物品，请先停领并等待空闲", w.name_zh),
+                false,
+            ));
+        }
+        let removed = self.workers.remove(worker_id).unwrap();
+        self.push_audit(
+            AuditEventKind::WorkerRemoved,
+            "director",
+            vec![worker_id.to_string()],
+            source_ref,
+            format!("[导演模式] 移除研究员 {} ({worker_id})", removed.name_zh),
+        );
+        Ok((
+            true,
+            "OK".to_string(),
+            format!("[导演模式] 已移除研究员 {}", removed.name_zh),
+            true,
+        ))
+    }
+
+    fn handle_scheduled_incident(
+        &mut self,
+        index: usize,
+        now: SimTime,
+        source_ref: &str,
+    ) -> Result<(), SimError> {
+        let Some(inc) = self.scenario.scheduled_incidents.get(index).cloned() else {
+            return Ok(());
+        };
+        match inc {
+            ScheduledIncidentDef::InjectStationFault {
+                station_id,
+                auto_repair_after_ms,
+                reason_zh,
+                ..
+            } => {
+                let (ok, _, msg, _) = self.handle_inject_fault(
+                    &station_id,
+                    auto_repair_after_ms,
+                    Some(reason_zh),
+                    source_ref,
+                )?;
+                if ok {
+                    self.push_audit(
+                        AuditEventKind::ScheduledIncidentTriggered,
+                        "storyteller",
+                        vec![station_id.to_string()],
+                        source_ref,
+                        format!("[预定事件] {msg}"),
+                    );
+                    self.schedule_dispatch(now);
+                }
+            }
+            ScheduledIncidentDef::ArriveOrder {
+                order_code,
+                recipe_id,
+                priority,
+                ..
+            } => {
+                if let Some(storage_id) = self.default_storage_id()
+                    && let Ok((oid, sid)) = self.create_order_with_raw_sample(
+                        Some(order_code.clone()),
+                        &recipe_id,
+                        priority,
+                        &storage_id,
+                        source_ref,
+                    )
+                {
+                    self.push_audit(
+                        AuditEventKind::ScheduledIncidentTriggered,
+                        "storyteller",
+                        vec![oid.to_string(), sid.to_string()],
+                        source_ref,
+                        format!("[预定事件] 紧急新委托「{order_code}」到样收货"),
+                    );
+                    self.schedule_dispatch(now);
+                }
+            }
+            ScheduledIncidentDef::SupplyDelivery {
+                material_id,
+                quantity,
+                ..
+            } => {
+                if let Some(ledger) = self.materials.get_mut(&material_id) {
+                    ledger
+                        .receive(quantity)
+                        .map_err(|m| SimError::InvariantViolation { message: m })?;
+                    let name_zh = ledger.name_zh.clone();
+                    self.push_audit(
+                        AuditEventKind::ScheduledIncidentTriggered,
+                        "storyteller",
+                        vec![material_id.to_string()],
+                        source_ref,
+                        format!("[预定事件] 定期补给到库：{name_zh} +{quantity}"),
+                    );
+                    self.schedule_dispatch(now);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn evaluate_standing_policies(
+        &mut self,
+        now: SimTime,
+        source_ref: &str,
+    ) -> Result<bool, SimError> {
+        if self.standing_policies.is_empty() {
+            return Ok(false);
+        }
+
+        // 1. Auto-restock rules
+        let restock_rules = self.standing_policies.auto_restock.clone();
+        for rule in restock_rules {
+            if !rule.enabled || rule.order_qty == 0 {
+                continue;
+            }
+            let cur_res = self
+                .materials
+                .get(&rule.material_id)
+                .map(|m| m.reservable())
+                .unwrap_or(u64::MAX);
+            let pending = self
+                .pending_deliveries
+                .get(&rule.material_id)
+                .copied()
+                .unwrap_or(0);
+            if cur_res <= rule.trigger_at_or_below && pending < rule.max_pending.max(1) {
+                let effective_lead = if rule.lead_time_ms > 0 {
+                    rule.lead_time_ms
+                } else {
+                    self.scenario.procurement_lead_time_ms.unwrap_or(0)
+                };
+                if effective_lead == 0 {
+                    if let Some(ledger) = self.materials.get_mut(&rule.material_id) {
+                        ledger
+                            .receive(rule.order_qty)
+                            .map_err(|m| SimError::InvariantViolation { message: m })?;
+                        let name_zh = ledger.name_zh.clone();
+                        self.push_audit(
+                            AuditEventKind::PolicyAutoAction,
+                            "policy",
+                            vec![rule.material_id.to_string()],
+                            source_ref,
+                            format!(
+                                "[策略触发] {} 可预约量 {cur_res} <= {}，即时补料 +{}",
+                                name_zh, rule.trigger_at_or_below, rule.order_qty
+                            ),
+                        );
+                    }
+                } else {
+                    *self
+                        .pending_deliveries
+                        .entry(rule.material_id.clone())
+                        .or_insert(0) += 1;
+                    let deliver_at = now
+                        .checked_add_ms(effective_lead)
+                        .map_err(|m| SimError::InvariantViolation { message: m })?;
+                    let name_zh = self.materials[&rule.material_id].name_zh.clone();
+                    self.push_event(
+                        deliver_at,
+                        EventPhase::WorldChange,
+                        EventPayload::MaterialDelivered {
+                            material_id: rule.material_id.clone(),
+                            quantity: rule.order_qty,
+                            is_policy_auto: true,
+                        },
+                    );
+                    self.push_audit(
+                        AuditEventKind::PolicyAutoAction,
+                        "policy",
+                        vec![rule.material_id.to_string()],
+                        source_ref,
+                        format!(
+                            "[策略请购] {} 可预约量 {cur_res} <= {}，下单 +{}（预计 {}s 到货）",
+                            name_zh,
+                            rule.trigger_at_or_below,
+                            rule.order_qty,
+                            effective_lead / 1000
+                        ),
+                    );
+                }
+            }
+        }
+
+        // 2. Backlog-driven Standby/Draining rules
+        let standby_rules = self.standing_policies.backlog_standby.clone();
+        for rule in standby_rules {
+            if !rule.enabled {
+                continue;
+            }
+            let mut backlog = 0u16;
+            for ord in self.orders.values() {
+                if !matches!(ord.status, OrderStatus::Active) {
+                    continue;
+                }
+                let Some(recipe) = self.scenario.recipes.iter().find(|r| r.id == ord.recipe_id)
+                else {
+                    continue;
+                };
+                let Some(stg) = recipe.stages.get(ord.current_stage_index) else {
+                    continue;
+                };
+                if stg.station_kind == rule.station_kind {
+                    let smp = &self.samples[&ord.sample_id];
+                    if matches!(
+                        smp.location,
+                        SampleLocation::Stored { .. } | SampleLocation::OnStation { .. }
+                    ) {
+                        backlog = backlog.saturating_add(1);
+                    }
+                }
+            }
+
+            if backlog >= rule.activate_at_backlog {
+                let candidates: Vec<StationId> = self
+                    .stations
+                    .values()
+                    .filter(|s| {
+                        s.kind == rule.station_kind
+                            && matches!(
+                                s.availability,
+                                StationAvailability::Standby | StationAvailability::Draining
+                            )
+                    })
+                    .map(|s| s.id.clone())
+                    .collect();
+                for sid in candidates {
+                    let st_name = {
+                        let st = self.stations.get_mut(&sid).unwrap();
+                        st.flush_metrics(&self.reservations, now);
+                        st.availability = StationAvailability::Active;
+                        st.name_zh.clone()
+                    };
+                    self.push_audit(
+                        AuditEventKind::PolicyAutoAction,
+                        "policy",
+                        vec![sid.to_string()],
+                        source_ref,
+                        format!("[策略扩能] 工序积压达 {backlog} 单，自动唤醒 {st_name}"),
+                    );
+                }
+            } else if backlog <= rule.drain_at_or_below {
+                let mut active_ids: Vec<StationId> = self
+                    .stations
+                    .values()
+                    .filter(|s| {
+                        s.kind == rule.station_kind && s.availability == StationAvailability::Active
+                    })
+                    .map(|s| s.id.clone())
+                    .collect();
+                if active_ids.len() > 1 {
+                    // Drain secondary stations (keep the first one active)
+                    for sid in active_ids.drain(1..) {
+                        let idle = {
+                            let st = &self.stations[&sid];
+                            matches!(st.slot, ProcessSlot::Empty)
+                                && !self.reservations.station_tokens.contains_key(&sid)
+                                && st.fault.is_none()
+                        };
+                        if idle {
+                            let st_name = {
+                                let st = self.stations.get_mut(&sid).unwrap();
+                                st.flush_metrics(&self.reservations, now);
+                                st.availability = StationAvailability::Draining;
+                                st.name_zh.clone()
+                            };
+                            self.push_audit(
+                                AuditEventKind::PolicyAutoAction,
+                                "policy",
+                                vec![sid.to_string()],
+                                source_ref,
+                                format!(
+                                    "[策略节能] 工序积压回落至 {backlog} 单，暂停备用 {st_name}"
+                                ),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Dirty cleaning priority boost
+        let boost = if self.standing_policies.dirty_cleaning_boost.enabled {
+            let dirty_count = self
+                .stations
+                .values()
+                .filter(|s| {
+                    s.kind.is_processing()
+                        && matches!(s.cleanliness, StationCleanliness::Dirty { .. })
+                })
+                .count() as u16;
+            dirty_count
+                >= self
+                    .standing_policies
+                    .dirty_cleaning_boost
+                    .trigger_dirty_count
+        } else {
+            false
+        };
+
+        Ok(boost)
     }
 
     fn refresh_waiting_since(&mut self, now: SimTime) {

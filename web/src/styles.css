@@ -1636,3 +1636,126 @@ body {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* ============ v0.4 God Mode / AI Replay / Scenario Studio ============ */
+.god-menu-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.god-mode-banner,
+.agent-replay-banner {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 94px;
+  z-index: 26;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  background: rgba(24, 29, 36, 0.94);
+  border: 1px solid #8f621c;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.55);
+  color: #fde68a;
+  font-size: 11px;
+}
+
+.agent-replay-banner {
+  top: 126px;
+  border-color: #2c6d48;
+  color: #bbf7d0;
+}
+
+.scenario-studio-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(7, 10, 14, 0.86);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.studio-shell {
+  width: min(1320px, 96vw);
+  height: min(860px, 92vh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.studio-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 520px minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px;
+}
+
+.studio-left {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 8px;
+}
+
+.studio-left-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.studio-right {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 8px;
+}
+
+.studio-canvas-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0b0e12;
+  border: 1px solid #303943;
+  padding: 8px;
+  overflow: auto;
+}
+
+.studio-diag-bar {
+  max-height: 120px;
+  overflow-y: auto;
+  border: 1px solid #303943;
+  background: rgba(14, 18, 22, 0.85);
+  padding: 6px 8px;
+  font-size: 11px;
+}
+
+.studio-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-top: 1px solid #38424d;
+  background: #14191f;
+}
+
+.rw-btn-danger {
+  border-color: #9e3535;
+  background: linear-gradient(180deg, #5c2222 0%, #3d1616 100%);
+  color: #fecaca;
+}
+
+.rw-btn-danger:hover {
+  border-color: #ef4444;
+  background: linear-gradient(180deg, #742929 0%, #521d1d 100%);
+}

@@ -1,8 +1,8 @@
-# PD Lab World — 验收与测试矩阵 (`T01`–`T23`)
+# PD Lab World — 验收与测试矩阵 (`T01`–`T27`)
 
-本文档记录 `PD_LAB_RUST_CODEX_PLAN.md` 的 20 项基线验收（`T01`–`T20`）以及 v0.3 新增的 3 项架构扩建验收（`T21`–`T23`）实测结果。所有 v0.2 基线场景的 canonical hash 在 v0.3 下保持 100% 不变。
+本文档记录 `PD_LAB_RUST_CODEX_PLAN.md` 的 20 项基线验收（`T01`–`T20`）、v0.3 架构扩建验收（`T21`–`T23`）以及 v0.4 策略与人机同权验收（`T24`–`T27`）实测结果。所有既有基线场景的 canonical hash 在 v0.4 下保持 100% 不变。
 
-## 1. 验收矩阵 (`T01`–`T23`) 证据表
+## 1. 验收矩阵 (`T01`–`T27`) 证据表
 
 | 编号 | 验证场景 / 性质 | 实际验证方式与位置 | 结果 |
 |---|---|---|---|
@@ -29,19 +29,25 @@
 | T21 | Architect 扩建围合房间识别、洁净评分与工速修正（`1050`/`850`）与 `PATH_BLOCKED` 安全检查 | `crates/sim-core/tests/acceptance_v03_t21_t23.rs::t21_architect_room_enclosure_role_detection_and_path_safety` | **通过** |
 | T22 | 多日跨天日程排班、门禁/打卡机考勤上下班、安全交接在手实验 | `crates/sim-core/tests/acceptance_v03_t21_t23.rs::t22_multiday_timetable_clock_in_out_and_safe_sample_handoff` | **通过** |
 | T23 | 整数生理需求累积分块不变量、过劳自发摸鱼、快照往返与 `NudgeWorker` 督促返岗 | `crates/sim-core/tests/acceptance_v03_t21_t23.rs::t23_think_tree_needs_involuntary_slack_nudge_and_chunk_hash_parity` | **通过** |
+| T24 | 三环权限隔离（`AgentPolicy` 拒绝造物/故障注入/开关上帝模式）、`DirectorGodMode` 解锁与 `god_mode_tainted` 传染不可擦除性 | `crates/sim-core/tests/acceptance_v04_t24_t27.rs::t24_authority_ring_isolation_blocks_cheats_and_marks_god_mode_tainted` | **通过** |
+| T25 | 声明式常驻策略（带交付提前期的自动请购、积压备用机启停、脏台提权）+ Storyteller 预定事件流任意分块哈希一致（`T13`） | `crates/sim-core/tests/acceptance_v04_t24_t27.rs::t25_standing_policies_and_scheduled_incidents_chunk_invariant` | **通过** |
+| T26 | `Scenario::validate_report` 静态诊断与 `God Mode` 扩建导出再加载（`export_as_scenario`）哈希闭环 | `crates/sim-core/tests/acceptance_v04_t24_t27.rs::t26_scenario_validation_report_and_god_mode_export_loop` | **通过** |
+| T27 | 外部 AI 智能体会话回放（`agent_campus_v3_demo.json`，8/8 完工且 `tainted=false`）在 CLI 与 WASM 间哈希完全一致 | `scripts/demo-heuristic-agent.mjs` + `web/tests/wasm-parity.test.mjs` | **通过** |
 
-## 2. 最新全量构建与浏览器走查实测记录 (v0.3)
+## 2. 最新全量构建与浏览器走查实测记录 (v0.4)
 
 1. **Rust 内核静态与单元测试**：
    - `cargo fmt --all -- --check`：通过（退出码 0）
    - `cargo clippy --workspace --all-targets --locked -- -D warnings`：通过（0 警告）
-   - `cargo test --workspace --locked`：通过，共 22/22（`sim-core` 单元测试 2/2 + `acceptance_t01_t19` 17/17 + `acceptance_v03_t21_t23` 3/3）
-2. **Web 构建、WASM 对齐与 E2E**：
-   - `npm --prefix web run build:wasm`、`npm --prefix web run check`（`tsc --noEmit`）、`npm --prefix web run build`：全部退出码 0
-   - `npm --prefix web test`：4/4 通过（含 `pd_campus_v3` `--until-ms 2880000` native `sim-cli` vs `sim-wasm` 哈希完全一致）
-   - `npm --prefix web run test:e2e`：静态包 MIME 检查（含 `/scenarios/pd_campus_v3.json`）与 4 步核心工作流全部通过
-   - 全源码零 emoji 与 `web/index.html` 零外部 URL 检查通过（12 个源码文件均无 emoji）
+   - `cargo test --workspace --locked`：通过，共 25/25（`sim-core` 单元测试 2/2 + `acceptance_t01_t19` 17/17 + `acceptance_v03_t21_t23` 3/3 + `acceptance_v04_t24_t27` 3/3）
+2. **AI Agent JSON-Lines 会话与 WASM / E2E 对齐**：
+   - `node scripts/demo-heuristic-agent.mjs`：通过，`pd_campus_v3` 完成 `8/8` 委托且 `tainted=false`（`t=2280000ms`，`sim-cli replay` 校验一致）
+   - `npm --prefix web run check`、`npm --prefix web run build`：退出码 0
+   - `npm --prefix web test`：5/5 通过（含 `T27` `pd_campus_v3` `agent_campus_v3_demo.json` CLI vs `sim-wasm` 哈希一致）
+   - `npm --prefix web run test:e2e`：通过
+   - 全前端代码（`web/index.html` + `web/src/*`，共 15 文件）：`0` 个 `<select>`、`0` 个 emoji、`0` 个外部静态资源 URL
 3. **真实浏览器实机走查（`http://127.0.0.1:8000/`，`1440×900`，`BROWSER_HOST_FACTS` 已核实）**：
-   - 默认加载 `pd_campus_v3`（`第 1 天 · 08:00`，5 名研究员，15/15 请求 200 OK，0 控制台/页面报错，HUD 零重叠）。
-   - 验证 `洁净`（RoomStats）覆盖层、东区扩建（16 格地板铺设 + `R` 旋转后摆放 `准备台 #1`）、`日程 Schedule` 点击编辑排班、以及 `沈墨` 的 `需求与环境` 4 项 RimWorld 需求条渲染。
-   - 在 `30×` 下跨入白昼下午、傍晚（`第 1 天 · 19:54`）与夜间，验证打卡考勤、用餐如厕、过劳摸鱼及右侧 `AlertsReadout` 警报点击跳转（宿主最新留存截图：`final_step_197.png`）。
+   - 纯净运营模式检查：默认隐藏 `[data-drawer="architect"]` 与 `#god-mode-banner`；选中配液柜后检查器不渲染作弊按钮；`策略 Policies` 抽屉支持单行开关/编辑阈值与保存生效（`0` 报错）。
+   - `剧本工坊 Scenario Studio`：6 页签（`1.基础历法`..`6.委托事件`）+ 交互地图画布 + 实时诊断 `校验通过 · 可直接开局` 完整渲染（`0` `<select>`）。
+   - `God Mode` 切换与恢复：切换开启显示 `#god-mode-banner`、解锁 `[GOD] 建造 Architect` 与 `[GOD] 现场增派研究员`（人数 `5 → 6`）及 `[GOD]` 设备作弊 Gizmos；点击 `退出上帝模式` 恢复隐藏。
+   - `观战 AI 运营回放`：载入 `agent_campus_v3_demo.json` 以 `10×` 推进至 `3/5` 策略动作，正确拦截日志中的越权作弊试探，`#god-mode-banner` 保持隐藏且 `Agent Scorecard` 显示 `纯净运营模式 (Pure Policy · 人机同权基准)`。

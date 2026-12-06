@@ -1,11 +1,12 @@
 use serde::{Deserialize, Serialize};
 use sim_core::{
-    CommandLogFile, Scenario, SimTime, Snapshot, StateHash, World,
+    AuthorityLevel, Command, CommandLogFile, Scenario, SimTime, Snapshot, StateHash, World,
     snapshot::{BranchComparisonReport, ReplayReport},
     view::WorldView,
 };
 use std::env;
 use std::fs;
+use std::io::{self, BufRead, Write};
 use std::path::Path;
 use std::process;
 use std::time::Instant;
@@ -371,9 +372,200 @@ fn run_cli() -> Result<(), String> {
             }
             print_stdout_json(&out)?;
         }
+        "agent-session" => {
+            let scen_path = args.get(2).ok_or(
+                "usage: sim-cli agent-session <scenario.json> [--record-out <cmdlog.json>]",
+            )?;
+            let record_out = parse_str_flag(&args[3..], "--record-out")?;
+            let scenario: Scenario = read_json(scen_path)?;
+            run_agent_session(scenario, record_out)?;
+        }
         other => return Err(format!("unknown subcommand {other:?}")),
     }
 
+    Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+enum AgentSessionReq {
+    Observe,
+    LegalActions,
+    Act {
+        command: Command,
+    },
+    StepNextEvent,
+    StepUntil {
+        until_ms: u64,
+    },
+    ForkRollout {
+        #[serde(default)]
+        commands: Vec<Command>,
+        horizon_delta_ms: u64,
+    },
+    ExportLog,
+    Reset,
+    Quit,
+}
+
+fn write_jsonl(val: &impl Serialize) -> Result<(), String> {
+    let line = serde_json::to_string(val).map_err(|e| format!("JSON encode error: {e}"))?;
+    let mut out = io::stdout().lock();
+    writeln!(out, "{line}").map_err(|e| format!("stdout write error: {e}"))?;
+    out.flush()
+        .map_err(|e| format!("stdout flush error: {e}"))?;
+    Ok(())
+}
+
+fn run_agent_session(scenario: Scenario, record_out: Option<&str>) -> Result<(), String> {
+    let mut world = World::new(scenario.clone()).map_err(|e| e.to_string())?;
+    let stdin = io::stdin();
+
+    for line_res in stdin.lock().lines() {
+        let raw = line_res.map_err(|e| format!("stdin read error: {e}"))?;
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let req: AgentSessionReq = match serde_json::from_str(trimmed) {
+            Ok(r) => r,
+            Err(e) => {
+                write_jsonl(&serde_json::json!({
+                    "ok": false,
+                    "error": format!("invalid request JSON: {e}")
+                }))?;
+                continue;
+            }
+        };
+
+        match req {
+            AgentSessionReq::Observe => {
+                let view = world.view();
+                let scorecard = world.scorecard();
+                let legal_actions = world.legal_actions(AuthorityLevel::AgentPolicy);
+                write_jsonl(&serde_json::json!({
+                    "ok": true,
+                    "view": view,
+                    "scorecard": scorecard,
+                    "legal_actions": legal_actions,
+                }))?;
+            }
+            AgentSessionReq::LegalActions => {
+                let legal_actions = world.legal_actions(AuthorityLevel::AgentPolicy);
+                write_jsonl(&serde_json::json!({
+                    "ok": true,
+                    "legal_actions": legal_actions,
+                }))?;
+            }
+            AgentSessionReq::Act { command } => {
+                match world.apply_command_checked(command, AuthorityLevel::AgentPolicy) {
+                    Ok(outcome) => write_jsonl(&serde_json::json!({
+                        "ok": true,
+                        "outcome": outcome,
+                        "scorecard": world.scorecard(),
+                    }))?,
+                    Err(e) => write_jsonl(&serde_json::json!({
+                        "ok": false,
+                        "error": e.to_string(),
+                    }))?,
+                }
+            }
+            AgentSessionReq::StepNextEvent => match world.advance_next_event() {
+                Ok(report) => write_jsonl(&serde_json::json!({
+                    "ok": true,
+                    "report": report,
+                    "scorecard": world.scorecard(),
+                }))?,
+                Err(e) => write_jsonl(&serde_json::json!({
+                    "ok": false,
+                    "error": e.to_string(),
+                }))?,
+            },
+            AgentSessionReq::StepUntil { until_ms } => {
+                let target = match SimTime::new(until_ms) {
+                    Ok(t) => t,
+                    Err(e) => {
+                        write_jsonl(&serde_json::json!({ "ok": false, "error": e }))?;
+                        continue;
+                    }
+                };
+                match world.advance_to(target) {
+                    Ok(report) => write_jsonl(&serde_json::json!({
+                        "ok": true,
+                        "report": report,
+                        "scorecard": world.scorecard(),
+                    }))?,
+                    Err(e) => write_jsonl(&serde_json::json!({
+                        "ok": false,
+                        "error": e.to_string(),
+                    }))?,
+                }
+            }
+            AgentSessionReq::ForkRollout {
+                commands,
+                horizon_delta_ms,
+            } => {
+                let mut branch = world.fork();
+                let mut outcomes = Vec::with_capacity(commands.len());
+                let mut err_msg: Option<String> = None;
+                for c in commands {
+                    match branch.apply_command_checked(c, AuthorityLevel::AgentPolicy) {
+                        Ok(o) => outcomes.push(o),
+                        Err(e) => {
+                            err_msg = Some(e.to_string());
+                            break;
+                        }
+                    }
+                }
+                if let Some(msg) = err_msg {
+                    write_jsonl(&serde_json::json!({ "ok": false, "error": msg }))?;
+                    continue;
+                }
+                let target_raw = world.now().as_u64().saturating_add(horizon_delta_ms);
+                let target = SimTime::new(target_raw)?;
+                match branch.advance_to(target) {
+                    Ok(_) => write_jsonl(&serde_json::json!({
+                        "ok": true,
+                        "outcomes": outcomes,
+                        "scorecard": branch.scorecard(),
+                        "final_state_hash": branch.state_hash(),
+                    }))?,
+                    Err(e) => write_jsonl(&serde_json::json!({
+                        "ok": false,
+                        "error": e.to_string(),
+                    }))?,
+                }
+            }
+            AgentSessionReq::ExportLog => {
+                let log = world.command_log();
+                if let Some(p) = record_out {
+                    write_json(p, &log)?;
+                }
+                write_jsonl(&serde_json::json!({
+                    "ok": true,
+                    "command_log": log,
+                }))?;
+            }
+            AgentSessionReq::Reset => {
+                world = World::new(scenario.clone()).map_err(|e| e.to_string())?;
+                write_jsonl(&serde_json::json!({
+                    "ok": true,
+                    "scorecard": world.scorecard(),
+                }))?;
+            }
+            AgentSessionReq::Quit => {
+                if let Some(p) = record_out {
+                    write_json(p, &world.command_log())?;
+                }
+                write_jsonl(&serde_json::json!({ "ok": true, "bye": true }))?;
+                return Ok(());
+            }
+        }
+    }
+
+    if let Some(p) = record_out {
+        write_json(p, &world.command_log())?;
+    }
     Ok(())
 }
 

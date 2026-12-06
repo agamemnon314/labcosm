@@ -30,6 +30,208 @@ export type TileKind = "floor" | "wall" | "door" | "outdoor";
 
 export type StationAvailability = "standby" | "active" | "draining";
 export type OrderPriority = "low" | "normal" | "high" | "urgent";
+export type CommandDomain = "policy" | "director" | "meta";
+export type AuthorityLevel = "agent_policy" | "director_god_mode";
+
+export interface ActionAffordance {
+  action_key: string;
+  domain: CommandDomain;
+  allowed: boolean;
+  reason_code: string;
+  reason_zh: string;
+}
+
+export interface LegalActionSpace {
+  authority: AuthorityLevel;
+  god_mode_active: boolean;
+  god_mode_tainted: boolean;
+  entity_affordances: Record<string, ActionAffordance[]>;
+  available_recipe_ids: string[];
+  available_material_ids: string[];
+  global_actions: ActionAffordance[];
+}
+
+export interface AgentScorecard {
+  now_ms: number;
+  completed_orders: number;
+  total_orders: number;
+  in_progress_orders: number;
+  blocked_orders: number;
+  mean_completed_cycle_ms: number | null;
+  total_worker_slack_count: number;
+  pending_dirty_stations: number;
+  god_mode_tainted: boolean;
+}
+
+export interface AutoRestockRule {
+  material_id: string;
+  enabled: boolean;
+  trigger_at_or_below: number;
+  order_qty: number;
+  lead_time_ms: number;
+  max_pending: number;
+}
+
+export interface BacklogStandbyRule {
+  station_kind: StationKind;
+  enabled: boolean;
+  activate_at_backlog: number;
+  drain_at_or_below: number;
+}
+
+export interface DirtyCleaningBoostRule {
+  enabled: boolean;
+  trigger_dirty_count: number;
+}
+
+export interface StandingPolicySet {
+  auto_restock?: AutoRestockRule[];
+  backlog_standby?: BacklogStandbyRule[];
+  dirty_cleaning_boost?: DirtyCleaningBoostRule;
+}
+
+export type ScheduledIncidentDef =
+  | {
+      kind: "inject_station_fault";
+      at_ms: number;
+      station_id: string;
+      auto_repair_after_ms?: number | null;
+      reason_zh: string;
+    }
+  | {
+      kind: "arrive_order";
+      at_ms: number;
+      order_code: string;
+      recipe_id: string;
+      priority: OrderPriority;
+    }
+  | {
+      kind: "supply_delivery";
+      at_ms: number;
+      material_id: string;
+      quantity: number;
+    };
+
+export interface ScenarioDiagnostic {
+  severity: string;
+  code: string;
+  message_zh: string;
+  hint_zh: string;
+  entity_id?: string | null;
+  pos?: GridPos | null;
+}
+
+export interface ScenarioValidationReport {
+  valid: boolean;
+  scenario_hash?: string | null;
+  diagnostics: ScenarioDiagnostic[];
+}
+
+export interface DayCycleConfig {
+  ms_per_game_hour: number;
+  start_hour: number;
+  apply_room_speed_effects?: boolean;
+}
+
+export interface StationDef {
+  id: string;
+  name_zh: string;
+  kind: StationKind;
+  footprint: GridPos[];
+  entry_pos: GridPos;
+  initial_availability: StationAvailability;
+  clean_ms: number;
+  archive_capacity?: number | null;
+  facility_capacity?: number | null;
+}
+
+export interface MaterialInitDef {
+  id: string;
+  name_zh: string;
+  unit_zh: string;
+  initial_stock: number;
+}
+
+export interface ToolDef {
+  id: string;
+  name_zh: string;
+  dock_station_id: string;
+  initially_accepting: boolean;
+}
+
+export interface WorkerDef {
+  id: string;
+  name_zh: string;
+  start_pos: GridPos;
+  walk_ms_per_tile: number;
+  initially_active: boolean;
+  preferences: Partial<Record<WorkCategory, number>>;
+  initial_schedule?: TimeAssignment[] | null;
+  shift_label_zh?: string | null;
+}
+
+export interface StageDef {
+  name_zh: string;
+  category: WorkCategory;
+  station_kind: StationKind;
+  manual_ms: number;
+  auto_ms?: number | null;
+  consumables: Record<string, number>;
+}
+
+export interface RecipeDef {
+  id: string;
+  name_zh: string;
+  stages: StageDef[];
+}
+
+export interface InitialOrderDef {
+  order_code: string;
+  recipe_id: string;
+  priority: OrderPriority;
+}
+
+export interface ScenarioData {
+  schema_version: string;
+  scenario_id: string;
+  name_zh: string;
+  description_zh: string;
+  map: MapDef;
+  stations: StationDef[];
+  materials: MaterialInitDef[];
+  tools: ToolDef[];
+  workers: WorkerDef[];
+  recipes: RecipeDef[];
+  initial_orders: InitialOrderDef[];
+  day_cycle?: DayCycleConfig | null;
+  procurement_lead_time_ms?: number | null;
+  standing_policies?: StandingPolicySet;
+  scheduled_incidents?: ScheduledIncidentDef[];
+}
+
+export interface CommandLogRecord {
+  command_sequence: number;
+  sim_time_ms: number;
+  boundary: string;
+  command: SimCommand;
+  accepted: boolean;
+  reason_code: string;
+  authority?: AuthorityLevel | null;
+}
+
+export interface CommandLogFile {
+  schema_version: string;
+  engine_semantics_version: string;
+  origin:
+    | { kind: "scenario"; scenario_hash: string }
+    | {
+        kind: "snapshot";
+        origin_snapshot_hash: string;
+        origin_time_ms: number;
+        start_command_sequence: number;
+      };
+  records: CommandLogRecord[];
+}
 
 export interface GridPos {
   x: number;
@@ -287,6 +489,12 @@ export interface WorldView {
   recent_events: AuditEvent[];
   summary: WorldSummaryView;
   calendar: CalendarView | null;
+  god_mode: boolean;
+  god_mode_tainted: boolean;
+  standing_policies: StandingPolicySet;
+  pending_deliveries: Record<string, number>;
+  scorecard: AgentScorecard;
+  affordances: LegalActionSpace;
 }
 
 export interface CommandOutcome {
@@ -363,7 +571,12 @@ export type SimCommand =
       hours: number[];
       assignment: TimeAssignment;
     }
-  | { kind: "nudge_worker"; worker_id: string };
+  | { kind: "nudge_worker"; worker_id: string }
+  | { kind: "set_standing_policies"; policies: StandingPolicySet }
+  | { kind: "set_god_mode"; enabled: boolean }
+  | { kind: "spawn_worker"; worker: WorkerDef }
+  | { kind: "remove_worker"; worker_id: string }
+  | { kind: "director_grant_material"; material_id: string; quantity: number };
 
 export interface SelectedEntity {
   kind: "sample" | "worker" | "station" | "tool" | "order";
@@ -382,6 +595,9 @@ export interface WasmWorldInstance {
   advance_to(target_ms: number): string;
   advance_next_event(): string;
   apply_command_json(command_json: string): string;
+  apply_ui_command_json?(command_json: string): string;
+  legal_actions_json?(as_agent_only: boolean): string;
+  export_scenario_json?(scenario_id: string, name_zh: string): string;
   view_json(): string;
   snapshot_json(): string;
   import_snapshot_json(snapshot_json: string): string;
@@ -410,6 +626,7 @@ export interface WasmBindings {
     command_log_json: string,
     until_ms: number
   ): string;
+  validate_scenario_json?(scenario_json: string): string;
 }
 
 export class WasmLoadError extends Error {
@@ -432,6 +649,7 @@ export async function loadWasmKernel(
       WasmWorld: WasmBindings["WasmWorld"];
       compare_branches_json: WasmBindings["compare_branches_json"];
       replay_scenario_json: WasmBindings["replay_scenario_json"];
+      validate_scenario_json?: WasmBindings["validate_scenario_json"];
     };
     if (wasmUrlOverride) {
       await mod.default(wasmUrlOverride);
@@ -444,7 +662,8 @@ export async function loadWasmKernel(
     return {
       WasmWorld: mod.WasmWorld,
       compare_branches_json: mod.compare_branches_json,
-      replay_scenario_json: mod.replay_scenario_json
+      replay_scenario_json: mod.replay_scenario_json,
+      validate_scenario_json: mod.validate_scenario_json
     };
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
@@ -513,6 +732,40 @@ export class WorldClient {
     ) as CommandOutcome;
     this.refreshView();
     return outcome;
+  }
+
+  public applyUiCommand(cmd: SimCommand): CommandOutcome {
+    const raw = this.world.apply_ui_command_json
+      ? this.world.apply_ui_command_json(JSON.stringify(cmd))
+      : this.world.apply_command_json(JSON.stringify(cmd));
+    const outcome = JSON.parse(raw) as CommandOutcome;
+    this.refreshView();
+    return outcome;
+  }
+
+  public exportCurrentScenarioJson(scenarioId: string, nameZh: string): string {
+    if (!this.world.export_scenario_json) {
+      throw new Error("WASM 绑定不支持 export_scenario_json");
+    }
+    return this.world.export_scenario_json(scenarioId, nameZh);
+  }
+
+  public validateScenarioJson(scenarioJson: string): ScenarioValidationReport {
+    if (!this.bindings.validate_scenario_json) {
+      return {
+        valid: false,
+        scenario_hash: null,
+        diagnostics: [
+          {
+            severity: "error",
+            code: "UNAVAILABLE",
+            message_zh: "当前 WASM 内核未导出 validate_scenario_json",
+            hint_zh: "请重新编译 WASM 模块。"
+          }
+        ]
+      };
+    }
+    return JSON.parse(this.bindings.validate_scenario_json(scenarioJson)) as ScenarioValidationReport;
   }
 
   public exportSnapshotJson(): string {

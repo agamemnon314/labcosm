@@ -1,7 +1,9 @@
+use crate::agent::{AuthorityLevel, CommandDomain};
 use crate::hash::StateHash;
 use crate::ids::{MaterialId, OrderId, RecipeId, StationId, ToolId, WorkerId};
 use crate::jobs::OrderPriority;
-use crate::scenario::{StationKind, TimeAssignment, WorkCategory};
+use crate::policy::StandingPolicySet;
+use crate::scenario::{StationKind, TimeAssignment, WorkCategory, WorkerDef};
 use crate::spatial::{GridPos, Orientation, TileKind};
 use crate::time::SimTime;
 use serde::{Deserialize, Serialize};
@@ -91,6 +93,52 @@ pub enum Command {
     NudgeWorker {
         worker_id: WorkerId,
     },
+    SetStandingPolicies {
+        policies: StandingPolicySet,
+    },
+    SetGodMode {
+        enabled: bool,
+    },
+    SpawnWorker {
+        worker: WorkerDef,
+    },
+    RemoveWorker {
+        worker_id: WorkerId,
+    },
+    DirectorGrantMaterial {
+        material_id: MaterialId,
+        quantity: u64,
+    },
+}
+
+impl Command {
+    pub fn domain(&self) -> CommandDomain {
+        match self {
+            Self::AddOrder { .. }
+            | Self::RestockMaterial { .. }
+            | Self::SetOrderPriority { .. }
+            | Self::SetWorkerPreference { .. }
+            | Self::SetWorkerActive { .. }
+            | Self::SetStationActive { .. }
+            | Self::EnableStandbyStation { .. }
+            | Self::SetToolAccepting { .. }
+            | Self::CancelOrder { .. }
+            | Self::SetWorkerSchedule { .. }
+            | Self::NudgeWorker { .. }
+            | Self::SetStandingPolicies { .. } => CommandDomain::Policy,
+
+            Self::InjectFault { .. }
+            | Self::RepairStation { .. }
+            | Self::PaintTiles { .. }
+            | Self::PlaceStation { .. }
+            | Self::DemolishStation { .. }
+            | Self::SpawnWorker { .. }
+            | Self::RemoveWorker { .. }
+            | Self::DirectorGrantMaterial { .. } => CommandDomain::Director,
+
+            Self::SetGodMode { .. } => CommandDomain::Meta,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -124,6 +172,8 @@ pub struct CommandLogRecord {
     pub command: Command,
     pub accepted: bool,
     pub reason_code: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authority: Option<AuthorityLevel>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

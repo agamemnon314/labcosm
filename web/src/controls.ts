@@ -1,5 +1,6 @@
 import { renderArchitectDrawer, type ArchitectState, type ArchitectTool } from "./architect.js";
 import { svgIcon } from "./icons.js";
+import { renderPoliciesDrawer } from "./policies-drawer.js";
 import {
   formatSimTime,
   type BranchComparisonReport,
@@ -14,6 +15,7 @@ import {
 } from "./world-client.js";
 
 export type DrawerKind =
+  | "policies"
   | "architect"
   | "workers"
   | "schedule"
@@ -50,6 +52,8 @@ export interface DrawerContext {
     presetA: string,
     presetB: string
   ) => void;
+  onStartAgentDemoReplay?: () => void;
+  onImportAgentReplayJson?: (jsonText: string) => void;
 }
 
 const ALL_WORKER_CATS: Array<{ k: WorkCategory; l: string }> = [
@@ -83,8 +87,10 @@ function esc(s: string): string {
 
 function drawerTitle(kind: Exclude<DrawerKind, null>): string {
   switch (kind) {
+    case "policies":
+      return "常驻运营策略规则 (Policies — 人类与 AI 智能体共享同源策略引擎)";
     case "architect":
-      return "园区建造与布局蓝图 (Architect — 右键取消 · R 旋转朝向)";
+      return "GOD MODE 园区造物与空投台 (Architect — 右键取消 · R 旋转朝向)";
     case "workers":
       return "工作优先级矩阵 (Work 1-4) 与多物料台账";
     case "schedule":
@@ -130,13 +136,18 @@ export function renderDrawer(
 
   const body = panel.querySelector("#drw-scroll-body") as HTMLElement;
   switch (activeDrawer) {
+    case "policies":
+      renderPoliciesDrawer(body, ctx.view, ctx.onCommand);
+      break;
     case "architect":
       renderArchitectDrawer(
         body,
+        ctx.view,
         ctx.architect,
         ctx.onPickArchitectTool,
         ctx.onRotateArchitect,
-        ctx.onRoomLabelChange
+        ctx.onRoomLabelChange,
+        ctx.onCommand
       );
       break;
     case "orders":
@@ -714,9 +725,11 @@ function renderOpsDrawer(body: HTMLElement, ctx: DrawerContext): void {
         </div>
 
         <div style="margin-top:8px;">
-          <textarea id="drw-json-io" class="rw-textarea" rows="3" style="width:100%;" placeholder="在此粘贴快照 JSON 进行事务式导入（校验失败不破坏当前世界），或点击上方按钮导出 JSON 到此处"></textarea>
-          <div class="action-row">
+          <textarea id="drw-json-io" class="rw-textarea" rows="3" style="width:100%;" placeholder="在此粘贴快照 JSON 进行事务式导入（校验失败不破坏当前世界），或粘贴 AI CommandLogFile JSON 回放智能体决策轨迹"></textarea>
+          <div class="action-row" style="flex-wrap:wrap;gap:6px;">
             <button id="drw-btn-import-snap" class="rw-btn rw-btn-warn" type="button">导入并还原快照 JSON</button>
+            <button id="drw-btn-demo-ai-replay" class="rw-btn rw-btn-primary" type="button">观战 AI Demo 回放</button>
+            <button id="drw-btn-import-ai-replay" class="rw-btn" type="button">回放上方 CommandLog JSON</button>
           </div>
         </div>
       </div>
@@ -783,6 +796,15 @@ function renderOpsDrawer(body: HTMLElement, ctx: DrawerContext): void {
   body.querySelector("#drw-btn-import-snap")?.addEventListener("click", () => {
     const ta = body.querySelector("#drw-json-io") as HTMLTextAreaElement;
     ctx.onImportSnapshotJson(ta.value);
+  });
+
+  body.querySelector("#drw-btn-demo-ai-replay")?.addEventListener("click", () => {
+    ctx.onStartAgentDemoReplay?.();
+  });
+
+  body.querySelector("#drw-btn-import-ai-replay")?.addEventListener("click", () => {
+    const ta = body.querySelector("#drw-json-io") as HTMLTextAreaElement;
+    ctx.onImportAgentReplayJson?.(ta.value);
   });
 
   body.querySelectorAll<HTMLButtonElement>("[data-cmp-snap]").forEach((btn) => {

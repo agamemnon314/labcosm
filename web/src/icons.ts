@@ -40,7 +40,11 @@ export type GameIconName =
   | "rotate"
   | "demolish"
   | "room_stats"
-  | "menu";
+  | "menu"
+  | "policy"
+  | "god"
+  | "studio"
+  | "robot";
 
 export function svgIcon(name: GameIconName, size = 14): string {
   const s = `${size}`;
@@ -205,6 +209,22 @@ export function svgIcon(name: GameIconName, size = 14): string {
     case "menu":
       return wrap(
         `<rect x="2.5" y="3.2" width="11" height="1.8" fill="currentColor"/><rect x="2.5" y="7.1" width="11" height="1.8" fill="currentColor"/><rect x="2.5" y="11" width="11" height="1.8" fill="currentColor"/>`
+      );
+    case "policy":
+      return wrap(
+        `<rect x="3" y="2.2" width="10" height="11.6" stroke="currentColor" stroke-width="1.2"/><line x1="5" y1="5.2" x2="11" y2="5.2" stroke="currentColor" stroke-width="1.2"/><circle cx="6.2" cy="8.4" r="1.1" fill="#4ade80"/><line x1="8.4" y1="8.4" x2="11" y2="8.4" stroke="currentColor" stroke-width="1.1"/><circle cx="6.2" cy="11.2" r="1.1" fill="#f59e0b"/><line x1="8.4" y1="11.2" x2="11" y2="11.2" stroke="currentColor" stroke-width="1.1"/>`
+      );
+    case "god":
+      return wrap(
+        `<path d="M8 1.8L9.8 5.6L14 6.2L11 9.1L11.7 13.3L8 11.3L4.3 13.3L5 9.1L2 6.2L6.2 5.6L8 1.8Z" stroke="currentColor" stroke-width="1.2" fill="rgba(244,200,105,0.28)"/>`
+      );
+    case "studio":
+      return wrap(
+        `<rect x="2.4" y="2.6" width="11.2" height="10.8" stroke="currentColor" stroke-width="1.2"/><path d="M5 10.6L10.8 4.8L12 6L6.2 11.8H5V10.6Z" fill="currentColor"/>`
+      );
+    case "robot":
+      return wrap(
+        `<rect x="3.2" y="4.2" width="9.6" height="8.6" stroke="currentColor" stroke-width="1.25"/><line x1="8" y1="2" x2="8" y2="4.2" stroke="currentColor" stroke-width="1.2"/><circle cx="6" cy="8" r="1" fill="#38bdf8"/><circle cx="10" cy="8" r="1" fill="#38bdf8"/><line x1="5.6" y1="10.6" x2="10.4" y2="10.6" stroke="currentColor" stroke-width="1.1"/>`
       );
   }
 }

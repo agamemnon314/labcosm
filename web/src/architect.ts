@@ -2,8 +2,10 @@ import { svgIcon } from "./icons.js";
 import type {
   GridPos,
   Orientation,
+  SimCommand,
   StationKind,
   TileKind,
+  WorkerDef,
   WorldView
 } from "./world-client.js";
 
@@ -185,17 +187,19 @@ export function toolKey(t: ArchitectTool): string {
 
 export function renderArchitectDrawer(
   body: HTMLElement,
+  view: WorldView,
   state: ArchitectState,
   onPickTool: (tool: ArchitectTool | null) => void,
   onRotate: () => void,
-  onRoomLabelChange: (val: string) => void
+  onRoomLabelChange: (val: string) => void,
+  onCommand: (cmd: SimCommand) => void
 ): void {
   const activeKey = state.activeTool ? toolKey(state.activeTool) : "";
 
   body.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;padding:5px 8px;background:#13171b;border:1px solid #303943;">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <span class="rw-chip rw-chip-ok">Architect 即时建造模式</span>
+        <span class="rw-chip rw-chip-warn">GOD MODE · 导演即时造物</span>
         <span class="muted">当前方向：<strong style="color:#f4c869;">${orientationLabelZh(state.orientation)}</strong></span>
         <button id="arch-btn-rotate" class="rw-btn" type="button">${svgIcon("rotate", 12)}<span>旋转方向 (R)</span></button>
         <input id="arch-room-label" class="rw-input" type="text" placeholder="新扩建房间名称(可选)" value="${state.roomLabelInput.replaceAll('"', "&quot;")}" style="width:160px;" />
@@ -237,6 +241,19 @@ export function renderArchitectDrawer(
           </div>
         </div>`
       ).join("")}
+      <div class="rw-panel-block">
+        <h4>[GOD] 导演空投与人员调配</h4>
+        <div class="action-row" style="flex-wrap:wrap;gap:6px;">
+          <button id="arch-btn-spawn-worker" class="rw-btn rw-btn-danger" type="button">[GOD] 现场增派研究员</button>
+          ${view.materials
+            .map(
+              (m) =>
+                `<button class="rw-btn arch-btn-grant-mat" data-grant-mat="${m.material_id}" type="button">[GOD] 空投 ${m.name_zh} +5</button>`
+            )
+            .join("")}
+        </div>
+        <div class="muted" style="margin-top:6px;">提示：空投耗材无采购提前期，并会将本局标记为导演沙盒模式。</div>
+      </div>
     </div>
   `;
 
@@ -244,6 +261,43 @@ export function renderArchitectDrawer(
   body.querySelector("#arch-btn-cancel")?.addEventListener("click", () => onPickTool(null));
   body.querySelector<HTMLInputElement>("#arch-room-label")?.addEventListener("input", (ev) => {
     onRoomLabelChange((ev.currentTarget as HTMLInputElement).value);
+  });
+
+  body.querySelector("#arch-btn-spawn-worker")?.addEventListener("click", () => {
+    const gate =
+      view.stations.find((s) => s.kind === "campus_gate") ??
+      view.stations.find((s) => s.kind === "storage");
+    const spawnPos: GridPos = gate?.entry_pos ?? { x: 2, y: 2 };
+    const seq = view.workers.length + 1;
+    const worker: WorkerDef = {
+      id: `w-god-${Date.now() % 10000}-${seq}`,
+      name_zh: `特派研究员 ${seq}`,
+      start_pos: { ...spawnPos },
+      walk_ms_per_tile: 1000,
+      initially_active: true,
+      preferences: {
+        buffer_prep: 2,
+        prep: 2,
+        centrifuge: 2,
+        chromatography: 2,
+        tff: 2,
+        analytics: 2,
+        archive: 2,
+        cleaning: 2
+      },
+      shift_label_zh: "导演编队"
+    };
+    onCommand({ kind: "spawn_worker", worker });
+  });
+
+  body.querySelectorAll<HTMLButtonElement>(".arch-btn-grant-mat").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      onCommand({
+        kind: "director_grant_material",
+        material_id: btn.dataset.grantMat!,
+        quantity: 5
+      });
+    });
   });
 
   const allTools = ARCHITECT_GROUPS.flatMap((g) => g.tools);

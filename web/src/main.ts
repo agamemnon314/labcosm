@@ -1,3 +1,4 @@
+import { AgentReplayController } from "./agent-replay.js";
 import { renderAlertsStack } from "./alerts.js";
 import {
   isPlacementLocallyValid,
@@ -8,12 +9,14 @@ import { renderDrawer, type DrawerKind } from "./controls.js";
 import { renderColonistPortraitSvg, svgIcon, type GameIconName } from "./icons.js";
 import { renderInspector, type InspectorTab } from "./inspector.js";
 import { LabRenderer } from "./renderer.js";
+import { ScenarioStudio } from "./scenario-studio.js";
 import {
   formatSimTime,
   loadWasmKernel,
   WasmLoadError,
   WorldClient,
   type BranchComparisonReport,
+  type CommandLogFile,
   type GridPos,
   type SelectedEntity,
   type SimCommand,
@@ -145,6 +148,7 @@ function renderColonistBar(
 
 function decorateStaticButtons(): void {
   const drawerIcons: Record<string, GameIconName> = {
+    policies: "policy",
     architect: "architect",
     workers: "work",
     schedule: "schedule",
@@ -228,12 +232,14 @@ async function bootstrap(): Promise<void> {
   }
 
   const client = new WorldClient(bindings, scenarioJson);
+  let currentScenarioJson = scenarioJson;
   let scenarioMeta = JSON.parse(scenarioJson) as LoadedScenarioMeta;
 
   decorateStaticButtons();
 
   const canvas = getEl<HTMLCanvasElement>("lab-canvas");
   const renderer = new LabRenderer(canvas);
+  const agentReplay = new AgentReplayController();
 
   const pauseVignette = getEl("pause-vignette");
   const stockpilePill = getEl("stockpile-pill");
@@ -246,8 +252,18 @@ async function bootstrap(): Promise<void> {
   const btnGameMenu = getEl("btn-game-menu");
   const btnCloseGameMenu = getEl("btn-close-game-menu");
   const btnResumeGame = getEl("btn-resume-game");
+  const btnOpenScenarioStudio = getEl("btn-open-scenario-studio");
+  const btnToggleGodMode = getEl("btn-toggle-god-mode");
+  const btnWatchAiDemo = getEl("btn-watch-ai-demo");
   const btnMenuOpenSaves = getEl("btn-menu-open-saves");
   const btnMenuCenterMap = getEl("btn-menu-center-map");
+  const godModeBanner = getEl("god-mode-banner");
+  const btnExportGodScenario = getEl("btn-export-god-scenario");
+  const btnExitGodMode = getEl("btn-exit-god-mode");
+  const agentReplayBanner = getEl("agent-replay-banner");
+  const agentReplayStatus = getEl("agent-replay-status");
+  const btnStopAgentReplay = getEl("btn-stop-agent-replay");
+  const scenarioStudioOverlay = getEl("scenario-studio-overlay");
   const colonistBar = getEl("colonist-bar");
   const alertsStack = getEl("alerts-stack");
   const clockDisplay = getEl("clock-display");
@@ -323,7 +339,7 @@ async function bootstrap(): Promise<void> {
 
   const handleCommand = (cmd: SimCommand): void => {
     try {
-      const outcome = client.applyCommand(cmd);
+      const outcome = client.applyUiCommand(cmd);
       showBanner(outcome.message_zh, !outcome.accepted);
       syncDomPanels();
     } catch (err) {
@@ -404,6 +420,24 @@ async function bootstrap(): Promise<void> {
 
     gameMenuOverlay.classList.toggle("hidden", !gameMenuOpen);
     btnGameMenu.classList.toggle("active-toggle", gameMenuOpen);
+    godModeBanner.classList.toggle("hidden", !v.god_mode);
+    document.querySelector<HTMLElement>('[data-drawer="architect"]')?.classList.toggle("hidden", !v.god_mode);
+    if (!v.god_mode && activeDrawer === "architect") {
+      activeDrawer = null;
+      architectState.activeTool = null;
+      renderer.architectTool = null;
+      renderer.dragStartTile = null;
+    }
+    btnToggleGodMode.textContent = v.god_mode
+      ? "退出上帝模式 (God Mode 开启中)"
+      : "开启上帝模式 (God Mode)";
+    btnToggleGodMode.classList.toggle("rw-btn-danger", v.god_mode);
+
+    agentReplayBanner.classList.toggle("hidden", !agentReplay.active);
+    if (agentReplay.active) {
+      agentReplayStatus.textContent = `${agentReplay.label} · ${agentReplay.cursor}/${agentReplay.records.length} · ${agentReplay.lastActionZh}`;
+    }
+
     document.querySelectorAll<HTMLButtonElement>("[data-load-scenario]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.loadScenario === currentScenarioId);
     });
@@ -582,28 +616,88 @@ async function bootstrap(): Promise<void> {
         } catch (err) {
           showBanner(`分支比较失败：${String(err)}`, true);
         }
+      },
+      onStartAgentDemoReplay: () => {
+        void startDemoAiReplay();
+      },
+      onImportAgentReplayJson: (jsonText) => {
+        importAgentReplayJson(jsonText);
       }
     });
   };
 
+  const applyLoadedScenarioRaw = (raw: string, idHint?: string): void => {
+    scenarioMeta = JSON.parse(raw) as LoadedScenarioMeta;
+    const view = client.loadScenario(raw);
+    currentScenarioJson = raw;
+    currentScenarioId = idHint ?? view.scenario_id;
+    agentReplay.stop();
+    lastComparison = null;
+    inspectorOpen = false;
+    gameMenuOpen = false;
+    activeDrawer = null;
+    architectState.activeTool = null;
+    renderer.architectTool = null;
+    renderer.highlightedKind = null;
+    renderer.centerMap(view);
+    showBanner(`已加载场景「${view.scenario_name_zh}」`);
+    syncDomPanels();
+  };
+
+  const studio = new ScenarioStudio(
+    scenarioStudioOverlay,
+    (json) => client.validateScenarioJson(json),
+    (launchedJson) => {
+      try {
+        applyLoadedScenarioRaw(launchedJson);
+      } catch (err) {
+        showBanner(`启动自定义剧本失败：${String(err)}`, true);
+      }
+    },
+    () => {
+      syncDomPanels();
+    }
+  );
+
   const loadScenarioById = async (id: string): Promise<void> => {
     try {
       const raw = await fetchScenarioJson(id);
-      scenarioMeta = JSON.parse(raw) as LoadedScenarioMeta;
-      const view = client.loadScenario(raw);
-      currentScenarioId = id;
-      lastComparison = null;
-      inspectorOpen = false;
-      gameMenuOpen = false;
-      activeDrawer = null;
-      architectState.activeTool = null;
-      renderer.architectTool = null;
-      renderer.highlightedKind = null;
-      renderer.centerMap(view);
-      showBanner(`已加载场景「${view.scenario_name_zh}」`);
-      syncDomPanels();
+      applyLoadedScenarioRaw(raw, id);
     } catch (err) {
       showBanner(`切换场景失败：${String(err)}`, true);
+    }
+  };
+
+  const importAgentReplayJson = (jsonText: string): void => {
+    try {
+      const parsed = JSON.parse(jsonText) as CommandLogFile;
+      if (!Array.isArray(parsed.records)) {
+        throw new Error("JSON 缺少 records 数组");
+      }
+      agentReplay.start(parsed, "自定义 AI 决策轨迹");
+      client.speedMultiplier = 10;
+      gameMenuOpen = false;
+      syncDomPanels();
+      showBanner(`已载入 ${parsed.records.length} 条 AI 决策轨迹，开始 10× 自动重放。`);
+    } catch (err) {
+      showBanner(`解析 AI 轨迹失败：${String(err)}`, true);
+    }
+  };
+
+  const startDemoAiReplay = async (): Promise<void> => {
+    try {
+      const resp = await fetch("./fixtures/commands/agent_campus_v3_demo.json");
+      if (!resp.ok) {
+        throw new Error(`HTTP ${resp.status}`);
+      }
+      const log = (await resp.json()) as CommandLogFile;
+      await loadScenarioById("pd_campus_v3");
+      agentReplay.start(log, "v0.4 智能体 Demo (pd_campus_v3)");
+      client.speedMultiplier = 10;
+      syncDomPanels();
+      showBanner("已启动 AI 智能体运营回放（10×），可在左上角与顶部观察决策节奏！");
+    } catch (err) {
+      showBanner(`加载 AI Demo 轨迹失败：${String(err)}`, true);
     }
   };
 
@@ -639,6 +733,41 @@ async function bootstrap(): Promise<void> {
     gameMenuOpen = false;
     renderer.centerMap(client.view);
     syncDomPanels();
+  });
+
+  btnOpenScenarioStudio.addEventListener("click", () => {
+    gameMenuOpen = false;
+    studio.open(currentScenarioJson);
+    syncDomPanels();
+  });
+
+  btnToggleGodMode.addEventListener("click", () => {
+    gameMenuOpen = false;
+    handleCommand({ kind: "set_god_mode", enabled: !client.view.god_mode });
+  });
+
+  btnExitGodMode.addEventListener("click", () => {
+    handleCommand({ kind: "set_god_mode", enabled: false });
+  });
+
+  btnExportGodScenario.addEventListener("click", () => {
+    const exported = client.exportCurrentScenarioJson(
+      `${client.view.scenario_id}_edited`,
+      `${client.view.scenario_name_zh} (改装)`
+    );
+    studio.open(exported);
+    syncDomPanels();
+    showBanner("已将当前地图布局与配置导出至剧本工坊！");
+  });
+
+  btnWatchAiDemo.addEventListener("click", () => {
+    void startDemoAiReplay();
+  });
+
+  btnStopAgentReplay.addEventListener("click", () => {
+    agentReplay.stop();
+    syncDomPanels();
+    showBanner("已停止 AI 轨迹回放，接管控制权。");
   });
 
   document.querySelectorAll<HTMLButtonElement>("[data-load-scenario]").forEach((btn) => {
@@ -766,7 +895,10 @@ async function bootstrap(): Promise<void> {
     } else if (ev.key === "Home") {
       renderer.centerMap(client.view);
     } else if (ev.key === "Escape") {
-      if (gameMenuOpen) {
+      if (studio.isOpen()) {
+        studio.close();
+        syncDomPanels();
+      } else if (gameMenuOpen) {
         gameMenuOpen = false;
         syncDomPanels();
       } else if (architectState.activeTool) {
@@ -947,7 +1079,13 @@ async function bootstrap(): Promise<void> {
       if (pendingSimAdvanceMs >= 40) {
         const step = Math.min(50_000, Math.floor(pendingSimAdvanceMs));
         pendingSimAdvanceMs -= step;
-        client.advanceBy(step);
+        if (agentReplay.active) {
+          agentReplay.advanceWithReplay(client, client.view.now_ms + step, (msg) => {
+            showBanner(msg);
+          });
+        } else {
+          client.advanceBy(step);
+        }
         if (wallNow - lastDomSyncWall > 140) {
           lastDomSyncWall = wallNow;
           syncDomPanels();

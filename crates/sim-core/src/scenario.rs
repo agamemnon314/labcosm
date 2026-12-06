@@ -1,6 +1,9 @@
 use crate::hash::{StateHash, sha256_hex};
 use crate::ids::{MaterialId, RecipeId, StationId, ToolId, WorkerId};
 use crate::jobs::OrderPriority;
+use crate::policy::{
+    ScenarioDiagnostic, ScenarioValidationReport, ScheduledIncidentDef, StandingPolicySet,
+};
 use crate::spatial::{GridMap, GridPos, MapDef, Orientation};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -320,6 +323,12 @@ pub struct Scenario {
     pub initial_orders: Vec<InitialOrderDef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub day_cycle: Option<DayCycleConfig>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub procurement_lead_time_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "StandingPolicySet::is_empty")]
+    pub standing_policies: StandingPolicySet,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scheduled_incidents: Vec<ScheduledIncidentDef>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -643,6 +652,342 @@ impl Scenario {
             }
         }
 
+        for rule in &self.standing_policies.auto_restock {
+            if !material_ids.contains(&rule.material_id) {
+                return Err(ScenarioError::new(format!(
+                    "standing_policies.auto_restock references unknown material {}",
+                    rule.material_id
+                )));
+            }
+        }
+
+        for (idx, inc) in self.scheduled_incidents.iter().enumerate() {
+            match inc {
+                ScheduledIncidentDef::InjectStationFault { station_id, .. } => {
+                    if !station_map.contains_key(station_id) {
+                        return Err(ScenarioError::new(format!(
+                            "scheduled_incidents[{idx}] references unknown station {station_id}"
+                        )));
+                    }
+                }
+                ScheduledIncidentDef::ArriveOrder {
+                    order_code,
+                    recipe_id,
+                    ..
+                } => {
+                    if order_code.trim().is_empty() {
+                        return Err(ScenarioError::new(format!(
+                            "scheduled_incidents[{idx}] order_code cannot be empty"
+                        )));
+                    }
+                    if !recipe_ids.contains(recipe_id) {
+                        return Err(ScenarioError::new(format!(
+                            "scheduled_incidents[{idx}] references unknown recipe {recipe_id}"
+                        )));
+                    }
+                }
+                ScheduledIncidentDef::SupplyDelivery {
+                    material_id,
+                    quantity,
+                    ..
+                } => {
+                    if *quantity == 0 {
+                        return Err(ScenarioError::new(format!(
+                            "scheduled_incidents[{idx}] delivery quantity must be > 0"
+                        )));
+                    }
+                    if !material_ids.contains(material_id) {
+                        return Err(ScenarioError::new(format!(
+                            "scheduled_incidents[{idx}] references unknown material {material_id}"
+                        )));
+                    }
+                }
+            }
+        }
+
         Ok(grid)
+    }
+
+    pub fn validate_report(&self) -> ScenarioValidationReport {
+        let mut diagnostics = Vec::new();
+        let mut add = |code: &str,
+                       msg: String,
+                       hint: &str,
+                       entity_id: Option<String>,
+                       pos: Option<GridPos>| {
+            diagnostics.push(ScenarioDiagnostic {
+                severity: "error".to_string(),
+                code: code.to_string(),
+                message_zh: msg,
+                hint_zh: hint.to_string(),
+                entity_id,
+                pos,
+            });
+        };
+
+        if self.schema_version != SCENARIO_SCHEMA_VERSION {
+            add(
+                "SCHEMA_VERSION",
+                format!("schema_version 应为 {SCENARIO_SCHEMA_VERSION}"),
+                "保持标准剧本格式版本号。",
+                None,
+                None,
+            );
+        }
+        if self.scenario_id.trim().is_empty() {
+            add(
+                "EMPTY_SCENARIO_ID",
+                "scenario_id 不能为空".to_string(),
+                "在「基础与历法」填写剧本唯一英文 ID。",
+                None,
+                None,
+            );
+        }
+
+        let mut footprints = Vec::new();
+        let mut occupied = BTreeSet::new();
+        let mut station_map: BTreeMap<&StationId, &StationDef> = BTreeMap::new();
+        for st in &self.stations {
+            if !station_map.insert(&st.id, st).is_none() {
+                add(
+                    "DUPLICATE_STATION_ID",
+                    format!("设备 ID 重复：{}", st.id),
+                    "为每台设备设置唯一 ID。",
+                    Some(st.id.to_string()),
+                    st.footprint.first().copied(),
+                );
+            }
+            for &pos in &st.footprint {
+                if !occupied.insert(pos) {
+                    add(
+                        "OVERLAPPING_FOOTPRINT",
+                        format!("设备 {} 占地在 ({},{}) 与其他设备重叠", st.id, pos.x, pos.y),
+                        "移开重叠设备位置。",
+                        Some(st.id.to_string()),
+                        Some(pos),
+                    );
+                }
+                footprints.push(pos);
+            }
+            if st.kind.is_processing() && st.clean_ms == 0 {
+                add(
+                    "ZERO_CLEAN_MS",
+                    format!("工艺设备 {} 的 clean_ms 必须大于 0", st.id),
+                    "设定正整数清洁耗时（如 18000 ms）。",
+                    Some(st.id.to_string()),
+                    Some(st.entry_pos),
+                );
+            }
+            if st.kind == StationKind::Archive && st.archive_capacity.unwrap_or(0) == 0 {
+                add(
+                    "ARCHIVE_CAPACITY_ZERO",
+                    format!("归档设备 {} 必须设置 archive_capacity > 0", st.id),
+                    "例如设为 64。",
+                    Some(st.id.to_string()),
+                    Some(st.entry_pos),
+                );
+            }
+        }
+
+        let grid_res = GridMap::build(&self.map, &footprints);
+        match &grid_res {
+            Err(e) => add(
+                "MAP_GRID_INVALID",
+                format!("地图或设备越界：{e}"),
+                "检查设备与入口是否在地图边界内且砖块长度等于 width*height。",
+                None,
+                None,
+            ),
+            Ok(grid) => {
+                let storage_anchor = self
+                    .stations
+                    .iter()
+                    .find(|s| s.kind == StationKind::Storage)
+                    .map(|s| s.entry_pos);
+                for st in &self.stations {
+                    if !grid.is_walkable(st.entry_pos) {
+                        add(
+                            "ENTRY_BLOCKED",
+                            format!(
+                                "设备 {} 入口格 ({},{}) 不可通行（压在墙体/户外/设备上）",
+                                st.id, st.entry_pos.x, st.entry_pos.y
+                            ),
+                            "旋转设备方向或将入口相邻格改铺为地板。",
+                            Some(st.id.to_string()),
+                            Some(st.entry_pos),
+                        );
+                    } else if let Some(anchor) = storage_anchor
+                        && grid.is_walkable(anchor)
+                        && grid.find_path(anchor, st.entry_pos).is_none()
+                    {
+                        add(
+                            "STATION_UNREACHABLE",
+                            format!(
+                                "设备 {} 入口 ({},{}) 无法从库房步行到达",
+                                st.id, st.entry_pos.x, st.entry_pos.y
+                            ),
+                            "在隔墙之间安装自动门或清除阻挡。",
+                            Some(st.id.to_string()),
+                            Some(st.entry_pos),
+                        );
+                    }
+                }
+                for w in &self.workers {
+                    if !grid.is_walkable(w.start_pos) {
+                        add(
+                            "WORKER_START_BLOCKED",
+                            format!(
+                                "研究员 {} 出生格 ({},{}) 不可通行",
+                                w.name_zh, w.start_pos.x, w.start_pos.y
+                            ),
+                            "在人物面板重新拾取地板格作为起始位置。",
+                            Some(w.id.to_string()),
+                            Some(w.start_pos),
+                        );
+                    } else if let Some(anchor) = storage_anchor
+                        && grid.is_walkable(anchor)
+                        && grid.find_path(w.start_pos, anchor).is_none()
+                    {
+                        add(
+                            "WORKER_UNREACHABLE",
+                            format!("研究员 {} 起始位置与库房不连通", w.name_zh),
+                            "检查所在房间是否缺少通向走廊的门。",
+                            Some(w.id.to_string()),
+                            Some(w.start_pos),
+                        );
+                    }
+                }
+            }
+        }
+
+        if !self.stations.iter().any(|s| s.kind == StationKind::Storage) {
+            add(
+                "MISSING_STORAGE",
+                "剧本至少需要一台「库房 (storage)」".to_string(),
+                "在地图中放置库房设备。",
+                None,
+                None,
+            );
+        }
+        if !self.stations.iter().any(|s| s.kind == StationKind::Archive) {
+            add(
+                "MISSING_ARCHIVE",
+                "剧本至少需要一台「归档冷柜 (archive)」".to_string(),
+                "在地图中放置归档冷柜。",
+                None,
+                None,
+            );
+        }
+        if self.stations.iter().any(|s| s.kind.is_processing()) && self.tools.is_empty() {
+            add(
+                "MISSING_TOOL",
+                "存在工艺设备时必须至少定义一件共享清洁工具".to_string(),
+                "放置「洗消工具站 (tool_dock)」并在物料与工具页添加清洁工具。",
+                None,
+                None,
+            );
+        }
+        if self.workers.is_empty() {
+            add(
+                "MISSING_WORKERS",
+                "至少需要一名研究员".to_string(),
+                "在「研究员编制」中添加研究员。",
+                None,
+                None,
+            );
+        }
+
+        let mat_ids: BTreeSet<&MaterialId> = self.materials.iter().map(|m| &m.id).collect();
+        let st_kinds: BTreeSet<StationKind> = self.stations.iter().map(|s| s.kind).collect();
+        let recipe_ids: BTreeSet<&RecipeId> = self.recipes.iter().map(|r| &r.id).collect();
+
+        for r in &self.recipes {
+            if r.stages.is_empty() {
+                add(
+                    "EMPTY_RECIPE",
+                    format!("工艺模板 {} 至少需要一个工序阶段", r.id),
+                    "添加工艺工序并在末尾包含 Archive 归档阶段。",
+                    Some(r.id.to_string()),
+                    None,
+                );
+            }
+            for (i, stg) in r.stages.iter().enumerate() {
+                if !st_kinds.contains(&stg.station_kind) {
+                    add(
+                        "RECIPE_MISSING_STATION",
+                        format!(
+                            "配方 {} 第 {} 步需要的「{}」未在地图中摆放",
+                            r.name_zh,
+                            i + 1,
+                            stg.station_kind.label_zh()
+                        ),
+                        "在地图摆放对应类型设备或调整配方工序。",
+                        Some(r.id.to_string()),
+                        None,
+                    );
+                }
+                if i + 1 == r.stages.len() && stg.station_kind != StationKind::Archive {
+                    add(
+                        "RECIPE_NOT_ENDING_ARCHIVE",
+                        format!("配方 {} 最后一步必须是归档入库 (archive)", r.name_zh),
+                        "将最后一步设备类型设为归档冷柜 (archive)。",
+                        Some(r.id.to_string()),
+                        None,
+                    );
+                }
+                for m_id in stg.consumables.keys() {
+                    if !mat_ids.contains(m_id) {
+                        add(
+                            "UNKNOWN_CONSUMABLE",
+                            format!("配方 {} 第 {} 步引用了未知耗材 {m_id}", r.name_zh, i + 1),
+                            "在物料表添加该耗材或从配方移除。",
+                            Some(r.id.to_string()),
+                            None,
+                        );
+                    }
+                }
+            }
+        }
+
+        for ord in &self.initial_orders {
+            if !recipe_ids.contains(&ord.recipe_id) {
+                add(
+                    "UNKNOWN_ORDER_RECIPE",
+                    format!(
+                        "初始委托 {} 引用了未知配方 {}",
+                        ord.order_code, ord.recipe_id
+                    ),
+                    "将其绑定到现有工艺模板。",
+                    Some(ord.order_code.clone()),
+                    None,
+                );
+            }
+        }
+
+        let strict_res = self.validate();
+        if let Err(err) = &strict_res
+            && diagnostics.is_empty()
+        {
+            diagnostics.push(ScenarioDiagnostic {
+                severity: "error".to_string(),
+                code: "VALIDATION_ERROR".to_string(),
+                message_zh: err.to_string(),
+                hint_zh: "按提示检查剧本字段。".to_string(),
+                entity_id: None,
+                pos: None,
+            });
+        }
+
+        let scenario_hash = if strict_res.is_ok() {
+            self.canonical_hash().ok()
+        } else {
+            None
+        };
+
+        ScenarioValidationReport {
+            valid: strict_res.is_ok() && diagnostics.is_empty(),
+            scenario_hash,
+            diagnostics,
+        }
     }
 }

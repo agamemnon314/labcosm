@@ -1,9 +1,11 @@
+use crate::agent::{AgentScorecard, LegalActionSpace};
 use crate::hash::StateHash;
 use crate::ids::{
     AssignmentId, MaterialId, OperationId, OrderId, RecipeId, ReservationTokenId, SampleId,
     StationId, ToolId, WorkerId,
 };
 use crate::jobs::{OperationKind, OrderPriority, WorkRequestKind};
+use crate::policy::StandingPolicySet;
 use crate::scenario::{StationAvailability, StationKind, TimeAssignment, WorkCategory};
 use crate::spatial::{GridPos, MapDef, WorkerMotion};
 use crate::time::SimTime;
@@ -91,6 +93,12 @@ pub enum AuditEventKind {
     WorkerPunchedOut,
     WorkerPersonalActivity,
     WorkerNudged,
+    PolicyAutoAction,
+    StandingPolicyUpdated,
+    GodModeChanged,
+    WorkerSpawned,
+    WorkerRemoved,
+    ScheduledIncidentTriggered,
 }
 
 impl AuditEventKind {
@@ -131,6 +139,12 @@ impl AuditEventKind {
             Self::WorkerPunchedOut => "考勤打卡下班",
             Self::WorkerPersonalActivity => "生活与摸鱼动态",
             Self::WorkerNudged => "督促摸鱼返岗",
+            Self::PolicyAutoAction => "常驻策略自动执行",
+            Self::StandingPolicyUpdated => "更新运营策略",
+            Self::GodModeChanged => "切换导演上帝模式",
+            Self::WorkerSpawned => "新增研究员",
+            Self::WorkerRemoved => "移除研究员",
+            Self::ScheduledIncidentTriggered => "预定事件触发",
         }
     }
 }
@@ -354,4 +368,10 @@ pub struct WorldView {
     pub recent_events: Vec<AuditEvent>,
     pub summary: WorldSummaryView,
     pub calendar: Option<CalendarView>,
+    pub god_mode: bool,
+    pub god_mode_tainted: bool,
+    pub standing_policies: StandingPolicySet,
+    pub pending_deliveries: BTreeMap<MaterialId, u8>,
+    pub scorecard: AgentScorecard,
+    pub affordances: LegalActionSpace,
 }

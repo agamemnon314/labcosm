@@ -1,10 +1,19 @@
-# PD Lab World v0.3
+# PD Lab World v0.4
 
-基于离散事件仿真（DES）与 RimWorld / Factorio 机制启发的工艺开发（PD）实验室模拟世界。同一套 Rust 规则内核（`sim-core`）同时驱动无界面命令行（`sim-cli`）与浏览器 WASM 客户端（`sim-wasm` + TypeScript/Canvas 2D）。
+基于离散事件仿真（DES）与 RimWorld / Factorio 机制启发的工艺开发（PD）实验室模拟世界。同一套 Rust 规则内核（`sim-core`）同时驱动无界面命令行（`sim-cli`）、外接智能体会话协议（`sim-cli agent-session`）与浏览器 WASM 客户端（`sim-wasm` + TypeScript/Canvas 2D）。
 
 > 工程规格与阶段验收计划保留在 [PD_LAB_RUST_CODEX_PLAN.md](PD_LAB_RUST_CODEX_PLAN.md) 与 [TASKS.md](TASKS.md)；RimWorld Clean-Room 架构映射见 [docs/research/rimworld-architecture-mapping.md](docs/research/rimworld-architecture-mapping.md)。
 
-## v0.3 核心新增特性
+## v0.4 核心新增特性（模拟 · 策略 · 剧本编辑 · 上帝模式分离 + 人机同权 Agent 接口）
+
+- **三环权限严格隔离（Ring 0 模拟 / Ring 1 运营策略 / Ring 2 导演与剧本编辑）**：
+  - 默认以**纯净运营模式（`AuthorityLevel::AgentPolicy`）**开局，人类与外部 AI 智能体处于 100% 同等动作权限集合（`LegalActionSpace`），局内默认隐藏作弊型 `Architect` 建造与 `[GOD]` 故障注入/瞬时拆改控件；
+  - 仅在菜单显式打开 **God Mode（`SetGodMode`）** 时才解锁 `[GOD] 建造 Architect`、空投物料（`DirectorGrantMaterial`）、增派/移除人员（`SpawnWorker`/`RemoveWorker`）、故障注入与导出再创作，并打上不可擦除的 `god_mode_tainted` 标记。
+- **声明式常驻策略 + Storyteller 预定突发事件流**（`crates/sim-core/src/policy.rs`）：支持自动安全库存请购（含可选到货提前期 `procurement_lead_time_ms` / `MaterialDelivered`）、工序积压备用机自动启停（`BacklogStandbyRule`）、脏台清洁提权（`DirtyCleaningBoostRule`）与可编排剧本事件流（`ScheduledIncidentDef`）。
+- **全屏可视化剧本工坊 `Scenario Studio`**（[web/src/scenario-studio.ts](web/src/scenario-studio.ts)）：对照 RimWorld `Page_ScenarioEditor`，提供 6 页签地图/设备/人物/物料/配方/事件流编辑器，实时调用 `sim-wasm::validate_scenario_json` 校验连通性与配方闭环并直接开局，支持从局内 `export_as_scenario` 导出至工坊二次修改。
+- **同源人机智能体协议与浏览器 AI 观战回放**（`crates/sim-cli/src/main.rs`、`web/src/agent-replay.ts`）：新增 `sim-cli agent-session` JSON-Lines 交互模式（`observe` / `legal_actions` / `act` / `step_next_event` / `step_until` / `fork_rollout` / `export_log`），附带可跑通 `pd_campus_v3` `8/8` 委托的启发式策略演示脚本 `scripts/demo-heuristic-agent.mjs` 与浏览器内 **AI Demo 回放（10×）**。
+
+## v0.3 基础核心特性（保留并 100% 兼容 v0.2）
 
 - **可扩建房间拓扑与 RimWorld `RoomStats` 修正**（`crates/sim-core/src/rooms.rs`）：支持通过即时建造（`PaintTiles` / `PlaceStation` / `DemolishStation`）打通、砌墙隔断与利用东侧预留扩建区（`Outdoor`，`x >= 34`）；围绕 `door`/`wall`/`outdoor` 自动进行 4 邻接洪泛围合检测，划分 `sterile_lab`（`1.05×` 工速加成）、`dirty_lab` / `contaminated_lab`（`0.85×` 污染降速）等房间角色并实时检验寻路安全（拒绝困住人员或阻断在行路径的施工）。
 - **14 类 `StationKind` 与 6 步单抗 PD 工艺链 + 园区生活考勤设施**：支持配液制备（`BufferPrep`）、样品制备（`Prep`）、离心收获（`Centrifuge`）、层析纯化（`Chromatography`）、超滤换液（`Tff`）、分析检测（`Analytics`）、归档（`Archive`），以及门禁（`CampusGate`）、考勤打卡机（`Timeclock`）、员工餐厅（`Cafeteria`）、休息角（`Lounge`）、独立卫生间（`Restroom`）。
@@ -16,9 +25,9 @@
 - `crates/sim-core`：纯 Rust 确定性离散事件世界内核（整数模拟毫秒、不可重用 ID、纯 Rust SHA-256 canonical hash、4 邻接 BFS、原子多资源预占 `try_reserve_all`、物料守恒账本、房间围合拓扑与昼夜行为树、完整快照与分支对比）
 - `crates/sim-cli`：命令行校验、运行、命令重放、快照验证、分支比较与性能基准工具
 - `crates/sim-wasm`：`wasm-bindgen`（`=0.2.130`）薄绑定层（JSON 字符串边界 + JS 安全整数时间检查）
-- `web/`：TypeScript + Canvas 2D 全屏游戏式客户端（v0.3 默认加载 `pd_campus_v3` `42×24` 园区，全离线静态打包，零 emoji 与零远程请求）
-- `scenarios/`：`pd_campus_v3`（v0.3 默认）、`pd_baseline`、`single_order`、`blocked_analysis`、`cleaning_contention`、`fault_recovery`、`analysis_capacity_controlled`、`stress_synthetic`
-- `fixtures/commands/`：`fault_recovery.json`、`branch_a.json`、`branch_b.json`
+- `web/`：TypeScript + Canvas 2D 全屏游戏式客户端（v0.4 默认以 Pure Policy 模式加载 `pd_campus_v3`，内置 `Policies` 策略面板、`Scenario Studio` 6 页签剧本工坊、`God Mode` 沙盒、以及 AI `CommandLogFile` 决策回放器，零 `<select>`、零 emoji、零远程请求）
+- `scenarios/`：`pd_campus_v3`（默认）、`pd_baseline`、`single_order`、`blocked_analysis`、`cleaning_contention`、`fault_recovery`、`analysis_capacity_controlled`、`stress_synthetic`
+- `fixtures/commands/`：`fault_recovery.json`、`branch_a.json`、`branch_b.json`、`agent_campus_v3_demo.json`
 - `docs/`：架构决策（`adr/`）、机制研究与来源台账（`research/`）、时间与业务规格（`spec/`）、验收报告（[docs/verification.md](docs/verification.md)）、性能基准（[docs/benchmarks.md](docs/benchmarks.md)）与已知限制（[docs/known-limitations.md](docs/known-limitations.md)）
 
 ## 环境前提
@@ -50,6 +59,11 @@ cargo run -p sim-cli --release --locked -- replay scenarios/pd_baseline.json fix
 cargo run -p sim-cli --release --locked -- verify-snapshot artifacts/world.snapshot.json
 cargo run -p sim-cli --release --locked -- compare artifacts/world.snapshot.json fixtures/commands/branch_a.json fixtures/commands/branch_b.json --until-ms 86400000 --out artifacts/comparison.json
 cargo run -p sim-cli --release --locked -- benchmark --out artifacts/benchmarks.json
+
+# AI 智能体会话（JSON-Lines 标准输入输出）与启发式策略 Demo
+cargo build --release --bin sim-cli --locked
+node scripts/demo-heuristic-agent.mjs
+cargo run -p sim-cli --release --locked -- agent-session scenarios/pd_campus_v3.json --record-out artifacts/agent_log.json
 ```
 
 ### 3. 构建 WASM 与静态 Web 客户端并本地运行

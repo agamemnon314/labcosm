@@ -503,31 +503,33 @@ export function renderInspector(
                 <span class="gizmo-label">恢复运行<br/>Active</span>
               </button>`;
 
-      gizmosHtml += st.faulted
-        ? `<button id="ins-repair-station" class="gizmo-btn gizmo-active" type="button">
-            <span class="gizmo-icon">${svgIcon("wrench", 22)}</span>
-            <span class="gizmo-label">立即手动<br/>修复</span>
-          </button>`
-        : `<button id="ins-inject-fault-manual" class="gizmo-btn gizmo-danger" type="button">
-            <span class="gizmo-icon">${svgIcon("alert", 22)}</span>
-            <span class="gizmo-label">注入故障<br/>手动待修</span>
-          </button>
-          <button id="ins-inject-fault-auto" class="gizmo-btn gizmo-danger" type="button">
-            <span class="gizmo-icon">${svgIcon("timer", 22)}</span>
-            <span class="gizmo-label">注入故障<br/>30s自修</span>
-          </button>`;
+      if (view.god_mode) {
+        gizmosHtml += st.faulted
+          ? `<button id="ins-repair-station" class="gizmo-btn gizmo-active" type="button" title="[GOD] 立即修复故障">
+              <span class="gizmo-icon">${svgIcon("wrench", 22)}</span>
+              <span class="gizmo-label">[GOD]<br/>手动修复</span>
+            </button>`
+          : `<button id="ins-inject-fault-manual" class="gizmo-btn gizmo-danger" type="button" title="[GOD] 注入手动故障">
+              <span class="gizmo-icon">${svgIcon("alert", 22)}</span>
+              <span class="gizmo-label">[GOD]<br/>注入故障</span>
+            </button>
+            <button id="ins-inject-fault-auto" class="gizmo-btn gizmo-danger" type="button" title="[GOD] 注入30s自修故障">
+              <span class="gizmo-icon">${svgIcon("timer", 22)}</span>
+              <span class="gizmo-label">[GOD]<br/>30s自修故障</span>
+            </button>`;
+      }
     } else if (st.kind === "storage" && view.materials[0]) {
       const mat = view.materials[0];
       gizmosHtml += `<button id="ins-quick-restock" data-mat="${esc(mat.material_id)}" class="gizmo-btn gizmo-active" type="button">
         <span class="gizmo-icon">${svgIcon("kit", 22)}</span>
-        <span class="gizmo-label">快速补料<br/>+2 ${esc(mat.name_zh.slice(0, 4))}</span>
+        <span class="gizmo-label">请购补料<br/>+2 ${esc(mat.name_zh.slice(0, 4))}</span>
       </button>`;
     }
 
-    if (REMOVABLE_STATION_KINDS.has(st.kind)) {
-      gizmosHtml += `<button id="ins-demolish-station" class="gizmo-btn gizmo-danger" type="button">
+    if (view.god_mode && REMOVABLE_STATION_KINDS.has(st.kind)) {
+      gizmosHtml += `<button id="ins-demolish-station" class="gizmo-btn gizmo-danger" type="button" title="[GOD] 立即拆除设备">
         <span class="gizmo-icon">${svgIcon("demolish", 22)}</span>
-        <span class="gizmo-label">拆除设备<br/>Demolish</span>
+        <span class="gizmo-label">[GOD]<br/>拆除设备</span>
       </button>`;
     }
 
@@ -626,6 +628,13 @@ export function renderInspector(
       `;
     }
 
+    const canRemoveWorker =
+      view.god_mode &&
+      (view.affordances?.entity_affordances?.[w.id]?.some(
+        (a) => a.action_key === "remove_worker" && a.allowed
+      ) ??
+        view.workers.length > 1);
+
     gizmosHtml = `
       <button id="ins-toggle-worker" data-active="${w.active ? "false" : "true"}" class="gizmo-btn ${w.active ? "gizmo-warn" : "gizmo-active"}" type="button">
         <span class="gizmo-icon">${svgIcon(w.active ? "pause" : "play", 22)}</span>
@@ -644,6 +653,14 @@ export function renderInspector(
           ? `<button class="gizmo-btn" data-jump-kind="sample" data-jump-id="${esc(w.carried_sample)}" type="button">
               <span class="gizmo-icon">${svgIcon("vial", 22)}</span>
               <span class="gizmo-label">查看样品<br/>${esc(w.carried_sample)}</span>
+            </button>`
+          : ""
+      }
+      ${
+        canRemoveWorker
+          ? `<button id="ins-remove-worker" class="gizmo-btn gizmo-danger" type="button" title="[GOD] 移除该研究员">
+              <span class="gizmo-icon">${svgIcon("demolish", 22)}</span>
+              <span class="gizmo-label">[GOD]<br/>移除人员</span>
             </button>`
           : ""
       }
@@ -819,6 +836,9 @@ export function renderInspector(
     });
     gizmoEl.querySelector("#ins-nudge-worker")?.addEventListener("click", () => {
       onCommand({ kind: "nudge_worker", worker_id: selected.id });
+    });
+    gizmoEl.querySelector("#ins-remove-worker")?.addEventListener("click", () => {
+      onCommand({ kind: "remove_worker", worker_id: selected.id });
     });
     container.querySelectorAll<HTMLButtonElement>(".ins-pref-btn").forEach((btn) => {
       const nextLeft = (cur: number): number => (cur === 0 ? 1 : cur >= 4 ? 0 : cur + 1);

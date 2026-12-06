@@ -7,6 +7,7 @@ use crate::ids::{
 };
 use crate::jobs::{Assignment, ExperimentOrder, Operation, WorkRequest};
 use crate::lab::{StationState, WorkerState};
+use crate::policy::StandingPolicySet;
 use crate::resources::{MaterialLedger, ReservationIndex, Sample, SharedTool};
 use crate::scenario::Scenario;
 use crate::time::SimTime;
@@ -52,10 +53,22 @@ pub struct CanonicalWorldState {
     pub next_custom_station_num: u64,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub custom_room_names: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub god_mode: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub god_mode_tainted: bool,
+    #[serde(default, skip_serializing_if = "StandingPolicySet::is_empty")]
+    pub standing_policies: StandingPolicySet,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub pending_deliveries: BTreeMap<MaterialId, u8>,
 }
 
 fn is_zero_u64(v: &u64) -> bool {
     *v == 0
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
