@@ -1377,6 +1377,7 @@ impl SetupWizardState {
                                 draw_worker_portrait(
                                     ui.painter(),
                                     face_rect,
+                                    w.id.as_str(),
                                     &w.name_zh,
                                     w.initially_active,
                                     false,
@@ -1459,12 +1460,20 @@ impl SetupWizardState {
                 ui.set_height(avail_h - 16.0);
                 let mut enter_blueprint_idx = None;
                 if let Some(w) = d.workers.get_mut(sel_idx) {
+                    let w_id_clone = w.id.as_str().to_string();
                     let w_name_clone = w.name_zh.clone();
                     let w_active = w.initially_active;
                     ui.horizontal(|ui| {
                         let (face_rect, _) =
                             ui.allocate_exact_size(egui::vec2(58.0, 58.0), egui::Sense::hover());
-                        draw_worker_portrait(ui.painter(), face_rect, &w_name_clone, w_active, false);
+                        draw_worker_portrait(
+                            ui.painter(),
+                            face_rect,
+                            &w_id_clone,
+                            &w_name_clone,
+                            w_active,
+                            false,
+                        );
                         ui.vertical(|ui| {
                             ui.horizontal(|ui| {
                                 if ui

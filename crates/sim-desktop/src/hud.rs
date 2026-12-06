@@ -5,6 +5,7 @@ use crate::assets::{
 };
 use crate::canvas::{BlueprintTool, LabCanvas, SelectedEntity, draw_worker_portrait};
 use crate::replay::AgentReplayController;
+use crate::sprites::{MiniIconKind, draw_mini_icon};
 use crate::theme::{
     AMBER, AMBER_BRIGHT, AMBER_DARK_BG, DANGER_RED, DANGER_RED_BG, INFO_BLUE, OK_GREEN,
     OK_GREEN_BG, SLATE_BORDER, TEXT_MUTED, TEXT_PRIMARY, WARN_YELLOW, WARN_YELLOW_BG,
@@ -207,39 +208,67 @@ impl HudState {
                                     }
                                 )
                             };
-                            ui.label(egui::RichText::new(mat_txt).size(11.5).color(if any_zero {
-                                WARN_YELLOW
-                            } else {
-                                TEXT_PRIMARY
-                            }));
-                            ui.label(
-                                egui::RichText::new(format!(
-                                    "实验委托: {}/{}",
-                                    view.summary.completed_orders, view.summary.total_orders
-                                ))
-                                .size(11.5),
-                            );
-                            ui.label(
-                                egui::RichText::new(format!(
-                                    "当前阻塞: {}",
-                                    view.summary.blocked_orders
-                                ))
-                                .size(11.5)
-                                .color(
+                            ui.horizontal(|ui| {
+                                draw_mini_icon(
+                                    ui,
+                                    MiniIconKind::Kit,
+                                    13.0,
+                                    if any_zero { WARN_YELLOW } else { AMBER_BRIGHT },
+                                );
+                                ui.label(
+                                    egui::RichText::new(mat_txt).size(11.5).color(if any_zero {
+                                        WARN_YELLOW
+                                    } else {
+                                        TEXT_PRIMARY
+                                    }),
+                                );
+                            });
+                            ui.horizontal(|ui| {
+                                draw_mini_icon(ui, MiniIconKind::Order, 13.0, TEXT_MUTED);
+                                ui.label(
+                                    egui::RichText::new(format!(
+                                        "实验委托: {}/{}",
+                                        view.summary.completed_orders, view.summary.total_orders
+                                    ))
+                                    .size(11.5),
+                                );
+                            });
+                            ui.horizontal(|ui| {
+                                draw_mini_icon(
+                                    ui,
+                                    MiniIconKind::Alert,
+                                    13.0,
                                     if view.summary.blocked_orders > 0 {
                                         DANGER_RED
                                     } else {
-                                        TEXT_PRIMARY
+                                        TEXT_MUTED
                                     },
-                                ),
-                            );
-                            ui.label(
-                                egui::RichText::new(format!(
-                                    "活跃预占锁: {}",
-                                    view.reservations.len()
-                                ))
-                                .size(11.5),
-                            );
+                                );
+                                ui.label(
+                                    egui::RichText::new(format!(
+                                        "当前阻塞: {}",
+                                        view.summary.blocked_orders
+                                    ))
+                                    .size(11.5)
+                                    .color(
+                                        if view.summary.blocked_orders > 0 {
+                                            DANGER_RED
+                                        } else {
+                                            TEXT_PRIMARY
+                                        },
+                                    ),
+                                );
+                            });
+                            ui.horizontal(|ui| {
+                                draw_mini_icon(ui, MiniIconKind::Lock, 13.0, INFO_BLUE);
+                                ui.label(
+                                    egui::RichText::new(format!(
+                                        "活跃预占锁: {}",
+                                        view.reservations.len()
+                                    ))
+                                    .size(11.5),
+                                );
+                            });
                         });
 
                     if let Some((msg, is_err, _)) = &self.banner_text {
@@ -270,7 +299,7 @@ impl HudState {
                             let is_sel = selected == Some(&SelectedEntity::Worker(w.id.clone()));
                             let off_site = w.attendance.as_deref() == Some("off_site");
                             let (tile_rect, resp) = ui
-                                .allocate_exact_size(egui::vec2(74.0, 82.0), egui::Sense::click());
+                                .allocate_exact_size(egui::vec2(74.0, 90.0), egui::Sense::click());
                             ui.painter().rect_filled(
                                 tile_rect,
                                 1.0,
@@ -291,10 +320,46 @@ impl HudState {
                             draw_worker_portrait(
                                 ui.painter(),
                                 face_rect,
+                                w.id.as_str(),
                                 &w.name_zh,
                                 w.active && !off_site,
                                 w.is_slacking,
                             );
+
+                            // Carry tiny badges on bottom-left of portrait frame
+                            let mut carry_x = face_rect.left() + 2.0;
+                            if w.carried_sample.is_some() {
+                                ui.painter().rect_filled(
+                                    egui::Rect::from_min_size(
+                                        egui::pos2(carry_x, face_rect.bottom() - 8.0),
+                                        egui::vec2(6.0, 6.0),
+                                    ),
+                                    1.0,
+                                    Color32::from_rgb(0xec, 0x48, 0x99),
+                                );
+                                carry_x += 8.0;
+                            }
+                            if w.carried_materials.values().sum::<u64>() > 0 {
+                                ui.painter().rect_filled(
+                                    egui::Rect::from_min_size(
+                                        egui::pos2(carry_x, face_rect.bottom() - 8.0),
+                                        egui::vec2(6.0, 6.0),
+                                    ),
+                                    1.0,
+                                    Color32::from_rgb(0xf5, 0x9e, 0x0b),
+                                );
+                                carry_x += 8.0;
+                            }
+                            if w.carried_tool.is_some() {
+                                ui.painter().rect_filled(
+                                    egui::Rect::from_min_size(
+                                        egui::pos2(carry_x, face_rect.bottom() - 8.0),
+                                        egui::vec2(6.0, 6.0),
+                                    ),
+                                    1.0,
+                                    Color32::from_rgb(0x22, 0xc5, 0x5e),
+                                );
+                            }
 
                             let bar_col = if !w.active {
                                 DANGER_RED
@@ -309,14 +374,60 @@ impl HudState {
                             };
                             ui.painter().rect_filled(
                                 egui::Rect::from_min_size(
-                                    egui::pos2(tile_rect.left() + 4.0, tile_rect.top() + 47.0),
+                                    egui::pos2(tile_rect.left() + 4.0, tile_rect.top() + 46.0),
                                     egui::vec2(66.0, 3.0),
                                 ),
                                 0.0,
                                 bar_col,
                             );
+
+                            // Dual rest + joy micro-need bars
+                            let name_y = if let Some(n) = &w.needs {
+                                let rest_frac = (n.rest as f32 / 1000.0).clamp(0.0, 1.0);
+                                let joy_frac = (n.joy as f32 / 1000.0).clamp(0.0, 1.0);
+                                let t1 = egui::Rect::from_min_size(
+                                    egui::pos2(tile_rect.left() + 4.0, tile_rect.top() + 51.0),
+                                    egui::vec2(31.0, 3.0),
+                                );
+                                let t2 = egui::Rect::from_min_size(
+                                    egui::pos2(tile_rect.left() + 39.0, tile_rect.top() + 51.0),
+                                    egui::vec2(31.0, 3.0),
+                                );
+                                ui.painter()
+                                    .rect_filled(t1, 0.0, Color32::from_rgb(15, 23, 42));
+                                ui.painter()
+                                    .rect_filled(t2, 0.0, Color32::from_rgb(15, 23, 42));
+                                ui.painter().rect_filled(
+                                    egui::Rect::from_min_size(
+                                        t1.min,
+                                        egui::vec2(31.0 * rest_frac, 3.0),
+                                    ),
+                                    0.0,
+                                    if rest_frac < 0.2 {
+                                        DANGER_RED
+                                    } else {
+                                        INFO_BLUE
+                                    },
+                                );
+                                ui.painter().rect_filled(
+                                    egui::Rect::from_min_size(
+                                        t2.min,
+                                        egui::vec2(31.0 * joy_frac, 3.0),
+                                    ),
+                                    0.0,
+                                    if joy_frac < 0.2 {
+                                        WARN_YELLOW
+                                    } else {
+                                        OK_GREEN
+                                    },
+                                );
+                                63.0
+                            } else {
+                                59.0
+                            };
+
                             ui.painter().text(
-                                egui::pos2(tile_rect.center().x, tile_rect.top() + 58.0),
+                                egui::pos2(tile_rect.center().x, tile_rect.top() + name_y),
                                 Align2::CENTER_CENTER,
                                 &w.name_zh,
                                 egui::FontId::proportional(11.5),
@@ -329,7 +440,7 @@ impl HudState {
                             });
                             let step_short: String = step_raw.chars().take(6).collect();
                             ui.painter().text(
-                                egui::pos2(tile_rect.center().x, tile_rect.top() + 72.0),
+                                egui::pos2(tile_rect.center().x, tile_rect.top() + name_y + 15.0),
                                 Align2::CENTER_CENTER,
                                 &step_short,
                                 egui::FontId::proportional(9.5),

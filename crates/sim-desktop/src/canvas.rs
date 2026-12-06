@@ -1,10 +1,18 @@
 use crate::assets::{is_placement_locally_valid, orientation_label_zh};
+use crate::lab_props::draw_room_props;
+pub use crate::sprites::draw_worker_portrait;
+use crate::sprites::{
+    CanvasXform, draw_arrow, draw_bevel_wall_tile, draw_dashed_line, draw_dashed_rect,
+    draw_nameplate, draw_pill_tag, draw_quadratic_curve, draw_sample_vial_badge,
+    draw_sliding_door_tile, draw_station_sprite, hex_rgba,
+};
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Rounding, Stroke, Vec2};
 use sim_core::ids::{OrderId, SampleId, StationId, ToolId, WorkerId};
 use sim_core::policy::ScenarioDiagnostic;
-use sim_core::scenario::StationKind;
+use sim_core::scenario::{StationAvailability, StationKind};
 use sim_core::spatial::{GridPos, Orientation, TileKind};
 use sim_core::view::{StationView, WorkerView, WorldView};
+use std::collections::{BTreeMap, HashMap};
 
 const TILE_PX: f32 = 42.0;
 
@@ -56,13 +64,13 @@ impl CameraState {
         let ch = rect.height().max(200.0);
         let map_w = (width as f32) * TILE_PX;
         let map_h = (height as f32) * TILE_PX;
-        let top_pad = if ch >= 520.0 { 92.0 } else { 12.0 };
-        let bottom_pad = if ch >= 520.0 { 54.0 } else { 12.0 };
-        let side_pad = 36.0;
+        let top_pad = if ch >= 520.0 { 94.0 } else { 12.0 };
+        let bottom_pad = if ch >= 520.0 { 48.0 } else { 12.0 };
+        let side_pad = 48.0;
         let fit = ((cw - side_pad) / map_w)
             .min((ch - top_pad - bottom_pad) / map_h)
-            .min(1.45);
-        self.zoom = fit.clamp(0.32, 2.6);
+            .min(1.35);
+        self.zoom = fit.clamp(0.32, 2.4);
         self.pan.x = ((cw - map_w * self.zoom) * 0.5).round();
         self.pan.y = (top_pad + (ch - top_pad - bottom_pad - map_h * self.zoom) * 0.5).round();
         self.has_auto_centered = true;
@@ -106,18 +114,11 @@ impl CameraState {
         }
     }
 
-    fn world_to_screen(&self, rect: Rect, wx: f32, wy: f32) -> Pos2 {
-        egui::pos2(
-            rect.left() + self.pan.x + wx * self.zoom,
-            rect.top() + self.pan.y + wy * self.zoom,
-        )
-    }
-
-    fn rect_world_to_screen(&self, rect: Rect, wx: f32, wy: f32, ww: f32, wh: f32) -> Rect {
-        Rect::from_min_size(
-            self.world_to_screen(rect, wx, wy),
-            egui::vec2(ww * self.zoom, wh * self.zoom),
-        )
+    fn xform(&self, rect: Rect) -> CanvasXform {
+        CanvasXform {
+            origin: egui::pos2(rect.left() + self.pan.x, rect.top() + self.pan.y),
+            zoom: self.zoom,
+        }
     }
 }
 
@@ -134,6 +135,7 @@ pub struct LabCanvas {
     pub show_room_stats: bool,
     pub highlighted_kind: Option<StationKind>,
     pub hover_tile: Option<GridPos>,
+    pub hover_entity: Option<SelectedEntity>,
     pub active_tool: Option<BlueprintTool>,
     pub orientation: Orientation,
     pub drag_start_tile: Option<GridPos>,
@@ -148,6 +150,7 @@ impl Default for LabCanvas {
             show_room_stats: false,
             highlighted_kind: None,
             hover_tile: None,
+            hover_entity: None,
             active_tool: None,
             orientation: Orientation::South,
             drag_start_tile: None,
@@ -162,13 +165,14 @@ impl LabCanvas {
         let wy = (screen.y - rect.top() - self.camera.pan.y) / self.camera.zoom;
         let wp = egui::pos2(wx, wy);
 
-        for pass in 0..3 {
+        for pass in 0..4 {
             for target in self.hit_targets.iter().rev() {
                 let matches_pass = matches!(
                     (&target.entity, pass),
                     (SelectedEntity::Sample(_), 0)
                         | (SelectedEntity::Worker(_), 1)
-                        | (SelectedEntity::Station(_), 2)
+                        | (SelectedEntity::Tool(_), 2)
+                        | (SelectedEntity::Station(_), 3)
                 );
                 if !matches_pass {
                     continue;
@@ -193,6 +197,7 @@ impl LabCanvas {
         view: &WorldView,
         selected: Option<&SelectedEntity>,
         display_time_ms: u64,
+        anim_phase: f32,
         diagnostics: &[ScenarioDiagnostic],
         interactive: bool,
     ) {
@@ -202,289 +207,460 @@ impl LabCanvas {
         }
 
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 0.0, Color32::from_rgb(16, 23, 30));
+        painter.rect_filled(rect, 0.0, Color32::from_rgb(0x12, 0x1a, 0x21));
 
+        let xf = self.camera.xform(rect);
         if interactive {
             self.hit_targets.clear();
         }
 
-        self.draw_floors_and_rooms(&painter, rect, view);
-        self.draw_stockpile_zones(&painter, rect, view);
-        self.draw_walls_and_doors(&painter, rect, view, display_time_ms);
-        self.draw_stations(&painter, rect, view, selected, interactive);
+        self.draw_floor_and_rooms(&painter, xf, view);
+        draw_room_props(&painter, xf, view, TILE_PX, anim_phase);
+        self.draw_room_labels(&painter, xf, view);
+        self.draw_stockpile_zones(&painter, xf, view);
+        self.draw_interaction_spots(&painter, xf, view, selected);
+        self.draw_walls_and_doors(&painter, xf, view, display_time_ms);
+        self.draw_stations(&painter, xf, view, selected, anim_phase, interactive);
+        self.draw_station_world_overlays(&painter, xf, view);
         if self.alt_overlay {
-            self.draw_alt_overlay(&painter, rect, view);
+            self.draw_alt_telemetry_overlay(&painter, xf, view);
         }
-        self.draw_workers(&painter, rect, view, selected, display_time_ms, interactive);
-        self.draw_samples(&painter, rect, view, selected, interactive);
+        self.draw_worker_paths(&painter, xf, view, selected, display_time_ms);
+        self.draw_workers(
+            &painter,
+            xf,
+            view,
+            selected,
+            display_time_ms,
+            anim_phase,
+            interactive,
+        );
+        self.draw_samples_layer(&painter, xf, view, selected, display_time_ms, interactive);
 
-        if let Some(tool) = self.active_tool {
-            self.draw_architect_ghost(&painter, rect, view, tool);
+        if interactive {
+            if self.active_tool.is_some() {
+                self.draw_architect_ghost(&painter, xf, view);
+            } else {
+                self.draw_hover_bracket(&painter, xf);
+            }
         }
-
         if !diagnostics.is_empty() {
-            self.draw_diagnostics(&painter, rect, diagnostics);
+            self.draw_diagnostics(&painter, xf, diagnostics);
         }
-
-        if let Some(cal) = &view.calendar
-            && cal.ambient_light_permille < 960
-        {
-            let alpha = (((1000 - cal.ambient_light_permille) as f32 / 1000.0) * 115.0)
-                .clamp(0.0, 115.0) as u8;
-            painter.rect_filled(rect, 0.0, Color32::from_rgba_unmultiplied(8, 15, 32, alpha));
-        }
-
+        self.draw_day_night_lighting(&painter, rect, xf, view, display_time_ms);
         if self.show_room_stats {
-            self.draw_room_stats_overlay(&painter, rect, view);
+            self.draw_room_stats_overlay(&painter, xf, view);
         }
     }
 
-    fn room_colors(role_or_id: &str) -> (Color32, Color32, &'static str) {
-        match role_or_id {
-            "cold_storage" | "materials_room" | "storage_room" => (
-                Color32::from_rgb(179, 192, 201),
-                Color32::from_rgb(170, 183, 192),
-                "COLD STORAGE",
+    fn room_theme(role: &str) -> (Color32, Color32, &'static str) {
+        match role {
+            "materials_room" | "storage_room" => (
+                Color32::from_rgb(0xb4, 0xbe, 0xc6),
+                Color32::from_rgb(0xab, 0xb5, 0xbd),
+                "MATERIALS",
             ),
-            "prep_lab" | "prep_room" | "lab_main" => (
-                Color32::from_rgb(192, 199, 192),
-                Color32::from_rgb(183, 190, 183),
+            "cold_storage" => (
+                Color32::from_rgb(0xb3, 0xc0, 0xc9),
+                Color32::from_rgb(0xaa, 0xb7, 0xc0),
+                "COLD STORAGE & PREP",
+            ),
+            "prep_room" | "prep_lab" | "lab_main" => (
+                Color32::from_rgb(0xc0, 0xc7, 0xc0),
+                Color32::from_rgb(0xb7, 0xbe, 0xb7),
                 "SAMPLE PREP",
             ),
-            "purification_lab" | "chrom_room" => (
-                Color32::from_rgb(176, 189, 198),
-                Color32::from_rgb(167, 180, 189),
-                "PURIFICATION",
+            "chrom_room" => (
+                Color32::from_rgb(0xb2, 0xbd, 0xc4),
+                Color32::from_rgb(0xa9, 0xb4, 0xbb),
+                "CHROMATOGRAPHY",
             ),
-            "analytics_lab" | "analytics_room" => (
-                Color32::from_rgb(174, 188, 198),
-                Color32::from_rgb(165, 179, 189),
+            "purification_lab" => (
+                Color32::from_rgb(0xb0, 0xbd, 0xc6),
+                Color32::from_rgb(0xa7, 0xb4, 0xbd),
+                "PURIFICATION & TFF",
+            ),
+            "corridor" => (
+                Color32::from_rgb(0x8e, 0x9c, 0xa7),
+                Color32::from_rgb(0x86, 0x94, 0x9f),
+                "SHARED WORKFLOW",
+            ),
+            "archive_room" => (
+                Color32::from_rgb(0xc5, 0xbb, 0xa8),
+                Color32::from_rgb(0xbc, 0xb2, 0x9f),
+                "PEOPLE & ARCHIVE",
+            ),
+            "analytics_room" => (
+                Color32::from_rgb(0xae, 0xbc, 0xc6),
+                Color32::from_rgb(0xa5, 0xb3, 0xbd),
+                "ANALYTICAL",
+            ),
+            "analytics_lab" => (
+                Color32::from_rgb(0xae, 0xbc, 0xc6),
+                Color32::from_rgb(0xa5, 0xb3, 0xbd),
                 "QC ANALYTICS",
             ),
-            "clean_lab" | "cleaning_room" => (
-                Color32::from_rgb(181, 193, 187),
-                Color32::from_rgb(172, 184, 178),
+            "cleaning_room" => (
+                Color32::from_rgb(0xb5, 0xc1, 0xbb),
+                Color32::from_rgb(0xac, 0xb8, 0xb2),
                 "CIP & WASH",
             ),
+            "clean_lab" => (
+                Color32::from_rgb(0xb5, 0xc1, 0xbb),
+                Color32::from_rgb(0xac, 0xb8, 0xb2),
+                "CLEANING",
+            ),
             "cafeteria_room" => (
-                Color32::from_rgb(199, 187, 166),
-                Color32::from_rgb(190, 178, 157),
+                Color32::from_rgb(0xc7, 0xbb, 0xa6),
+                Color32::from_rgb(0xbe, 0xb2, 0x9d),
                 "CAFETERIA",
             ),
             "lounge_room" => (
-                Color32::from_rgb(185, 180, 196),
-                Color32::from_rgb(176, 171, 188),
-                "LOUNGE",
+                Color32::from_rgb(0xb9, 0xb4, 0xc4),
+                Color32::from_rgb(0xb0, 0xab, 0xc0),
+                "BREAK LOUNGE",
             ),
             "restroom" => (
-                Color32::from_rgb(168, 191, 194),
-                Color32::from_rgb(159, 182, 185),
+                Color32::from_rgb(0xa8, 0xbf, 0xc2),
+                Color32::from_rgb(0x9f, 0xb6, 0xb9),
                 "RESTROOM",
             ),
             "lobby_room" => (
-                Color32::from_rgb(178, 186, 193),
-                Color32::from_rgb(169, 177, 184),
-                "ATTENDANCE",
-            ),
-            "archive_room" => (
-                Color32::from_rgb(197, 187, 168),
-                Color32::from_rgb(188, 178, 159),
-                "ARCHIVE",
-            ),
-            "corridor" => (
-                Color32::from_rgb(142, 156, 167),
-                Color32::from_rgb(134, 148, 159),
-                "CORRIDOR",
+                Color32::from_rgb(0xb2, 0xba, 0xc1),
+                Color32::from_rgb(0xa9, 0xb1, 0xb8),
+                "LOBBY & ATTENDANCE",
             ),
             "contaminated_lab" => (
-                Color32::from_rgb(201, 177, 171),
-                Color32::from_rgb(192, 168, 162),
-                "CONTAMINATED",
+                Color32::from_rgb(0xc9, 0xb1, 0xab),
+                Color32::from_rgb(0xc0, 0xa8, 0xa2),
+                "CONTAMINATED MIX",
+            ),
+            "unassigned_room" => (
+                Color32::from_rgb(0xb8, 0xc0, 0xc6),
+                Color32::from_rgb(0xaf, 0xb7, 0xbd),
+                "EXPANDED ROOM",
             ),
             _ => (
-                Color32::from_rgb(182, 190, 196),
-                Color32::from_rgb(173, 181, 187),
-                "LAB ROOM",
+                Color32::from_rgb(0xb4, 0xbe, 0xc6),
+                Color32::from_rgb(0xab, 0xb5, 0xbd),
+                "",
             ),
         }
     }
 
-    fn draw_floors_and_rooms(&self, painter: &egui::Painter, rect: Rect, view: &WorldView) {
+    fn draw_floor_and_rooms(&self, painter: &egui::Painter, xf: CanvasXform, view: &WorldView) {
         let w = view.map.width as usize;
         let h = view.map.height as usize;
 
-        let mut room_lookup = vec![String::from("default"); w * h];
+        // Ambient building drop shadow
+        painter.rect_filled(
+            xf.rect(6.0, 8.0, (w as f32) * TILE_PX, (h as f32) * TILE_PX),
+            0.0,
+            hex_rgba(0, 0, 0, 90),
+        );
+
+        let mut room_lookup = vec!["default".to_string(); w * h];
         for r in &view.map.rooms {
-            let tag = r.role_kind.as_deref().unwrap_or(r.room_id.as_str());
+            let role = r.role_kind.clone().unwrap_or_else(|| r.room_id.clone());
             if !r.cells.is_empty() {
-                for c in &r.cells {
-                    if (c.x as usize) < w && (c.y as usize) < h {
-                        room_lookup[(c.y as usize) * w + (c.x as usize)] = tag.to_string();
+                for p in &r.cells {
+                    let px = p.x as usize;
+                    let py = p.y as usize;
+                    if px < w && py < h {
+                        room_lookup[py * w + px] = role.clone();
                     }
                 }
             } else {
-                for ry in r.y..r.y + r.height {
-                    for rx in r.x..r.x + r.width {
-                        if (rx as usize) < w && (ry as usize) < h {
-                            room_lookup[(ry as usize) * w + (rx as usize)] = tag.to_string();
+                for ry in r.y..r.y.saturating_add(r.height) {
+                    for rx in r.x..r.x.saturating_add(r.width) {
+                        let px = rx as usize;
+                        let py = ry as usize;
+                        if px < w && py < h {
+                            room_lookup[py * w + px] = role.clone();
                         }
                     }
                 }
             }
         }
 
-        let mut outdoor_tiles = 0usize;
+        let mut outdoor_expansion_count = 0usize;
         for y in 0..h {
             for x in 0..w {
                 let t = view.map.tiles[y * w + x];
                 if t == TileKind::Wall {
                     continue;
                 }
-                let tr = self.camera.rect_world_to_screen(
-                    rect,
-                    (x as f32) * TILE_PX,
-                    (y as f32) * TILE_PX,
-                    TILE_PX,
-                    TILE_PX,
-                );
+                let px = (x as f32) * TILE_PX;
+                let py = (y as f32) * TILE_PX;
+                let tr = xf.rect(px, py, TILE_PX, TILE_PX);
+
                 if t == TileKind::Outdoor {
-                    outdoor_tiles += 1;
-                    let c = if (x + y) % 2 == 0 {
-                        Color32::from_rgb(28, 42, 34)
-                    } else {
-                        Color32::from_rgb(24, 37, 30)
-                    };
-                    painter.rect_filled(tr, 0.0, c);
-                    painter.rect_stroke(
-                        tr,
-                        0.0,
-                        Stroke::new(0.5_f32, Color32::from_rgb(38, 56, 46)),
-                    );
-                } else {
-                    let (a, b, _) = Self::room_colors(&room_lookup[y * w + x]);
-                    let fill = if t == TileKind::Door {
-                        Color32::from_rgb(138, 152, 164)
+                    if x >= 34 && y + 1 < h {
+                        outdoor_expansion_count += 1;
+                    }
+                    let is_walkway = y + 1 == h || x == 34;
+                    let fill = if is_walkway {
+                        if (x + y) % 2 == 0 {
+                            Color32::from_rgb(0x50, 0x5c, 0x65)
+                        } else {
+                            Color32::from_rgb(0x4b, 0x57, 0x60)
+                        }
                     } else if (x + y) % 2 == 0 {
-                        a
+                        Color32::from_rgb(0x34, 0x46, 0x3d)
                     } else {
-                        b
+                        Color32::from_rgb(0x30, 0x41, 0x38)
                     };
                     painter.rect_filled(tr, 0.0, fill);
                     painter.rect_stroke(
                         tr,
                         0.0,
-                        Stroke::new(0.5_f32, Color32::from_rgba_unmultiplied(60, 74, 88, 70)),
+                        Stroke::new(
+                            0.8_f32,
+                            if is_walkway {
+                                hex_rgba(255, 255, 255, 16)
+                            } else {
+                                hex_rgba(134, 239, 172, 18)
+                            },
+                        ),
+                    );
+                    continue;
+                }
+
+                let (a, b, _) = Self::room_theme(&room_lookup[y * w + x]);
+                painter.rect_filled(tr, 0.0, if (x + y) % 2 == 0 { a } else { b });
+                painter.rect_stroke(tr, 0.0, Stroke::new(0.7_f32, hex_rgba(18, 28, 38, 20)));
+
+                // Wall-cast ambient occlusion shadows on north & west floor edges
+                if y > 0 && view.map.tiles[(y - 1) * w + x] == TileKind::Wall {
+                    painter.rect_filled(
+                        xf.rect(px, py, TILE_PX, 7.0),
+                        0.0,
+                        hex_rgba(15, 23, 32, 36),
+                    );
+                }
+                if x > 0 && view.map.tiles[y * w + (x - 1)] == TileKind::Wall {
+                    painter.rect_filled(
+                        xf.rect(px, py, 5.0, TILE_PX),
+                        0.0,
+                        hex_rgba(15, 23, 32, 24),
                     );
                 }
             }
         }
 
-        if outdoor_tiles > 0 && w >= 36 && self.camera.zoom >= 0.45 {
-            let ex_rect = self.camera.rect_world_to_screen(
-                rect,
-                34.0 * TILE_PX,
-                TILE_PX,
-                ((w as f32) - 35.0).max(2.0) * TILE_PX,
-                ((h as f32) - 2.0).max(2.0) * TILE_PX,
+        if outdoor_expansion_count >= 16 && w > 35 && h > 3 {
+            let ex_rect = xf.rect(
+                34.0 * TILE_PX + 8.0,
+                TILE_PX + 8.0,
+                ((w - 34) as f32) * TILE_PX - 16.0,
+                ((h - 3) as f32) * TILE_PX - 16.0,
             );
-            painter.rect_stroke(
+            draw_dashed_rect(
+                painter,
                 ex_rect,
-                0.0,
-                Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(120, 178, 132, 90)),
+                Stroke::new(xf.s(1.6).max(1.0), hex_rgba(134, 239, 172, 64)),
+                xf.s(8.0).max(4.0),
+                xf.s(6.0).max(3.0),
             );
-            painter.text(
-                ex_rect.min + egui::vec2(10.0, 10.0),
-                Align2::LEFT_TOP,
-                "预留扩建区",
-                FontId::proportional((12.0 * self.camera.zoom).max(9.0)),
-                Color32::from_rgba_unmultiplied(150, 210, 165, 160),
-            );
+            if xf.zoom >= 0.42 {
+                painter.text(
+                    xf.pt(34.0 * TILE_PX + 18.0, 2.0 * TILE_PX),
+                    Align2::LEFT_CENTER,
+                    "预留扩建区",
+                    FontId::proportional((xf.s(12.0)).clamp(8.5, 16.0)),
+                    hex_rgba(167, 243, 208, 124),
+                );
+                painter.text(
+                    xf.pt(34.0 * TILE_PX + 18.0, 2.0 * TILE_PX + 13.0),
+                    Align2::LEFT_CENTER,
+                    "EXPANSION LOT (ARCHITECT)",
+                    FontId::monospace((xf.s(9.0)).clamp(6.5, 13.0)),
+                    hex_rgba(167, 243, 208, 124),
+                );
+            }
         }
 
-        // Room title labels
-        if self.camera.zoom >= 0.42 {
-            for r in &view.map.rooms {
-                if r.room_id == "corridor" {
-                    let mid_y = ((r.y as f32) + (r.height as f32) * 0.5) * TILE_PX;
-                    let p0 = self
-                        .camera
-                        .world_to_screen(rect, (r.x as f32) * TILE_PX + 8.0, mid_y);
-                    let p1 = self.camera.world_to_screen(
-                        rect,
-                        ((r.x + r.width) as f32) * TILE_PX - 8.0,
-                        mid_y,
-                    );
-                    painter.line_segment(
-                        [p0, p1],
-                        Stroke::new(1.2_f32, Color32::from_rgba_unmultiplied(245, 250, 255, 120)),
-                    );
-                } else {
-                    let pos = self.camera.world_to_screen(
-                        rect,
-                        (r.x as f32) * TILE_PX + 6.0,
-                        (r.y as f32) * TILE_PX + 4.0,
-                    );
-                    let (_, _, role_en) =
-                        Self::room_colors(r.role_kind.as_deref().unwrap_or(r.room_id.as_str()));
-                    painter.text(
-                        pos,
-                        Align2::LEFT_TOP,
-                        &r.name_zh,
-                        FontId::proportional((11.5 * self.camera.zoom).clamp(8.5, 14.0)),
-                        Color32::from_rgba_unmultiplied(30, 41, 59, 195),
-                    );
-                    painter.text(
-                        pos + egui::vec2(0.0, 12.5 * self.camera.zoom),
-                        Align2::LEFT_TOP,
-                        role_en,
-                        FontId::monospace((8.0 * self.camera.zoom).clamp(6.5, 10.0)),
-                        Color32::from_rgba_unmultiplied(51, 65, 85, 130),
-                    );
-                }
+        // Corridor centerline
+        if let Some(corridor) = view
+            .map
+            .rooms
+            .iter()
+            .find(|r| r.room_id == "corridor" || r.role_kind.as_deref() == Some("corridor"))
+        {
+            let cy = ((corridor.y as f32) + (corridor.height as f32) * 0.5) * TILE_PX;
+            let cx0 = (corridor.x as f32) * TILE_PX + 12.0;
+            let cx1 = ((corridor.x + corridor.width) as f32) * TILE_PX - 12.0;
+            draw_dashed_line(
+                painter,
+                &[xf.pt(cx0, cy), xf.pt(cx1, cy)],
+                Stroke::new(xf.s(1.6).max(1.0), hex_rgba(255, 255, 255, 72)),
+                xf.s(10.0).max(4.0),
+                xf.s(8.0).max(4.0),
+            );
+            if xf.zoom >= 0.45 {
+                painter.text(
+                    xf.pt((cx0 + cx1) * 0.5, cy),
+                    Align2::CENTER_CENTER,
+                    "SHARED WORKFLOW CORRIDOR",
+                    FontId::proportional((xf.s(11.0)).clamp(8.0, 14.0)),
+                    hex_rgba(255, 255, 255, 58),
+                );
             }
         }
     }
 
-    fn draw_stockpile_zones(&self, painter: &egui::Painter, rect: Rect, view: &WorldView) {
-        if self.camera.zoom < 0.45 {
+    fn draw_room_labels(&self, painter: &egui::Painter, xf: CanvasXform, view: &WorldView) {
+        if xf.zoom < 0.42 {
             return;
         }
+        for r in &view.map.rooms {
+            if r.room_id == "corridor" || r.role_kind.as_deref() == Some("corridor") {
+                continue;
+            }
+            let anchor = r.cells.first().copied().unwrap_or(GridPos::new(r.x, r.y));
+            let rx = (anchor.x as f32) * TILE_PX + 8.0;
+            let ry = (anchor.y as f32) * TILE_PX + 8.0;
+            let role = r.role_kind.as_deref().unwrap_or(r.room_id.as_str());
+            let (_, _, role_en) = Self::room_theme(role);
+            painter.text(
+                xf.pt(rx, ry),
+                Align2::LEFT_TOP,
+                &r.name_zh,
+                FontId::proportional((xf.s(12.0)).clamp(8.5, 16.0)),
+                hex_rgba(38, 49, 60, 210),
+            );
+            if !role_en.is_empty() && xf.zoom >= 0.55 {
+                painter.text(
+                    xf.pt(rx, ry + 13.0),
+                    Align2::LEFT_TOP,
+                    role_en,
+                    FontId::monospace((xf.s(8.5)).clamp(6.5, 12.0)),
+                    hex_rgba(42, 54, 65, 118),
+                );
+            }
+        }
+    }
+
+    fn draw_stockpile_zones(&self, painter: &egui::Painter, xf: CanvasXform, view: &WorldView) {
+        let prep_mat = view.materials.first();
         for st in &view.stations {
-            if (st.kind != StationKind::Storage && st.kind != StationKind::Archive)
+            if !matches!(st.kind, StationKind::Storage | StationKind::Archive)
                 || st.footprint.is_empty()
             {
                 continue;
             }
-            let min_x = st.footprint.iter().map(|p| p.x).min().unwrap_or(0) as f32;
-            let min_y = st.footprint.iter().map(|p| p.y).min().unwrap_or(0) as f32;
-            let max_x = st.footprint.iter().map(|p| p.x).max().unwrap_or(0) as f32;
-            let max_y = st.footprint.iter().map(|p| p.y).max().unwrap_or(0) as f32;
-            let zone = self.camera.rect_world_to_screen(
-                rect,
-                min_x * TILE_PX - 4.0,
-                min_y * TILE_PX - 4.0,
-                (max_x - min_x + 1.0) * TILE_PX + 8.0,
-                (max_y - min_y + 1.0) * TILE_PX + 8.0,
-            );
+            let (min_x, max_x, min_y, max_y) = footprint_bounds(&st.footprint);
+            let zx = (min_x as f32 - 0.3) * TILE_PX;
+            let zy = (min_y as f32 - 0.3) * TILE_PX;
+            let zw = ((max_x - min_x + 1) as f32 + 0.6) * TILE_PX;
+            let zh = ((max_y - min_y + 1) as f32 + 0.6) * TILE_PX;
+
             let border = if st.kind == StationKind::Storage {
-                Color32::from_rgba_unmultiplied(74, 222, 128, 175)
+                hex_rgba(20, 184, 166, 112)
             } else {
-                Color32::from_rgba_unmultiplied(245, 158, 11, 175)
+                hex_rgba(234, 179, 8, 112)
             };
-            painter.rect_stroke(zone, 2.0, Stroke::new(1.2_f32, border));
+            draw_dashed_rect(
+                painter,
+                xf.rect(zx, zy, zw, zh),
+                Stroke::new(xf.s(1.5).max(1.0), border),
+                xf.s(6.0).max(3.0),
+                xf.s(4.0).max(2.0),
+            );
+
+            if xf.zoom >= 0.45 {
+                let label = if st.kind == StationKind::Storage {
+                    if let Some(m) = prep_mat {
+                        format!(
+                            "储藏区 · {}/{}",
+                            m.shelf_reservable, m.shelf_available_total
+                        )
+                    } else {
+                        "储藏区 · -".to_string()
+                    }
+                } else {
+                    format!(
+                        "归档区 · {}/{}",
+                        st.archived_count,
+                        st.archive_capacity
+                            .map(|c| c.to_string())
+                            .unwrap_or_else(|| "-".to_string())
+                    )
+                };
+                let pill_bg = if st.kind == StationKind::Storage {
+                    hex_rgba(15, 118, 110, 200)
+                } else {
+                    hex_rgba(161, 98, 7, 204)
+                };
+                let char_w = label
+                    .chars()
+                    .map(|c| if c.is_ascii() { 5.8 } else { 9.5 })
+                    .sum::<f32>()
+                    + 10.0;
+                let pr = xf.rect(zx + 4.0, zy - 9.0, char_w, 15.0);
+                painter.rect_filled(pr, Rounding::same(xf.s(2.0)), pill_bg);
+                painter.text(
+                    pr.center(),
+                    Align2::CENTER_CENTER,
+                    &label,
+                    FontId::proportional((xf.s(9.5)).clamp(7.5, 13.0)),
+                    Color32::from_rgb(0xf8, 0xfa, 0xfc),
+                );
+            }
+        }
+    }
+
+    fn draw_interaction_spots(
+        &self,
+        painter: &egui::Painter,
+        xf: CanvasXform,
+        view: &WorldView,
+        selected: Option<&SelectedEntity>,
+    ) {
+        for st in &view.stations {
+            let cx = (st.entry_pos.x as f32) * TILE_PX + TILE_PX * 0.5;
+            let cy = (st.entry_pos.y as f32) * TILE_PX + TILE_PX * 0.5;
+            let is_active = st.slot_kind == "manual_loading"
+                || st.cleanliness_kind == "cleaning_in_progress"
+                || !st.facility_occupants.is_empty()
+                || st.reserved_by.is_some();
+            let is_sel = selected == Some(&SelectedEntity::Station(st.id.clone()));
+
+            let ring_col = if is_sel {
+                hex_rgba(56, 189, 248, 217)
+            } else if is_active {
+                hex_rgba(250, 204, 21, 140)
+            } else {
+                hex_rgba(255, 255, 255, 64)
+            };
+            let pt = xf.pt(cx, cy);
+            painter.circle_stroke(
+                pt,
+                xf.s(10.0),
+                Stroke::new(xf.s(if is_sel { 2.0 } else { 1.2 }).max(0.8), ring_col),
+            );
+            painter.circle_filled(
+                pt,
+                xf.s(2.2),
+                if is_active {
+                    hex_rgba(250, 204, 21, 178)
+                } else {
+                    hex_rgba(255, 255, 255, 82)
+                },
+            );
         }
     }
 
     fn draw_walls_and_doors(
         &self,
         painter: &egui::Painter,
-        rect: Rect,
+        xf: CanvasXform,
         view: &WorldView,
         display_time_ms: u64,
     ) {
         let w = view.map.width as usize;
         let h = view.map.height as usize;
-        let worker_pts: Vec<(f32, f32)> = view
+        let active_worker_pts: Vec<(f32, f32)> = view
             .workers
             .iter()
             .filter(|wk| wk.attendance.as_deref() != Some("off_site"))
@@ -494,53 +670,34 @@ impl LabCanvas {
         for y in 0..h {
             for x in 0..w {
                 let t = view.map.tiles[y * w + x];
-                let tr = self.camera.rect_world_to_screen(
-                    rect,
-                    (x as f32) * TILE_PX,
-                    (y as f32) * TILE_PX,
-                    TILE_PX,
-                    TILE_PX,
-                );
+                let px = (x as f32) * TILE_PX;
+                let py = (y as f32) * TILE_PX;
                 if t == TileKind::Wall {
-                    painter.rect_filled(tr, 0.0, Color32::from_rgb(76, 88, 102));
-                    let top = Rect::from_min_size(
-                        tr.min + egui::vec2(2.0, 2.0),
-                        egui::vec2((tr.width() - 4.0).max(2.0), (tr.height() * 0.62).max(2.0)),
-                    );
-                    painter.rect_filled(top, 0.0, Color32::from_rgb(106, 120, 134));
-                    painter.rect_stroke(
-                        tr,
-                        0.0,
-                        Stroke::new(1.0_f32, Color32::from_rgb(52, 62, 72)),
-                    );
+                    let wall_below = y + 1 < h && view.map.tiles[(y + 1) * w + x] == TileKind::Wall;
+                    draw_bevel_wall_tile(painter, xf, px, py, TILE_PX, wall_below);
                 } else if t == TileKind::Door {
-                    let nearby = worker_pts.iter().any(|(wx, wy)| {
-                        (wx - x as f32).abs() <= 1.2 && (wy - y as f32).abs() <= 1.2
-                    });
-                    let open_gap = if nearby { 0.34 } else { 0.05 };
-                    let leaf_w = tr.width() * (0.46 - open_gap);
-                    let left_leaf = Rect::from_min_size(
-                        egui::pos2(tr.left() + 2.0, tr.top() + tr.height() * 0.28),
-                        egui::vec2(leaf_w.max(2.0), (tr.height() * 0.44).max(2.0)),
-                    );
-                    let right_leaf = Rect::from_min_size(
-                        egui::pos2(
-                            tr.right() - 2.0 - leaf_w.max(2.0),
-                            tr.top() + tr.height() * 0.28,
-                        ),
-                        egui::vec2(leaf_w.max(2.0), (tr.height() * 0.44).max(2.0)),
-                    );
-                    painter.rect_filled(left_leaf, 1.0, Color32::from_rgb(56, 189, 248));
-                    painter.rect_filled(right_leaf, 1.0, Color32::from_rgb(56, 189, 248));
-                    painter.rect_stroke(
-                        left_leaf,
-                        1.0,
-                        Stroke::new(1.0_f32, Color32::from_rgb(12, 74, 110)),
-                    );
-                    painter.rect_stroke(
-                        right_leaf,
-                        1.0,
-                        Stroke::new(1.0_f32, Color32::from_rgb(12, 74, 110)),
+                    let horizontal_wall =
+                        x > 0 && view.map.tiles[y * w + (x - 1)] == TileKind::Wall;
+                    let mut min_dist = 999.0_f32;
+                    for (wx, wy) in &active_worker_pts {
+                        let d = ((wx - (x as f32)).powi(2) + (wy - (y as f32)).powi(2)).sqrt();
+                        if d < min_dist {
+                            min_dist = d;
+                        }
+                    }
+                    let open_ratio = if min_dist <= 1.65 {
+                        ((1.65 - min_dist) / 0.85).min(1.0)
+                    } else {
+                        0.0
+                    };
+                    draw_sliding_door_tile(
+                        painter,
+                        xf,
+                        px,
+                        py,
+                        TILE_PX,
+                        horizontal_wall,
+                        open_ratio,
                     );
                 }
             }
@@ -550,300 +707,321 @@ impl LabCanvas {
     fn draw_stations(
         &mut self,
         painter: &egui::Painter,
-        rect: Rect,
+        xf: CanvasXform,
         view: &WorldView,
         selected: Option<&SelectedEntity>,
+        anim_phase: f32,
         interactive: bool,
     ) {
+        let shelf_ratio = if let Some(mat) = view.materials.first() {
+            if mat.total_received > 0 {
+                (mat.shelf_available_total as f32) / ((mat.total_received.max(4)) as f32)
+            } else {
+                0.0
+            }
+        } else {
+            0.0
+        };
+
         for st in &view.stations {
             if st.footprint.is_empty() {
                 continue;
             }
-            let min_x = st.footprint.iter().map(|p| p.x).min().unwrap_or(0) as f32;
-            let min_y = st.footprint.iter().map(|p| p.y).min().unwrap_or(0) as f32;
-            let max_x = st.footprint.iter().map(|p| p.x).max().unwrap_or(0) as f32;
-            let max_y = st.footprint.iter().map(|p| p.y).max().unwrap_or(0) as f32;
+            let (min_x, max_x, min_y, max_y) = footprint_bounds(&st.footprint);
+            let bx = (min_x as f32) * TILE_PX + 4.0;
+            let by = (min_y as f32) * TILE_PX + 4.0;
+            let bw = ((max_x - min_x + 1) as f32) * TILE_PX - 8.0;
+            let bh = ((max_y - min_y + 1) as f32) * TILE_PX - 8.0;
 
-            let wx = min_x * TILE_PX + 3.0;
-            let wy = min_y * TILE_PX + 3.0;
-            let ww = (max_x - min_x + 1.0) * TILE_PX - 6.0;
-            let wh = (max_y - min_y + 1.0) * TILE_PX - 6.0;
+            let is_sel = selected == Some(&SelectedEntity::Station(st.id.clone()));
+            let is_hl = self.highlighted_kind == Some(st.kind);
+
+            draw_station_sprite(
+                painter,
+                xf,
+                st,
+                bx,
+                by,
+                bw,
+                bh,
+                is_sel,
+                is_hl,
+                shelf_ratio,
+                &view.tools,
+                anim_phase,
+            );
 
             if interactive {
                 self.hit_targets.push(HitTarget {
                     entity: SelectedEntity::Station(st.id.clone()),
-                    world_rect: Rect::from_min_size(egui::pos2(wx, wy), egui::vec2(ww, wh)),
+                    world_rect: Rect::from_min_size(egui::pos2(bx, by), egui::vec2(bw, bh)),
                     circle_radius: None,
                 });
-            }
-
-            let sr = self.camera.rect_world_to_screen(rect, wx, wy, ww, wh);
-            let is_sel = selected == Some(&SelectedEntity::Station(st.id.clone()));
-            let is_hl = self.highlighted_kind == Some(st.kind);
-
-            self.draw_station_art(painter, sr, st, is_sel, is_hl);
-
-            // Interaction entry spot circle
-            let ep = self.camera.world_to_screen(
-                rect,
-                (st.entry_pos.x as f32) * TILE_PX + TILE_PX * 0.5,
-                (st.entry_pos.y as f32) * TILE_PX + TILE_PX * 0.5,
-            );
-            painter.circle_filled(
-                ep,
-                (4.0 * self.camera.zoom).max(2.0),
-                if st.faulted {
-                    Color32::from_rgb(239, 68, 68)
-                } else {
-                    Color32::from_rgba_unmultiplied(244, 200, 105, 190)
-                },
-            );
-
-            // Progress bar
-            if let (Some(rem), Some(tot)) = (st.operation_remaining_ms, st.operation_total_ms)
-                && tot > 0
-            {
-                let pct = (1.0 - (rem as f32) / (tot as f32)).clamp(0.0, 1.0);
-                let pb = Rect::from_min_size(
-                    egui::pos2(sr.left() + 4.0, sr.bottom() - 6.0),
-                    egui::vec2((sr.width() - 8.0).max(4.0), 4.0),
-                );
-                painter.rect_filled(pb, 1.0, Color32::from_rgb(15, 23, 42));
-                painter.rect_filled(
-                    Rect::from_min_size(pb.min, egui::vec2(pb.width() * pct, pb.height())),
-                    1.0,
-                    Color32::from_rgb(56, 189, 248),
-                );
-            }
-
-            // Nameplate
-            if self.camera.zoom >= 0.42 {
-                let plate = Rect::from_center_size(
-                    egui::pos2(sr.center().x, sr.bottom() + 9.0 * self.camera.zoom),
-                    egui::vec2(
-                        ((st.name_zh.chars().count() as f32) * 9.5 + 12.0).max(46.0)
-                            * self.camera.zoom.clamp(0.72, 1.1),
-                        14.0 * self.camera.zoom.clamp(0.75, 1.05),
-                    ),
-                );
-                painter.rect_filled(plate, 2.0, Color32::from_rgba_unmultiplied(15, 20, 26, 215));
-                painter.text(
-                    plate.center(),
-                    Align2::CENTER_CENTER,
-                    &st.name_zh,
-                    FontId::proportional((9.5 * self.camera.zoom).clamp(7.5, 11.5)),
-                    Color32::from_rgb(226, 232, 240),
-                );
+                if st.kind == StationKind::ToolDock {
+                    for t in &view.tools {
+                        if t.state_kind == "docked" && t.dock_station_id == st.id {
+                            self.hit_targets.push(HitTarget {
+                                entity: SelectedEntity::Tool(t.id.clone()),
+                                world_rect: Rect::from_min_size(
+                                    egui::pos2(bx + bw * 0.72, by + 6.0),
+                                    egui::vec2(bw * 0.25, bh - 12.0),
+                                ),
+                                circle_radius: None,
+                            });
+                        }
+                    }
+                }
             }
         }
     }
 
-    fn draw_station_art(
+    fn draw_station_world_overlays(
         &self,
         painter: &egui::Painter,
-        sr: Rect,
-        st: &StationView,
-        is_sel: bool,
-        is_hl: bool,
+        xf: CanvasXform,
+        view: &WorldView,
     ) {
-        let status_col = if st.faulted {
-            Color32::from_rgb(239, 68, 68)
-        } else if st.availability != sim_core::scenario::StationAvailability::Active {
-            Color32::from_rgb(148, 163, 184)
-        } else if st.slot_kind == "output_ready" {
-            Color32::from_rgb(245, 158, 11)
-        } else if st.cleanliness_kind != "clean" {
-            Color32::from_rgb(234, 179, 8)
-        } else if st.slot_kind == "manual_loading" || st.slot_kind == "auto_running" {
-            Color32::from_rgb(56, 189, 248)
-        } else {
-            Color32::from_rgb(74, 222, 128)
-        };
+        for st in &view.stations {
+            if !matches!(
+                st.kind,
+                StationKind::BufferPrep
+                    | StationKind::Prep
+                    | StationKind::Centrifuge
+                    | StationKind::Chromatography
+                    | StationKind::Tff
+                    | StationKind::Analytics
+            ) || st.footprint.is_empty()
+            {
+                continue;
+            }
+            let (min_x, max_x, min_y, max_y) = footprint_bounds(&st.footprint);
+            let bx = (min_x as f32) * TILE_PX + 4.0;
+            let by = (min_y as f32) * TILE_PX + 4.0;
+            let bw = ((max_x - min_x + 1) as f32) * TILE_PX - 8.0;
+            let bh = ((max_y - min_y + 1) as f32) * TILE_PX - 8.0;
 
-        let body_col = match st.kind {
-            StationKind::Storage => Color32::from_rgb(55, 65, 81),
-            StationKind::Archive => Color32::from_rgb(49, 62, 79),
-            StationKind::ToolDock => Color32::from_rgb(71, 85, 105),
-            StationKind::Cafeteria => Color32::from_rgb(120, 90, 62),
-            StationKind::Lounge => Color32::from_rgb(88, 72, 110),
-            StationKind::Restroom => Color32::from_rgb(80, 108, 116),
-            StationKind::Timeclock | StationKind::CampusGate => Color32::from_rgb(42, 62, 82),
-            _ => Color32::from_rgb(226, 232, 240),
-        };
-
-        // Drop shadow + body
-        painter.rect_filled(
-            sr.translate(egui::vec2(2.0, 3.0)),
-            Rounding::same(3.0),
-            Color32::from_rgba_unmultiplied(0, 0, 0, 85),
-        );
-        painter.rect_filled(sr, Rounding::same(3.0), body_col);
-
-        let border_col = if is_sel {
-            Color32::from_rgb(250, 204, 21)
-        } else if is_hl {
-            Color32::from_rgb(56, 189, 248)
-        } else if st.faulted {
-            Color32::from_rgb(239, 68, 68)
-        } else {
-            Color32::from_rgb(51, 65, 85)
-        };
-        painter.rect_stroke(
-            sr,
-            Rounding::same(3.0),
-            Stroke::new(if is_sel || is_hl { 2.4_f32 } else { 1.3_f32 }, border_col),
-        );
-
-        // Equipment-specific inner vector illustration
-        let inner = sr.shrink(sr.width().min(sr.height()) * 0.12);
-        match st.kind {
-            StationKind::Storage => {
-                let cols = [
-                    Color32::from_rgb(239, 68, 68),
-                    Color32::from_rgb(245, 158, 11),
-                    Color32::from_rgb(74, 222, 128),
-                    Color32::from_rgb(56, 189, 248),
-                    Color32::from_rgb(167, 139, 250),
-                    Color32::from_rgb(244, 114, 182),
-                ];
-                let bw = (inner.width() - 8.0) / 3.0;
-                let bh = (inner.height() - 5.0) / 2.0;
-                if bw > 4.0 && bh > 4.0 {
-                    for (i, &col) in cols.iter().enumerate() {
-                        let r = i / 3;
-                        let c = i % 3;
-                        let bin = Rect::from_min_size(
-                            egui::pos2(
-                                inner.left() + (c as f32) * (bw + 4.0),
-                                inner.top() + (r as f32) * (bh + 5.0),
-                            ),
-                            egui::vec2(bw, bh),
-                        );
-                        painter.rect_filled(bin, 1.0, col);
+            if let (Some(tot), Some(rem)) = (st.operation_total_ms, st.operation_remaining_ms)
+                && tot > 0
+            {
+                let ratio = (1.0 - (rem as f32 / tot as f32)).clamp(0.0, 1.0);
+                let bar_w = bw - 14.0;
+                let bar_x = bx + 7.0;
+                let bar_y = by + bh - 8.0;
+                painter.rect_filled(
+                    xf.rect(bar_x, bar_y, bar_w, 5.0),
+                    0.0,
+                    Color32::from_rgb(0x0f, 0x17, 0x2a),
+                );
+                let fill_col = match st.operation_kind {
+                    Some(sim_core::jobs::OperationKind::Cleaning) => {
+                        Color32::from_rgb(0xfd, 0xe0, 0x47)
                     }
-                }
-            }
-            StationKind::Centrifuge => {
-                let c = inner.center();
-                let rad = (inner.width().min(inner.height()) * 0.42).max(4.0);
-                painter.circle_filled(c, rad, Color32::from_rgb(30, 41, 59));
-                painter.circle_stroke(
-                    c,
-                    rad * 0.72,
-                    Stroke::new(1.5_f32, Color32::from_rgb(56, 189, 248)),
-                );
-                painter.circle_filled(c, rad * 0.25, Color32::from_rgb(226, 232, 240));
-            }
-            StationKind::Chromatography => {
-                let cw = (inner.width() * 0.14).max(3.0);
-                for i in 0..3 {
-                    let col_r = Rect::from_min_size(
-                        egui::pos2(
-                            inner.left() + 4.0 + (i as f32) * (cw + 4.0),
-                            inner.top() + 3.0,
-                        ),
-                        egui::vec2(cw, (inner.height() - 6.0).max(4.0)),
-                    );
-                    painter.rect_filled(col_r, 1.0, Color32::from_rgb(56, 189, 248));
-                }
-                let mon = Rect::from_min_size(
-                    egui::pos2(inner.center().x + 2.0, inner.top() + 4.0),
-                    egui::vec2(
-                        (inner.width() * 0.42).max(6.0),
-                        (inner.height() * 0.6).max(6.0),
-                    ),
-                );
-                painter.rect_filled(mon, 1.0, Color32::from_rgb(15, 23, 42));
-            }
-            StationKind::Analytics => {
-                let mon = Rect::from_min_size(
-                    inner.min + egui::vec2(3.0, 3.0),
-                    egui::vec2(
-                        (inner.width() * 0.56).max(6.0),
-                        (inner.height() * 0.65).max(6.0),
-                    ),
-                );
-                painter.rect_filled(mon, 1.0, Color32::from_rgb(15, 23, 42));
-                if mon.width() > 14.0 {
-                    let mid = mon.center().y;
-                    painter.line_segment(
-                        [
-                            egui::pos2(mon.left() + 3.0, mid),
-                            egui::pos2(mon.center().x, mon.top() + 5.0),
-                        ],
-                        Stroke::new(1.4_f32, Color32::from_rgb(74, 222, 128)),
-                    );
-                    painter.line_segment(
-                        [
-                            egui::pos2(mon.center().x, mon.top() + 5.0),
-                            egui::pos2(mon.right() - 3.0, mid),
-                        ],
-                        Stroke::new(1.4_f32, Color32::from_rgb(74, 222, 128)),
-                    );
-                }
-            }
-            StationKind::Cafeteria => {
-                let cols = [
-                    Color32::from_rgb(248, 113, 113),
-                    Color32::from_rgb(250, 204, 21),
-                    Color32::from_rgb(74, 222, 128),
-                ];
-                let pw = (inner.width() - 8.0) / 3.0;
-                if pw > 4.0 {
-                    for (i, col) in cols.iter().enumerate() {
-                        let c = egui::pos2(
-                            inner.left() + pw * 0.5 + (i as f32) * (pw + 4.0),
-                            inner.center().y,
-                        );
-                        painter.circle_filled(c, (pw * 0.35).max(2.0), *col);
+                    Some(sim_core::jobs::OperationKind::AutoStage) => {
+                        Color32::from_rgb(0x22, 0xc5, 0x5e)
                     }
+                    _ => Color32::from_rgb(0x38, 0xbd, 0xf8),
+                };
+                painter.rect_filled(
+                    xf.rect(
+                        bar_x + 1.0,
+                        bar_y + 1.0,
+                        ((bar_w - 2.0) * ratio).max(1.0),
+                        3.0,
+                    ),
+                    0.0,
+                    fill_col,
+                );
+            }
+
+            if xf.zoom >= 0.45 {
+                if st.faulted {
+                    painter.rect_filled(
+                        xf.rect(bx + 7.0, by + bh - 15.0, bw - 14.0, 5.0),
+                        0.0,
+                        Color32::from_rgb(0x7f, 0x1d, 0x1d),
+                    );
+                    painter.rect_filled(
+                        xf.rect(bx + 8.0, by + bh - 14.0, bw - 16.0, 3.0),
+                        0.0,
+                        Color32::from_rgb(0xf8, 0x71, 0x71),
+                    );
+                    draw_pill_tag(
+                        painter,
+                        xf,
+                        bx + bw * 0.5,
+                        by - 9.0,
+                        "[故障停机]",
+                        Color32::from_rgb(0xb9, 0x1c, 0x1c),
+                        Color32::from_rgb(0xfe, 0xe2, 0xe2),
+                    );
+                } else if st.slot_kind == "output_ready" {
+                    draw_pill_tag(
+                        painter,
+                        xf,
+                        bx + bw * 0.5,
+                        by - 9.0,
+                        "[满槽 1/1]",
+                        Color32::from_rgb(0xb4, 0x53, 0x09),
+                        Color32::from_rgb(0xfe, 0xf3, 0xc7),
+                    );
+                } else if st.cleanliness_kind == "dirty" {
+                    draw_pill_tag(
+                        painter,
+                        xf,
+                        bx + bw * 0.5,
+                        by - 9.0,
+                        "[待清洁]",
+                        Color32::from_rgb(0x78, 0x35, 0x0f),
+                        Color32::from_rgb(0xfd, 0xe6, 0x8a),
+                    );
+                } else if st.cleanliness_kind == "waiting_tool_return" {
+                    draw_pill_tag(
+                        painter,
+                        xf,
+                        bx + bw * 0.5,
+                        by - 9.0,
+                        "归还清洁工具",
+                        Color32::from_rgb(0x92, 0x40, 0x0e),
+                        Color32::from_rgb(0xfe, 0xf3, 0xc7),
+                    );
                 }
             }
-            StationKind::ToolDock => {
-                let half = ((inner.width() - 8.0) * 0.5).max(4.0);
-                let b1 = Rect::from_min_size(
-                    inner.min + egui::vec2(2.0, 2.0),
-                    egui::vec2(half, (inner.height() - 4.0).max(4.0)),
-                );
-                let b2 = Rect::from_min_size(
-                    egui::pos2(inner.left() + half + 6.0, inner.top() + 2.0),
-                    egui::vec2(half, (inner.height() - 4.0).max(4.0)),
-                );
-                painter.rect_filled(b1, 2.0, Color32::from_rgb(30, 41, 59));
-                painter.rect_filled(b2, 2.0, Color32::from_rgb(30, 41, 59));
+        }
+    }
+
+    fn draw_alt_telemetry_overlay(
+        &self,
+        painter: &egui::Painter,
+        xf: CanvasXform,
+        view: &WorldView,
+    ) {
+        let mut st_center: HashMap<String, (f32, f32)> = HashMap::new();
+        for st in &view.stations {
+            if st.footprint.is_empty() {
+                continue;
             }
-            _ => {
-                painter.rect_filled(inner, 2.0, Color32::from_rgba_unmultiplied(15, 23, 42, 65));
+            let (min_x, max_x, min_y, max_y) = footprint_bounds(&st.footprint);
+            st_center.insert(
+                st.id.as_str().to_string(),
+                (
+                    ((min_x + max_x + 1) as f32) * 0.5 * TILE_PX,
+                    ((min_y + max_y + 1) as f32) * 0.5 * TILE_PX,
+                ),
+            );
+        }
+        let mut wk_center: HashMap<String, (f32, f32)> = HashMap::new();
+        for w in &view.workers {
+            wk_center.insert(
+                w.id.as_str().to_string(),
+                (
+                    (w.pos.x as f32) * TILE_PX + TILE_PX * 0.5,
+                    (w.pos.y as f32) * TILE_PX + TILE_PX * 0.5,
+                ),
+            );
+        }
+
+        if xf.zoom >= 0.45 {
+            for st in &view.stations {
+                let tag = match st.kind {
+                    StationKind::BufferPrep => Some("配液"),
+                    StationKind::Prep => Some("制备"),
+                    StationKind::Centrifuge => Some("离心"),
+                    StationKind::Chromatography => Some("层析"),
+                    StationKind::Tff => Some("超滤"),
+                    StationKind::Analytics => Some("分析"),
+                    _ => None,
+                };
+                if let (Some(lbl), Some(fp0)) = (tag, st.footprint.first()) {
+                    let tx = (fp0.x as f32) * TILE_PX + 24.0;
+                    let ty = (fp0.y as f32) * TILE_PX + 5.0;
+                    let tr = xf.rect(tx, ty, 32.0, 13.0);
+                    painter.rect_filled(tr, Rounding::same(xf.s(2.0)), hex_rgba(15, 23, 42, 199));
+                    painter.text(
+                        tr.center(),
+                        Align2::CENTER_CENTER,
+                        lbl,
+                        FontId::proportional((xf.s(8.5)).clamp(7.0, 13.0)),
+                        Color32::from_rgb(0xba, 0xe6, 0xfd),
+                    );
+                }
             }
         }
 
-        // Status corner badge
-        let dot_pos = egui::pos2(sr.left() + 7.0, sr.top() + 7.0);
-        painter.circle_filled(dot_pos, (3.8 * self.camera.zoom).max(2.2), status_col);
-    }
+        // Reservation Bezier arcs
+        for res in &view.reservations {
+            let Some(ref wid) = res.worker_id else {
+                continue;
+            };
+            if !matches!(
+                res.target_kind.as_str(),
+                "station_capacity" | "station_clean" | "shared_tool"
+            ) {
+                continue;
+            }
+            let Some(&(fx, fy)) = wk_center.get(wid.as_str()) else {
+                continue;
+            };
+            let to = st_center.get(&res.target_id).copied().or_else(|| {
+                if res.target_kind == "shared_tool" {
+                    view.tools
+                        .iter()
+                        .find(|t| t.id.as_str() == res.target_id)
+                        .and_then(|t| st_center.get(t.dock_station_id.as_str()).copied())
+                } else {
+                    None
+                }
+            });
+            let Some((tx, ty)) = to else {
+                continue;
+            };
+            let col = if matches!(res.target_kind.as_str(), "station_clean" | "shared_tool") {
+                hex_rgba(250, 204, 21, 145)
+            } else {
+                hex_rgba(56, 189, 248, 145)
+            };
+            draw_quadratic_curve(
+                painter,
+                xf.pt(fx, fy),
+                xf.pt((fx + tx) * 0.5, (fy + ty) * 0.5 - 22.0),
+                xf.pt(tx, ty),
+                Stroke::new(xf.s(1.6).max(1.0), col),
+            );
+        }
 
-    fn draw_alt_overlay(&self, painter: &egui::Painter, rect: Rect, view: &WorldView) {
-        for r in &view.reservations {
-            if let Some(wid) = &r.worker_id
-                && let (Some(w), Some(st)) = (
-                    view.workers.iter().find(|x| &x.id == wid),
-                    view.stations.iter().find(|s| s.id.as_str() == r.target_id),
-                )
-            {
-                let p0 = self.camera.world_to_screen(
-                    rect,
-                    (w.pos.x as f32 + 0.5) * TILE_PX,
-                    (w.pos.y as f32 + 0.5) * TILE_PX,
-                );
-                let p1 = self.camera.world_to_screen(
-                    rect,
-                    (st.entry_pos.x as f32 + 0.5) * TILE_PX,
-                    (st.entry_pos.y as f32 + 0.5) * TILE_PX,
-                );
-                painter.line_segment(
-                    [p0, p1],
-                    Stroke::new(1.5_f32, Color32::from_rgba_unmultiplied(56, 189, 248, 165)),
-                );
+        // Downstream backpressure arrows
+        for up in &view.stations {
+            if up.slot_kind != "output_ready" {
+                continue;
+            }
+            let next_kind = match up.kind {
+                StationKind::BufferPrep => Some(StationKind::Prep),
+                StationKind::Prep => Some(StationKind::Centrifuge),
+                StationKind::Centrifuge => Some(StationKind::Chromatography),
+                StationKind::Chromatography => Some(StationKind::Tff),
+                StationKind::Tff => Some(StationKind::Analytics),
+                _ => None,
+            };
+            let Some(nk) = next_kind else {
+                continue;
+            };
+            let downs: Vec<&StationView> = view.stations.iter().filter(|s| s.kind == nk).collect();
+            if downs.is_empty() {
+                continue;
+            }
+            let all_blocked = downs.iter().all(|d| {
+                d.availability != StationAvailability::Active
+                    || d.slot_kind != "empty"
+                    || d.cleanliness_kind != "clean"
+                    || d.faulted
+            });
+            if !all_blocked {
+                continue;
+            }
+            if let (Some(&(fx, fy)), Some(&(tx, ty))) = (
+                st_center.get(up.id.as_str()),
+                st_center.get(downs[0].id.as_str()),
+            ) {
+                draw_arrow(painter, xf, fx, fy, tx, ty, hex_rgba(245, 158, 11, 217));
             }
         }
     }
@@ -862,160 +1040,290 @@ impl LabCanvas {
         (w.pos.x as f32, w.pos.y as f32)
     }
 
+    fn worker_visual_px(&self, w: &WorkerView, display_time_ms: u64) -> (f32, f32) {
+        let (gx, gy) = self.worker_tile_pos(w, display_time_ms);
+        (gx * TILE_PX + TILE_PX * 0.5, gy * TILE_PX + TILE_PX * 0.5)
+    }
+
+    fn worker_facing(
+        &self,
+        w: &WorkerView,
+        station_map: &HashMap<&str, &StationView>,
+    ) -> Orientation {
+        if let Some(m) = &w.motion {
+            let dx = (m.to.x as i32) - (m.from.x as i32);
+            let dy = (m.to.y as i32) - (m.from.y as i32);
+            if dx.abs() >= dy.abs() && dx != 0 {
+                return if dx > 0 {
+                    Orientation::East
+                } else {
+                    Orientation::West
+                };
+            }
+            if dy != 0 {
+                return if dy > 0 {
+                    Orientation::South
+                } else {
+                    Orientation::North
+                };
+            }
+        }
+        if let Some(ref tid) = w.target_station_id
+            && let Some(st) = station_map.get(tid.as_str())
+            && !st.footprint.is_empty()
+        {
+            let (min_x, max_x, min_y, max_y) = footprint_bounds(&st.footprint);
+            let cx = ((min_x + max_x) as f32) * 0.5;
+            let cy = ((min_y + max_y) as f32) * 0.5;
+            let dx = cx - (w.pos.x as f32);
+            let dy = cy - (w.pos.y as f32);
+            if dy.abs() >= dx.abs() {
+                return if dy < 0.0 {
+                    Orientation::North
+                } else {
+                    Orientation::South
+                };
+            }
+            return if dx > 0.0 {
+                Orientation::East
+            } else {
+                Orientation::West
+            };
+        }
+        Orientation::South
+    }
+
+    fn draw_worker_paths(
+        &self,
+        painter: &egui::Painter,
+        xf: CanvasXform,
+        view: &WorldView,
+        selected: Option<&SelectedEntity>,
+        display_time_ms: u64,
+    ) {
+        for w in &view.workers {
+            let Some(m) = &w.motion else {
+                continue;
+            };
+            if m.path.len() < 2 {
+                continue;
+            }
+            let is_sel = selected == Some(&SelectedEntity::Worker(w.id.clone()));
+            if !self.alt_overlay && !is_sel {
+                continue;
+            }
+            let (cur_x, cur_y) = self.worker_visual_px(w, display_time_ms);
+            let mut pts = vec![xf.pt(cur_x, cur_y)];
+            for pt in m.path.iter().skip(m.path_index) {
+                pts.push(xf.pt(
+                    (pt.x as f32) * TILE_PX + TILE_PX * 0.5,
+                    (pt.y as f32) * TILE_PX + TILE_PX * 0.5,
+                ));
+            }
+            if pts.len() >= 2 {
+                draw_dashed_line(
+                    painter,
+                    &pts,
+                    Stroke::new(
+                        xf.s(if is_sel { 2.4 } else { 1.5 }).max(1.0),
+                        if is_sel {
+                            hex_rgba(250, 204, 21, 217)
+                        } else {
+                            hex_rgba(255, 255, 255, 115)
+                        },
+                    ),
+                    xf.s(5.0).max(2.5),
+                    xf.s(4.0).max(2.0),
+                );
+                if let Some(&goal) = pts.last() {
+                    painter.circle_filled(
+                        goal,
+                        xf.s(3.5),
+                        if is_sel {
+                            Color32::from_rgb(0xfa, 0xcc, 0x15)
+                        } else {
+                            Color32::from_rgb(0xe2, 0xe8, 0xf0)
+                        },
+                    );
+                }
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn draw_workers(
         &mut self,
         painter: &egui::Painter,
-        rect: Rect,
+        xf: CanvasXform,
+        view: &WorldView,
+        selected: Option<&SelectedEntity>,
+        display_time_ms: u64,
+        anim_phase: f32,
+        interactive: bool,
+    ) {
+        let station_map: HashMap<&str, &StationView> =
+            view.stations.iter().map(|s| (s.id.as_str(), s)).collect();
+        let mut seen: BTreeMap<(i32, i32), usize> = BTreeMap::new();
+
+        for w in &view.workers {
+            let (base_x, base_y) = self.worker_visual_px(w, display_time_ms);
+            let cell_key = (
+                (base_x / 10.0).round() as i32,
+                (base_y / 10.0).round() as i32,
+            );
+            let dup = *seen.get(&cell_key).unwrap_or(&0);
+            seen.insert(cell_key, dup + 1);
+            let cx = base_x + if dup.is_multiple_of(2) { 0.0 } else { 12.0 };
+            let cy = base_y + if dup > 1 { 10.0 } else { 0.0 };
+            let is_sel = selected == Some(&SelectedEntity::Worker(w.id.clone()));
+            let bob = if w.motion.is_some() {
+                ((display_time_ms as f32) / 90.0).sin() * 1.8
+            } else {
+                0.0
+            };
+            let facing = self.worker_facing(w, &station_map);
+
+            crate::sprites::draw_worker_pawn(
+                painter, xf, w, cx, cy, facing, is_sel, anim_phase, bob,
+            );
+
+            if interactive {
+                if w.attendance.as_deref() != Some("off_site") {
+                    self.hit_targets.push(HitTarget {
+                        entity: SelectedEntity::Worker(w.id.clone()),
+                        world_rect: Rect::from_center_size(
+                            egui::pos2(cx, cy),
+                            egui::vec2(28.0, 32.0),
+                        ),
+                        circle_radius: Some(16.0),
+                    });
+                }
+                if let Some(ref tid) = w.carried_tool {
+                    self.hit_targets.push(HitTarget {
+                        entity: SelectedEntity::Tool(tid.clone()),
+                        world_rect: Rect::from_min_size(
+                            egui::pos2(cx + 7.0, cy - 2.0),
+                            egui::vec2(12.0, 14.0),
+                        ),
+                        circle_radius: None,
+                    });
+                }
+            }
+        }
+    }
+
+    fn draw_samples_layer(
+        &mut self,
+        painter: &egui::Painter,
+        xf: CanvasXform,
         view: &WorldView,
         selected: Option<&SelectedEntity>,
         display_time_ms: u64,
         interactive: bool,
     ) {
-        for (idx, w) in view.workers.iter().enumerate() {
-            if w.attendance.as_deref() == Some("off_site") {
-                continue;
-            }
-            let (tx, ty) = self.worker_tile_pos(w, display_time_ms);
-            let same_tile_off = ((idx % 3) as f32 - 1.0) * 3.0;
-            let wx = tx * TILE_PX + TILE_PX * 0.5 + same_tile_off;
-            let wy = ty * TILE_PX + TILE_PX * 0.5;
+        let station_map: HashMap<&str, &StationView> =
+            view.stations.iter().map(|s| (s.id.as_str(), s)).collect();
+        let worker_map: HashMap<&str, &WorkerView> =
+            view.workers.iter().map(|w| (w.id.as_str(), w)).collect();
 
-            if interactive {
-                self.hit_targets.push(HitTarget {
-                    entity: SelectedEntity::Worker(w.id.clone()),
-                    world_rect: Rect::from_center_size(egui::pos2(wx, wy), egui::vec2(28.0, 28.0)),
-                    circle_radius: Some(15.0),
-                });
-            }
+        let mut stored_buckets: BTreeMap<String, Vec<&sim_core::view::SampleView>> =
+            BTreeMap::new();
+        let mut archived_buckets: BTreeMap<String, Vec<&sim_core::view::SampleView>> =
+            BTreeMap::new();
 
-            let sp = self.camera.world_to_screen(rect, wx, wy);
-            let r = (12.0 * self.camera.zoom).max(5.0);
-            let is_sel = selected == Some(&SelectedEntity::Worker(w.id.clone()));
-
-            // Selection ring
-            if is_sel {
-                painter.circle_stroke(
-                    sp,
-                    r + 4.0,
-                    Stroke::new(2.2_f32, Color32::from_rgb(250, 204, 21)),
-                );
-            }
-
-            // Lab coat body + head
-            painter.circle_filled(
-                sp + egui::vec2(0.0, r * 0.25),
-                r * 0.78,
-                if !w.active {
-                    Color32::from_rgb(148, 163, 184)
-                } else {
-                    Color32::from_rgb(241, 245, 249)
-                },
-            );
-            painter.circle_stroke(
-                sp + egui::vec2(0.0, r * 0.25),
-                r * 0.78,
-                Stroke::new(1.2_f32, Color32::from_rgb(30, 41, 59)),
-            );
-            painter.circle_filled(
-                sp - egui::vec2(0.0, r * 0.28),
-                r * 0.52,
-                Color32::from_rgb(253, 218, 185),
-            );
-            painter.circle_stroke(
-                sp - egui::vec2(0.0, r * 0.28),
-                r * 0.52,
-                Stroke::new(1.0_f32, Color32::from_rgb(51, 65, 85)),
-            );
-
-            if w.is_slacking {
-                painter.circle_filled(
-                    sp + egui::vec2(r * 0.85, -r * 0.85),
-                    (5.0 * self.camera.zoom).max(3.0),
-                    Color32::from_rgb(245, 158, 11),
-                );
-            }
-
-            if self.camera.zoom >= 0.45 {
-                let plate = Rect::from_center_size(
-                    sp + egui::vec2(0.0, r + 9.0 * self.camera.zoom),
-                    egui::vec2(
-                        38.0 * self.camera.zoom.clamp(0.75, 1.15),
-                        13.0 * self.camera.zoom.clamp(0.75, 1.05),
-                    ),
-                );
-                painter.rect_filled(plate, 2.0, Color32::from_rgba_unmultiplied(15, 20, 26, 220));
-                painter.text(
-                    plate.center(),
-                    Align2::CENTER_CENTER,
-                    &w.name_zh,
-                    FontId::proportional((9.5 * self.camera.zoom).clamp(7.5, 11.5)),
-                    Color32::from_rgb(248, 250, 252),
-                );
+        for smp in &view.samples {
+            let short_tag = smp.id.0.to_string();
+            let short_label = format!("S{short_tag}");
+            let is_sel = selected == Some(&SelectedEntity::Sample(smp.id));
+            match smp.location_kind.as_str() {
+                "stored" => {
+                    stored_buckets
+                        .entry(smp.holder_id.clone())
+                        .or_default()
+                        .push(smp);
+                }
+                "archived" => {
+                    archived_buckets
+                        .entry(smp.holder_id.clone())
+                        .or_default()
+                        .push(smp);
+                }
+                "on_station" => {
+                    if let Some(st) = station_map.get(smp.holder_id.as_str())
+                        && !st.footprint.is_empty()
+                    {
+                        let (_, max_x, min_y, _) = footprint_bounds(&st.footprint);
+                        let sx = ((max_x + 1) as f32) * TILE_PX - 14.0;
+                        let sy = (min_y as f32) * TILE_PX + 10.0;
+                        draw_sample_vial_badge(painter, xf, sx, sy, &short_label, is_sel, false);
+                        if interactive {
+                            self.hit_targets.push(HitTarget {
+                                entity: SelectedEntity::Sample(smp.id),
+                                world_rect: Rect::from_center_size(
+                                    egui::pos2(sx, sy),
+                                    egui::vec2(24.0, 24.0),
+                                ),
+                                circle_radius: Some(14.0),
+                            });
+                        }
+                    }
+                }
+                "carried" => {
+                    if let Some(w) = worker_map.get(smp.holder_id.as_str()) {
+                        let (wx, wy) = self.worker_visual_px(w, display_time_ms);
+                        let sx = wx + 13.0;
+                        let sy = wy - 10.0;
+                        draw_sample_vial_badge(painter, xf, sx, sy, &short_label, is_sel, false);
+                        if interactive {
+                            self.hit_targets.push(HitTarget {
+                                entity: SelectedEntity::Sample(smp.id),
+                                world_rect: Rect::from_center_size(
+                                    egui::pos2(sx, sy),
+                                    egui::vec2(24.0, 24.0),
+                                ),
+                                circle_radius: Some(14.0),
+                            });
+                        }
+                    }
+                }
+                _ => {}
             }
         }
-    }
 
-    fn draw_samples(
-        &mut self,
-        painter: &egui::Painter,
-        rect: Rect,
-        view: &WorldView,
-        selected: Option<&SelectedEntity>,
-        interactive: bool,
-    ) {
-        for smp in &view.samples {
-            if smp.location_kind != "on_station" {
+        for (st_id, list) in stored_buckets.into_iter().chain(archived_buckets) {
+            let Some(st) = station_map.get(st_id.as_str()) else {
+                continue;
+            };
+            if st.footprint.is_empty() {
                 continue;
             }
-            if let Some(st) = view
-                .stations
-                .iter()
-                .find(|s| s.id.as_str() == smp.holder_id)
-            {
-                let wx = (st.entry_pos.x as f32) * TILE_PX + TILE_PX * 0.72;
-                let wy = (st.entry_pos.y as f32) * TILE_PX + TILE_PX * 0.28;
+            let (min_x, _, _, max_y) = footprint_bounds(&st.footprint);
+            for (idx, smp) in list.into_iter().take(8).enumerate() {
+                let sx = (min_x as f32) * TILE_PX + 10.0 + (idx as f32) * 18.0;
+                let sy = ((max_y + 1) as f32) * TILE_PX + 2.0;
+                let is_sel = selected == Some(&SelectedEntity::Sample(smp.id));
+                let short_label = format!("S{}", smp.id.0);
+                draw_sample_vial_badge(painter, xf, sx, sy, &short_label, is_sel, true);
                 if interactive {
                     self.hit_targets.push(HitTarget {
                         entity: SelectedEntity::Sample(smp.id),
                         world_rect: Rect::from_center_size(
-                            egui::pos2(wx, wy),
+                            egui::pos2(sx, sy),
                             egui::vec2(18.0, 18.0),
                         ),
                         circle_radius: Some(10.0),
                     });
                 }
-                let sp = self.camera.world_to_screen(rect, wx, wy);
-                let is_sel = selected == Some(&SelectedEntity::Sample(smp.id));
-                let r = (6.0 * self.camera.zoom).max(3.5);
-                painter.circle_filled(sp, r, Color32::from_rgb(56, 189, 248));
-                painter.circle_stroke(
-                    sp,
-                    r,
-                    Stroke::new(
-                        if is_sel { 2.0_f32 } else { 1.0_f32 },
-                        if is_sel {
-                            Color32::from_rgb(250, 204, 21)
-                        } else {
-                            Color32::from_rgb(12, 74, 110)
-                        },
-                    ),
-                );
             }
         }
     }
 
-    fn draw_architect_ghost(
-        &self,
-        painter: &egui::Painter,
-        rect: Rect,
-        view: &WorldView,
-        tool: BlueprintTool,
-    ) {
-        let Some(hover) = self.hover_tile else {
+    fn draw_architect_ghost(&self, painter: &egui::Painter, xf: CanvasXform, view: &WorldView) {
+        let (Some(tool), Some(hover)) = (self.active_tool, self.hover_tile) else {
             return;
         };
         match tool {
-            BlueprintTool::Tile(_, _) => {
+            BlueprintTool::Tile(..) => {
                 let start = self.drag_start_tile.unwrap_or(hover);
                 let x0 = start.x.min(hover.x);
                 let x1 = start.x.max(hover.x);
@@ -1023,18 +1331,13 @@ impl LabCanvas {
                 let y1 = start.y.max(hover.y);
                 for y in y0..=y1 {
                     for x in x0..=x1 {
-                        let tr = self.camera.rect_world_to_screen(
-                            rect,
+                        let tr = xf.rect(
                             (x as f32) * TILE_PX + 1.0,
                             (y as f32) * TILE_PX + 1.0,
                             TILE_PX - 2.0,
                             TILE_PX - 2.0,
                         );
-                        painter.rect_filled(
-                            tr,
-                            0.0,
-                            Color32::from_rgba_unmultiplied(74, 222, 128, 70),
-                        );
+                        painter.rect_filled(tr, 0.0, hex_rgba(74, 222, 128, 70));
                         painter.rect_stroke(
                             tr,
                             0.0,
@@ -1052,13 +1355,12 @@ impl LabCanvas {
                     Color32::from_rgb(248, 113, 113)
                 };
                 let fill = if ok {
-                    Color32::from_rgba_unmultiplied(74, 222, 128, 70)
+                    hex_rgba(74, 222, 128, 70)
                 } else {
-                    Color32::from_rgba_unmultiplied(248, 113, 113, 85)
+                    hex_rgba(248, 113, 113, 85)
                 };
                 for p in fp {
-                    let tr = self.camera.rect_world_to_screen(
-                        rect,
+                    let tr = xf.rect(
                         (p.x as f32) * TILE_PX + 2.0,
                         (p.y as f32) * TILE_PX + 2.0,
                         TILE_PX - 4.0,
@@ -1067,31 +1369,32 @@ impl LabCanvas {
                     painter.rect_filled(tr, 1.0, fill);
                     painter.rect_stroke(tr, 1.0, Stroke::new(1.5_f32, stroke));
                 }
-                let es = self.camera.world_to_screen(
-                    rect,
-                    (ep.x as f32) * TILE_PX + TILE_PX * 0.5,
-                    (ep.y as f32) * TILE_PX + TILE_PX * 0.5,
-                );
+                let ex = (ep.x as f32) * TILE_PX + TILE_PX * 0.5;
+                let ey = (ep.y as f32) * TILE_PX + TILE_PX * 0.5;
                 painter.circle_stroke(
-                    es,
-                    (10.0 * self.camera.zoom).max(5.0),
+                    xf.pt(ex, ey),
+                    xf.s(11.0).max(5.0),
                     Stroke::new(2.0_f32, Color32::WHITE),
                 );
-                painter.text(
-                    es - egui::vec2(0.0, 16.0),
-                    Align2::CENTER_BOTTOM,
-                    format!("{label} · {}", orientation_label_zh(self.orientation)),
-                    FontId::proportional(11.0),
-                    stroke,
+                draw_nameplate(
+                    painter,
+                    xf,
+                    ex,
+                    ey - 18.0,
+                    &format!("{label} · {} [R]", orientation_label_zh(self.orientation)),
+                    if ok {
+                        Color32::from_rgb(0x14, 0x53, 0x2d)
+                    } else {
+                        Color32::from_rgb(0x7f, 0x1d, 0x1d)
+                    },
                 );
             }
             BlueprintTool::Demolish => {
-                let tr = self.camera.rect_world_to_screen(
-                    rect,
-                    (hover.x as f32) * TILE_PX + 2.0,
-                    (hover.y as f32) * TILE_PX + 2.0,
-                    TILE_PX - 4.0,
-                    TILE_PX - 4.0,
+                let tr = xf.rect(
+                    (hover.x as f32) * TILE_PX + 3.0,
+                    (hover.y as f32) * TILE_PX + 3.0,
+                    TILE_PX - 6.0,
+                    TILE_PX - 6.0,
                 );
                 painter.rect_stroke(
                     tr,
@@ -1102,72 +1405,170 @@ impl LabCanvas {
         }
     }
 
+    fn draw_hover_bracket(&self, painter: &egui::Painter, xf: CanvasXform) {
+        let Some(ent) = &self.hover_entity else {
+            return;
+        };
+        let Some(target) = self.hit_targets.iter().find(|t| &t.entity == ent) else {
+            return;
+        };
+        let (x, y, w, h) = if let Some(r) = target.circle_radius {
+            let c = target.world_rect.center();
+            (c.x - r, c.y - r, r * 2.0, r * 2.0)
+        } else {
+            (
+                target.world_rect.left(),
+                target.world_rect.top(),
+                target.world_rect.width(),
+                target.world_rect.height(),
+            )
+        };
+        let seg = w.min(h).mul_add(0.28, 0.0).min(8.0);
+        let st = Stroke::new(xf.s(1.8).max(1.2), hex_rgba(248, 250, 252, 217));
+        // 4 corner brackets
+        painter.line_segment([xf.pt(x, y + seg), xf.pt(x, y)], st);
+        painter.line_segment([xf.pt(x, y), xf.pt(x + seg, y)], st);
+        painter.line_segment([xf.pt(x + w - seg, y), xf.pt(x + w, y)], st);
+        painter.line_segment([xf.pt(x + w, y), xf.pt(x + w, y + seg)], st);
+        painter.line_segment([xf.pt(x + w, y + h - seg), xf.pt(x + w, y + h)], st);
+        painter.line_segment([xf.pt(x + w - seg, y + h), xf.pt(x + w, y + h)], st);
+        painter.line_segment([xf.pt(x, y + h - seg), xf.pt(x, y + h)], st);
+        painter.line_segment([xf.pt(x, y + h), xf.pt(x + seg, y + h)], st);
+    }
+
     fn draw_diagnostics(
         &self,
         painter: &egui::Painter,
-        rect: Rect,
+        xf: CanvasXform,
         diagnostics: &[ScenarioDiagnostic],
     ) {
         for d in diagnostics {
             if let Some(p) = d.pos {
-                let tr = self.camera.rect_world_to_screen(
-                    rect,
-                    (p.x as f32) * TILE_PX + 2.0,
-                    (p.y as f32) * TILE_PX + 2.0,
-                    TILE_PX - 4.0,
-                    TILE_PX - 4.0,
-                );
-                painter.rect_filled(tr, 1.0, Color32::from_rgba_unmultiplied(239, 68, 68, 60));
+                let x = (p.x as f32) * TILE_PX;
+                let y = (p.y as f32) * TILE_PX;
+                let tr = xf.rect(x + 2.0, y + 2.0, TILE_PX - 4.0, TILE_PX - 4.0);
+                painter.rect_filled(tr, 1.0, hex_rgba(239, 68, 68, 56));
                 painter.rect_stroke(
                     tr,
                     1.0,
-                    Stroke::new(2.2_f32, Color32::from_rgb(239, 68, 68)),
+                    Stroke::new(2.2_f32, Color32::from_rgb(0xef, 0x44, 0x44)),
+                );
+                let st = Stroke::new(2.0_f32, Color32::from_rgb(0xef, 0x44, 0x44));
+                painter.line_segment(
+                    [
+                        xf.pt(x + 8.0, y + 8.0),
+                        xf.pt(x + TILE_PX - 8.0, y + TILE_PX - 8.0),
+                    ],
+                    st,
+                );
+                painter.line_segment(
+                    [
+                        xf.pt(x + TILE_PX - 8.0, y + 8.0),
+                        xf.pt(x + 8.0, y + TILE_PX - 8.0),
+                    ],
+                    st,
                 );
             }
         }
     }
 
-    fn draw_room_stats_overlay(&self, painter: &egui::Painter, rect: Rect, view: &WorldView) {
-        for r in &view.map.rooms {
-            if r.room_id == "corridor" {
-                continue;
+    fn draw_day_night_lighting(
+        &self,
+        painter: &egui::Painter,
+        rect: Rect,
+        xf: CanvasXform,
+        view: &WorldView,
+        display_time_ms: u64,
+    ) {
+        let Some(cal) = &view.calendar else {
+            return;
+        };
+        if cal.ambient_light_permille >= 980 {
+            return;
+        }
+        let darkness =
+            ((((1000 - cal.ambient_light_permille) as f32) / 1000.0) * 0.45).clamp(0.0, 0.35);
+        if darkness <= 0.02 {
+            return;
+        }
+        let active_worker_pts: Vec<(f32, f32)> = view
+            .workers
+            .iter()
+            .filter(|w| w.attendance.as_deref() != Some("off_site"))
+            .map(|w| self.worker_tile_pos(w, display_time_ms))
+            .collect();
+
+        // Dim outdoor tiles + unlit rooms softly while preserving interior readability
+        painter.rect_filled(rect, 0.0, hex_rgba(9, 17, 34, (darkness * 140.0) as u8));
+        for room in &view.map.rooms {
+            let has_worker = active_worker_pts.iter().any(|(wx, wy)| {
+                let tx = wx.floor() as i32;
+                let ty = wy.floor() as i32;
+                tx >= room.x as i32
+                    && tx < (room.x + room.width) as i32
+                    && ty >= room.y as i32
+                    && ty < (room.y + room.height) as i32
+            });
+            let has_machine = view.stations.iter().any(|st| {
+                st.room_id.as_deref() == Some(room.room_id.as_str())
+                    && (matches!(st.slot_kind.as_str(), "auto_running" | "manual_loading")
+                        || matches!(
+                            st.kind,
+                            StationKind::Timeclock | StationKind::Storage | StationKind::Archive
+                        ))
+            });
+            if has_worker || has_machine {
+                painter.rect_filled(
+                    xf.rect(
+                        (room.x as f32) * TILE_PX,
+                        (room.y as f32) * TILE_PX,
+                        (room.width as f32) * TILE_PX,
+                        (room.height as f32) * TILE_PX,
+                    ),
+                    0.0,
+                    hex_rgba(255, 248, 220, 14),
+                );
             }
-            let center = self.camera.world_to_screen(
-                rect,
-                ((r.x as f32) + (r.width as f32) * 0.5) * TILE_PX,
-                (r.y as f32) * TILE_PX + 28.0,
-            );
-            let score = r.cleanliness_score.unwrap_or(0);
-            let mult = (r.work_speed_permille.unwrap_or(1000) as f32) / 1000.0;
-            let text = format!("{} · 洁净 {:+} · 工速 ×{:.2}", r.name_zh, score, mult);
-            let pill = Rect::from_center_size(
-                center,
-                egui::vec2((text.chars().count() as f32) * 8.5 + 14.0, 18.0),
-            );
-            painter.rect_filled(pill, 2.0, Color32::from_rgba_unmultiplied(15, 23, 42, 225));
-            painter.rect_stroke(
-                pill,
-                2.0,
-                Stroke::new(
-                    1.0_f32,
-                    if mult >= 1.04 {
-                        Color32::from_rgb(74, 222, 128)
-                    } else if mult < 1.0 {
-                        Color32::from_rgb(248, 113, 113)
-                    } else {
-                        Color32::from_rgb(148, 163, 184)
-                    },
-                ),
-            );
-            painter.text(
-                pill.center(),
-                Align2::CENTER_CENTER,
-                &text,
-                FontId::proportional(10.5),
-                Color32::from_rgb(226, 232, 240),
-            );
         }
     }
+
+    fn draw_room_stats_overlay(&self, painter: &egui::Painter, xf: CanvasXform, view: &WorldView) {
+        for r in &view.map.rooms {
+            if r.cleanliness_score.is_none() && r.room_id == "corridor" {
+                continue;
+            }
+            let Some(score) = r.cleanliness_score else {
+                continue;
+            };
+            let cx = ((r.x as f32) + (r.width as f32) * 0.5) * TILE_PX;
+            let cy = ((r.y as f32) + 0.7) * TILE_PX;
+            let mult_pm = r.work_speed_permille.unwrap_or(1000);
+            let mult = (mult_pm as f32) / 1000.0;
+            let text = format!("{} · 洁净 {:+} · 工速 ×{:.2}", r.name_zh, score, mult);
+            let bg = if mult_pm < 1000 {
+                hex_rgba(127, 29, 29, 230)
+            } else if mult_pm > 1000 {
+                hex_rgba(20, 83, 45, 224)
+            } else {
+                hex_rgba(30, 41, 59, 217)
+            };
+            draw_nameplate(painter, xf, cx, cy, &text, bg);
+        }
+    }
+}
+
+fn footprint_bounds(footprint: &[GridPos]) -> (u16, u16, u16, u16) {
+    let mut min_x = footprint[0].x;
+    let mut max_x = min_x;
+    let mut min_y = footprint[0].y;
+    let mut max_y = min_y;
+    for p in footprint {
+        min_x = min_x.min(p.x);
+        max_x = max_x.max(p.x);
+        min_y = min_y.min(p.y);
+        max_y = max_y.max(p.y);
+    }
+    (min_x, max_x, min_y, max_y)
 }
 
 pub fn draw_minimap_preview(
@@ -1184,62 +1585,5 @@ pub fn draw_minimap_preview(
     canvas
         .camera
         .center_map(rect, view.map.width, view.map.height);
-    canvas.render(ui, rect, view, None, 0, diagnostics, false);
-}
-
-pub fn draw_worker_portrait(
-    painter: &egui::Painter,
-    rect: Rect,
-    name: &str,
-    active: bool,
-    slacking: bool,
-) {
-    let p = painter.with_clip_rect(rect);
-    p.rect_filled(rect, 1.0, Color32::from_rgb(17, 23, 30));
-    let mut hash: usize = 0;
-    for b in name.as_bytes() {
-        hash = hash.wrapping_mul(31).wrapping_add(*b as usize);
-    }
-    let hair_cols = [
-        Color32::from_rgb(38, 32, 28),
-        Color32::from_rgb(64, 48, 36),
-        Color32::from_rgb(55, 65, 81),
-        Color32::from_rgb(92, 56, 38),
-    ];
-    let c = rect.center();
-    let rad = rect.width().min(rect.height()) * 0.27;
-    // Lab coat shoulders (clipped strictly inside rect)
-    p.circle_filled(
-        egui::pos2(c.x, rect.bottom() + rad * 0.35),
-        rad * 1.35,
-        if active {
-            Color32::from_rgb(226, 232, 240)
-        } else {
-            Color32::from_rgb(100, 116, 139)
-        },
-    );
-    // Head
-    p.circle_filled(
-        c - egui::vec2(0.0, rect.height() * 0.08),
-        rad,
-        Color32::from_rgb(253, 218, 185),
-    );
-    // Hair cap
-    p.rect_filled(
-        Rect::from_center_size(
-            c - egui::vec2(0.0, rect.height() * 0.24),
-            egui::vec2(rad * 1.9, rad * 0.8),
-        ),
-        3.0,
-        hair_cols[hash % hair_cols.len()],
-    );
-    if slacking {
-        p.text(
-            egui::pos2(rect.right() - 3.0, rect.top() + 2.0),
-            Align2::RIGHT_TOP,
-            "摸",
-            FontId::proportional(10.0),
-            Color32::from_rgb(251, 191, 36),
-        );
-    }
+    canvas.render(ui, rect, view, None, 0, 0.0, diagnostics, false);
 }

@@ -4,7 +4,9 @@ mod assets;
 mod blueprint;
 mod canvas;
 mod hud;
+mod lab_props;
 mod replay;
+mod sprites;
 mod theme;
 mod wizard;
 
@@ -697,6 +699,11 @@ impl eframe::App for PdLabApp {
                             active_view.map.width,
                             active_view.map.height,
                         );
+                        self.canvas.hover_entity = if painting {
+                            None
+                        } else {
+                            self.canvas.hit_test(rect, ptr)
+                        };
                     }
                     let scroll = ctx.input(|i| i.raw_scroll_delta.y);
                     if scroll.abs() > 0.1 {
@@ -704,6 +711,9 @@ impl eframe::App for PdLabApp {
                         let anchor = ctx.input(|i| i.pointer.hover_pos());
                         self.canvas.camera.zoom_by(rect, factor, anchor);
                     }
+                } else {
+                    self.canvas.hover_tile = None;
+                    self.canvas.hover_entity = None;
                 }
 
                 if resp.secondary_clicked() {
@@ -827,12 +837,18 @@ impl eframe::App for PdLabApp {
                 }
 
                 let display_ms = active_view.now_ms.0 + (self.pending_sim_ms as u64);
+                let anim_phase = if self.smoke.is_some() {
+                    1.25_f32
+                } else {
+                    now_sec as f32
+                };
                 self.canvas.render(
                     ui,
                     rect,
                     &active_view,
                     active_selected.as_ref(),
                     display_ms,
+                    anim_phase,
                     &diags,
                     true,
                 );
