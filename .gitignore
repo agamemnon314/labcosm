@@ -1,0 +1,10 @@
+target/
+node_modules/
+dist/
+web/pkg/
+.env
+.env.*
+!.env.example
+*.local
+.DS_Store
+Thumbs.db
