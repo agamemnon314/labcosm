@@ -1,9 +1,9 @@
 use crate::assets::{
     ALL_WORK_CATS, BUILTIN_SCENARIOS, create_random_worker, format_assignment_label_zh,
-    format_duration_human_zh, format_sim_clock, orientation_label_zh, pick_open_json_file,
-    pick_save_json_file, priority_label_zh,
+    format_duration_human_zh, format_sim_clock, orientation_label_zh, priority_label_zh,
 };
 use crate::canvas::{BlueprintTool, LabCanvas, SelectedEntity, draw_worker_portrait};
+use crate::platform::can_quit_app;
 use crate::replay::AgentReplayController;
 use crate::sprites::{MiniIconKind, draw_mini_icon};
 use crate::theme::{
@@ -14,7 +14,7 @@ use crate::theme::{
 };
 use eframe::egui::{self, Align2, Area, Color32, Id, Order, Stroke};
 use sim_core::commands::Command;
-use sim_core::ids::{MaterialId, RecipeId, StationId, WorkerId};
+use sim_core::ids::WorkerId;
 use sim_core::jobs::OrderPriority;
 use sim_core::policy::{
     AutoRestockRule, BacklogStandbyRule, DirtyCleaningBoostRule, StandingPolicySet,
@@ -2036,18 +2036,10 @@ impl HudState {
                             });
 
                         ui.add_space(8.0);
-                        if danger_button(ui, "退出桌面程序").clicked() {
+                        if can_quit_app() && danger_button(ui, "退出桌面程序").clicked() {
                             *act = HudAction::QuitApp;
                         }
                     });
             });
     }
-}
-
-#[allow(dead_code)]
-fn _unused_imports_guard(_m: &MaterialId, _r: &RecipeId, _s: &StationId) {
-    let _ = (
-        pick_open_json_file as fn() -> _,
-        pick_save_json_file as fn(&str) -> _,
-    );
 }

@@ -17,7 +17,8 @@ const MIME = {
   ".js": "application/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".wasm": "application/wasm",
-  ".json": "application/json; charset=utf-8"
+  ".json": "application/json; charset=utf-8",
+  ".ttf": "font/ttf"
 };
 
 const server = http.createServer((req, res) => {
@@ -39,17 +40,22 @@ const addr = server.address();
 const baseUrl = `http://127.0.0.1:${addr.port}`;
 
 try {
-  // 1. Verify static bundle HTTP serving & MIME types (including application/wasm)
+  // 1. Verify static bundle HTTP serving & MIME types (including application/wasm & WebGL2 host)
   const checks = [
     ["/", "text/html"],
     ["/src/main.js", "application/javascript"],
     ["/src/styles.css", "text/css"],
     ["/pkg/sim_wasm.js", "application/javascript"],
     ["/pkg/sim_wasm_bg.wasm", "application/wasm"],
+    ["/pkg_app/sim_app.js", "application/javascript"],
+    ["/pkg_app/sim_app_bg.wasm", "application/wasm"],
     ["/scenarios/pd_campus_v3.json", "application/json"],
     ["/scenarios/pd_baseline.json", "application/json"],
     ["/scenarios/blocked_analysis.json", "application/json"]
   ];
+  if (fs.existsSync(path.join(distDir, "fonts", "cjk-ui.ttf"))) {
+    checks.push(["/fonts/cjk-ui.ttf", "font/ttf"]);
+  }
 
   for (const [p, expectedMime] of checks) {
     const r = await fetch(`${baseUrl}${p}`);
@@ -58,9 +64,12 @@ try {
     assert.ok(ct.includes(expectedMime), `GET ${p} content-type ${ct} missing ${expectedMime}`);
   }
 
-  // 2. Verify offline self-containment (no remote CDN URLs in dist HTML/CSS/JS)
+  // 2. Verify offline self-containment & thin host invariant (no remote CDN URLs, no legacy <select> UI)
   const html = fs.readFileSync(path.join(distDir, "index.html"), "utf8");
   assert.ok(!/https?:\/\//i.test(html), "dist/index.html must not contain remote URLs");
+  assert.ok(!/<select[\s>]/i.test(html), "dist/index.html must not contain duplicate HTML <select> controls");
+  const mainJs = fs.readFileSync(path.join(distDir, "src", "main.js"), "utf8");
+  assert.ok(!/https?:\/\//i.test(mainJs), "dist/src/main.js must not contain remote URLs");
 
   // 3. Execute Section 12.1 4-step workflow via compiled dist/src/world-client.js + dist/pkg/sim_wasm.js
   const initMod = await import(new URL("../dist/pkg/sim_wasm.js", import.meta.url).href);

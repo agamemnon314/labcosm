@@ -2,6 +2,7 @@ target/
 node_modules/
 dist/
 web/pkg/
+web/pkg_app/
 artifacts/
 /pd-world.exe
 /saved_scenarios/

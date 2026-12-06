@@ -34,21 +34,18 @@
 | T26 | `Scenario::validate_report` 静态诊断与 `God Mode` 扩建导出再加载（`export_as_scenario`）哈希闭环 | `crates/sim-core/tests/acceptance_v04_t24_t27.rs::t26_scenario_validation_report_and_god_mode_export_loop` | **通过** |
 | T27 | 外部 AI 智能体会话回放（`agent_campus_v3_demo.json`，8/8 完工且 `tainted=false`）在 CLI 与 WASM 间哈希完全一致 | `scripts/demo-heuristic-agent.mjs` + `web/tests/wasm-parity.test.mjs` | **通过** |
 
-## 2. 最新全量构建与浏览器走查实测记录 (v0.4)
+## 2. 最新全量构建与双端同源实机走查记录 (v0.4 统一跨平台客户端)
 
-1. **Rust 内核与纯原生桌面端静态与单元测试**：
+1. **Rust 内核与统一客户端静态与单元测试（原生 + `wasm32`）**：
    - `cargo fmt --all -- --check`：通过（退出码 0）
    - `cargo clippy --workspace --all-targets --locked -- -D warnings`：通过（0 警告）
-   - `cargo test --workspace --locked`：通过，共 28/28（`sim-core` 单元测试 2/2 + `acceptance_t01_t19` 17/17 + `acceptance_v03_t21_t23` 3/3 + `acceptance_v04_t24_t27` 3/3 + `sim-desktop` 单元测试 3/3）
-   - `cargo build --release -p sim-desktop --bin pd-world --locked` + `pd-world.exe --smoke-screenshot`：通过（退出码 0），实机 OpenGL 渲染输出玩法主界面、三步立项向导与全屏实景 `蓝图测绘模式` 三张截图并完成视觉检查。
+   - `cargo clippy -p sim-app --lib --target wasm32-unknown-unknown --locked -- -D warnings`：通过（0 警告）
+   - `cargo test --workspace --locked`：通过，共 28/28（`sim-core` 单元测试 2/2 + `acceptance_t01_t19` 17/17 + `acceptance_v03_t21_t23` 3/3 + `acceptance_v04_t24_t27` 3/3 + `sim-app` 单元测试 3/3）
+   - `cargo build --release -p sim-app --bin pd-world --locked` + `pd-world.exe --smoke-screenshot`：通过（退出码 0），实机 OpenGL 渲染输出玩法主界面、三步立项向导与全屏实景 `蓝图测绘模式` 并完成视觉检查。
 2. **AI Agent JSON-Lines 会话与 WASM / E2E 对齐**：
-   - `node scripts/demo-heuristic-agent.mjs`：通过，`pd_campus_v3` 完成 `8/8` 委托且 `tainted=false`（`t=2280000ms`，`sim-cli replay` 校验一致）
-   - `npm --prefix web run check`、`npm --prefix web run build`：退出码 0
+   - `npm --prefix web run build:wasm`：同时编译产出 `web/pkg/sim_wasm.*` 与 `web/pkg_app/sim_app.*`，退出码 0
+   - `npm --prefix web run check`、`npm --prefix web run build`：退出码 0（随包打包 `cjk-ui.ttf`）
    - `npm --prefix web test`：5/5 通过（含 `T27` `pd_campus_v3` `agent_campus_v3_demo.json` CLI vs `sim-wasm` 哈希一致）
-   - `npm --prefix web run test:e2e`：通过
-   - 全前端代码（`web/index.html` + `web/src/*`，共 15 文件）：`0` 个 `<select>`、`0` 个 emoji、`0` 个外部静态资源 URL
-3. **真实浏览器实机走查（`http://127.0.0.1:8000/`，`1440×900`，`BROWSER_HOST_FACTS` 已核实）**：
-   - 纯净运营模式检查：默认隐藏 `[data-drawer="architect"]` 与 `#god-mode-banner`；选中配液柜后检查器不渲染作弊按钮；`策略 Policies` 抽屉支持单行开关/编辑阈值与保存生效（`0` 报错）。
-   - `剧本工坊 Scenario Studio`：6 页签（`1.基础历法`..`6.委托事件`）+ 交互地图画布 + 实时诊断 `校验通过 · 可直接开局` 完整渲染（`0` `<select>`）。
-   - `God Mode` 切换与恢复：切换开启显示 `#god-mode-banner`、解锁 `[GOD] 建造 Architect` 与 `[GOD] 现场增派研究员`（人数 `5 → 6`）及 `[GOD]` 设备作弊 Gizmos；点击 `退出上帝模式` 恢复隐藏。
-   - `观战 AI 运营回放`：载入 `agent_campus_v3_demo.json` 以 `10×` 推进至 `3/5` 策略动作，正确拦截日志中的越权作弊试探，`#god-mode-banner` 保持隐藏且 `Agent Scorecard` 显示 `纯净运营模式 (Pure Policy · 人机同权基准)`。
+   - `npm --prefix web run test:e2e`：通过（校验 `/pkg_app/sim_app.js`、`/pkg_app/sim_app_bg.wasm`、`/fonts/cjk-ui.ttf`、零 `<select>`、零外部 URL，并跑通 4 步 `WorldClient` E2E）
+3. **真实浏览器 WebGL2 实机走查（`http://127.0.0.1:8000/?v=unified_rust`，`BROWSER_HOST_FACTS` 已核实）**：
+   - 页面正常加载 `/pkg_app/sim_app_bg.wasm` 与 `/fonts/cjk-ui.ttf`，`<canvas id="pd-canvas">` 可见且渲染与原生 OpenGL `pd-world.exe` 完全同源一致的洁净室实验室、`BSC-II`/设备矢量图、小人与头像、`Policies` 抽屉与中文排版；`#wasm-fatal-overlay` 保持隐藏，0 控制台/页面报错。

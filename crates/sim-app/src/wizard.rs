@@ -1,12 +1,14 @@
 use crate::assets::{
     ALL_WORK_CATS, BUILTIN_SCENARIOS, CustomScenarioEntry, PolicyPresetMode, STORYTELLERS,
     StorytellerPresetId, apply_storyteller_preset, build_preview_world_view, build_shift_hours,
-    build_standing_policies_for_mode, create_random_worker, delete_custom_scenario,
-    group_orders_into_batches, incident_summary_zh, load_custom_scenarios,
-    materialize_order_batches, pick_open_json_file, pick_save_json_file, priority_label_zh,
-    random_researcher_name, save_custom_scenario,
+    build_standing_policies_for_mode, create_random_worker, group_orders_into_batches,
+    incident_summary_zh, materialize_order_batches, priority_label_zh, random_researcher_name,
 };
 use crate::canvas::{draw_minimap_preview, draw_worker_portrait};
+use crate::platform::{
+    ImportKind, delete_custom_scenario, load_custom_scenarios, save_custom_scenario,
+    save_json_dialog, trigger_open_json_dialog,
+};
 use crate::theme::{
     AMBER, AMBER_BRIGHT, AMBER_DARK_BG, DANGER_RED, DANGER_RED_BG, INFO_BLUE, OK_GREEN,
     OK_GREEN_BG, SLATE_BORDER, SLATE_INPUT, TEXT_MUTED, TEXT_PRIMARY, WARN_YELLOW, WARN_YELLOW_BG,
@@ -143,6 +145,17 @@ impl SetupWizardState {
             self.report = d.validate_report();
             self.preview_view = Some(build_preview_world_view(d));
         }
+    }
+
+    pub fn apply_imported_scenario(&mut self, loaded: Scenario) -> String {
+        self.active_source_id = loaded.scenario_id.clone();
+        let title = loaded.name_zh.clone();
+        self.draft = Some(loaded);
+        self.selected_stage_idx = 0;
+        self.selected_worker_idx = 0;
+        self.open = true;
+        self.recompute();
+        title
     }
 
     pub fn draw(&mut self, ctx: &egui::Context) -> WizardAction {
@@ -325,46 +338,22 @@ impl SetupWizardState {
                                 );
                             }
 
-                            if ui.button("导入剧本文件").clicked()
-                                && let Some(path) = pick_open_json_file()
-                            {
-                                match std::fs::read_to_string(&path)
-                                    .map_err(|e| e.to_string())
-                                    .and_then(|s| {
-                                        serde_json::from_str::<Scenario>(&s)
-                                            .map_err(|e| e.to_string())
-                                    }) {
-                                    Ok(loaded) => {
-                                        self.active_source_id = loaded.scenario_id.clone();
-                                        let title = loaded.name_zh.clone();
-                                        d = loaded;
-                                        need_recompute = true;
-                                        action = WizardAction::Notify(
-                                            format!("已导入剧本文件「{title}」"),
-                                            false,
-                                        );
-                                    }
-                                    Err(err) => {
-                                        action =
-                                            WizardAction::Notify(format!("导入失败：{err}"), true);
-                                    }
-                                }
+                            if ui.button("导入剧本文件").clicked() {
+                                trigger_open_json_dialog(ctx, ImportKind::WizardScenario);
                             }
-                            if ui.button("导出剧本文件").clicked()
-                                && let Some(path) =
-                                    pick_save_json_file(&format!("{}.scenario.json", d.scenario_id))
-                            {
+                            if ui.button("导出剧本文件").clicked() {
+                                let name = format!("{}.scenario.json", d.scenario_id);
                                 match serde_json::to_string_pretty(&d)
                                     .map_err(|e| e.to_string())
-                                    .and_then(|s| {
-                                        std::fs::write(&path, s).map_err(|e| e.to_string())
-                                    }) {
-                                    Ok(()) => {
+                                    .and_then(|s| save_json_dialog(&name, &s))
+                                {
+                                    Ok(Some(dest)) => {
                                         action = WizardAction::Notify(
-                                            format!("已导出剧本至 {}", path.display()),
+                                            format!("已导出剧本至 {dest}"),
                                             false,
                                         );
                                     }
+                                    Ok(None) => {}
                                     Err(err) => {
                                         action =
                                             WizardAction::Notify(format!("导出失败：{err}"), true);

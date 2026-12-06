@@ -4,7 +4,7 @@ members = [
   "crates/sim-core",
   "crates/sim-cli",
   "crates/sim-wasm",
-  "crates/sim-desktop",
+  "crates/sim-app",
 ]
 
 [workspace.package]

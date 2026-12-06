@@ -1,6 +1,6 @@
 # PD Lab World v0.4
 
-基于离散事件仿真（DES）与 RimWorld / Factorio 机制启发的工艺开发（PD）实验室模拟世界。同一套 Rust 规则内核（`sim-core`）同时驱动**纯原生 Windows 桌面端（`crates/sim-desktop` → `pd-world.exe`，零浏览器 / 零 HTTP 服务器）**、无界面命令行（`sim-cli`）、外接智能体会话协议（`sim-cli agent-session`）与浏览器 WASM 客户端（`sim-wasm` + TypeScript/Canvas 2D）。
+基于离散事件仿真（DES）与 RimWorld / Factorio 机制启发的工艺开发（PD）实验室模拟世界。同一套 Rust 世界内核（`sim-core`）与**同一套跨平台 Rust 客户端（`crates/sim-app`，`eframe/egui` + OpenGL / WebGL2）**通过薄平台适配层（`platform/{native, web}`）统一驱动 **Windows / macOS / Linux 原生桌面应用（`pd-world`）** 与 **浏览器 WebGL2 WASM 客户端（`web/pkg_app/sim_app`）**，不再维护多套重复 UI；同时提供无界面命令行（`sim-cli`）、外接智能体会话协议（`sim-cli agent-session`）及专用于 Node/WASM 对齐测试的 `sim-wasm` 无头 SDK。
 
 > 工程规格与阶段验收计划保留在 [PD_LAB_RUST_CODEX_PLAN.md](PD_LAB_RUST_CODEX_PLAN.md) 与 [TASKS.md](TASKS.md)；RimWorld Clean-Room 架构映射见 [docs/research/rimworld-architecture-mapping.md](docs/research/rimworld-architecture-mapping.md)。
 
@@ -10,8 +10,8 @@
   - 默认以**纯净运营模式（`AuthorityLevel::AgentPolicy`）**开局，人类与外部 AI 智能体处于 100% 同等动作权限集合（`LegalActionSpace`），局内默认隐藏作弊型 `Architect` 建造与 `[GOD]` 故障注入/瞬时拆改控件；
   - 仅在菜单显式打开 **God Mode（`SetGodMode`）** 时才解锁 `[GOD] 建造 Architect`、空投物料（`DirectorGrantMaterial`）、增派/移除人员（`SpawnWorker`/`RemoveWorker`）、故障注入与导出再创作，并打上不可擦除的 `god_mode_tainted` 标记。
 - **声明式常驻策略 + Storyteller 预定突发事件流**（`crates/sim-core/src/policy.rs`）：支持自动安全库存请购（含可选到货提前期 `procurement_lead_time_ms` / `MaterialDelivered`）、工序积压备用机自动启停（`BacklogStandbyRule`）、脏台清洁提权（`DirtyCleaningBoostRule`）与可编排剧本事件流（`ScheduledIncidentDef`）。
-- **RimWorld 原生三步剧本立项流 + 全屏实景蓝图测绘**（[web/src/scenario-studio.ts](web/src/scenario-studio.ts)、[web/src/blueprint-editor.ts](web/src/blueprint-editor.ts)）：按 `Page_SelectScenario / Page_ScenarioEditor`（`Listing_ScenEdit` `ScenPart` 模块卡 + `编辑模式` + `FloatMenu` + 实时 `LabRenderer` 缩略预览） → `Page_SelectStoryteller`（4 组运行规程与交期预设） → `Page_ConfigureStartingPawns`（三栏团员编制、24h 排班与团队工种覆盖检查）顺序立项；支持一键进入全屏主画布进行建筑与设备实时测绘校验，全程无开发者字段或 `<select>` 控件。
-- **同源人机智能体协议与浏览器 AI 观战回放**（`crates/sim-cli/src/main.rs`、`web/src/agent-replay.ts`）：新增 `sim-cli agent-session` JSON-Lines 交互模式（`observe` / `legal_actions` / `act` / `step_next_event` / `step_until` / `fork_rollout` / `export_log`），附带可跑通 `pd_campus_v3` `8/8` 委托的启发式策略演示脚本 `scripts/demo-heuristic-agent.mjs` 与浏览器内 **AI Demo 回放（10×）**。
+- **RimWorld 原生三步剧本立项流 + 全屏实景蓝图测绘**（[crates/sim-app/src/wizard.rs](crates/sim-app/src/wizard.rs)、[crates/sim-app/src/blueprint.rs](crates/sim-app/src/blueprint.rs)）：按 `Page_SelectScenario / Page_ScenarioEditor`（`Listing_ScenEdit` `ScenPart` 模块卡 + `编辑模式` + 浮动规则菜单 + 实时实景微缩底图） → `Page_SelectStoryteller`（4 组运行规程与交期预设） → `Page_ConfigureStartingPawns`（三栏团员编制、24h 排班与团队工种覆盖检查）顺序立项；支持一键进入全屏主画布进行建筑与设备实时测绘校验，桌面端与浏览器共用同一套 Rust 实现。
+- **同源人机智能体协议与双端 AI 观战回放**（`crates/sim-cli/src/main.rs`、[crates/sim-app/src/replay.rs](crates/sim-app/src/replay.rs)）：新增 `sim-cli agent-session` JSON-Lines 交互模式（`observe` / `legal_actions` / `act` / `step_next_event` / `step_until` / `fork_rollout` / `export_log`），附带可跑通 `pd_campus_v3` `8/8` 委托的启发式策略演示脚本 `scripts/demo-heuristic-agent.mjs` 与应用内 **AI Demo 回放（10×）**。
 
 ## v0.3 基础核心特性（保留并 100% 兼容 v0.2）
 
@@ -23,10 +23,10 @@
 ## 仓库结构
 
 - `crates/sim-core`：纯 Rust 确定性离散事件世界内核（整数模拟毫秒、不可重用 ID、纯 Rust SHA-256 canonical hash、4 邻接 BFS、原子多资源预占 `try_reserve_all`、物料守恒账本、房间围合拓扑与昼夜行为树、完整快照与分支对比）
-- `crates/sim-desktop`：纯原生 Windows 桌面可执行端（`pd-world.exe`，基于 `eframe/egui` `0.29.1` + OpenGL `glow` + Windows 系统字体 `Deng.ttf` / `msyh.ttc` / `simhei.ttf`），直接链接 `sim-core`（**零浏览器、零 WebView、零 HTTP 服务**），内置全部标准剧本、AI 演示日志、`saved_scenarios/` 本地持久化、Win32 原生文件对话框与 `--smoke-screenshot` 自动化截图验证。
+- `crates/sim-app`：统一跨平台客户端（`eframe/egui` `0.29.1` + OpenGL `glow` / WebGL2），直接链接 `sim-core`，包含全套 HUD（`hud.rs`）、矢量材质与小人肖像（`sprites.rs`、`lab_props.rs`、`canvas.rs`）、三步立项向导（`wizard.rs`）、实景蓝图测绘（`blueprint.rs`）与策略回放（`replay.rs`）；通过薄平台适配层 `platform/{mod.rs, native.rs, web.rs}` 统一对接 Windows（Win32 文件框 + 系统字体）、macOS（`osascript` + 系统字体）、Linux（`zenity`/`kdialog` + 系统字体）和浏览器（`localStorage` + `<input type="file">` / Blob 下载 + `cjk-ui.ttf`）。
 - `crates/sim-cli`：命令行校验、运行、命令重放、快照验证、分支比较与性能基准工具
-- `crates/sim-wasm`：`wasm-bindgen`（`=0.2.130`）薄绑定层（JSON 字符串边界 + JS 安全整数时间检查）
-- `web/`：TypeScript + Canvas 2D 全屏游戏式客户端（v0.4 默认以 Pure Policy 模式加载 `pd_campus_v3`，内置 `Policies` 策略面板、`Scenario Studio` 6 页签剧本工坊、`God Mode` 沙盒、以及 AI `CommandLogFile` 决策回放器，零 `<select>`、零 emoji、零远程请求）
+- `crates/sim-wasm`：面向 Node/WASM 自动化一致性测试（`T13/T16/T17/T19/T20/T27`）的无头 `wasm-bindgen`（`=0.2.130`）绑定层
+- `web/`：极薄的浏览器 WebGL2 宿主壳（`index.html`、`src/main.ts`、`src/styles.css` 加载 `web/pkg_app/sim_app` 与 `./fonts/cjk-ui.ttf`），以及保留用于自动化无头一致性测试的 `web/src/world-client.ts`（已清理全部 13 个重复前端 UI/Canvas 渲染模块）
 - `scenarios/`：`pd_campus_v3`（默认）、`pd_baseline`、`single_order`、`blocked_analysis`、`cleaning_contention`、`fault_recovery`、`analysis_capacity_controlled`、`stress_synthetic`
 - `fixtures/commands/`：`fault_recovery.json`、`branch_a.json`、`branch_b.json`、`agent_campus_v3_demo.json`
 - `docs/`：架构决策（`adr/`）、机制研究与来源台账（`research/`）、时间与业务规格（`spec/`）、验收报告（[docs/verification.md](docs/verification.md)）、性能基准（[docs/benchmarks.md](docs/benchmarks.md)）与已知限制（[docs/known-limitations.md](docs/known-limitations.md)）
@@ -47,9 +47,9 @@
 - **直接双击启动**：双击仓库根目录 `pd-world.exe`，直接打开 OpenGL 原生桌面窗口开玩（无需浏览器、无需 Python HTTP 服务、无需任何外置静态文件）。
 - **源码编译或直接运行 Release**：
 ```bash
-cargo run --release -p sim-desktop --bin pd-world --locked
+cargo run --release -p sim-app --bin pd-world --locked
 # 或重新构建 Release 二进制：
-cargo build --release -p sim-desktop --bin pd-world --locked
+cargo build --release -p sim-app --bin pd-world --locked
 ```
 - 所有内置标准剧本与 AI 演示决策轨迹均通过 `include_str!` 编译进可执行文件内；在向导中点击「存为本地剧本」会保存在 `saved_scenarios/`（已加入 `.gitignore`）。
 
@@ -59,6 +59,7 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 cargo check -p sim-wasm --target wasm32-unknown-unknown --locked
+cargo clippy -p sim-app --lib --target wasm32-unknown-unknown --locked -- -D warnings
 ```
 
 ### 2. CLI 无界面推演、重放、快照与分支比较
@@ -91,6 +92,6 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory web/dist
 启动后在浏览器访问 `http://127.0.0.1:8000/`（不支持直接双击 `file://` 打开 HTML）。
 
 ## 部署与安全边界说明
-- `web/dist/` 为自包含静态构建产物，运行时不请求外部 CDN、字体或远程 API。
+- `web/dist/` 为自包含静态构建产物（包含 `pkg_app/sim_app_bg.wasm` 与打包字体 `fonts/cjk-ui.ttf`），运行时不请求外部 CDN、字体或远程 API。
 - 静态服务器须为 `.wasm` 返回 `application/wasm` MIME 类型（Python 3.10+ 标准 `http.server` 默认支持），不要为演示放宽浏览器安全策略。
-- 若需检验 WASM 失效拦截逻辑，可访问 `http://127.0.0.1:8000/?wasm_url=./pkg/missing.wasm`，界面将显式弹出阻塞错误提示，绝不切换回假数据或 JS 仿真。
+- 浏览器宿主在 WebGL2/WASM 初始化或运行时异常时会通过 `#wasm-fatal-overlay` 显式报错阻断，headless `WorldClient` 缺失 WASM 时亦会在 `tests/world-client.test.mjs` 中抛出显式 `WasmLoadError`，绝不切换回假数据或 JS 仿真。

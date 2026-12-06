@@ -7,6 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const webDir = path.resolve(__dirname, "..");
 const repoDir = path.resolve(webDir, "..");
 const pkgDir = path.join(webDir, "pkg");
+const pkgAppDir = path.join(webDir, "pkg_app");
 
 function resolveToolEnv() {
   const env = { ...process.env };
@@ -36,7 +37,7 @@ execFileSync(
 );
 
 fs.mkdirSync(pkgDir, { recursive: true });
-const wasmPath = path.join(
+const simWasmPath = path.join(
   repoDir,
   "target",
   "wasm32-unknown-unknown",
@@ -44,11 +45,45 @@ const wasmPath = path.join(
   "sim_wasm.wasm"
 );
 
-console.log("[build:wasm] Running wasm-bindgen --target web...");
+console.log("[build:wasm] Running wasm-bindgen --target web for sim-wasm...");
 execFileSync(
   `wasm-bindgen${exeSuffix}`,
-  ["--target", "web", "--out-dir", pkgDir, "--out-name", "sim_wasm", wasmPath],
+  ["--target", "web", "--out-dir", pkgDir, "--out-name", "sim_wasm", simWasmPath],
   { cwd: repoDir, env, stdio: "inherit" }
 );
 
-console.log(`[build:wasm] Output ready in ${pkgDir}`);
+console.log("[build:wasm] Building sim-app (wasm32-unknown-unknown --release --locked cdylib)...");
+execFileSync(
+  "cargo",
+  [
+    "rustc",
+    "-p",
+    "sim-app",
+    "--lib",
+    "--target",
+    "wasm32-unknown-unknown",
+    "--release",
+    "--locked",
+    "--crate-type",
+    "cdylib",
+  ],
+  { cwd: repoDir, env, stdio: "inherit" }
+);
+
+fs.mkdirSync(pkgAppDir, { recursive: true });
+const simAppWasmPath = path.join(
+  repoDir,
+  "target",
+  "wasm32-unknown-unknown",
+  "release",
+  "sim_app.wasm"
+);
+
+console.log("[build:wasm] Running wasm-bindgen --target web for sim-app...");
+execFileSync(
+  `wasm-bindgen${exeSuffix}`,
+  ["--target", "web", "--out-dir", pkgAppDir, "--out-name", "sim_app", simAppWasmPath],
+  { cwd: repoDir, env, stdio: "inherit" }
+);
+
+console.log(`[build:wasm] Outputs ready in ${pkgDir} and ${pkgAppDir}`);

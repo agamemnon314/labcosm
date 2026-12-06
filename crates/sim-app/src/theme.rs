@@ -24,30 +24,22 @@ pub const DANGER_RED: Color32 = Color32::from_rgb(248, 113, 113);
 pub const DANGER_RED_BG: Color32 = Color32::from_rgb(72, 24, 24);
 pub const INFO_BLUE: Color32 = Color32::from_rgb(56, 189, 248);
 
-pub fn configure_fonts_and_style(ctx: &egui::Context) {
+pub fn configure_fonts_and_style(ctx: &egui::Context, font_bytes: Option<Vec<u8>>) {
     let mut fonts = FontDefinitions::default();
-    let candidate_paths = [
-        r"C:\Windows\Fonts\Deng.ttf",
-        r"C:\Windows\Fonts\msyh.ttc",
-        r"C:\Windows\Fonts\simhei.ttf",
-    ];
-    for path in candidate_paths {
-        if let Ok(bytes) = std::fs::read(path) {
-            fonts
-                .font_data
-                .insert("cjk_ui".to_owned(), FontData::from_owned(bytes));
-            fonts
-                .families
-                .entry(FontFamily::Proportional)
-                .or_default()
-                .insert(0, "cjk_ui".to_owned());
-            fonts
-                .families
-                .entry(FontFamily::Monospace)
-                .or_default()
-                .insert(0, "cjk_ui".to_owned());
-            break;
-        }
+    if let Some(bytes) = font_bytes.or_else(crate::platform::load_cjk_font_bytes) {
+        fonts
+            .font_data
+            .insert("cjk_ui".to_owned(), FontData::from_owned(bytes));
+        fonts
+            .families
+            .entry(FontFamily::Proportional)
+            .or_default()
+            .insert(0, "cjk_ui".to_owned());
+        fonts
+            .families
+            .entry(FontFamily::Monospace)
+            .or_default()
+            .insert(0, "cjk_ui".to_owned());
     }
     ctx.set_fonts(fonts);
 

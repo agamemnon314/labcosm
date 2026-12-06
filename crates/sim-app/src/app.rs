@@ -1,33 +1,22 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-
-mod assets;
-mod blueprint;
-mod canvas;
-mod hud;
-mod lab_props;
-mod replay;
-mod sprites;
-mod theme;
-mod wizard;
-
-use assets::{
-    AGENT_DEMO_LOG_JSON, builtin_json, next_orientation, pick_open_json_file, pick_save_json_file,
-};
-use blueprint::{BlueprintAction, BlueprintEditorState};
-use canvas::{BlueprintTool, LabCanvas, SelectedEntity};
-use eframe::egui::{self, Color32, Key, ViewportCommand};
-use hud::{DrawerKind, HudAction, HudState, SavedSnapshotEntry};
-use replay::AgentReplayController;
+use crate::assets::{AGENT_DEMO_LOG_JSON, builtin_json, next_orientation};
+use crate::blueprint::{BlueprintAction, BlueprintEditorState};
+use crate::canvas::{BlueprintTool, LabCanvas, SelectedEntity};
+use crate::hud::{HudAction, HudState, SavedSnapshotEntry};
+use crate::platform::{ImportKind, poll_opened_json, save_json_dialog, trigger_open_json_dialog};
+use crate::replay::AgentReplayController;
+use crate::theme;
+use crate::wizard::{SetupWizardState, WizardAction, WizardPage};
+use eframe::egui::{self, Color32, Key};
 use sim_core::agent::AuthorityLevel;
 use sim_core::commands::{Command, CommandLogFile, CommandLogOrigin, TileEdit};
 use sim_core::scenario::Scenario;
 use sim_core::snapshot::Snapshot;
 use sim_core::spatial::{GridPos, TileKind};
 use sim_core::world::World;
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
-use std::time::Instant;
-use wizard::{SetupWizardState, WizardAction, WizardPage};
 
+#[cfg(not(target_arch = "wasm32"))]
 struct SmokeCaptureRunner {
     out_dir: PathBuf,
     step: u8,
@@ -36,6 +25,7 @@ struct SmokeCaptureRunner {
     captured: usize,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl SmokeCaptureRunner {
     fn new(out_dir: PathBuf) -> Self {
         Self {
@@ -48,7 +38,7 @@ impl SmokeCaptureRunner {
     }
 }
 
-struct PdLabApp {
+pub struct PdLabApp {
     world: World,
     scenario: Scenario,
     current_scenario_id: String,
@@ -59,8 +49,9 @@ struct PdLabApp {
     replay: AgentReplayController,
     selected: Option<SelectedEntity>,
     snapshots: Vec<SavedSnapshotEntry>,
-    last_frame: Instant,
+    last_time_sec: Option<f64>,
     pending_sim_ms: f64,
+    #[cfg(not(target_arch = "wasm32"))]
     smoke: Option<SmokeCaptureRunner>,
     blueprint_from_menu: bool,
     wizard_return_pawns: bool,
@@ -69,13 +60,39 @@ struct PdLabApp {
 }
 
 impl PdLabApp {
-    fn new(cc: &eframe::CreationContext<'_>, smoke_dir: Option<PathBuf>) -> Self {
-        theme::configure_fonts_and_style(&cc.egui_ctx);
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn new(
+        cc: &eframe::CreationContext<'_>,
+        smoke_dir: Option<PathBuf>,
+        font_bytes: Option<Vec<u8>>,
+    ) -> Self {
+        let mut app = Self::new_common(cc, font_bytes);
+        app.smoke = smoke_dir.map(SmokeCaptureRunner::new);
+        if app.smoke.is_some() {
+            if let Ok(log) = serde_json::from_str::<CommandLogFile>(AGENT_DEMO_LOG_JSON) {
+                app.replay.start(log, "自动化策略回放 (生物医药研发园区)");
+                let _ = app
+                    .replay
+                    .advance_with_replay(&mut app.world, sim_core::time::SimTime(380_000));
+            }
+            app.hud.active_drawer = Some(crate::hud::DrawerKind::Policies);
+            app.hud.speed_multiplier = 10;
+        }
+        app
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn new_web(cc: &eframe::CreationContext<'_>, font_bytes: Option<Vec<u8>>) -> Self {
+        Self::new_common(cc, font_bytes)
+    }
+
+    fn new_common(cc: &eframe::CreationContext<'_>, font_bytes: Option<Vec<u8>>) -> Self {
+        theme::configure_fonts_and_style(&cc.egui_ctx, font_bytes);
         let raw = builtin_json("pd_campus_v3");
         let scenario: Scenario = serde_json::from_str(raw).expect("valid embedded campus scenario");
         let world = World::new(scenario.clone()).expect("campus world initializes");
 
-        let mut app = Self {
+        Self {
             world,
             scenario,
             current_scenario_id: "pd_campus_v3".to_string(),
@@ -86,28 +103,26 @@ impl PdLabApp {
             replay: AgentReplayController::default(),
             selected: None,
             snapshots: Vec::new(),
-            last_frame: Instant::now(),
+            last_time_sec: None,
             pending_sim_ms: 0.0,
-            smoke: smoke_dir.map(SmokeCaptureRunner::new),
+            #[cfg(not(target_arch = "wasm32"))]
+            smoke: None,
             blueprint_from_menu: false,
             wizard_return_pawns: false,
             dragging_cam: false,
             drag_moved: false,
-        };
-
-        if app.smoke.is_some() {
-            // Prepare Smoke Scene 1: Live Campus AI Replay at t=380_000ms + Policies Drawer open
-            if let Ok(log) = serde_json::from_str::<CommandLogFile>(AGENT_DEMO_LOG_JSON) {
-                app.replay.start(log, "自动化策略回放 (生物医药研发园区)");
-                let _ = app
-                    .replay
-                    .advance_with_replay(&mut app.world, sim_core::time::SimTime(380_000));
-            }
-            app.hud.active_drawer = Some(DrawerKind::Policies);
-            app.hud.speed_multiplier = 10;
         }
+    }
 
-        app
+    fn is_smoke_hold(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.smoke.is_some()
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            false
+        }
     }
 
     fn load_scenario(&mut self, sc: Scenario, id_hint: Option<&str>, start_god: bool) {
@@ -151,6 +166,62 @@ impl PdLabApp {
             Err(err) => {
                 self.hud
                     .show_banner(format!("命令执行异常：{err}"), true, now_sec);
+            }
+        }
+    }
+
+    fn handle_imported_json(
+        &mut self,
+        kind: ImportKind,
+        res: Result<String, String>,
+        now_sec: f64,
+    ) {
+        match (kind, res) {
+            (ImportKind::WizardScenario, Ok(raw)) => match serde_json::from_str::<Scenario>(&raw) {
+                Ok(loaded) => {
+                    let title = self.wizard.apply_imported_scenario(loaded);
+                    self.hud
+                        .show_banner(format!("已导入剧本文件「{title}」"), false, now_sec);
+                }
+                Err(err) => {
+                    self.hud
+                        .show_banner(format!("导入剧本失败：{err}"), true, now_sec);
+                }
+            },
+            (ImportKind::WorldSnapshot, Ok(raw)) => {
+                match serde_json::from_str::<Snapshot>(&raw)
+                    .map_err(|e| e.to_string())
+                    .and_then(|snap| World::restore(snap).map_err(|e| e.to_string()))
+                {
+                    Ok(w) => {
+                        self.world = w;
+                        self.replay.stop();
+                        self.hud
+                            .show_banner("已成功导入并还原外部快照。", false, now_sec);
+                    }
+                    Err(err) => {
+                        self.hud
+                            .show_banner(format!("快照导入失败：{err}"), true, now_sec);
+                    }
+                }
+            }
+            (ImportKind::AgentReplay, Ok(raw)) => {
+                match serde_json::from_str::<CommandLogFile>(&raw) {
+                    Ok(log) => {
+                        self.replay.start(log, "外部导入决策轨迹");
+                        self.hud.speed_multiplier = 10;
+                        self.hud
+                            .show_banner("已载入决策轨迹，开始 10× 回放。", false, now_sec);
+                    }
+                    Err(err) => {
+                        self.hud
+                            .show_banner(format!("读取轨迹失败：{err}"), true, now_sec);
+                    }
+                }
+            }
+            (_, Err(err)) => {
+                self.hud
+                    .show_banner(format!("读取文件失败：{err}"), true, now_sec);
             }
         }
     }
@@ -259,53 +330,40 @@ impl PdLabApp {
                     .show_banner(format!("快照校验失败：{e}"), true, now_sec),
             },
             HudAction::ImportSnapshotFile => {
-                if let Some(path) = pick_open_json_file() {
-                    match std::fs::read_to_string(&path)
-                        .map_err(|e| e.to_string())
-                        .and_then(|s| {
-                            serde_json::from_str::<Snapshot>(&s).map_err(|e| e.to_string())
-                        })
-                        .and_then(|snap| World::restore(snap).map_err(|e| e.to_string()))
-                    {
-                        Ok(w) => {
-                            self.world = w;
-                            self.replay.stop();
-                            self.hud
-                                .show_banner("已成功导入并还原外部快照。", false, now_sec);
-                        }
-                        Err(err) => {
-                            self.hud
-                                .show_banner(format!("快照导入失败：{err}"), true, now_sec)
-                        }
-                    }
-                }
+                trigger_open_json_dialog(ctx, ImportKind::WorldSnapshot);
             }
             HudAction::ExportSnapshotFile => {
                 if let Ok(snap) = self.world.snapshot()
-                    && let Some(path) =
-                        pick_save_json_file(&format!("{}.snapshot.json", self.current_scenario_id))
                     && let Ok(txt) = serde_json::to_string_pretty(&snap)
                 {
-                    let _ = std::fs::write(&path, txt);
-                    self.hud.show_banner(
-                        format!("已导出快照至 {}", path.display()),
-                        false,
-                        now_sec,
-                    );
+                    let name = format!("{}.snapshot.json", self.current_scenario_id);
+                    match save_json_dialog(&name, &txt) {
+                        Ok(Some(dest)) => {
+                            self.hud
+                                .show_banner(format!("已导出快照至 {dest}"), false, now_sec)
+                        }
+                        Ok(None) => {}
+                        Err(e) => self
+                            .hud
+                            .show_banner(format!("导出快照失败：{e}"), true, now_sec),
+                    }
                 }
             }
             HudAction::ExportCommandLogFile => {
                 let log = self.world.command_log();
-                if let Some(path) =
-                    pick_save_json_file(&format!("{}.commands.json", self.current_scenario_id))
-                    && let Ok(txt) = serde_json::to_string_pretty(&log)
-                {
-                    let _ = std::fs::write(&path, txt);
-                    self.hud.show_banner(
-                        format!("已导出命令日志至 {}", path.display()),
-                        false,
-                        now_sec,
-                    );
+                if let Ok(txt) = serde_json::to_string_pretty(&log) {
+                    let name = format!("{}.commands.json", self.current_scenario_id);
+                    match save_json_dialog(&name, &txt) {
+                        Ok(Some(dest)) => {
+                            self.hud
+                                .show_banner(format!("已导出命令日志至 {dest}"), false, now_sec)
+                        }
+                        Ok(None) => {}
+                        Err(e) => {
+                            self.hud
+                                .show_banner(format!("导出命令日志失败：{e}"), true, now_sec)
+                        }
+                    }
                 }
             }
             HudAction::RunBranchCompare {
@@ -447,23 +505,7 @@ impl PdLabApp {
                 }
             }
             HudAction::ImportAgentReplayFile => {
-                if let Some(path) = pick_open_json_file() {
-                    match std::fs::read_to_string(&path)
-                        .map_err(|e| e.to_string())
-                        .and_then(|s| {
-                            serde_json::from_str::<CommandLogFile>(&s).map_err(|e| e.to_string())
-                        }) {
-                        Ok(log) => {
-                            self.replay.start(log, "外部导入决策轨迹");
-                            self.hud.speed_multiplier = 10;
-                            self.hud
-                                .show_banner("已载入决策轨迹，开始 10× 回放。", false, now_sec);
-                        }
-                        Err(e) => self
-                            .hud
-                            .show_banner(format!("读取轨迹失败：{e}"), true, now_sec),
-                    }
-                }
+                trigger_open_json_dialog(ctx, ImportKind::AgentReplay);
             }
             HudAction::StopAgentReplay => {
                 self.replay.stop();
@@ -471,11 +513,13 @@ impl PdLabApp {
                     .show_banner("已停止回放，接管手动操作。", false, now_sec);
             }
             HudAction::QuitApp => {
-                ctx.send_viewport_cmd(ViewportCommand::Close);
+                #[cfg(not(target_arch = "wasm32"))]
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     fn save_rgba_png(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<(), String> {
         let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
         let w = std::io::BufWriter::new(file);
@@ -486,8 +530,8 @@ impl PdLabApp {
         writer.write_image_data(rgba).map_err(|e| e.to_string())
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     fn process_smoke_capture(&mut self, ctx: &egui::Context) {
-        // Check if a screenshot event arrived this frame
         let captured_img = ctx.input(|i| {
             i.events.iter().find_map(|ev| {
                 if let egui::Event::Screenshot { image, .. } = ev {
@@ -538,7 +582,7 @@ impl PdLabApp {
                     self.blueprint.active_group = 2;
                 }
                 _ => {
-                    ctx.send_viewport_cmd(ViewportCommand::Close);
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
             }
             ctx.request_repaint();
@@ -548,25 +592,34 @@ impl PdLabApp {
         smoke.frames_in_step += 1;
         if smoke.frames_in_step >= 4 && !smoke.pending_shot {
             smoke.pending_shot = true;
-            ctx.send_viewport_cmd(ViewportCommand::Screenshot);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot);
         } else if smoke.frames_in_step > 60 {
-            ctx.send_viewport_cmd(ViewportCommand::Close);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         ctx.request_repaint();
     }
 }
 
 impl eframe::App for PdLabApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        let now_instant = Instant::now();
-        let dt_wall = (now_instant - self.last_frame)
-            .as_secs_f64()
-            .clamp(0.0, 0.1);
-        self.last_frame = now_instant;
-        let now_sec = ctx.input(|i| i.time);
+    #[cfg(target_arch = "wasm32")]
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(&mut *self)
+    }
 
-        // Advance simulation only during active gameplay (never while wizard or blueprint open or in smoke hold)
-        let running_sim = self.smoke.is_none()
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let now_sec = ctx.input(|i| i.time);
+        let dt_wall = self
+            .last_time_sec
+            .map(|prev| (now_sec - prev).clamp(0.0, 0.1))
+            .unwrap_or(0.016);
+        self.last_time_sec = Some(now_sec);
+
+        while let Some((kind, res)) = poll_opened_json() {
+            self.handle_imported_json(kind, res, now_sec);
+        }
+
+        // Advance simulation only during active gameplay
+        let running_sim = !self.is_smoke_hold()
             && !self.wizard.open
             && !self.blueprint.active
             && self.hud.speed_multiplier > 0;
@@ -837,7 +890,7 @@ impl eframe::App for PdLabApp {
                 }
 
                 let display_ms = active_view.now_ms.0 + (self.pending_sim_ms as u64);
-                let anim_phase = if self.smoke.is_some() {
+                let anim_phase = if self.is_smoke_hold() {
                     1.25_f32
                 } else {
                     now_sec as f32
@@ -920,35 +973,7 @@ impl eframe::App for PdLabApp {
             self.handle_hud_action(ctx, hud_act, now_sec);
         }
 
+        #[cfg(not(target_arch = "wasm32"))]
         self.process_smoke_capture(ctx);
     }
-}
-
-fn main() -> eframe::Result<()> {
-    let mut args = std::env::args().skip(1);
-    let mut smoke_dir: Option<PathBuf> = None;
-    while let Some(arg) = args.next() {
-        if arg == "--smoke-screenshot"
-            && let Some(dir) = args.next()
-        {
-            smoke_dir = Some(PathBuf::from(dir));
-        }
-    }
-    if let Some(dir) = &smoke_dir {
-        let _ = std::fs::create_dir_all(dir);
-    }
-
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("PD Lab World — 生物医药研发实验室仿真")
-            .with_inner_size([1440.0, 900.0])
-            .with_min_inner_size([1024.0, 680.0]),
-        ..Default::default()
-    };
-
-    eframe::run_native(
-        "PD Lab World",
-        options,
-        Box::new(move |cc| Ok(Box::new(PdLabApp::new(cc, smoke_dir)))),
-    )
 }
