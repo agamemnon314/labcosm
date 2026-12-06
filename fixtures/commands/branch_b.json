@@ -1,0 +1,36 @@
+{
+  "schema_version": "pd-world-command-log-v1",
+  "engine_semantics_version": "0.2.0",
+  "origin": {
+    "kind": "snapshot",
+    "origin_snapshot_hash": "sha256:v1:779e501e2564823611d1ce5e30bafbeb7c38adef6fadd284f6c6f704355985dc",
+    "origin_time_ms": 7200000,
+    "start_command_sequence": 1
+  },
+  "records": [
+    {
+      "command_sequence": 1,
+      "sim_time_ms": 7200000,
+      "boundary": "after_settle",
+      "command": {
+        "kind": "set_station_active",
+        "station_id": "ana-1",
+        "active": true
+      },
+      "accepted": true,
+      "reason_code": "OK"
+    },
+    {
+      "command_sequence": 2,
+      "sim_time_ms": 7200000,
+      "boundary": "after_settle",
+      "command": {
+        "kind": "set_station_active",
+        "station_id": "ana-2",
+        "active": true
+      },
+      "accepted": true,
+      "reason_code": "OK"
+    }
+  ]
+}

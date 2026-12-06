@@ -1,0 +1,3809 @@
+{
+  "schema_version": "pd-world-scenario-v1",
+  "scenario_id": "stress_synthetic",
+  "name_zh": "50人240单合成压力场景",
+  "description_zh": "50 名研究员、240 份订单（每单 4 道工序共 960 个阶段实例）的吞吐与事件队列基准测试场景。",
+  "map": {
+    "width": 44,
+    "height": 22,
+    "tiles": [
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "floor",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall",
+      "wall"
+    ],
+    "rooms": [
+      {
+        "room_id": "hall",
+        "name_zh": "高通量合成与分析大厅",
+        "x": 1,
+        "y": 1,
+        "width": 42,
+        "height": 20
+      }
+    ]
+  },
+  "stations": [
+    {
+      "id": "storage-1",
+      "name_zh": "主库房",
+      "kind": "storage",
+      "footprint": [
+        {
+          "x": 1,
+          "y": 1
+        }
+      ],
+      "entry_pos": {
+        "x": 2,
+        "y": 1
+      },
+      "initial_availability": "active",
+      "clean_ms": 0
+    },
+    {
+      "id": "tool-dock-1",
+      "name_zh": "总工具架",
+      "kind": "tool_dock",
+      "footprint": [
+        {
+          "x": 1,
+          "y": 20
+        }
+      ],
+      "entry_pos": {
+        "x": 2,
+        "y": 20
+      },
+      "initial_availability": "active",
+      "clean_ms": 0
+    },
+    {
+      "id": "archive-1",
+      "name_zh": "总归档架",
+      "kind": "archive",
+      "footprint": [
+        {
+          "x": 42,
+          "y": 20
+        }
+      ],
+      "entry_pos": {
+        "x": 41,
+        "y": 20
+      },
+      "initial_availability": "active",
+      "clean_ms": 0,
+      "archive_capacity": 512
+    },
+    {
+      "id": "prep-1",
+      "name_zh": "制备台 1",
+      "kind": "prep",
+      "footprint": [
+        {
+          "x": 4,
+          "y": 2
+        }
+      ],
+      "entry_pos": {
+        "x": 4,
+        "y": 3
+      },
+      "initial_availability": "active",
+      "clean_ms": 8000
+    },
+    {
+      "id": "chrom-1",
+      "name_zh": "层析 1",
+      "kind": "chromatography",
+      "footprint": [
+        {
+          "x": 4,
+          "y": 7
+        }
+      ],
+      "entry_pos": {
+        "x": 4,
+        "y": 8
+      },
+      "initial_availability": "active",
+      "clean_ms": 10000
+    },
+    {
+      "id": "ana-1",
+      "name_zh": "分析仪 1",
+      "kind": "analytics",
+      "footprint": [
+        {
+          "x": 4,
+          "y": 13
+        }
+      ],
+      "entry_pos": {
+        "x": 4,
+        "y": 14
+      },
+      "initial_availability": "active",
+      "clean_ms": 10000
+    },
+    {
+      "id": "prep-2",
+      "name_zh": "制备台 2",
+      "kind": "prep",
+      "footprint": [
+        {
+          "x": 7,
+          "y": 2
+        }
+      ],
+      "entry_pos": {
+        "x": 7,
+        "y": 3
+      },
+      "initial_availability": "active",
+      "clean_ms": 8000
+    },
+    {
+      "id": "chrom-2",
+      "name_zh": "层析 2",
+      "kind": "chromatography",
+      "footprint": [
+        {
+          "x": 7,
+          "y": 7
+        }
+      ],
+      "entry_pos": {
+        "x": 7,
+        "y": 8
+      },
+      "initial_availability": "active",
+      "clean_ms": 10000
+    },
+    {
+      "id": "ana-2",
+      "name_zh": "分析仪 2",
+      "kind": "analytics",
+      "footprint": [
+        {
+          "x": 7,
+          "y": 13
+        }
+      ],
+      "entry_pos": {
+        "x": 7,
+        "y": 14
+      },
+      "initial_availability": "active",
+      "clean_ms": 10000
+    },
+    {
+      "id": "prep-3",
+      "name_zh": "制备台 3",
+      "kind": "prep",
+      "footprint": [
+        {
+          "x": 10,
+          "y": 2
+        }
+      ],
+      "entry_pos": {
+        "x": 10,
+        "y": 3
+      },
+      "initial_availability": "active",
+      "clean_ms": 8000
+    },
+    {
+      "id": "chrom-3",
+      "name_zh": "层析 3",
+      "kind": "chromatography",
+      "footprint": [
+        {
+          "x": 10,
+          "y": 7
+        }
+      ],
+      "entry_pos": {
+        "x": 10,
+        "y": 8
+      },
+      "initial_availability": "active",
+      "clean_ms": 10000
+    },
+    {
+      "id": "ana-3",
+      "name_zh": "分析仪 3",
+      "kind": "analytics",
+      "footprint": [
+        {
+          "x": 10,
+          "y": 13
+        }
+      ],
+      "entry_pos": {
+        "x": 10,
+        "y": 14
+      },
+      "initial_availability": "active",
+      "clean_ms": 10000
+    },
+    {
+      "id": "prep-4",
+      "name_zh": "制备台 4",
+      "kind": "prep",
+      "footprint": [
+        {
+          "x": 13,
+          "y": 2
+        }
+      ],
+      "entry_pos": {
+        "x": 13,
+        "y": 3
+      },
+      "initial_availability": "active",
+      "clean_ms": 8000
+    },
+    {
+      "id": "chrom-4",
+      "name_zh": "层析 4",
+      "kind": "chromatography",
+      "footprint": [
+        {
+          "x": 13,
+          "y": 7
+        }
+      ],
+      "entry_pos": {
+        "x": 13,
+        "y": 8
+      },
+      "initial_availability": "active",
+      "clean_ms": 10000
+    },
+    {
+      "id": "ana-4",
+      "name_zh": "分析仪 4",
+      "kind": "analytics",
+      "footprint": [
+        {
+          "x": 13,
+          "y": 13
+        }
+      ],
+      "entry_pos": {
+        "x": 13,
+        "y": 14
+      },
+      "initial_availability": "active",
+      "clean_ms": 10000
+    },
+    {
+      "id": "prep-5",
+      "name_zh": "制备台 5",
+      "kind": "prep",
+      "footprint": [
+        {
+          "x": 16,
+          "y": 2
+        }
+      ],
+      "entry_pos": {
+        "x": 16,
+        "y": 3
+      },
+      "initial_availability": "active",
+      "clean_ms": 8000
+    },
+    {
+      "id": "chrom-5",
+      "name_zh": "层析 5",
+      "kind": "chromatography",
+      "footprint": [
+        {
+          "x": 16,
+          "y": 7
+        }
+      ],
+      "entry_pos": {
+        "x": 16,
+        "y": 8
+      },
+      "initial_availability": "active",
+      "clean_ms": 10000
+    },
+    {
+      "id": "ana-5",
+      "name_zh": "分析仪 5",
+      "kind": "analytics",
+      "footprint": [
+        {
+          "x": 16,
+          "y": 13
+        }
+      ],
+      "entry_pos": {
+        "x": 16,
+        "y": 14
+      },
+      "initial_availability": "active",
+      "clean_ms": 10000
+    },
+    {
+      "id": "prep-6",
+      "name_zh": "制备台 6",
+      "kind": "prep",
+      "footprint": [
+        {
+          "x": 19,
+          "y": 2
+        }
+      ],
+      "entry_pos": {
+        "x": 19,
+        "y": 3
+      },
+      "initial_availability": "active",
+      "clean_ms": 8000
+    },
+    {
+      "id": "chrom-6",
+      "name_zh": "层析 6",
+      "kind": "chromatography",
+      "footprint": [
+        {
+          "x": 19,
+          "y": 7
+        }
+      ],
+      "entry_pos": {
+        "x": 19,
+        "y": 8
+      },
+      "initial_availability": "active",
+      "clean_ms": 10000
+    },
+    {
+      "id": "ana-6",
+      "name_zh": "分析仪 6",
+      "kind": "analytics",
+      "footprint": [
+        {
+          "x": 19,
+          "y": 13
+        }
+      ],
+      "entry_pos": {
+        "x": 19,
+        "y": 14
+      },
+      "initial_availability": "active",
+      "clean_ms": 10000
+    },
+    {
+      "id": "prep-7",
+      "name_zh": "制备台 7",
+      "kind": "prep",
+      "footprint": [
+        {
+          "x": 22,
+          "y": 2
+        }
+      ],
+      "entry_pos": {
+        "x": 22,
+        "y": 3
+      },
+      "initial_availability": "active",
+      "clean_ms": 8000
+    },
+    {
+      "id": "chrom-7",
+      "name_zh": "层析 7",
+      "kind": "chromatography",
+      "footprint": [
+        {
+          "x": 22,
+          "y": 7
+        }
+      ],
+      "entry_pos": {
+        "x": 22,
+        "y": 8
+      },
+      "initial_availability": "active",
+      "clean_ms": 10000
+    },
+    {
+      "id": "ana-7",
+      "name_zh": "分析仪 7",
+      "kind": "analytics",
+      "footprint": [
+        {
+          "x": 22,
+          "y": 13
+        }
+      ],
+      "entry_pos": {
+        "x": 22,
+        "y": 14
+      },
+      "initial_availability": "active",
+      "clean_ms": 10000
+    },
+    {
+      "id": "prep-8",
+      "name_zh": "制备台 8",
+      "kind": "prep",
+      "footprint": [
+        {
+          "x": 25,
+          "y": 2
+        }
+      ],
+      "entry_pos": {
+        "x": 25,
+        "y": 3
+      },
+      "initial_availability": "active",
+      "clean_ms": 8000
+    },
+    {
+      "id": "chrom-8",
+      "name_zh": "层析 8",
+      "kind": "chromatography",
+      "footprint": [
+        {
+          "x": 25,
+          "y": 7
+        }
+      ],
+      "entry_pos": {
+        "x": 25,
+        "y": 8
+      },
+      "initial_availability": "active",
+      "clean_ms": 10000
+    },
+    {
+      "id": "ana-8",
+      "name_zh": "分析仪 8",
+      "kind": "analytics",
+      "footprint": [
+        {
+          "x": 25,
+          "y": 13
+        }
+      ],
+      "entry_pos": {
+        "x": 25,
+        "y": 14
+      },
+      "initial_availability": "active",
+      "clean_ms": 10000
+    },
+    {
+      "id": "prep-9",
+      "name_zh": "制备台 9",
+      "kind": "prep",
+      "footprint": [
+        {
+          "x": 28,
+          "y": 2
+        }
+      ],
+      "entry_pos": {
+        "x": 28,
+        "y": 3
+      },
+      "initial_availability": "active",
+      "clean_ms": 8000
+    },
+    {
+      "id": "chrom-9",
+      "name_zh": "层析 9",
+      "kind": "chromatography",
+      "footprint": [
+        {
+          "x": 28,
+          "y": 7
+        }
+      ],
+      "entry_pos": {
+        "x": 28,
+        "y": 8
+      },
+      "initial_availability": "active",
+      "clean_ms": 10000
+    },
+    {
+      "id": "ana-9",
+      "name_zh": "分析仪 9",
+      "kind": "analytics",
+      "footprint": [
+        {
+          "x": 28,
+          "y": 13
+        }
+      ],
+      "entry_pos": {
+        "x": 28,
+        "y": 14
+      },
+      "initial_availability": "active",
+      "clean_ms": 10000
+    },
+    {
+      "id": "prep-10",
+      "name_zh": "制备台 10",
+      "kind": "prep",
+      "footprint": [
+        {
+          "x": 31,
+          "y": 2
+        }
+      ],
+      "entry_pos": {
+        "x": 31,
+        "y": 3
+      },
+      "initial_availability": "active",
+      "clean_ms": 8000
+    },
+    {
+      "id": "chrom-10",
+      "name_zh": "层析 10",
+      "kind": "chromatography",
+      "footprint": [
+        {
+          "x": 31,
+          "y": 7
+        }
+      ],
+      "entry_pos": {
+        "x": 31,
+        "y": 8
+      },
+      "initial_availability": "active",
+      "clean_ms": 10000
+    },
+    {
+      "id": "ana-10",
+      "name_zh": "分析仪 10",
+      "kind": "analytics",
+      "footprint": [
+        {
+          "x": 31,
+          "y": 13
+        }
+      ],
+      "entry_pos": {
+        "x": 31,
+        "y": 14
+      },
+      "initial_availability": "active",
+      "clean_ms": 10000
+    },
+    {
+      "id": "prep-11",
+      "name_zh": "制备台 11",
+      "kind": "prep",
+      "footprint": [
+        {
+          "x": 34,
+          "y": 2
+        }
+      ],
+      "entry_pos": {
+        "x": 34,
+        "y": 3
+      },
+      "initial_availability": "active",
+      "clean_ms": 8000
+    },
+    {
+      "id": "chrom-11",
+      "name_zh": "层析 11",
+      "kind": "chromatography",
+      "footprint": [
+        {
+          "x": 34,
+          "y": 7
+        }
+      ],
+      "entry_pos": {
+        "x": 34,
+        "y": 8
+      },
+      "initial_availability": "active",
+      "clean_ms": 10000
+    },
+    {
+      "id": "ana-11",
+      "name_zh": "分析仪 11",
+      "kind": "analytics",
+      "footprint": [
+        {
+          "x": 34,
+          "y": 13
+        }
+      ],
+      "entry_pos": {
+        "x": 34,
+        "y": 14
+      },
+      "initial_availability": "active",
+      "clean_ms": 10000
+    },
+    {
+      "id": "prep-12",
+      "name_zh": "制备台 12",
+      "kind": "prep",
+      "footprint": [
+        {
+          "x": 37,
+          "y": 2
+        }
+      ],
+      "entry_pos": {
+        "x": 37,
+        "y": 3
+      },
+      "initial_availability": "active",
+      "clean_ms": 8000
+    },
+    {
+      "id": "chrom-12",
+      "name_zh": "层析 12",
+      "kind": "chromatography",
+      "footprint": [
+        {
+          "x": 37,
+          "y": 7
+        }
+      ],
+      "entry_pos": {
+        "x": 37,
+        "y": 8
+      },
+      "initial_availability": "active",
+      "clean_ms": 10000
+    },
+    {
+      "id": "ana-12",
+      "name_zh": "分析仪 12",
+      "kind": "analytics",
+      "footprint": [
+        {
+          "x": 37,
+          "y": 13
+        }
+      ],
+      "entry_pos": {
+        "x": 37,
+        "y": 14
+      },
+      "initial_availability": "active",
+      "clean_ms": 10000
+    }
+  ],
+  "materials": [
+    {
+      "id": "prep_kit",
+      "name_zh": "准备试剂盒",
+      "unit_zh": "份",
+      "initial_stock": 300
+    }
+  ],
+  "tools": [
+    {
+      "id": "tool-clean-1",
+      "name_zh": "清洁工具 1",
+      "dock_station_id": "tool-dock-1",
+      "initially_accepting": true
+    },
+    {
+      "id": "tool-clean-2",
+      "name_zh": "清洁工具 2",
+      "dock_station_id": "tool-dock-1",
+      "initially_accepting": true
+    },
+    {
+      "id": "tool-clean-3",
+      "name_zh": "清洁工具 3",
+      "dock_station_id": "tool-dock-1",
+      "initially_accepting": true
+    },
+    {
+      "id": "tool-clean-4",
+      "name_zh": "清洁工具 4",
+      "dock_station_id": "tool-dock-1",
+      "initially_accepting": true
+    },
+    {
+      "id": "tool-clean-5",
+      "name_zh": "清洁工具 5",
+      "dock_station_id": "tool-dock-1",
+      "initially_accepting": true
+    },
+    {
+      "id": "tool-clean-6",
+      "name_zh": "清洁工具 6",
+      "dock_station_id": "tool-dock-1",
+      "initially_accepting": true
+    },
+    {
+      "id": "tool-clean-7",
+      "name_zh": "清洁工具 7",
+      "dock_station_id": "tool-dock-1",
+      "initially_accepting": true
+    },
+    {
+      "id": "tool-clean-8",
+      "name_zh": "清洁工具 8",
+      "dock_station_id": "tool-dock-1",
+      "initially_accepting": true
+    }
+  ],
+  "workers": [
+    {
+      "id": "w-01",
+      "name_zh": "研究员 1",
+      "start_pos": {
+        "x": 2,
+        "y": 5
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 1,
+        "chromatography": 2,
+        "analytics": 3,
+        "archive": 1,
+        "cleaning": 1
+      }
+    },
+    {
+      "id": "w-02",
+      "name_zh": "研究员 2",
+      "start_pos": {
+        "x": 4,
+        "y": 5
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 2,
+        "chromatography": 3,
+        "analytics": 1,
+        "archive": 1,
+        "cleaning": 2
+      }
+    },
+    {
+      "id": "w-03",
+      "name_zh": "研究员 3",
+      "start_pos": {
+        "x": 6,
+        "y": 5
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 3,
+        "chromatography": 1,
+        "analytics": 2,
+        "archive": 1,
+        "cleaning": 3
+      }
+    },
+    {
+      "id": "w-04",
+      "name_zh": "研究员 4",
+      "start_pos": {
+        "x": 8,
+        "y": 5
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 1,
+        "chromatography": 2,
+        "analytics": 3,
+        "archive": 1,
+        "cleaning": 4
+      }
+    },
+    {
+      "id": "w-05",
+      "name_zh": "研究员 5",
+      "start_pos": {
+        "x": 10,
+        "y": 5
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 2,
+        "chromatography": 3,
+        "analytics": 1,
+        "archive": 1,
+        "cleaning": 1
+      }
+    },
+    {
+      "id": "w-06",
+      "name_zh": "研究员 6",
+      "start_pos": {
+        "x": 12,
+        "y": 5
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 3,
+        "chromatography": 1,
+        "analytics": 2,
+        "archive": 1,
+        "cleaning": 2
+      }
+    },
+    {
+      "id": "w-07",
+      "name_zh": "研究员 7",
+      "start_pos": {
+        "x": 14,
+        "y": 5
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 1,
+        "chromatography": 2,
+        "analytics": 3,
+        "archive": 1,
+        "cleaning": 3
+      }
+    },
+    {
+      "id": "w-08",
+      "name_zh": "研究员 8",
+      "start_pos": {
+        "x": 16,
+        "y": 5
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 2,
+        "chromatography": 3,
+        "analytics": 1,
+        "archive": 1,
+        "cleaning": 4
+      }
+    },
+    {
+      "id": "w-09",
+      "name_zh": "研究员 9",
+      "start_pos": {
+        "x": 18,
+        "y": 5
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 3,
+        "chromatography": 1,
+        "analytics": 2,
+        "archive": 1,
+        "cleaning": 1
+      }
+    },
+    {
+      "id": "w-10",
+      "name_zh": "研究员 10",
+      "start_pos": {
+        "x": 20,
+        "y": 5
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 1,
+        "chromatography": 2,
+        "analytics": 3,
+        "archive": 1,
+        "cleaning": 2
+      }
+    },
+    {
+      "id": "w-11",
+      "name_zh": "研究员 11",
+      "start_pos": {
+        "x": 22,
+        "y": 5
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 2,
+        "chromatography": 3,
+        "analytics": 1,
+        "archive": 1,
+        "cleaning": 3
+      }
+    },
+    {
+      "id": "w-12",
+      "name_zh": "研究员 12",
+      "start_pos": {
+        "x": 24,
+        "y": 5
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 3,
+        "chromatography": 1,
+        "analytics": 2,
+        "archive": 1,
+        "cleaning": 4
+      }
+    },
+    {
+      "id": "w-13",
+      "name_zh": "研究员 13",
+      "start_pos": {
+        "x": 26,
+        "y": 5
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 1,
+        "chromatography": 2,
+        "analytics": 3,
+        "archive": 1,
+        "cleaning": 1
+      }
+    },
+    {
+      "id": "w-14",
+      "name_zh": "研究员 14",
+      "start_pos": {
+        "x": 28,
+        "y": 5
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 2,
+        "chromatography": 3,
+        "analytics": 1,
+        "archive": 1,
+        "cleaning": 2
+      }
+    },
+    {
+      "id": "w-15",
+      "name_zh": "研究员 15",
+      "start_pos": {
+        "x": 30,
+        "y": 5
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 3,
+        "chromatography": 1,
+        "analytics": 2,
+        "archive": 1,
+        "cleaning": 3
+      }
+    },
+    {
+      "id": "w-16",
+      "name_zh": "研究员 16",
+      "start_pos": {
+        "x": 32,
+        "y": 5
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 1,
+        "chromatography": 2,
+        "analytics": 3,
+        "archive": 1,
+        "cleaning": 4
+      }
+    },
+    {
+      "id": "w-17",
+      "name_zh": "研究员 17",
+      "start_pos": {
+        "x": 34,
+        "y": 5
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 2,
+        "chromatography": 3,
+        "analytics": 1,
+        "archive": 1,
+        "cleaning": 1
+      }
+    },
+    {
+      "id": "w-18",
+      "name_zh": "研究员 18",
+      "start_pos": {
+        "x": 36,
+        "y": 5
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 3,
+        "chromatography": 1,
+        "analytics": 2,
+        "archive": 1,
+        "cleaning": 2
+      }
+    },
+    {
+      "id": "w-19",
+      "name_zh": "研究员 19",
+      "start_pos": {
+        "x": 38,
+        "y": 5
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 1,
+        "chromatography": 2,
+        "analytics": 3,
+        "archive": 1,
+        "cleaning": 3
+      }
+    },
+    {
+      "id": "w-20",
+      "name_zh": "研究员 20",
+      "start_pos": {
+        "x": 40,
+        "y": 5
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 2,
+        "chromatography": 3,
+        "analytics": 1,
+        "archive": 1,
+        "cleaning": 4
+      }
+    },
+    {
+      "id": "w-21",
+      "name_zh": "研究员 21",
+      "start_pos": {
+        "x": 2,
+        "y": 10
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 3,
+        "chromatography": 1,
+        "analytics": 2,
+        "archive": 1,
+        "cleaning": 1
+      }
+    },
+    {
+      "id": "w-22",
+      "name_zh": "研究员 22",
+      "start_pos": {
+        "x": 4,
+        "y": 10
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 1,
+        "chromatography": 2,
+        "analytics": 3,
+        "archive": 1,
+        "cleaning": 2
+      }
+    },
+    {
+      "id": "w-23",
+      "name_zh": "研究员 23",
+      "start_pos": {
+        "x": 6,
+        "y": 10
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 2,
+        "chromatography": 3,
+        "analytics": 1,
+        "archive": 1,
+        "cleaning": 3
+      }
+    },
+    {
+      "id": "w-24",
+      "name_zh": "研究员 24",
+      "start_pos": {
+        "x": 8,
+        "y": 10
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 3,
+        "chromatography": 1,
+        "analytics": 2,
+        "archive": 1,
+        "cleaning": 4
+      }
+    },
+    {
+      "id": "w-25",
+      "name_zh": "研究员 25",
+      "start_pos": {
+        "x": 10,
+        "y": 10
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 1,
+        "chromatography": 2,
+        "analytics": 3,
+        "archive": 1,
+        "cleaning": 1
+      }
+    },
+    {
+      "id": "w-26",
+      "name_zh": "研究员 26",
+      "start_pos": {
+        "x": 12,
+        "y": 10
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 2,
+        "chromatography": 3,
+        "analytics": 1,
+        "archive": 1,
+        "cleaning": 2
+      }
+    },
+    {
+      "id": "w-27",
+      "name_zh": "研究员 27",
+      "start_pos": {
+        "x": 14,
+        "y": 10
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 3,
+        "chromatography": 1,
+        "analytics": 2,
+        "archive": 1,
+        "cleaning": 3
+      }
+    },
+    {
+      "id": "w-28",
+      "name_zh": "研究员 28",
+      "start_pos": {
+        "x": 16,
+        "y": 10
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 1,
+        "chromatography": 2,
+        "analytics": 3,
+        "archive": 1,
+        "cleaning": 4
+      }
+    },
+    {
+      "id": "w-29",
+      "name_zh": "研究员 29",
+      "start_pos": {
+        "x": 18,
+        "y": 10
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 2,
+        "chromatography": 3,
+        "analytics": 1,
+        "archive": 1,
+        "cleaning": 1
+      }
+    },
+    {
+      "id": "w-30",
+      "name_zh": "研究员 30",
+      "start_pos": {
+        "x": 20,
+        "y": 10
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 3,
+        "chromatography": 1,
+        "analytics": 2,
+        "archive": 1,
+        "cleaning": 2
+      }
+    },
+    {
+      "id": "w-31",
+      "name_zh": "研究员 31",
+      "start_pos": {
+        "x": 22,
+        "y": 10
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 1,
+        "chromatography": 2,
+        "analytics": 3,
+        "archive": 1,
+        "cleaning": 3
+      }
+    },
+    {
+      "id": "w-32",
+      "name_zh": "研究员 32",
+      "start_pos": {
+        "x": 24,
+        "y": 10
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 2,
+        "chromatography": 3,
+        "analytics": 1,
+        "archive": 1,
+        "cleaning": 4
+      }
+    },
+    {
+      "id": "w-33",
+      "name_zh": "研究员 33",
+      "start_pos": {
+        "x": 26,
+        "y": 10
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 3,
+        "chromatography": 1,
+        "analytics": 2,
+        "archive": 1,
+        "cleaning": 1
+      }
+    },
+    {
+      "id": "w-34",
+      "name_zh": "研究员 34",
+      "start_pos": {
+        "x": 28,
+        "y": 10
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 1,
+        "chromatography": 2,
+        "analytics": 3,
+        "archive": 1,
+        "cleaning": 2
+      }
+    },
+    {
+      "id": "w-35",
+      "name_zh": "研究员 35",
+      "start_pos": {
+        "x": 30,
+        "y": 10
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 2,
+        "chromatography": 3,
+        "analytics": 1,
+        "archive": 1,
+        "cleaning": 3
+      }
+    },
+    {
+      "id": "w-36",
+      "name_zh": "研究员 36",
+      "start_pos": {
+        "x": 32,
+        "y": 10
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 3,
+        "chromatography": 1,
+        "analytics": 2,
+        "archive": 1,
+        "cleaning": 4
+      }
+    },
+    {
+      "id": "w-37",
+      "name_zh": "研究员 37",
+      "start_pos": {
+        "x": 34,
+        "y": 10
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 1,
+        "chromatography": 2,
+        "analytics": 3,
+        "archive": 1,
+        "cleaning": 1
+      }
+    },
+    {
+      "id": "w-38",
+      "name_zh": "研究员 38",
+      "start_pos": {
+        "x": 36,
+        "y": 10
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 2,
+        "chromatography": 3,
+        "analytics": 1,
+        "archive": 1,
+        "cleaning": 2
+      }
+    },
+    {
+      "id": "w-39",
+      "name_zh": "研究员 39",
+      "start_pos": {
+        "x": 38,
+        "y": 10
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 3,
+        "chromatography": 1,
+        "analytics": 2,
+        "archive": 1,
+        "cleaning": 3
+      }
+    },
+    {
+      "id": "w-40",
+      "name_zh": "研究员 40",
+      "start_pos": {
+        "x": 40,
+        "y": 10
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 1,
+        "chromatography": 2,
+        "analytics": 3,
+        "archive": 1,
+        "cleaning": 4
+      }
+    },
+    {
+      "id": "w-41",
+      "name_zh": "研究员 41",
+      "start_pos": {
+        "x": 2,
+        "y": 15
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 2,
+        "chromatography": 3,
+        "analytics": 1,
+        "archive": 1,
+        "cleaning": 1
+      }
+    },
+    {
+      "id": "w-42",
+      "name_zh": "研究员 42",
+      "start_pos": {
+        "x": 4,
+        "y": 15
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 3,
+        "chromatography": 1,
+        "analytics": 2,
+        "archive": 1,
+        "cleaning": 2
+      }
+    },
+    {
+      "id": "w-43",
+      "name_zh": "研究员 43",
+      "start_pos": {
+        "x": 6,
+        "y": 15
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 1,
+        "chromatography": 2,
+        "analytics": 3,
+        "archive": 1,
+        "cleaning": 3
+      }
+    },
+    {
+      "id": "w-44",
+      "name_zh": "研究员 44",
+      "start_pos": {
+        "x": 8,
+        "y": 15
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 2,
+        "chromatography": 3,
+        "analytics": 1,
+        "archive": 1,
+        "cleaning": 4
+      }
+    },
+    {
+      "id": "w-45",
+      "name_zh": "研究员 45",
+      "start_pos": {
+        "x": 10,
+        "y": 15
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 3,
+        "chromatography": 1,
+        "analytics": 2,
+        "archive": 1,
+        "cleaning": 1
+      }
+    },
+    {
+      "id": "w-46",
+      "name_zh": "研究员 46",
+      "start_pos": {
+        "x": 12,
+        "y": 15
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 1,
+        "chromatography": 2,
+        "analytics": 3,
+        "archive": 1,
+        "cleaning": 2
+      }
+    },
+    {
+      "id": "w-47",
+      "name_zh": "研究员 47",
+      "start_pos": {
+        "x": 14,
+        "y": 15
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 2,
+        "chromatography": 3,
+        "analytics": 1,
+        "archive": 1,
+        "cleaning": 3
+      }
+    },
+    {
+      "id": "w-48",
+      "name_zh": "研究员 48",
+      "start_pos": {
+        "x": 16,
+        "y": 15
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 3,
+        "chromatography": 1,
+        "analytics": 2,
+        "archive": 1,
+        "cleaning": 4
+      }
+    },
+    {
+      "id": "w-49",
+      "name_zh": "研究员 49",
+      "start_pos": {
+        "x": 18,
+        "y": 15
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 1,
+        "chromatography": 2,
+        "analytics": 3,
+        "archive": 1,
+        "cleaning": 1
+      }
+    },
+    {
+      "id": "w-50",
+      "name_zh": "研究员 50",
+      "start_pos": {
+        "x": 20,
+        "y": 15
+      },
+      "walk_ms_per_tile": 400,
+      "initially_active": true,
+      "preferences": {
+        "prep": 2,
+        "chromatography": 3,
+        "analytics": 1,
+        "archive": 1,
+        "cleaning": 2
+      }
+    }
+  ],
+  "recipes": [
+    {
+      "id": "rcp-stress",
+      "name_zh": "高通量四步工艺",
+      "stages": [
+        {
+          "name_zh": "制备",
+          "category": "prep",
+          "station_kind": "prep",
+          "manual_ms": 10000,
+          "auto_ms": 20000,
+          "consumables": {
+            "prep_kit": 1
+          }
+        },
+        {
+          "name_zh": "层析",
+          "category": "chromatography",
+          "station_kind": "chromatography",
+          "manual_ms": 10000,
+          "auto_ms": 40000,
+          "consumables": {}
+        },
+        {
+          "name_zh": "分析",
+          "category": "analytics",
+          "station_kind": "analytics",
+          "manual_ms": 10000,
+          "auto_ms": 50000,
+          "consumables": {}
+        },
+        {
+          "name_zh": "归档",
+          "category": "archive",
+          "station_kind": "archive",
+          "manual_ms": 5000,
+          "consumables": {}
+        }
+      ]
+    }
+  ],
+  "initial_orders": [
+    {
+      "order_code": "ORD-STR-001",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-002",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-003",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-004",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-005",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-006",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-007",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-008",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-009",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-010",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-011",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-012",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-013",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-014",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-015",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-016",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-017",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-018",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-019",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-020",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-021",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-022",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-023",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-024",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-025",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-026",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-027",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-028",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-029",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-030",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-031",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-032",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-033",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-034",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-035",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-036",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-037",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-038",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-039",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-040",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-041",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-042",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-043",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-044",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-045",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-046",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-047",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-048",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-049",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-050",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-051",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-052",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-053",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-054",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-055",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-056",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-057",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-058",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-059",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-060",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-061",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-062",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-063",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-064",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-065",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-066",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-067",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-068",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-069",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-070",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-071",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-072",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-073",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-074",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-075",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-076",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-077",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-078",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-079",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-080",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-081",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-082",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-083",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-084",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-085",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-086",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-087",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-088",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-089",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-090",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-091",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-092",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-093",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-094",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-095",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-096",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-097",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-098",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-099",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-100",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-101",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-102",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-103",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-104",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-105",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-106",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-107",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-108",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-109",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-110",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-111",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-112",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-113",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-114",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-115",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-116",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-117",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-118",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-119",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-120",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-121",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-122",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-123",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-124",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-125",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-126",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-127",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-128",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-129",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-130",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-131",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-132",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-133",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-134",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-135",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-136",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-137",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-138",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-139",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-140",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-141",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-142",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-143",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-144",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-145",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-146",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-147",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-148",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-149",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-150",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-151",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-152",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-153",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-154",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-155",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-156",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-157",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-158",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-159",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-160",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-161",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-162",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-163",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-164",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-165",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-166",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-167",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-168",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-169",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-170",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-171",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-172",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-173",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-174",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-175",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-176",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-177",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-178",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-179",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-180",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-181",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-182",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-183",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-184",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-185",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-186",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-187",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-188",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-189",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-190",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-191",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-192",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-193",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-194",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-195",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-196",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-197",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-198",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-199",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-200",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-201",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-202",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-203",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-204",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-205",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-206",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-207",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-208",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-209",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-210",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-211",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-212",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-213",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-214",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-215",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-216",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-217",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-218",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-219",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-220",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-221",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-222",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-223",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-224",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-225",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-226",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-227",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-228",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-229",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-230",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-231",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-232",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-233",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-234",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-235",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-236",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    },
+    {
+      "order_code": "ORD-STR-237",
+      "recipe_id": "rcp-stress",
+      "priority": "urgent"
+    },
+    {
+      "order_code": "ORD-STR-238",
+      "recipe_id": "rcp-stress",
+      "priority": "high"
+    },
+    {
+      "order_code": "ORD-STR-239",
+      "recipe_id": "rcp-stress",
+      "priority": "normal"
+    },
+    {
+      "order_code": "ORD-STR-240",
+      "recipe_id": "rcp-stress",
+      "priority": "low"
+    }
+  ]
+}

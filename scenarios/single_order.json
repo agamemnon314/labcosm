@@ -1,0 +1,123 @@
+{
+  "schema_version": "pd-world-scenario-v1",
+  "scenario_id": "single_order",
+  "name_zh": "单订单手算验证场景",
+  "description_zh": "M1 最小纵向切片：1 名人员、1 份样品、1 台准备台、库房、归档架与共享清洁工具，用于手算关键事件时刻。",
+  "map": {
+    "width": 8,
+    "height": 6,
+    "tiles": [
+      "wall", "wall", "wall", "wall", "wall", "wall", "wall", "wall",
+      "wall", "floor", "floor", "floor", "wall", "floor", "floor", "wall",
+      "wall", "floor", "floor", "floor", "door", "floor", "floor", "wall",
+      "wall", "floor", "floor", "floor", "wall", "floor", "floor", "wall",
+      "wall", "floor", "floor", "floor", "wall", "floor", "floor", "wall",
+      "wall", "wall", "wall", "wall", "wall", "wall", "wall", "wall"
+    ],
+    "rooms": [
+      { "room_id": "lab_main", "name_zh": "制备与物料区", "x": 1, "y": 1, "width": 3, "height": 4 },
+      { "room_id": "archive_room", "name_zh": "样品归档室", "x": 5, "y": 1, "width": 2, "height": 4 }
+    ]
+  },
+  "stations": [
+    {
+      "id": "storage-1",
+      "name_zh": "中心库房",
+      "kind": "storage",
+      "footprint": [{ "x": 1, "y": 1 }],
+      "entry_pos": { "x": 2, "y": 1 },
+      "initial_availability": "active",
+      "clean_ms": 0
+    },
+    {
+      "id": "prep-1",
+      "name_zh": "准备台 1 号",
+      "kind": "prep",
+      "footprint": [{ "x": 2, "y": 2 }],
+      "entry_pos": { "x": 2, "y": 3 },
+      "initial_availability": "active",
+      "clean_ms": 4000
+    },
+    {
+      "id": "tool-dock-1",
+      "name_zh": "清洁工具架",
+      "kind": "tool_dock",
+      "footprint": [{ "x": 1, "y": 4 }],
+      "entry_pos": { "x": 2, "y": 4 },
+      "initial_availability": "active",
+      "clean_ms": 0
+    },
+    {
+      "id": "archive-1",
+      "name_zh": "样品归档架",
+      "kind": "archive",
+      "footprint": [{ "x": 6, "y": 3 }],
+      "entry_pos": { "x": 5, "y": 3 },
+      "initial_availability": "active",
+      "clean_ms": 0,
+      "archive_capacity": 16
+    }
+  ],
+  "materials": [
+    {
+      "id": "prep_kit",
+      "name_zh": "样品准备试剂盒",
+      "unit_zh": "份",
+      "initial_stock": 2
+    }
+  ],
+  "tools": [
+    {
+      "id": "tool-clean-1",
+      "name_zh": "共享清洁套件",
+      "dock_station_id": "tool-dock-1",
+      "initially_accepting": true
+    }
+  ],
+  "workers": [
+    {
+      "id": "w-1",
+      "name_zh": "研究员甲",
+      "start_pos": { "x": 2, "y": 1 },
+      "walk_ms_per_tile": 1000,
+      "initially_active": true,
+      "preferences": {
+        "prep": 1,
+        "archive": 1,
+        "cleaning": 2
+      }
+    }
+  ],
+  "recipes": [
+    {
+      "id": "rcp-single",
+      "name_zh": "单步制备归档流程",
+      "stages": [
+        {
+          "name_zh": "样品制备",
+          "category": "prep",
+          "station_kind": "prep",
+          "manual_ms": 5000,
+          "auto_ms": 10000,
+          "consumables": {
+            "prep_kit": 1
+          }
+        },
+        {
+          "name_zh": "样品归档",
+          "category": "archive",
+          "station_kind": "archive",
+          "manual_ms": 2000,
+          "consumables": {}
+        }
+      ]
+    }
+  ],
+  "initial_orders": [
+    {
+      "order_code": "ORD-SINGLE-1",
+      "recipe_id": "rcp-single",
+      "priority": "normal"
+    }
+  ]
+}

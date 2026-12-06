@@ -1,0 +1,82 @@
+{
+  "schema_version": "pd-world-command-log-v1",
+  "engine_semantics_version": "0.2.0",
+  "origin": {
+    "kind": "scenario",
+    "scenario_hash": "sha256:v1:318ff9f5134095a285fc76d2c704e5835b4d05f0b80e492df945b38ad95a5b7d"
+  },
+  "records": [
+    {
+      "command_sequence": 1,
+      "sim_time_ms": 35000,
+      "boundary": "after_settle",
+      "command": {
+        "kind": "inject_fault",
+        "station_id": "prep-1",
+        "auto_repair_after_ms": null,
+        "reason": "柱压异常停机"
+      },
+      "accepted": true,
+      "reason_code": "OK"
+    },
+    {
+      "command_sequence": 2,
+      "sim_time_ms": 45000,
+      "boundary": "after_settle",
+      "command": {
+        "kind": "repair_station",
+        "station_id": "prep-1"
+      },
+      "accepted": true,
+      "reason_code": "OK"
+    },
+    {
+      "command_sequence": 3,
+      "sim_time_ms": 60000,
+      "boundary": "after_settle",
+      "command": {
+        "kind": "restock_material",
+        "material_id": "prep_kit",
+        "quantity": 2
+      },
+      "accepted": true,
+      "reason_code": "OK"
+    },
+    {
+      "command_sequence": 4,
+      "sim_time_ms": 120000,
+      "boundary": "after_settle",
+      "command": {
+        "kind": "inject_fault",
+        "station_id": "chrom-1",
+        "auto_repair_after_ms": 30000,
+        "reason": "泵压波动自动恢复"
+      },
+      "accepted": true,
+      "reason_code": "OK"
+    },
+    {
+      "command_sequence": 5,
+      "sim_time_ms": 120000,
+      "boundary": "after_settle",
+      "command": {
+        "kind": "set_order_priority",
+        "order_id": "ord-6",
+        "priority": "urgent"
+      },
+      "accepted": true,
+      "reason_code": "OK"
+    },
+    {
+      "command_sequence": 6,
+      "sim_time_ms": 120000,
+      "boundary": "after_settle",
+      "command": {
+        "kind": "cancel_order",
+        "order_id": "ord-1"
+      },
+      "accepted": false,
+      "reason_code": "CANCEL_UNSUPPORTED"
+    }
+  ]
+}

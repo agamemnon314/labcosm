@@ -1,0 +1,72 @@
+{
+  "schema_version": "pd-world-scenario-v1",
+  "scenario_id": "fault_recovery",
+  "name_zh": "故障注入与恢复验收场景",
+  "description_zh": "配合故障与干预命令日志验证故障暂停、剩余工时核算、generation 失效及修复恢复。",
+  "map": {
+    "width": 18,
+    "height": 12,
+    "tiles": [
+      "wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall",
+      "wall","floor","floor","floor","floor","wall","floor","floor","floor","floor","floor","wall","floor","floor","floor","floor","floor","wall",
+      "wall","floor","floor","floor","floor","wall","floor","floor","floor","floor","floor","wall","floor","floor","floor","floor","floor","wall",
+      "wall","floor","floor","floor","floor","wall","floor","floor","floor","floor","floor","wall","floor","floor","floor","floor","floor","wall",
+      "wall","floor","floor","floor","floor","wall","floor","floor","floor","floor","floor","wall","floor","floor","floor","floor","floor","wall",
+      "wall","wall","wall","door","wall","wall","wall","wall","door","wall","wall","wall","wall","wall","door","wall","wall","wall",
+      "wall","floor","floor","floor","floor","floor","floor","floor","floor","floor","floor","floor","floor","floor","floor","floor","floor","wall",
+      "wall","wall","wall","wall","wall","wall","door","wall","wall","wall","wall","wall","wall","wall","door","wall","wall","wall",
+      "wall","floor","floor","floor","floor","floor","floor","floor","floor","floor","floor","wall","floor","floor","floor","floor","floor","wall",
+      "wall","floor","floor","floor","floor","floor","floor","floor","floor","floor","floor","wall","floor","floor","floor","floor","floor","wall",
+      "wall","floor","floor","floor","floor","floor","floor","floor","floor","floor","floor","wall","floor","floor","floor","floor","floor","wall",
+      "wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall","wall"
+    ],
+    "rooms": [
+      { "room_id": "storage_room", "name_zh": "库房与工具区", "x": 1, "y": 1, "width": 4, "height": 4 },
+      { "room_id": "prep_room", "name_zh": "样品制备室", "x": 6, "y": 1, "width": 5, "height": 4 },
+      { "room_id": "chrom_room", "name_zh": "层析纯化室", "x": 12, "y": 1, "width": 5, "height": 4 },
+      { "room_id": "corridor", "name_zh": "中央通道", "x": 1, "y": 6, "width": 16, "height": 1 },
+      { "room_id": "analytics_room", "name_zh": "分析检测室", "x": 1, "y": 8, "width": 10, "height": 3 },
+      { "room_id": "archive_room", "name_zh": "样品归档室", "x": 12, "y": 8, "width": 5, "height": 3 }
+    ]
+  },
+  "stations": [
+    { "id": "storage-1", "name_zh": "中心库房", "kind": "storage", "footprint": [{ "x": 1, "y": 1 }, { "x": 2, "y": 1 }], "entry_pos": { "x": 2, "y": 2 }, "initial_availability": "active", "clean_ms": 0 },
+    { "id": "tool-dock-1", "name_zh": "清洁工具架", "kind": "tool_dock", "footprint": [{ "x": 1, "y": 4 }], "entry_pos": { "x": 2, "y": 4 }, "initial_availability": "active", "clean_ms": 0 },
+    { "id": "prep-1", "name_zh": "准备台 1 号", "kind": "prep", "footprint": [{ "x": 7, "y": 1 }, { "x": 7, "y": 2 }], "entry_pos": { "x": 7, "y": 3 }, "initial_availability": "active", "clean_ms": 20000 },
+    { "id": "prep-2", "name_zh": "准备台 2 号", "kind": "prep", "footprint": [{ "x": 9, "y": 1 }, { "x": 9, "y": 2 }], "entry_pos": { "x": 9, "y": 3 }, "initial_availability": "active", "clean_ms": 20000 },
+    { "id": "chrom-1", "name_zh": "层析系统 A", "kind": "chromatography", "footprint": [{ "x": 13, "y": 1 }, { "x": 13, "y": 2 }], "entry_pos": { "x": 13, "y": 3 }, "initial_availability": "active", "clean_ms": 30000 },
+    { "id": "chrom-2", "name_zh": "层析系统 B", "kind": "chromatography", "footprint": [{ "x": 15, "y": 1 }, { "x": 15, "y": 2 }], "entry_pos": { "x": 15, "y": 3 }, "initial_availability": "active", "clean_ms": 30000 },
+    { "id": "ana-1", "name_zh": "分析仪 主机", "kind": "analytics", "footprint": [{ "x": 3, "y": 9 }, { "x": 4, "y": 9 }], "entry_pos": { "x": 4, "y": 8 }, "initial_availability": "active", "clean_ms": 25000 },
+    { "id": "ana-2", "name_zh": "分析仪 备机", "kind": "analytics", "footprint": [{ "x": 8, "y": 9 }, { "x": 9, "y": 9 }], "entry_pos": { "x": 8, "y": 8 }, "initial_availability": "standby", "clean_ms": 25000 },
+    { "id": "archive-1", "name_zh": "样品归档架", "kind": "archive", "footprint": [{ "x": 14, "y": 9 }, { "x": 15, "y": 9 }], "entry_pos": { "x": 14, "y": 8 }, "initial_availability": "active", "clean_ms": 0, "archive_capacity": 64 }
+  ],
+  "materials": [
+    { "id": "prep_kit", "name_zh": "样品准备试剂盒", "unit_zh": "份", "initial_stock": 8 }
+  ],
+  "tools": [
+    { "id": "tool-clean-1", "name_zh": "共享清洁套件", "dock_station_id": "tool-dock-1", "initially_accepting": true }
+  ],
+  "workers": [
+    { "id": "w-lin", "name_zh": "林研究员", "start_pos": { "x": 3, "y": 3 }, "walk_ms_per_tile": 600, "initially_active": true, "preferences": { "prep": 1, "archive": 2, "chromatography": 2, "analytics": 3, "cleaning": 3 } },
+    { "id": "w-chen", "name_zh": "陈研究员", "start_pos": { "x": 13, "y": 4 }, "walk_ms_per_tile": 600, "initially_active": true, "preferences": { "chromatography": 1, "prep": 2, "archive": 2, "cleaning": 2, "analytics": 2 } },
+    { "id": "w-zhou", "name_zh": "周研究员", "start_pos": { "x": 6, "y": 8 }, "walk_ms_per_tile": 600, "initially_active": true, "preferences": { "analytics": 1, "cleaning": 1, "archive": 1, "chromatography": 2, "prep": 3 } }
+  ],
+  "recipes": [
+    {
+      "id": "rcp-pd-standard",
+      "name_zh": "标准蛋白纯化与分析工艺",
+      "stages": [
+        { "name_zh": "样品制备", "category": "prep", "station_kind": "prep", "manual_ms": 30000, "auto_ms": 60000, "consumables": { "prep_kit": 1 } },
+        { "name_zh": "层析纯化", "category": "chromatography", "station_kind": "chromatography", "manual_ms": 25000, "auto_ms": 180000, "consumables": {} },
+        { "name_zh": "分析检测", "category": "analytics", "station_kind": "analytics", "manual_ms": 20000, "auto_ms": 240000, "consumables": {} },
+        { "name_zh": "样品归档", "category": "archive", "station_kind": "archive", "manual_ms": 15000, "consumables": {} }
+      ]
+    }
+  ],
+  "initial_orders": [
+    { "order_code": "ORD-FLT-1", "recipe_id": "rcp-pd-standard", "priority": "high" },
+    { "order_code": "ORD-FLT-2", "recipe_id": "rcp-pd-standard", "priority": "normal" },
+    { "order_code": "ORD-FLT-3", "recipe_id": "rcp-pd-standard", "priority": "normal" },
+    { "order_code": "ORD-FLT-4", "recipe_id": "rcp-pd-standard", "priority": "normal" }
+  ]
+}
