@@ -168,6 +168,7 @@ function decorateStaticButtons(): void {
   getEl("btn-zoom-out").innerHTML = svgIcon("zoom_out", 12);
   getEl("btn-center-map").innerHTML = `${svgIcon("center", 12)}<span>居中</span>`;
   getEl("btn-toggle-inspector").innerHTML = `${svgIcon("inspect", 12)}<span>面板</span>`;
+  getEl("btn-game-menu").innerHTML = `${svgIcon("menu", 13)}<span>菜单 Menu</span>`;
 }
 
 function buildTileEdits(start: GridPos, end: GridPos, tile: TileKind): Array<{ pos: GridPos; tile: TileKind }> {
@@ -234,16 +235,19 @@ async function bootstrap(): Promise<void> {
   const canvas = getEl<HTMLCanvasElement>("lab-canvas");
   const renderer = new LabRenderer(canvas);
 
-  const scenarioSelect = getEl<HTMLSelectElement>("scenario-select");
-  if ([...scenarioSelect.options].some((o) => o.value === initialScenarioId)) {
-    scenarioSelect.value = initialScenarioId;
-  }
   const pauseVignette = getEl("pause-vignette");
   const stockpilePill = getEl("stockpile-pill");
   const summaryOrders = getEl("summary-orders");
   const summaryBlocked = getEl("summary-blocked");
   const summaryReservations = getEl("summary-reservations");
   const summaryHash = getEl("summary-hash");
+  const menuScenarioHash = getEl("menu-scenario-hash");
+  const gameMenuOverlay = getEl("game-menu-overlay");
+  const btnGameMenu = getEl("btn-game-menu");
+  const btnCloseGameMenu = getEl("btn-close-game-menu");
+  const btnResumeGame = getEl("btn-resume-game");
+  const btnMenuOpenSaves = getEl("btn-menu-open-saves");
+  const btnMenuCenterMap = getEl("btn-menu-center-map");
   const colonistBar = getEl("colonist-bar");
   const alertsStack = getEl("alerts-stack");
   const clockDisplay = getEl("clock-display");
@@ -266,6 +270,8 @@ async function bootstrap(): Promise<void> {
   const drawerPanel = getEl("drawer-panel");
   const hoverReadout = getEl("hover-readout");
 
+  let currentScenarioId = initialScenarioId;
+  let gameMenuOpen = false;
   let activeDrawer: DrawerKind = null;
   let activeInspectorTab: InspectorTab = "overview";
   let inspectorOpen = false;
@@ -391,8 +397,16 @@ async function bootstrap(): Promise<void> {
         : `运行中 ${client.speedMultiplier}×`;
     clockStateLabel.classList.toggle("paused", paused);
 
-    summaryHash.textContent = `hash: ${v.state_hash.slice(0, 12)}…`;
+    summaryHash.textContent = `state: ${v.state_hash.slice(0, 14)}…`;
     summaryHash.title = v.state_hash;
+    menuScenarioHash.textContent = `scenario: ${v.scenario_hash.slice(0, 14)}…`;
+    menuScenarioHash.title = v.scenario_hash;
+
+    gameMenuOverlay.classList.toggle("hidden", !gameMenuOpen);
+    btnGameMenu.classList.toggle("active-toggle", gameMenuOpen);
+    document.querySelectorAll<HTMLButtonElement>("[data-load-scenario]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.loadScenario === currentScenarioId);
+    });
 
     const totalReservable = v.materials.reduce((s, m) => s + m.shelf_reservable, 0);
     const totalShelf = v.materials.reduce((s, m) => s + m.shelf_available_total, 0);
@@ -572,14 +586,16 @@ async function bootstrap(): Promise<void> {
     });
   };
 
-  scenarioSelect.addEventListener("change", async () => {
-    const id = scenarioSelect.value;
+  const loadScenarioById = async (id: string): Promise<void> => {
     try {
       const raw = await fetchScenarioJson(id);
       scenarioMeta = JSON.parse(raw) as LoadedScenarioMeta;
       const view = client.loadScenario(raw);
+      currentScenarioId = id;
       lastComparison = null;
       inspectorOpen = false;
+      gameMenuOpen = false;
+      activeDrawer = null;
       architectState.activeTool = null;
       renderer.architectTool = null;
       renderer.highlightedKind = null;
@@ -589,6 +605,47 @@ async function bootstrap(): Promise<void> {
     } catch (err) {
       showBanner(`切换场景失败：${String(err)}`, true);
     }
+  };
+
+  btnGameMenu.addEventListener("click", () => {
+    gameMenuOpen = !gameMenuOpen;
+    syncDomPanels();
+  });
+
+  btnCloseGameMenu.addEventListener("click", () => {
+    gameMenuOpen = false;
+    syncDomPanels();
+  });
+
+  btnResumeGame.addEventListener("click", () => {
+    gameMenuOpen = false;
+    syncDomPanels();
+  });
+
+  gameMenuOverlay.addEventListener("click", (ev) => {
+    if (ev.target === gameMenuOverlay) {
+      gameMenuOpen = false;
+      syncDomPanels();
+    }
+  });
+
+  btnMenuOpenSaves.addEventListener("click", () => {
+    gameMenuOpen = false;
+    activeDrawer = "ops";
+    syncDomPanels();
+  });
+
+  btnMenuCenterMap.addEventListener("click", () => {
+    gameMenuOpen = false;
+    renderer.centerMap(client.view);
+    syncDomPanels();
+  });
+
+  document.querySelectorAll<HTMLButtonElement>("[data-load-scenario]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.loadScenario;
+      if (id) void loadScenarioById(id);
+    });
   });
 
   btnPlayPause.addEventListener("click", () => {
@@ -709,7 +766,10 @@ async function bootstrap(): Promise<void> {
     } else if (ev.key === "Home") {
       renderer.centerMap(client.view);
     } else if (ev.key === "Escape") {
-      if (architectState.activeTool) {
+      if (gameMenuOpen) {
+        gameMenuOpen = false;
+        syncDomPanels();
+      } else if (architectState.activeTool) {
         architectState.activeTool = null;
         renderer.architectTool = null;
         renderer.dragStartTile = null;
@@ -722,6 +782,9 @@ async function bootstrap(): Promise<void> {
         syncDomPanels();
       } else if (inspectorOpen || client.selected) {
         selectEntity(null);
+      } else {
+        gameMenuOpen = true;
+        syncDomPanels();
       }
     }
   });

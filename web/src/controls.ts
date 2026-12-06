@@ -178,12 +178,14 @@ function renderOrdersDrawer(body: HTMLElement, ctx: DrawerContext): void {
                   <td class="mono">${esc(o.sample_id)}</td>
                   <td>${o.completed ? "归档完成" : `第 ${o.current_stage_index + 1}/${o.total_stages} 步 · ${esc(o.current_stage_zh)}`}</td>
                   <td>
-                    <select class="rw-select drw-order-prio" data-order-id="${esc(o.id)}" ${o.completed ? "disabled" : ""}>
-                      <option value="urgent" ${o.priority === "urgent" ? "selected" : ""}>紧急</option>
-                      <option value="high" ${o.priority === "high" ? "selected" : ""}>高</option>
-                      <option value="normal" ${o.priority === "normal" ? "selected" : ""}>普通</option>
-                      <option value="low" ${o.priority === "low" ? "selected" : ""}>低</option>
-                    </select>
+                    <button type="button"
+                      class="prio-cycle-btn prio-cycle-${o.priority}"
+                      data-order-id="${esc(o.id)}"
+                      data-cur-prio="${o.priority}"
+                      ${o.completed ? "disabled" : ""}
+                      title="左键/右键切换优先级 (普通 / 高 / 紧急 / 低)">
+                      ${o.priority === "urgent" ? "紧急" : o.priority === "high" ? "高" : o.priority === "low" ? "低" : "普通"}
+                    </button>
                   </td>
                   <td>${
                     o.completed
@@ -207,15 +209,20 @@ function renderOrdersDrawer(body: HTMLElement, ctx: DrawerContext): void {
           </p>
           <div class="action-row">
             <input id="drw-new-order-code" class="rw-input" type="text" placeholder="订单号(可选)" style="width:110px;" />
-            <select id="drw-new-order-recipe" class="rw-select">
-              ${recipeIds.map((r) => `<option value="${esc(r.id)}">${esc(r.name_zh)} (${esc(r.id)})</option>`).join("")}
-            </select>
-            <select id="drw-new-order-prio" class="rw-select">
-              <option value="normal">普通</option>
-              <option value="high">高</option>
-              <option value="urgent">紧急</option>
-              <option value="low">低</option>
-            </select>
+            <div class="rw-seg-group" id="drw-new-order-recipe" aria-label="工艺模板">
+              ${recipeIds
+                .map(
+                  (r, idx) =>
+                    `<button type="button" class="rw-seg-btn ${idx === 0 ? "active" : ""}" data-new-recipe="${esc(r.id)}">${esc(r.name_zh)}</button>`
+                )
+                .join("")}
+            </div>
+            <div class="rw-seg-group" id="drw-new-order-prio" aria-label="委托优先级">
+              <button type="button" class="rw-seg-btn" data-new-prio="urgent">紧急</button>
+              <button type="button" class="rw-seg-btn" data-new-prio="high">高</button>
+              <button type="button" class="rw-seg-btn active" data-new-prio="normal">普通</button>
+              <button type="button" class="rw-seg-btn" data-new-prio="low">低</button>
+            </div>
             <button id="drw-btn-add-order" class="rw-btn rw-btn-primary" type="button">
               ${svgIcon("plus", 12)}<span>创建并收样</span>
             </button>
@@ -244,25 +251,58 @@ function renderOrdersDrawer(body: HTMLElement, ctx: DrawerContext): void {
 
   body.querySelectorAll<HTMLElement>("[data-pick-order]").forEach((row) => {
     row.addEventListener("click", (ev) => {
-      if ((ev.target as HTMLElement).tagName === "SELECT") return;
+      if ((ev.target as HTMLElement).closest("button")) return;
       ctx.onSelect({ kind: "order", id: row.dataset.pickOrder! });
     });
   });
 
-  body.querySelectorAll<HTMLSelectElement>(".drw-order-prio").forEach((sel) => {
-    sel.addEventListener("change", () => {
+  const prioOrder: OrderPriority[] = ["normal", "high", "urgent", "low"];
+  const cyclePrio = (cur: OrderPriority, dir: 1 | -1): OrderPriority => {
+    const idx = prioOrder.indexOf(cur);
+    const nextIdx = (Math.max(0, idx) + dir + prioOrder.length) % prioOrder.length;
+    return prioOrder[nextIdx] ?? "normal";
+  };
+
+  body.querySelectorAll<HTMLButtonElement>(".prio-cycle-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const cur = (btn.dataset.curPrio as OrderPriority) || "normal";
       ctx.onCommand({
         kind: "set_order_priority",
-        order_id: sel.dataset.orderId!,
-        priority: sel.value as OrderPriority
+        order_id: btn.dataset.orderId!,
+        priority: cyclePrio(cur, 1)
       });
+    });
+    btn.addEventListener("contextmenu", (ev) => {
+      ev.preventDefault();
+      const cur = (btn.dataset.curPrio as OrderPriority) || "normal";
+      ctx.onCommand({
+        kind: "set_order_priority",
+        order_id: btn.dataset.orderId!,
+        priority: cyclePrio(cur, -1)
+      });
+    });
+  });
+
+  body.querySelectorAll<HTMLButtonElement>("[data-new-recipe]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      body.querySelectorAll<HTMLButtonElement>("[data-new-recipe]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+    });
+  });
+
+  body.querySelectorAll<HTMLButtonElement>("[data-new-prio]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      body.querySelectorAll<HTMLButtonElement>("[data-new-prio]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
     });
   });
 
   body.querySelector("#drw-btn-add-order")?.addEventListener("click", () => {
     const code = (body.querySelector("#drw-new-order-code") as HTMLInputElement).value.trim();
-    const recipe_id = (body.querySelector("#drw-new-order-recipe") as HTMLSelectElement).value;
-    const priority = (body.querySelector("#drw-new-order-prio") as HTMLSelectElement).value as OrderPriority;
+    const recipeBtn = body.querySelector<HTMLButtonElement>("[data-new-recipe].active") ?? body.querySelector<HTMLButtonElement>("[data-new-recipe]");
+    const prioBtn = body.querySelector<HTMLButtonElement>("[data-new-prio].active");
+    const recipe_id = recipeBtn?.dataset.newRecipe ?? recipeIds[0]?.id ?? "";
+    const priority = (prioBtn?.dataset.newPrio as OrderPriority) || "normal";
     ctx.onCommand({
       kind: "add_order",
       order_code: code || undefined,
@@ -351,9 +391,14 @@ function renderWorkersAndMaterialsDrawer(body: HTMLElement, ctx: DrawerContext):
           </tbody>
         </table>
         <div class="action-row" style="margin-top:10px;">
-          <select id="drw-restock-mat" class="rw-select">
-            ${view.materials.map((m) => `<option value="${esc(m.material_id)}">${esc(m.name_zh)} (${esc(m.material_id)})</option>`).join("")}
-          </select>
+          <div class="rw-seg-group" id="drw-restock-mat" aria-label="补料品类">
+            ${view.materials
+              .map(
+                (m, idx) =>
+                  `<button type="button" class="rw-seg-btn ${idx === 0 ? "active" : ""}" data-restock-mat="${esc(m.material_id)}">${esc(m.name_zh)}</button>`
+              )
+              .join("")}
+          </div>
           <input id="drw-restock-qty" class="rw-input mono" type="number" min="1" step="1" value="2" style="width:68px;" />
           <button id="drw-btn-restock" class="rw-btn rw-btn-primary" type="button">立即补料</button>
         </div>
@@ -400,8 +445,16 @@ function renderWorkersAndMaterialsDrawer(body: HTMLElement, ctx: DrawerContext):
     });
   });
 
+  body.querySelectorAll<HTMLButtonElement>("[data-restock-mat]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      body.querySelectorAll<HTMLButtonElement>("[data-restock-mat]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+    });
+  });
+
   body.querySelector("#drw-btn-restock")?.addEventListener("click", () => {
-    const material_id = (body.querySelector("#drw-restock-mat") as HTMLSelectElement).value;
+    const activeMatBtn = body.querySelector<HTMLButtonElement>("[data-restock-mat].active") ?? body.querySelector<HTMLButtonElement>("[data-restock-mat]");
+    const material_id = activeMatBtn?.dataset.restockMat ?? view.materials[0]?.material_id ?? "";
     const qty = Math.max(
       1,
       Math.floor(Number((body.querySelector("#drw-restock-qty") as HTMLInputElement).value) || 1)
@@ -415,7 +468,7 @@ function renderScheduleDrawer(body: HTMLElement, ctx: DrawerContext): void {
   if (!view.calendar) {
     body.innerHTML = `<div class="rw-panel-block">
       <h4>24小时跨天排班 (Schedule Timetable)</h4>
-      <p class="muted" style="margin:0;">当前加载的是 v0.2 连续稳态场景，未启用跨天日夜排班。可在左上角切换至「生物医药研发园区 v0.3」体验多班次排班与打卡。</p>
+      <p class="muted" style="margin:0;">当前加载的是标准 PD 工艺室连续稳态场景，未启用跨天日夜排班。可在「菜单 Menu (Esc) → 生物医药研发园区」切换体验多班次排班与打卡。</p>
     </div>`;
     return;
   }
@@ -673,20 +726,22 @@ function renderOpsDrawer(body: HTMLElement, ctx: DrawerContext): void {
         ${
           snapshots.length === 0
             ? `<p class="muted">请先在左侧点击「保存当前快照」，再从同一时间起点对比两套调度方案。</p>`
-            : `<div class="action-row" style="margin-bottom:8px;">
-                <select id="drw-cmp-snap" class="rw-select">
-                  ${snapshots.map((s) => `<option value="${esc(s.id)}">${esc(s.label)}</option>`).join("")}
-                </select>
-                <select id="drw-cmp-a" class="rw-select">
-                  <option value="keep">分支 A：保持当前配置</option>
-                  <option value="enable_ana1">分支 A：仅启用分析仪 ana-1</option>
-                  <option value="restock_2">分支 A：补料 prep_kit +2</option>
-                </select>
-                <select id="drw-cmp-b" class="rw-select">
-                  <option value="enable_both_ana">分支 B：同时启用 ana-1 与 ana-2</option>
-                  <option value="enable_standby_ana2">分支 B：启用备用分析仪 ana-2</option>
-                  <option value="restock_4">分支 B：补料 prep_kit +4</option>
-                </select>
+            : `<div class="rw-choice-list">
+                <div class="rw-seg-group" id="drw-cmp-snap" aria-label="起点快照">
+                  ${snapshots.map((s, idx) => `<button type="button" class="rw-seg-btn ${idx === 0 ? "active" : ""}" data-cmp-snap="${esc(s.id)}">${esc(s.label)}</button>`).join("")}
+                </div>
+                <div class="rw-seg-group" id="drw-cmp-a" aria-label="分支 A">
+                  <button type="button" class="rw-seg-btn active" data-cmp-a="keep">分支A：保持当前配置</button>
+                  <button type="button" class="rw-seg-btn" data-cmp-a="enable_ana1">分支A：仅启用分析仪 ana-1</button>
+                  <button type="button" class="rw-seg-btn" data-cmp-a="restock_2">分支A：补料 prep_kit +2</button>
+                </div>
+                <div class="rw-seg-group" id="drw-cmp-b" aria-label="分支 B">
+                  <button type="button" class="rw-seg-btn active" data-cmp-b="enable_both_ana">分支B：同时启用 ana-1 与 ana-2</button>
+                  <button type="button" class="rw-seg-btn" data-cmp-b="enable_standby_ana2">分支B：启用备用分析仪 ana-2</button>
+                  <button type="button" class="rw-seg-btn" data-cmp-b="restock_4">分支B：补料 prep_kit +4</button>
+                </div>
+              </div>
+              <div class="action-row" style="margin-bottom:8px;">
                 <input id="drw-cmp-horizon" class="rw-input mono" type="number" min="60000" step="60000" value="3600000" style="width:100px;" title="推进时长(ms)" />
                 <button id="drw-btn-run-cmp" class="rw-btn rw-btn-primary" type="button">执行分支比较</button>
               </div>
@@ -730,10 +785,34 @@ function renderOpsDrawer(body: HTMLElement, ctx: DrawerContext): void {
     ctx.onImportSnapshotJson(ta.value);
   });
 
+  body.querySelectorAll<HTMLButtonElement>("[data-cmp-snap]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      body.querySelectorAll<HTMLButtonElement>("[data-cmp-snap]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+    });
+  });
+
+  body.querySelectorAll<HTMLButtonElement>("[data-cmp-a]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      body.querySelectorAll<HTMLButtonElement>("[data-cmp-a]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+    });
+  });
+
+  body.querySelectorAll<HTMLButtonElement>("[data-cmp-b]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      body.querySelectorAll<HTMLButtonElement>("[data-cmp-b]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+    });
+  });
+
   body.querySelector("#drw-btn-run-cmp")?.addEventListener("click", () => {
-    const snapId = (body.querySelector("#drw-cmp-snap") as HTMLSelectElement).value;
-    const presetA = (body.querySelector("#drw-cmp-a") as HTMLSelectElement).value;
-    const presetB = (body.querySelector("#drw-cmp-b") as HTMLSelectElement).value;
+    const snapBtn = body.querySelector<HTMLButtonElement>("[data-cmp-snap].active") ?? body.querySelector<HTMLButtonElement>("[data-cmp-snap]");
+    const aBtn = body.querySelector<HTMLButtonElement>("[data-cmp-a].active") ?? body.querySelector<HTMLButtonElement>("[data-cmp-a]");
+    const bBtn = body.querySelector<HTMLButtonElement>("[data-cmp-b].active") ?? body.querySelector<HTMLButtonElement>("[data-cmp-b]");
+    const snapId = snapBtn?.dataset.cmpSnap ?? snapshots[0]?.id ?? "";
+    const presetA = aBtn?.dataset.cmpA ?? "keep";
+    const presetB = bBtn?.dataset.cmpB ?? "enable_both_ana";
     const delta = Math.max(
       1000,
       Number((body.querySelector("#drw-cmp-horizon") as HTMLInputElement).value) || 3_600_000

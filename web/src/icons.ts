@@ -39,7 +39,8 @@ export type GameIconName =
   | "nudge"
   | "rotate"
   | "demolish"
-  | "room_stats";
+  | "room_stats"
+  | "menu";
 
 export function svgIcon(name: GameIconName, size = 14): string {
   const s = `${size}`;
@@ -200,6 +201,10 @@ export function svgIcon(name: GameIconName, size = 14): string {
     case "room_stats":
       return wrap(
         `<rect x="2.2" y="2.5" width="11.6" height="11" stroke="currentColor" stroke-width="1.2"/><line x1="8" y1="2.5" x2="8" y2="13.5" stroke="currentColor" stroke-width="1.1"/><line x1="2.2" y1="8.2" x2="13.8" y2="8.2" stroke="currentColor" stroke-width="1.1"/><rect x="3.5" y="4" width="3" height="2.8" fill="#4ade80"/>`
+      );
+    case "menu":
+      return wrap(
+        `<rect x="2.5" y="3.2" width="11" height="1.8" fill="currentColor"/><rect x="2.5" y="7.1" width="11" height="1.8" fill="currentColor"/><rect x="2.5" y="11" width="11" height="1.8" fill="currentColor"/>`
       );
   }
 }

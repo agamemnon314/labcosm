@@ -610,20 +610,14 @@ export function renderInspector(
           </div>
         </div>
         <div class="rw-section">
-          <div class="rw-section-heading">工作偏好 (0=禁用, 1最高..4最低)</div>
+          <div class="rw-section-heading">工作偏好 (左键 1→2→3→4→空 · 右键 反向)</div>
           <div class="kv-grid">
             ${workerCats
               .map((cat) => {
                 const val = w.preferences[cat.key] ?? 0;
                 return `<span class="k">${cat.label}</span>
                   <span>
-                    <select class="rw-select ins-pref-select" data-cat="${cat.key}">
-                      <option value="0" ${val === 0 ? "selected" : ""}>0 (禁用)</option>
-                      <option value="1" ${val === 1 ? "selected" : ""}>1 (最高)</option>
-                      <option value="2" ${val === 2 ? "selected" : ""}>2</option>
-                      <option value="3" ${val === 3 ? "selected" : ""}>3</option>
-                      <option value="4" ${val === 4 ? "selected" : ""}>4 (最低)</option>
-                    </select>
+                    <button type="button" class="work-prio-btn work-prio-${val} ins-pref-btn" data-cat="${cat.key}" data-cur="${val}" title="左键 1→2→3→4→空，右键 空→4→3→2→1">${val === 0 ? "" : val}</button>
                   </span>`;
               })
               .join("")}
@@ -736,13 +730,20 @@ export function renderInspector(
             <span class="k">工艺模板</span><span>${esc(ord.recipe_name_zh)} (${esc(ord.id)})</span>
             <span class="k">绑定样品</span><span class="mono">${esc(ord.sample_id)}</span>
             <span class="k">阶段进度</span><span>${ord.completed ? "已完成归档" : `第 ${ord.current_stage_index + 1}/${ord.total_stages} 步 · ${esc(ord.current_stage_zh)}`}</span>
-            <span class="k">优先级</span><span>
-              <select id="ins-order-priority" class="rw-select" ${ord.completed ? "disabled" : ""}>
-                <option value="urgent" ${ord.priority === "urgent" ? "selected" : ""}>紧急</option>
-                <option value="high" ${ord.priority === "high" ? "selected" : ""}>高</option>
-                <option value="normal" ${ord.priority === "normal" ? "selected" : ""}>普通</option>
-                <option value="low" ${ord.priority === "low" ? "selected" : ""}>低</option>
-              </select>
+            <span class="k">优先级</span><span class="rw-seg-group" id="ins-order-priority">
+              ${(
+                [
+                  { k: "urgent", l: "紧急" },
+                  { k: "high", l: "高" },
+                  { k: "normal", l: "普通" },
+                  { k: "low", l: "低" }
+                ] as const
+              )
+                .map(
+                  (p) =>
+                    `<button type="button" class="rw-seg-btn ${ord.priority === p.k ? "active" : ""}" data-order-prio="${p.k}" ${ord.completed ? "disabled" : ""}>${p.l}</button>`
+                )
+                .join("")}
             </span>
           </div>
           ${renderPipelineStepper(ord.current_stage_index, ord.completed, ord.total_stages)}
@@ -819,15 +820,28 @@ export function renderInspector(
     gizmoEl.querySelector("#ins-nudge-worker")?.addEventListener("click", () => {
       onCommand({ kind: "nudge_worker", worker_id: selected.id });
     });
-    container.querySelectorAll<HTMLSelectElement>(".ins-pref-select").forEach((sel) => {
-      sel.addEventListener("change", () => {
-        const category = sel.dataset.cat as WorkCategory;
-        const rank = Number(sel.value);
+    container.querySelectorAll<HTMLButtonElement>(".ins-pref-btn").forEach((btn) => {
+      const nextLeft = (cur: number): number => (cur === 0 ? 1 : cur >= 4 ? 0 : cur + 1);
+      const nextRight = (cur: number): number => (cur === 0 ? 4 : cur <= 1 ? 0 : cur - 1);
+      btn.addEventListener("click", () => {
+        const category = btn.dataset.cat as WorkCategory;
+        const cur = Number(btn.dataset.cur ?? "0");
         onCommand({
           kind: "set_worker_preference",
           worker_id: selected.id,
           category,
-          rank
+          rank: nextLeft(cur)
+        });
+      });
+      btn.addEventListener("contextmenu", (ev) => {
+        ev.preventDefault();
+        const category = btn.dataset.cat as WorkCategory;
+        const cur = Number(btn.dataset.cur ?? "0");
+        onCommand({
+          kind: "set_worker_preference",
+          worker_id: selected.id,
+          category,
+          rank: nextRight(cur)
         });
       });
     });
@@ -837,12 +851,12 @@ export function renderInspector(
       onCommand({ kind: "set_tool_accepting", tool_id: selected.id, accepting });
     });
   } else if (selected.kind === "order") {
-    container
-      .querySelector<HTMLSelectElement>("#ins-order-priority")
-      ?.addEventListener("change", (ev) => {
-        const priority = (ev.currentTarget as HTMLSelectElement).value as OrderPriority;
+    container.querySelectorAll<HTMLButtonElement>("[data-order-prio]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const priority = btn.dataset.orderPrio as OrderPriority;
         onCommand({ kind: "set_order_priority", order_id: selected.id, priority });
       });
+    });
     gizmoEl.querySelector("#ins-cancel-order")?.addEventListener("click", () => {
       onCommand({ kind: "cancel_order", order_id: selected.id });
     });

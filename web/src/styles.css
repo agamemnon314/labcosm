@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --rw-bg: rgba(21, 25, 29, 0.94);
   --rw-bg-solid: #15191d;
   --rw-bg-header: #1d2329;
@@ -268,12 +269,6 @@ body {
   align-items: center;
   gap: 5px;
   padding: 3px 5px;
-}
-
-#scenario-select {
-  max-width: 175px;
-  height: 22px;
-  font-size: 11px;
 }
 
 .rw-hash {
@@ -946,16 +941,30 @@ body {
 
 .rw-footer-right {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding-right: 10px;
+  align-items: stretch;
+  gap: 8px;
+  padding-right: 0;
   min-width: 0;
 }
 
 .rw-hover-readout {
+  display: flex;
+  align-items: center;
   color: #cbd5e1;
   font-size: 10.5px;
   white-space: nowrap;
+}
+
+.rw-menu-tab {
+  border-right: none;
+  border-left: 1px solid #353f49;
+  padding: 0 12px;
+  background: linear-gradient(180deg, #27303a 0%, #192027 100%);
+  color: #f4c869;
+}
+
+.rw-menu-tab:hover {
+  background: linear-gradient(180deg, #36414d 0%, #222a33 100%);
 }
 
 .rw-hotkey-hint {
@@ -1358,6 +1367,227 @@ body {
 .sched-cell-work { background: #1d4ed8; color: #dbeafe; }
 .sched-cell-joy { background: #b45309; color: #fef3c7; }
 .sched-cell-sleep { background: #4338ca; color: #e0e7ff; }
+
+/* ============ RimWorld 分段切换、循环标签与系统菜单 (Esc) ============ */
+.rw-seg-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.rw-seg-btn {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid #48525e;
+  border-radius: 1px;
+  background: #171d23;
+  color: #cbd5e1;
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rw-seg-btn:hover:not(:disabled) {
+  border-color: var(--rw-amber);
+  background: #232b34;
+  color: #fff;
+}
+
+.rw-seg-btn.active {
+  border-color: var(--rw-amber-bright);
+  background: linear-gradient(180deg, #523f1a 0%, #372a11 100%);
+  color: #fde68a;
+  font-weight: 700;
+}
+
+.rw-seg-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.prio-cycle-btn {
+  min-width: 48px;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid #4b5561;
+  border-radius: 1px;
+  background: #1b2229;
+  color: #dbe3ec;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.prio-cycle-btn:hover:not(:disabled) {
+  border-color: var(--rw-amber-bright);
+}
+
+.prio-cycle-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.prio-cycle-urgent {
+  border-color: #9e3535;
+  background: #3e1616;
+  color: #fca5a5;
+}
+
+.prio-cycle-high {
+  border-color: #96641d;
+  background: #36230d;
+  color: #fde68a;
+}
+
+.prio-cycle-normal {
+  border-color: #35587a;
+  background: #172736;
+  color: #bfdbfe;
+}
+
+.prio-cycle-low {
+  border-color: #424c57;
+  background: #181d22;
+  color: #94a3b8;
+}
+
+.rw-choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 6px;
+}
+
+.game-menu-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(6, 9, 13, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 90;
+}
+
+.game-menu-card {
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+}
+
+.game-menu-body {
+  padding: 12px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.game-menu-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.game-menu-actions .rw-btn {
+  height: 30px;
+  font-weight: 700;
+}
+
+.scenario-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.scenario-card {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #48525e;
+  border-radius: 1px;
+  background: linear-gradient(180deg, #212830 0%, #171c22 100%);
+  color: var(--rw-text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.scenario-card:hover {
+  border-color: var(--rw-amber);
+  background: linear-gradient(180deg, #2a333d 0%, #1d232b 100%);
+}
+
+.scenario-card.active {
+  border-color: var(--rw-amber-bright);
+  background: linear-gradient(180deg, #3c3018 0%, #261e0f 100%);
+  box-shadow: inset 0 0 0 1px rgba(244, 200, 105, 0.35);
+}
+
+.scenario-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+
+.scenario-card-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #f3f6fa;
+}
+
+.scenario-card-desc {
+  font-size: 11px;
+  color: #9ba7b4;
+}
+
+.rw-menu-details {
+  border: 1px solid #303943;
+  background: rgba(14, 18, 22, 0.72);
+  padding: 6px 8px;
+}
+
+.rw-menu-details summary {
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 700;
+  color: #b7c2cd;
+}
+
+.rw-menu-details[open] summary {
+  margin-bottom: 7px;
+  color: var(--rw-amber-bright);
+}
+
+.scenario-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 5px;
+}
+
+.scenario-mini-btn.active {
+  border-color: var(--rw-amber-bright);
+  background: linear-gradient(180deg, #4b3b1c 0%, #342913 100%);
+  color: #fde3a7;
+}
+
+.menu-telemetry-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.menu-telemetry-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
 
 /* ============ WASM 阻塞弹窗 ============ */
 .fatal-overlay {
