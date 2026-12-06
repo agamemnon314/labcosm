@@ -61,11 +61,18 @@ export class LabRenderer {
     const ch = Math.max(240, rect.height || this.canvas.height);
     const mapPxW = view.map.width * TILE_PX;
     const mapPxH = view.map.height * TILE_PX;
-    const fitZoom = Math.min((cw - 32) / mapPxW, (ch - 32) / mapPxH, 1.35);
+    const topPad = ch >= 520 ? 94 : 24;
+    const bottomPad = ch >= 520 ? 48 : 24;
+    const sidePad = 48;
+    const fitZoom = Math.min(
+      (cw - sidePad) / mapPxW,
+      (ch - topPad - bottomPad) / mapPxH,
+      1.35
+    );
     const zoom = Math.max(0.4, Math.min(2.4, fitZoom));
     this.camera.zoom = zoom;
     this.camera.panX = Math.round((cw - mapPxW * zoom) / 2);
-    this.camera.panY = Math.round((ch - mapPxH * zoom) / 2);
+    this.camera.panY = Math.round(topPad + (ch - topPad - bottomPad - mapPxH * zoom) / 2);
     this.hasAutoCentered = true;
   }
 
@@ -433,11 +440,11 @@ export class LabRenderer {
         ctx.fillRect(bx + 7, by + bh - 15, bw - 14, 5);
         ctx.fillStyle = "#f87171";
         ctx.fillRect(bx + 8, by + bh - 14, bw - 16, 3);
-        drawPillTag(ctx, bx + bw / 2, by - 9, "⚡ 故障停机", "#b91c1c", "#fee2e2");
+        drawPillTag(ctx, bx + bw / 2, by - 9, "[故障停机]", "#b91c1c", "#fee2e2");
       } else if (st.slot_kind === "output_ready") {
-        drawPillTag(ctx, bx + bw / 2, by - 9, "📤 满槽待取", "#b45309", "#fef3c7");
+        drawPillTag(ctx, bx + bw / 2, by - 9, "[满槽 1/1]", "#b45309", "#fef3c7");
       } else if (st.cleanliness_kind === "dirty") {
-        drawPillTag(ctx, bx + bw / 2, by - 9, "🧹 待清洁", "#78350f", "#fde68a");
+        drawPillTag(ctx, bx + bw / 2, by - 9, "[待清洁]", "#78350f", "#fde68a");
       } else if (st.cleanliness_kind === "waiting_tool_return") {
         drawPillTag(ctx, bx + bw / 2, by - 9, "归还清洁工具", "#92400e", "#fef3c7");
       }
