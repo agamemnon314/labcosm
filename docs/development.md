@@ -18,7 +18,14 @@ cargo run --release --locked -p sim-app --bin pd-world
 cargo build --release --locked -p sim-app --bin pd-world
 ```
 
-程序位于 target/release/，不提交构建后的 EXE。场景与 AI Demo 轨迹内置于应用；原生端本地保存的剧本位于 saved_scenarios/，浏览器端使用 localStorage 与文件导入导出。
+程序位于 target/release/，不提交构建后的可执行文件。场景与 AI Demo 轨迹内置于应用；浏览器端使用 localStorage 与文件导入导出，原生端本地保存的剧本在 Windows/Linux 位于可执行文件同级 `saved_scenarios/`，在 macOS 位于 `~/Library/Application Support/pd-world/saved_scenarios/`（均可通过 `PD_WORLD_DATA_DIR` 覆盖）。
+
+macOS 下默认使用 Metal（wgpu）后端，支持 Retina、触控板双指捏合/平滑缩放、`H` 键视角居中及 `Ctrl + 左键` 等价右键；如需调试回退 OpenGL，可设置 `PD_WORLD_RENDERER=glow`。打包原生 `.app` 应用包（无需管理员权限）：
+
+```sh
+./scripts/package-macos-app.sh
+open "target/release/bundle/PD Lab World.app"
+```
 
 ```sh
 cargo install wasm-bindgen-cli --version 0.2.130 --locked

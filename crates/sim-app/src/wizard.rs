@@ -1647,21 +1647,24 @@ impl SetupWizardState {
                             )
                             .min_size(egui::vec2(28.0, 20.0));
                             let resp = ui.add(pbtn);
-                            if resp.clicked() {
+                            let ctrl_secondary = cfg!(target_os = "macos")
+                                && resp.clicked()
+                                && ui.input(|i| i.modifiers.ctrl);
+                            if resp.secondary_clicked() || ctrl_secondary {
+                                let next = if cur == 0 {
+                                    4
+                                } else {
+                                    cur.saturating_sub(1)
+                                };
+                                w.preferences.insert(cat, next);
+                                *need_recompute = true;
+                            } else if resp.clicked() {
                                 let next = if cur == 0 {
                                     1
                                 } else if cur >= 4 {
                                     0
                                 } else {
                                     cur + 1
-                                };
-                                w.preferences.insert(cat, next);
-                                *need_recompute = true;
-                            } else if resp.secondary_clicked() {
-                                let next = if cur == 0 {
-                                    4
-                                } else {
-                                    cur.saturating_sub(1)
                                 };
                                 w.preferences.insert(cat, next);
                                 *need_recompute = true;

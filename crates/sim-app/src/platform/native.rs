@@ -2,58 +2,128 @@ use crate::assets::CustomScenarioEntry;
 use crate::platform::ImportKind;
 use eframe::egui;
 use sim_core::scenario::Scenario;
-use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
 
-thread_local! {
-    static OPEN_QUEUE: RefCell<VecDeque<(ImportKind, Result<String, String>)>> =
-        const { RefCell::new(VecDeque::new()) };
+#[cfg(target_os = "macos")]
+use std::sync::atomic::{AtomicBool, Ordering};
+
+type OpenQueueItem = (ImportKind, Result<String, String>);
+
+static OPEN_QUEUE: OnceLock<Mutex<VecDeque<OpenQueueItem>>> = OnceLock::new();
+
+#[cfg(target_os = "macos")]
+static DIALOG_OPEN_BUSY: AtomicBool = AtomicBool::new(false);
+
+fn open_queue() -> &'static Mutex<VecDeque<OpenQueueItem>> {
+    OPEN_QUEUE.get_or_init(|| Mutex::new(VecDeque::new()))
+}
+
+fn push_opened_json(kind: ImportKind, res: Result<String, String>) {
+    if let Ok(mut q) = open_queue().lock() {
+        q.push_back((kind, res));
+    }
+}
+
+fn is_valid_font_bytes(bytes: &[u8]) -> bool {
+    if bytes.len() <= 12 {
+        return false;
+    }
+    matches!(
+        &bytes[..4],
+        [0x00, 0x01, 0x00, 0x00] | b"OTTO" | b"true" | b"typ1" | b"ttcf"
+    )
 }
 
 pub fn load_cjk_font_bytes() -> Option<Vec<u8>> {
     if let Ok(env_path) = std::env::var("PD_WORLD_FONT")
         && let Ok(bytes) = std::fs::read(&env_path)
+        && is_valid_font_bytes(&bytes)
     {
         return Some(bytes);
     }
 
     #[cfg(target_os = "windows")]
-    let candidates = [
+    let candidates: Vec<PathBuf> = [
         r"C:\Windows\Fonts\Deng.ttf",
         r"C:\Windows\Fonts\simhei.ttf",
         r"C:\Windows\Fonts\msyh.ttc",
-    ];
+    ]
+    .into_iter()
+    .map(PathBuf::from)
+    .collect();
+
     #[cfg(target_os = "macos")]
-    let candidates = [
-        "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
-        "/System/Library/Fonts/STHeiti Light.ttc",
-        "/System/Library/Fonts/PingFang.ttc",
-        "/System/Library/Fonts/Supplemental/Songti.ttc",
-    ];
+    let candidates: Vec<PathBuf> = {
+        let mut list = Vec::new();
+        if let Some(home) = std::env::var_os("HOME") {
+            list.push(PathBuf::from(home).join("Library/Fonts/PingFang.ttc"));
+        }
+        list.extend(
+            [
+                "/Library/Fonts/PingFang.ttc",
+                "/System/Library/Fonts/PingFang.ttc",
+                "/System/Library/Fonts/Hiragino Sans GB.ttc",
+                "/System/Library/Fonts/STHeiti Medium.ttc",
+                "/System/Library/Fonts/STHeiti Light.ttc",
+                "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+                "/System/Library/Fonts/Supplemental/Songti.ttc",
+            ]
+            .into_iter()
+            .map(PathBuf::from),
+        );
+        list
+    };
+
     #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
-    let candidates = [
+    let candidates: Vec<PathBuf> = [
         "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
         "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
         "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
         "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
-    ];
+    ]
+    .into_iter()
+    .map(PathBuf::from)
+    .collect();
 
     for path in candidates {
-        if let Ok(bytes) = std::fs::read(path) {
+        if let Ok(bytes) = std::fs::read(path)
+            && is_valid_font_bytes(&bytes)
+        {
             return Some(bytes);
         }
     }
     None
 }
 
-fn saved_scenarios_dir() -> PathBuf {
+fn saved_scenarios_dir_with(data_dir_override: Option<&str>, home_dir: Option<PathBuf>) -> PathBuf {
+    if let Some(dir) = data_dir_override
+        && !dir.trim().is_empty()
+    {
+        return PathBuf::from(dir).join("saved_scenarios");
+    }
+
+    #[cfg(target_os = "macos")]
+    if let Some(home) = home_dir {
+        return home.join("Library/Application Support/pd-world/saved_scenarios");
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    let _ = home_dir;
+
     let base = std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(|d| d.to_path_buf()))
         .or_else(|| std::env::current_dir().ok())
         .unwrap_or_else(|| PathBuf::from("."));
     base.join("saved_scenarios")
+}
+
+fn saved_scenarios_dir() -> PathBuf {
+    let data_dir = std::env::var("PD_WORLD_DATA_DIR").ok();
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    saved_scenarios_dir_with(data_dir.as_deref(), home)
 }
 
 pub fn load_custom_scenarios() -> Vec<CustomScenarioEntry> {
@@ -118,15 +188,39 @@ pub fn delete_custom_scenario(id: &str) {
 }
 
 pub fn trigger_open_json_dialog(ctx: &egui::Context, kind: ImportKind) {
-    if let Some(path) = pick_open_json_file() {
-        let res = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()));
-        OPEN_QUEUE.with(|q| q.borrow_mut().push_back((kind, res)));
-        ctx.request_repaint();
+    #[cfg(target_os = "macos")]
+    {
+        if DIALOG_OPEN_BUSY
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
+            return;
+        }
+        let ctx_clone = ctx.clone();
+        std::thread::spawn(move || {
+            if let Some(path) = pick_open_json_file() {
+                let res =
+                    std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()));
+                push_opened_json(kind, res);
+                ctx_clone.request_repaint();
+            }
+            DIALOG_OPEN_BUSY.store(false, Ordering::Release);
+        });
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        if let Some(path) = pick_open_json_file() {
+            let res =
+                std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()));
+            push_opened_json(kind, res);
+            ctx.request_repaint();
+        }
     }
 }
 
 pub fn poll_opened_json() -> Option<(ImportKind, Result<String, String>)> {
-    OPEN_QUEUE.with(|q| q.borrow_mut().pop_front())
+    open_queue().lock().ok().and_then(|mut q| q.pop_front())
 }
 
 pub fn save_json_dialog(default_name: &str, json_text: &str) -> Result<Option<String>, String> {
@@ -212,11 +306,25 @@ fn pick_save_json_file(default_name: &str) -> Option<PathBuf> {
     }
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn escape_applescript_string(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\r' | '\n' => {}
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
 #[cfg(target_os = "macos")]
 fn pick_open_json_file() -> Option<PathBuf> {
     let script = r#"POSIX path of (choose file of type {"public.json", "json"} with prompt "导入 JSON 文件")"#;
     let out = std::process::Command::new("/usr/bin/osascript")
-        .args(["-e", script])
+        .args(["-e", "activate", "-e", script])
         .output()
         .ok()?;
     if !out.status.success() {
@@ -232,12 +340,12 @@ fn pick_open_json_file() -> Option<PathBuf> {
 
 #[cfg(target_os = "macos")]
 fn pick_save_json_file(default_name: &str) -> Option<PathBuf> {
-    let escaped = default_name.replace('"', "\\\"");
+    let escaped = escape_applescript_string(default_name);
     let script = format!(
         r#"POSIX path of (choose file name with prompt "导出 JSON 文件" default name "{escaped}")"#
     );
     let out = std::process::Command::new("/usr/bin/osascript")
-        .args(["-e", &script])
+        .args(["-e", "activate", "-e", &script])
         .output()
         .ok()?;
     if !out.status.success() {
@@ -247,7 +355,11 @@ fn pick_save_json_file(default_name: &str) -> Option<PathBuf> {
     if p.is_empty() {
         None
     } else {
-        Some(PathBuf::from(p))
+        let mut path = PathBuf::from(p);
+        if path.extension().is_none() {
+            path.set_extension("json");
+        }
+        Some(path)
     }
 }
 
@@ -308,4 +420,59 @@ fn pick_save_json_file(default_name: &str) -> Option<PathBuf> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_font_headers() {
+        assert!(!is_valid_font_bytes(&[]));
+        assert!(!is_valid_font_bytes(b"short"));
+        assert!(!is_valid_font_bytes(b"not-a-valid-font-header"));
+        let mut ttc = b"ttcf".to_vec();
+        ttc.extend_from_slice(&[0u8; 16]);
+        assert!(is_valid_font_bytes(&ttc));
+        let mut otf = b"OTTO".to_vec();
+        otf.extend_from_slice(&[0u8; 16]);
+        assert!(is_valid_font_bytes(&otf));
+        let mut ttf = vec![0x00, 0x01, 0x00, 0x00];
+        ttf.extend_from_slice(&[0u8; 16]);
+        assert!(is_valid_font_bytes(&ttf));
+    }
+
+    #[test]
+    fn applescript_escaping_sanitizes_quotes_backslashes_and_newlines() {
+        assert_eq!(escape_applescript_string(r#"a\b"c"#), r#"a\\b\"c"#);
+        assert_eq!(escape_applescript_string("line1\r\nline2"), "line1line2");
+    }
+
+    #[test]
+    fn saved_scenarios_dir_honors_override_and_macos_app_support() {
+        let overridden = saved_scenarios_dir_with(
+            Some("/tmp/pd-world-test"),
+            Some(PathBuf::from("/Users/tester")),
+        );
+        assert_eq!(
+            overridden,
+            PathBuf::from("/tmp/pd-world-test/saved_scenarios")
+        );
+
+        #[cfg(target_os = "macos")]
+        {
+            let default_mac = saved_scenarios_dir_with(None, Some(PathBuf::from("/Users/tester")));
+            assert_eq!(
+                default_mac,
+                PathBuf::from("/Users/tester/Library/Application Support/pd-world/saved_scenarios")
+            );
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_finds_valid_cjk_font_bytes() {
+        let bytes = load_cjk_font_bytes().expect("macOS system CJK font should be found");
+        assert!(is_valid_font_bytes(&bytes));
+    }
 }

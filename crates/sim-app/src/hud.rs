@@ -1176,7 +1176,7 @@ impl HudState {
                                     }
                                     ui.label(
                                         egui::RichText::new(
-                                            "Space 暂停 · 1/2/3/4 调速 · [ / ] 切人 · Esc 菜单",
+                                            "Space 暂停 · 1/2/3/4 调速 · [ / ] 切人 · H 居中 · Esc 菜单",
                                         )
                                         .size(10.5)
                                         .color(TEXT_MUTED),
@@ -1617,7 +1617,17 @@ impl HudState {
                             cur.to_string()
                         };
                         let resp = ui.button(&txt);
-                        if resp.clicked() {
+                        let ctrl_secondary = cfg!(target_os = "macos")
+                            && resp.clicked()
+                            && ui.input(|i| i.modifiers.ctrl);
+                        if resp.secondary_clicked() || ctrl_secondary {
+                            let next = if cur == 0 { 4 } else { cur.saturating_sub(1) };
+                            *act = HudAction::Command(Command::SetWorkerPreference {
+                                worker_id: w.id.clone(),
+                                category: cat,
+                                rank: next,
+                            });
+                        } else if resp.clicked() {
                             let next = if cur == 0 {
                                 1
                             } else if cur >= 4 {
@@ -1625,13 +1635,6 @@ impl HudState {
                             } else {
                                 cur + 1
                             };
-                            *act = HudAction::Command(Command::SetWorkerPreference {
-                                worker_id: w.id.clone(),
-                                category: cat,
-                                rank: next,
-                            });
-                        } else if resp.secondary_clicked() {
-                            let next = if cur == 0 { 4 } else { cur.saturating_sub(1) };
                             *act = HudAction::Command(Command::SetWorkerPreference {
                                 worker_id: w.id.clone(),
                                 category: cat,
