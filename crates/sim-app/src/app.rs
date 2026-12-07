@@ -69,6 +69,9 @@ impl PdLabApp {
         let mut app = Self::new_common(cc, font_bytes);
         app.smoke = smoke_dir.map(SmokeCaptureRunner::new);
         if app.smoke.is_some() {
+            let scenario: Scenario = serde_json::from_str(builtin_json("pd_campus_v3"))
+                .expect("valid legacy demo scenario");
+            app.load_scenario(scenario, Some("pd_campus_v3"), false);
             if let Ok(log) = serde_json::from_str::<CommandLogFile>(AGENT_DEMO_LOG_JSON) {
                 app.replay.start(log, "自动化策略回放 (生物医药研发园区)");
                 let _ = app
@@ -88,14 +91,14 @@ impl PdLabApp {
 
     fn new_common(cc: &eframe::CreationContext<'_>, font_bytes: Option<Vec<u8>>) -> Self {
         theme::configure_fonts_and_style(&cc.egui_ctx, font_bytes);
-        let raw = builtin_json("pd_campus_v3");
+        let raw = builtin_json("pd_campus_autonomous");
         let scenario: Scenario = serde_json::from_str(raw).expect("valid embedded campus scenario");
         let world = World::new(scenario.clone()).expect("campus world initializes");
 
         Self {
             world,
             scenario,
-            current_scenario_id: "pd_campus_v3".to_string(),
+            current_scenario_id: "pd_campus_autonomous".to_string(),
             canvas: LabCanvas::default(),
             hud: HudState::default(),
             wizard: SetupWizardState::default(),

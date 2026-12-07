@@ -1,6 +1,41 @@
-# PD Lab World — 验收与测试矩阵 (`T01`–`T27`)
+# PD Lab World — 验收与测试记录
 
 本文档记录 [初始工程计划](archive/PD_LAB_RUST_CODEX_PLAN.md)的 20 项基线验收（`T01`–`T20`）、v0.3 架构扩建验收（`T21`–`T23`）以及 v0.4 策略与人机同权验收（`T24`–`T27`）实测结果。所有既有基线场景的 canonical hash 在 v0.4 下保持 100% 不变。
+
+## 2026-12-07：人员自治与任务指派
+
+本次变更见 [ADR-0003](adr/0003-worker-autonomy-and-dispatch.md)。在 Linux 环境使用仓库锁定的 Rust 1.100.1、wasm-bindgen 0.2.130 和 npm 锁文件完成以下验证，未修改工具链、依赖锁文件或旧命令夹具。
+
+| 验证 | 结果 |
+| --- | --- |
+| `cargo test --workspace --locked` | **47/47 通过**：原 28 项 + 新 `worker_autonomy.rs` 19 项 |
+| `cargo fmt --all -- --check` | 通过 |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | 通过 |
+| `cargo build --release --locked -p sim-cli` | 通过 |
+| `npm --prefix web run build:wasm` | `sim-wasm` 与共享 `sim-app` 均构建成功 |
+| WASM `sim-app` Clippy，`-D warnings` | 通过 |
+| `npm --prefix web run check` | 通过 |
+| `npm --prefix web test` | **6/6 通过**，含新自治场景与受管指派跨端序列 |
+| `npm --prefix web run build` | 通过 |
+| `npm --prefix web run test:e2e` | HTTP MIME / 离线资源及 4 步 WASM 操作流程通过 |
+
+**历史兼容对照**以 commit `38ed551dcd650971d3310f2673046629e2834336` 的独立 worktree 为基准：
+
+- 8 个旧场景（`single_order`、`pd_baseline`、`blocked_analysis`、`fault_recovery`、`cleaning_contention`、`analysis_capacity_controlled`、`pd_campus_v3`、`stress_synthetic`），各在 `0`、`123456`、`2880000 ms` 采集，**24/24 场景 hash、状态 hash 与 summary 一致**。
+- **24/24 旧快照恢复通过**；每个场景从 `123456 ms` 的旧快照续跑至 `2880000 ms`，**8/8 终态 hash 一致**。
+- 旧 `agent_campus_v3_demo.json` 使用保留的 `NudgeWorker` 语义，CLI / WASM 重放继续一致。
+
+**新增 19 项 Rust 集成测试**覆盖真实受管决策窗口、自治与中央匹配的行为差异、按人覆盖、只读任务发现、阻塞任务身份、待执行指派不预约资源、失效和重复领取、完整路线、需求与考勤准入、携样及运行中切换模式、清洁工具归还与周期、返岗请求与到期、暂停接实验后的生活行为，以及快照、重放、997 ms 分片与反复观察不改变结果。纯 Greedy 的旧需求设施 fallback 兼容例外也有显式测试。
+
+**新增 Web 跨端测试**比较 `pd_campus_autonomous` 的 native / WASM 终态，并在受管单订单中执行指派、撤销、快照恢复、补料、人员模式覆盖与模式切换；逐步比较命令结果、状态 hash 和任务视图，再从快照起点重放。
+
+**新返岗命令的完整运营验证**：将启发式脚本的记录输出重定向临时路径，保持原夹具不变。2 次 `RequestWorkerReturn` 均接受，`2280000 ms` 完成 8/8 订单，`god_mode_tainted=false`，命令重放 hash 精确一致：
+
+```text
+sha256:v1:eff9563fba9167da4018d96e705ed9fa071ee326ac69018905e65643a6e0bc1b
+```
+
+本轮没有进行原生窗口或真实浏览器 WebGL2 的新界面视觉走查；`test:e2e` 的覆盖范围是静态 HTTP 资源和 Node 中的 WASM 操作。下方 v0.4 的图形界面走查为历史记录。
 
 ## 1. 验收矩阵 (`T01`–`T27`) 证据表
 
@@ -34,7 +69,7 @@
 | T26 | `Scenario::validate_report` 静态诊断与 `God Mode` 扩建导出再加载（`export_as_scenario`）哈希闭环 | `crates/sim-core/tests/acceptance_v04_t24_t27.rs::t26_scenario_validation_report_and_god_mode_export_loop` | **通过** |
 | T27 | 外部 AI 智能体会话回放（`agent_campus_v3_demo.json`，8/8 完工且 `tainted=false`）在 CLI 与 WASM 间哈希完全一致 | `scripts/demo-heuristic-agent.mjs` + `web/tests/wasm-parity.test.mjs` | **通过** |
 
-## 2. 最新全量构建与双端同源实机走查记录 (v0.4 统一跨平台客户端)
+## 2. v0.4 全量构建与双端同源实机走查历史记录
 
 1. **Rust 内核与统一客户端静态与单元测试（原生 + `wasm32`）**：
    - `cargo fmt --all -- --check`：通过（退出码 0）

@@ -5,6 +5,7 @@ use crate::commands::{
     AdvanceReport, COMMAND_LOG_SCHEMA_VERSION, Command, CommandLogFile, CommandLogOrigin,
     CommandLogRecord, CommandOutcome, ENGINE_SEMANTICS_VERSION, TileEdit,
 };
+use crate::dispatch::{WorkDirective, WorkSelectionMode};
 use crate::event::{EventPayload, EventPhase, EventQueue, MAX_SYNC_CHAIN_STEPS, ScheduledEvent};
 use crate::hash::{CANONICAL_HASH_VERSION, StateHash};
 use crate::ids::{
@@ -34,6 +35,7 @@ use crate::snapshot::{
     SNAPSHOT_SCHEMA_VERSION, Snapshot, SnapshotError, WaitingSinceEntry,
 };
 use crate::spatial::{GridMap, GridPos, MapDef, Orientation, TileKind, WorkerMotion};
+use crate::tasks::{TaskId, TaskView};
 use crate::think_tree::{
     AttendanceState, PersonalActivityKind, ThinkOption, WorkerColonyState, calendar_at,
     evaluate_think_options, pick_facility_for,
@@ -46,6 +48,8 @@ use crate::view::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+
+mod work_selection;
 
 const MAX_RECENT_AUDIT_EVENTS: usize = 250;
 
@@ -136,6 +140,11 @@ pub struct World {
     god_mode_tainted: bool,
     standing_policies: StandingPolicySet,
     pending_deliveries: BTreeMap<MaterialId, u8>,
+    work_selection_mode: WorkSelectionMode,
+    worker_work_modes: BTreeMap<WorkerId, WorkSelectionMode>,
+    work_directives: BTreeMap<WorkerId, WorkDirective>,
+    autonomy_cursor: Option<WorkerId>,
+    return_to_work_until: BTreeMap<WorkerId, SimTime>,
 }
 
 impl World {
@@ -282,6 +291,11 @@ impl World {
             god_mode_tainted: false,
             standing_policies: initial_standing_policies,
             pending_deliveries: BTreeMap::new(),
+            work_selection_mode: scenario.work_selection_mode,
+            worker_work_modes: scenario.worker_work_modes.clone(),
+            work_directives: BTreeMap::new(),
+            autonomy_cursor: None,
+            return_to_work_until: BTreeMap::new(),
         };
 
         world.push_audit(
@@ -501,6 +515,11 @@ impl World {
             god_mode_tainted: snapshot.state.god_mode_tainted,
             standing_policies: snapshot.state.standing_policies,
             pending_deliveries: snapshot.state.pending_deliveries,
+            work_selection_mode: snapshot.state.work_selection_mode,
+            worker_work_modes: snapshot.state.worker_work_modes,
+            work_directives: snapshot.state.work_directives,
+            autonomy_cursor: snapshot.state.autonomy_cursor,
+            return_to_work_until: snapshot.state.return_to_work_until,
         };
 
         world
@@ -780,7 +799,7 @@ impl World {
                     matches!(a.kind, WorkRequestKind::Personal { activity, .. } if activity.is_slack())
                 });
             list.push(ActionAffordance {
-                action_key: "nudge_worker".to_string(),
+                action_key: "request_worker_return".to_string(),
                 domain: CommandDomain::Policy,
                 allowed: is_slacking,
                 reason_code: if is_slacking {
@@ -789,10 +808,48 @@ impl World {
                     "NOT_SLACKING".to_string()
                 },
                 reason_zh: if is_slacking {
-                    "督促摸鱼研究员立即返岗".to_string()
+                    "请求结束摸鱼，紧急需求与排班仍优先".to_string()
                 } else {
-                    "仅摸鱼状态研究员可督促返岗".to_string()
+                    "仅摸鱼状态研究员可请求返岗".to_string()
                 },
+            });
+            list.push(ActionAffordance {
+                action_key: "set_worker_work_mode".to_string(),
+                domain: CommandDomain::Policy,
+                allowed: true,
+                reason_code: "OK".to_string(),
+                reason_zh: "调整此人员接活方式，已领取任务继续完成".to_string(),
+            });
+            let has_work_category = w.preferences.values().any(|rank| *rank > 0);
+            list.push(ActionAffordance {
+                action_key: "assign_task".to_string(),
+                domain: CommandDomain::Policy,
+                allowed: has_work_category,
+                reason_code: if has_work_category {
+                    "OK"
+                } else {
+                    "WORK_CATEGORY_DISABLED"
+                }
+                .to_string(),
+                reason_zh: if has_work_category {
+                    "为人员指定下一项工作，条件满足后领取"
+                } else {
+                    "请先为此人员启用至少一种工作类别"
+                }
+                .to_string(),
+            });
+            let has_directive = self.work_directives.contains_key(&w.id);
+            list.push(ActionAffordance {
+                action_key: "clear_worker_directive".to_string(),
+                domain: CommandDomain::Policy,
+                allowed: has_directive,
+                reason_code: if has_directive {
+                    "OK"
+                } else {
+                    "NO_PENDING_DIRECTIVE"
+                }
+                .to_string(),
+                reason_zh: "撤销尚未领取的工作指令".to_string(),
             });
             let idle_clean = w.assignment_id.is_none()
                 && w.carried_sample.is_none()
@@ -848,6 +905,13 @@ impl World {
         }
 
         let global_actions = vec![
+            ActionAffordance {
+                action_key: "set_work_selection_mode".to_string(),
+                domain: CommandDomain::Policy,
+                allowed: true,
+                reason_code: "OK".to_string(),
+                reason_zh: "选择集中派工、自主接活或等待指派".to_string(),
+            },
             ActionAffordance {
                 action_key: "add_order".to_string(),
                 domain: CommandDomain::Policy,
@@ -951,6 +1015,8 @@ impl World {
                 initial_stock: m.reservable().max(1),
             })
             .collect();
+        sc.work_selection_mode = self.work_selection_mode;
+        sc.worker_work_modes = self.worker_work_modes.clone();
         sc.standing_policies = self.standing_policies.clone();
         sc
     }
@@ -1394,6 +1460,23 @@ impl World {
                 hours,
                 assignment,
             } => self.handle_set_worker_schedule(&worker_id, &hours, assignment, &source_ref)?,
+            Command::SetWorkSelectionMode { mode } => {
+                self.handle_set_work_selection_mode(mode, &source_ref)
+            }
+            Command::SetWorkerWorkMode { worker_id, mode } => {
+                self.handle_set_worker_work_mode(&worker_id, mode, &source_ref)
+            }
+            Command::AssignTask {
+                worker_id,
+                task_id,
+                target_station_id,
+            } => self.handle_assign_task(&worker_id, task_id, target_station_id, &source_ref),
+            Command::ClearWorkerDirective { worker_id } => {
+                self.handle_clear_worker_directive(&worker_id, &source_ref)
+            }
+            Command::RequestWorkerReturn { worker_id } => {
+                self.handle_request_worker_return(&worker_id, &source_ref)?
+            }
             Command::NudgeWorker { worker_id } => {
                 self.handle_nudge_worker(&worker_id, &source_ref)?
             }
@@ -1470,6 +1553,10 @@ impl World {
                 }
             }
         };
+
+        if accepted {
+            self.prune_work_intents(now);
+        }
 
         if accepted
             && authority_opt == Some(AuthorityLevel::DirectorGodMode)
@@ -2026,6 +2113,11 @@ impl World {
             god_mode_tainted: self.god_mode_tainted,
             standing_policies: self.standing_policies.clone(),
             pending_deliveries: self.pending_deliveries.clone(),
+            work_selection_mode: self.work_selection_mode,
+            worker_work_modes: self.worker_work_modes.clone(),
+            tasks: self.discover_tasks(),
+            work_directives: self.work_directives.clone(),
+            return_to_work_until: self.return_to_work_until.clone(),
             scorecard,
             affordances,
         }
@@ -2034,6 +2126,7 @@ impl World {
     pub fn validate_invariants(&self) -> Result<(), SimError> {
         let err = |m: String| SimError::InvariantViolation { message: m };
 
+        self.validate_work_intents()?;
         self.reservations.validate_no_duplicates().map_err(&err)?;
 
         for ledger in self.materials.values() {
@@ -2365,6 +2458,11 @@ impl World {
             god_mode_tainted: self.god_mode_tainted,
             standing_policies: self.standing_policies.clone(),
             pending_deliveries: self.pending_deliveries.clone(),
+            work_selection_mode: self.work_selection_mode,
+            worker_work_modes: self.worker_work_modes.clone(),
+            work_directives: self.work_directives.clone(),
+            autonomy_cursor: self.autonomy_cursor.clone(),
+            return_to_work_until: self.return_to_work_until.clone(),
         }
     }
 
@@ -2474,6 +2572,13 @@ impl World {
             EventPayload::MaterialDelivered { .. } => true,
             EventPayload::ScheduledIncident { index } => {
                 *index < self.scenario.scheduled_incidents.len()
+            }
+            EventPayload::ReturnToWorkExpired {
+                worker_id,
+                until_ms,
+            } => {
+                ev.time_ms == *until_ms
+                    && self.return_to_work_until.get(worker_id) == Some(until_ms)
             }
             EventPayload::CalendarTick => self.scenario.day_cycle.is_some(),
             EventPayload::DispatchWakeup => self.pending_dispatch_at == Some(ev.time_ms),
@@ -2626,6 +2731,15 @@ impl World {
             }
             EventPayload::ScheduledIncident { index } => {
                 self.handle_scheduled_incident(index, now, &source_ref)?;
+            }
+            EventPayload::ReturnToWorkExpired {
+                worker_id,
+                until_ms,
+            } => {
+                if now == until_ms && self.return_to_work_until.get(&worker_id) == Some(&until_ms) {
+                    self.return_to_work_until.remove(&worker_id);
+                    self.schedule_dispatch(now);
+                }
             }
             EventPayload::CalendarTick => {
                 self.handle_calendar_tick(now)?;
@@ -4191,544 +4305,6 @@ impl World {
         }
 
         self.schedule_dispatch(now);
-        Ok(())
-    }
-
-    fn dispatch_phase(&mut self, now: SimTime, source_ref: &str) -> Result<(), SimError> {
-        let default_storage = self.default_storage_id();
-        let mut dist_tables: BTreeMap<GridPos, Vec<u32>> = BTreeMap::new();
-        self.flush_all_colony_needs(now);
-        let boost_dirty_cleaning = self.evaluate_standing_policies(now, source_ref)?;
-
-        if let Some(dc) = self.scenario.day_cycle.clone() {
-            let free_ids: Vec<WorkerId> = self
-                .workers
-                .values()
-                .filter(|w| {
-                    w.assignment_id.is_none()
-                        && !self.reservations.worker_tokens.contains_key(&w.id)
-                        && w.colony.is_some()
-                })
-                .map(|w| w.id.clone())
-                .collect();
-
-            for wid in free_ids {
-                let options = {
-                    let w = &self.workers[&wid];
-                    let col = w.colony.as_ref().unwrap();
-                    evaluate_think_options(w, col, now, &dc)
-                };
-                for (_, opt) in options {
-                    match opt {
-                        ThinkOption::LabWork => break, // Defer to deterministic LabWork loop below
-                        ThinkOption::PunchIn => {
-                            if self.try_start_personal_option(
-                                &wid,
-                                PersonalActivityKind::PunchIn,
-                                now,
-                                source_ref,
-                            )? {
-                                break;
-                            }
-                        }
-                        ThinkOption::PunchOut => {
-                            if self.try_start_personal_option(
-                                &wid,
-                                PersonalActivityKind::PunchOut,
-                                now,
-                                source_ref,
-                            )? {
-                                break;
-                            }
-                        }
-                        ThinkOption::Personal(act) => {
-                            if self.try_start_personal_option(&wid, act, now, source_ref)? {
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        loop {
-            let idle_workers: Vec<WorkerId> = self
-                .workers
-                .values()
-                .filter(|w| {
-                    w.active
-                        && w.assignment_id.is_none()
-                        && !self.reservations.worker_tokens.contains_key(&w.id)
-                        && w.colony
-                            .as_ref()
-                            .map(|c| c.attendance == AttendanceState::OnDuty)
-                            .unwrap_or(true)
-                        && if let (Some(col), Some(dc)) = (&w.colony, &self.scenario.day_cycle) {
-                            evaluate_think_options(w, col, now, dc)
-                                .iter()
-                                .any(|(_, o)| *o == ThinkOption::LabWork)
-                        } else {
-                            true
-                        }
-                })
-                .map(|w| w.id.clone())
-                .collect();
-
-            if idle_workers.is_empty() {
-                break;
-            }
-
-            let mut candidates: Vec<CandidateWork> = Vec::new();
-
-            // 1. CleanStation candidates
-            let docked_tool = self
-                .tools
-                .values()
-                .find(|t| {
-                    t.accepting_reservations
-                        && matches!(t.state, SharedToolState::Docked { .. })
-                        && !self.reservations.tool_tokens.contains_key(&t.id)
-                })
-                .cloned();
-
-            if let Some(tool) = docked_tool {
-                for st in self.stations.values() {
-                    if st.kind.is_processing()
-                        && matches!(st.cleanliness, StationCleanliness::Dirty { .. })
-                        && matches!(st.slot, ProcessSlot::Empty)
-                        && st.fault.is_none()
-                        && !self.reservations.station_tokens.contains_key(&st.id)
-                    {
-                        candidates.push(CandidateWork::CleanStation {
-                            station_id: st.id.clone(),
-                            tool_id: tool.id.clone(),
-                            dock_id: tool.dock_station_id.clone(),
-                        });
-                    }
-                }
-            }
-
-            // 2. AdvanceOrder candidates
-            for ord in self.orders.values() {
-                if !matches!(ord.status, OrderStatus::Active) {
-                    continue;
-                }
-                let sample = &self.samples[&ord.sample_id];
-                if self.reservations.sample_tokens.contains_key(&sample.id) {
-                    continue;
-                }
-                let source_station_id = match &sample.location {
-                    SampleLocation::Stored { station_id } => station_id.clone(),
-                    SampleLocation::OnStation { station_id } => {
-                        let st = &self.stations[station_id];
-                        if !matches!(st.slot, ProcessSlot::OutputReady { sample_id, .. } if sample_id == sample.id)
-                        {
-                            continue;
-                        }
-                        station_id.clone()
-                    }
-                    SampleLocation::Carried { .. } | SampleLocation::Archived { .. } => continue,
-                };
-
-                let Some(recipe) = self.scenario.recipes.iter().find(|r| r.id == ord.recipe_id)
-                else {
-                    continue;
-                };
-                let Some(stage) = recipe.stages.get(ord.current_stage_index) else {
-                    continue;
-                };
-
-                // Check material availability
-                let mut mats_ok = true;
-                for (mat_id, &qty) in &stage.consumables {
-                    if self
-                        .materials
-                        .get(mat_id)
-                        .map(|m| m.reservable() < qty)
-                        .unwrap_or(true)
-                    {
-                        mats_ok = false;
-                        break;
-                    }
-                }
-                if !mats_ok {
-                    continue;
-                }
-
-                for st in self.stations.values() {
-                    if st.kind != stage.station_kind
-                        || st.availability != StationAvailability::Active
-                        || st.fault.is_some()
-                        || self.reservations.station_tokens.contains_key(&st.id)
-                    {
-                        continue;
-                    }
-                    let cap_ok = if st.kind == StationKind::Archive {
-                        st.archived_samples.len() < st.archive_capacity.unwrap_or(0) as usize
-                    } else {
-                        matches!(st.slot, ProcessSlot::Empty)
-                            && matches!(st.cleanliness, StationCleanliness::Clean)
-                    };
-                    if !cap_ok {
-                        continue;
-                    }
-                    candidates.push(CandidateWork::AdvanceOrder {
-                        order_id: ord.id,
-                        sample_id: sample.id,
-                        stage_index: ord.current_stage_index,
-                        category: stage.category,
-                        priority: ord.priority,
-                        source_station_id: source_station_id.clone(),
-                        target_station_id: st.id.clone(),
-                        consumables: stage.consumables.clone(),
-                        storage_id: if stage.consumables.is_empty() {
-                            None
-                        } else {
-                            default_storage.clone()
-                        },
-                    });
-                }
-            }
-
-            if candidates.is_empty() {
-                break;
-            }
-
-            let mut best: Option<(DispatchKey, usize)> = None;
-            for wid in &idle_workers {
-                let worker = &self.workers[wid];
-                for (cand_idx, cand) in candidates.iter().enumerate() {
-                    let (cat, urgency_rank, stage_rev, primary_id, target_st_id, waypoints) =
-                        match cand {
-                            CandidateWork::CleanStation {
-                                station_id,
-                                dock_id,
-                                ..
-                            } => (
-                                WorkCategory::Cleaning,
-                                1u8,
-                                0u8,
-                                station_id.to_string(),
-                                station_id.clone(),
-                                vec![
-                                    self.stations[dock_id].entry_pos,
-                                    self.stations[station_id].entry_pos,
-                                    self.stations[dock_id].entry_pos,
-                                ],
-                            ),
-                            CandidateWork::AdvanceOrder {
-                                order_id,
-                                stage_index,
-                                category,
-                                priority,
-                                source_station_id,
-                                target_station_id,
-                                storage_id,
-                                ..
-                            } => {
-                                let mut wps = Vec::with_capacity(3);
-                                if let Some(sid) = storage_id {
-                                    wps.push(self.stations[sid].entry_pos);
-                                }
-                                wps.push(self.stations[source_station_id].entry_pos);
-                                wps.push(self.stations[target_station_id].entry_pos);
-                                (
-                                    *category,
-                                    priority.urgency_rank(),
-                                    u8::MAX.saturating_sub((*stage_index).min(255) as u8),
-                                    order_id.to_string(),
-                                    target_station_id.clone(),
-                                    wps,
-                                )
-                            }
-                        };
-
-                    let raw_pref = worker.preferences.get(&cat).copied().unwrap_or(0);
-                    if raw_pref == 0 {
-                        continue;
-                    }
-                    let pref_rank = if boost_dirty_cleaning && cat == WorkCategory::Cleaning {
-                        1
-                    } else {
-                        raw_pref
-                    };
-                    let mut total_tiles = 0u32;
-                    let mut cur_pos = worker.pos;
-                    let mut reachable = true;
-                    for &wp in &waypoints {
-                        let table = dist_tables
-                            .entry(cur_pos)
-                            .or_insert_with(|| self.grid.distances_from(cur_pos));
-                        let Some(d) = self.grid.lookup_distance(table, wp) else {
-                            reachable = false;
-                            break;
-                        };
-                        total_tiles = total_tiles.saturating_add(d);
-                        cur_pos = wp;
-                    }
-                    if !reachable {
-                        continue;
-                    }
-                    let key = DispatchKey {
-                        worker_pref_rank: pref_rank,
-                        urgency_rank,
-                        stage_reverse: stage_rev,
-                        total_route_tiles: total_tiles,
-                        primary_id,
-                        worker_id: wid.clone(),
-                        target_station_id: target_st_id,
-                    };
-                    if best.as_ref().map(|(bkey, _)| &key < bkey).unwrap_or(true) {
-                        best = Some((key, cand_idx));
-                    }
-                }
-            }
-
-            let Some((best_key, cand_idx)) = best else {
-                break;
-            };
-
-            let chosen = candidates.swap_remove(cand_idx);
-            let worker_id = best_key.worker_id;
-            let asg_id = self.id_counters.alloc_assignment();
-            let req_id = self.id_counters.alloc_work_request();
-            let owner = ReservationOwner::Assignment { id: asg_id };
-
-            match chosen {
-                CandidateWork::CleanStation {
-                    station_id,
-                    tool_id,
-                    dock_id,
-                } => {
-                    self.stations
-                        .get_mut(&station_id)
-                        .unwrap()
-                        .flush_metrics(&self.reservations, now);
-                    self.workers.get_mut(&worker_id).unwrap().flush_metrics(
-                        &self.assignments,
-                        &self.operations,
-                        now,
-                    );
-                    let requests = vec![
-                        ResourceRequest::Worker(worker_id.clone()),
-                        ResourceRequest::StationClean(station_id.clone()),
-                        ResourceRequest::SharedTool(tool_id.clone()),
-                    ];
-                    let tokens = try_reserve_all(
-                        owner,
-                        &requests,
-                        now,
-                        &mut self.id_counters,
-                        &mut self.reservations,
-                        &self.workers,
-                        &self.samples,
-                        &self.stations,
-                        &mut self.materials,
-                        &self.tools,
-                    )
-                    .map_err(|m| SimError::InvariantViolation { message: m })?;
-
-                    let kind = WorkRequestKind::CleanStation {
-                        station_id: station_id.clone(),
-                        tool_id: tool_id.clone(),
-                    };
-                    self.work_requests.insert(
-                        req_id,
-                        WorkRequest {
-                            id: req_id,
-                            kind: kind.clone(),
-                            created_at_ms: now,
-                        },
-                    );
-                    let dock_goal = self.stations[&dock_id].entry_pos;
-                    self.assignments.insert(
-                        asg_id,
-                        Assignment {
-                            id: asg_id,
-                            work_request_id: req_id,
-                            worker_id: worker_id.clone(),
-                            kind,
-                            step: AssignmentStep::WalkToToolDockForCheckout {
-                                dock_id: dock_id.clone(),
-                                goal: dock_goal,
-                            },
-                            started_at_ms: now,
-                            worker_token: tokens[0],
-                            sample_token: None,
-                            material_tokens: BTreeMap::new(),
-                            station_token: Some(tokens[1]),
-                            tool_token: Some(tokens[2]),
-                            carried_materials: BTreeMap::new(),
-                        },
-                    );
-                    self.workers.get_mut(&worker_id).unwrap().assignment_id = Some(asg_id);
-                    self.push_audit(
-                        AuditEventKind::AssignmentStarted,
-                        worker_id.as_str(),
-                        vec![
-                            asg_id.to_string(),
-                            station_id.to_string(),
-                            tool_id.to_string(),
-                        ],
-                        source_ref,
-                        format!(
-                            "{} 领取清洁 {} 任务（工具 {}）",
-                            worker_id, station_id, tool_id
-                        ),
-                    );
-                    self.advance_assignment_sync(asg_id, now)?;
-                }
-                CandidateWork::AdvanceOrder {
-                    order_id,
-                    sample_id,
-                    stage_index,
-                    category,
-                    source_station_id,
-                    target_station_id,
-                    consumables,
-                    storage_id,
-                    ..
-                } => {
-                    self.stations
-                        .get_mut(&target_station_id)
-                        .unwrap()
-                        .flush_metrics(&self.reservations, now);
-                    self.workers.get_mut(&worker_id).unwrap().flush_metrics(
-                        &self.assignments,
-                        &self.operations,
-                        now,
-                    );
-                    let mut requests = vec![
-                        ResourceRequest::Worker(worker_id.clone()),
-                        ResourceRequest::SamplePickup(sample_id),
-                        ResourceRequest::StationCapacity(target_station_id.clone()),
-                    ];
-                    let mat_list: Vec<(MaterialId, u64)> = consumables.into_iter().collect();
-                    for (mid, qty) in &mat_list {
-                        requests.push(ResourceRequest::MaterialShelf {
-                            material_id: mid.clone(),
-                            qty: *qty,
-                        });
-                    }
-                    let tokens = try_reserve_all(
-                        owner,
-                        &requests,
-                        now,
-                        &mut self.id_counters,
-                        &mut self.reservations,
-                        &self.workers,
-                        &self.samples,
-                        &self.stations,
-                        &mut self.materials,
-                        &self.tools,
-                    )
-                    .map_err(|m| SimError::InvariantViolation { message: m })?;
-
-                    let mut material_tokens = BTreeMap::new();
-                    for (idx, (mid, qty)) in mat_list.iter().enumerate() {
-                        material_tokens.insert(mid.clone(), (tokens[3 + idx], *qty));
-                    }
-
-                    let initial_step = if let Some(sid) = storage_id {
-                        let goal = self.stations[&sid].entry_pos;
-                        AssignmentStep::WalkToStorageForMaterials {
-                            storage_id: sid,
-                            goal,
-                        }
-                    } else {
-                        let goal = self.stations[&source_station_id].entry_pos;
-                        AssignmentStep::WalkToSampleSource {
-                            source_station_id: source_station_id.clone(),
-                            goal,
-                        }
-                    };
-
-                    let kind = WorkRequestKind::AdvanceSampleStage {
-                        order_id,
-                        sample_id,
-                        stage_index,
-                        category,
-                        target_station_id: target_station_id.clone(),
-                    };
-                    self.work_requests.insert(
-                        req_id,
-                        WorkRequest {
-                            id: req_id,
-                            kind: kind.clone(),
-                            created_at_ms: now,
-                        },
-                    );
-                    self.assignments.insert(
-                        asg_id,
-                        Assignment {
-                            id: asg_id,
-                            work_request_id: req_id,
-                            worker_id: worker_id.clone(),
-                            kind,
-                            step: initial_step,
-                            started_at_ms: now,
-                            worker_token: tokens[0],
-                            sample_token: Some(tokens[1]),
-                            material_tokens,
-                            station_token: Some(tokens[2]),
-                            tool_token: None,
-                            carried_materials: BTreeMap::new(),
-                        },
-                    );
-                    self.workers.get_mut(&worker_id).unwrap().assignment_id = Some(asg_id);
-                    self.push_audit(
-                        AuditEventKind::AssignmentStarted,
-                        worker_id.as_str(),
-                        vec![
-                            asg_id.to_string(),
-                            order_id.to_string(),
-                            sample_id.to_string(),
-                            target_station_id.to_string(),
-                        ],
-                        source_ref,
-                        format!(
-                            "{} 领取订单 {}（样品 {} → {}）",
-                            worker_id, order_id, sample_id, target_station_id
-                        ),
-                    );
-                    self.advance_assignment_sync(asg_id, now)?;
-                }
-            }
-        }
-
-        // Pass 3: Fallback personal needs / joy break if a worker is still unassigned after LabWork
-        if let Some(dc) = self.scenario.day_cycle.clone() {
-            let leftover_ids: Vec<WorkerId> = self
-                .workers
-                .values()
-                .filter(|w| {
-                    w.active
-                        && w.assignment_id.is_none()
-                        && !self.reservations.worker_tokens.contains_key(&w.id)
-                        && w.colony
-                            .as_ref()
-                            .is_some_and(|c| c.attendance == AttendanceState::OnDuty)
-                })
-                .map(|w| w.id.clone())
-                .collect();
-
-            for wid in leftover_ids {
-                let options = {
-                    let w = &self.workers[&wid];
-                    let col = w.colony.as_ref().unwrap();
-                    evaluate_think_options(w, col, now, &dc)
-                };
-                for (_, opt) in options {
-                    if let ThinkOption::Personal(act) = opt
-                        && self.try_start_personal_option(&wid, act, now, source_ref)?
-                    {
-                        break;
-                    }
-                }
-            }
-        }
-
-        self.refresh_waiting_since(now);
         Ok(())
     }
 

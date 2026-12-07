@@ -486,3 +486,16 @@ fs.writeFileSync(
   JSON.stringify(scenario, null, 2)
 );
 console.log("Generated scenarios/pd_campus_v3.json cleanly.");
+
+const autonomousScenario = {
+  ...scenario,
+  scenario_id: "pd_campus_autonomous",
+  name_zh: "自治研发园区（自主接活 · 任务指派）",
+  description_zh: "研究员按个人分工与路程自主选择实验和清洁任务，生活需求与排班决定接活时机。可在工作面板切换集中派工、自治与等待指派，并在任务面板查看阻塞和安排人员。",
+  work_selection_mode: "autonomous"
+};
+fs.writeFileSync(
+  path.join(repoDir, "scenarios", "pd_campus_autonomous.json"),
+  JSON.stringify(autonomousScenario, null, 2) + "\n"
+);
+console.log("Generated scenarios/pd_campus_autonomous.json cleanly.");

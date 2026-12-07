@@ -1,10 +1,12 @@
 use crate::agent::{AuthorityLevel, CommandDomain};
+use crate::dispatch::WorkSelectionMode;
 use crate::hash::StateHash;
 use crate::ids::{MaterialId, OrderId, RecipeId, StationId, ToolId, WorkerId};
 use crate::jobs::OrderPriority;
 use crate::policy::StandingPolicySet;
 use crate::scenario::{StationKind, TimeAssignment, WorkCategory, WorkerDef};
 use crate::spatial::{GridPos, Orientation, TileKind};
+use crate::tasks::TaskId;
 use crate::time::SimTime;
 use serde::{Deserialize, Serialize};
 
@@ -42,6 +44,26 @@ pub enum Command {
     SetWorkerActive {
         worker_id: WorkerId,
         active: bool,
+    },
+    SetWorkSelectionMode {
+        mode: WorkSelectionMode,
+    },
+    SetWorkerWorkMode {
+        worker_id: WorkerId,
+        /// None clears the override and follows the world's mode.
+        mode: Option<WorkSelectionMode>,
+    },
+    AssignTask {
+        worker_id: WorkerId,
+        task_id: TaskId,
+        #[serde(default)]
+        target_station_id: Option<StationId>,
+    },
+    ClearWorkerDirective {
+        worker_id: WorkerId,
+    },
+    RequestWorkerReturn {
+        worker_id: WorkerId,
     },
     SetStationActive {
         station_id: StationId,
@@ -91,6 +113,7 @@ pub enum Command {
         assignment: TimeAssignment,
     },
     NudgeWorker {
+        // Legacy replay command. New clients use RequestWorkerReturn.
         worker_id: WorkerId,
     },
     SetStandingPolicies {
@@ -119,6 +142,11 @@ impl Command {
             | Self::SetOrderPriority { .. }
             | Self::SetWorkerPreference { .. }
             | Self::SetWorkerActive { .. }
+            | Self::SetWorkSelectionMode { .. }
+            | Self::SetWorkerWorkMode { .. }
+            | Self::AssignTask { .. }
+            | Self::ClearWorkerDirective { .. }
+            | Self::RequestWorkerReturn { .. }
             | Self::SetStationActive { .. }
             | Self::EnableStandbyStation { .. }
             | Self::SetToolAccepting { .. }

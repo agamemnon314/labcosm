@@ -1,4 +1,5 @@
 use crate::agent::{AgentScorecard, LegalActionSpace};
+use crate::dispatch::{WorkDirective, WorkSelectionMode};
 use crate::hash::StateHash;
 use crate::ids::{
     AssignmentId, MaterialId, OperationId, OrderId, RecipeId, ReservationTokenId, SampleId,
@@ -8,6 +9,7 @@ use crate::jobs::{OperationKind, OrderPriority, WorkRequestKind};
 use crate::policy::StandingPolicySet;
 use crate::scenario::{StationAvailability, StationKind, TimeAssignment, WorkCategory};
 use crate::spatial::{GridPos, MapDef, WorkerMotion};
+use crate::tasks::TaskView;
 use crate::time::SimTime;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -99,6 +101,9 @@ pub enum AuditEventKind {
     WorkerSpawned,
     WorkerRemoved,
     ScheduledIncidentTriggered,
+    WorkSelectionChanged,
+    WorkerDirectiveChanged,
+    WorkerReturnRequested,
 }
 
 impl AuditEventKind {
@@ -145,6 +150,9 @@ impl AuditEventKind {
             Self::WorkerSpawned => "新增研究员",
             Self::WorkerRemoved => "移除研究员",
             Self::ScheduledIncidentTriggered => "预定事件触发",
+            Self::WorkSelectionChanged => "调整选工方式",
+            Self::WorkerDirectiveChanged => "调整工作指派",
+            Self::WorkerReturnRequested => "请求人员返岗",
         }
     }
 }
@@ -374,4 +382,14 @@ pub struct WorldView {
     pub pending_deliveries: BTreeMap<MaterialId, u8>,
     pub scorecard: AgentScorecard,
     pub affordances: LegalActionSpace,
+    #[serde(default)]
+    pub work_selection_mode: WorkSelectionMode,
+    #[serde(default)]
+    pub worker_work_modes: BTreeMap<WorkerId, WorkSelectionMode>,
+    #[serde(default)]
+    pub tasks: Vec<TaskView>,
+    #[serde(default)]
+    pub work_directives: BTreeMap<WorkerId, WorkDirective>,
+    #[serde(default)]
+    pub return_to_work_until: BTreeMap<WorkerId, SimTime>,
 }

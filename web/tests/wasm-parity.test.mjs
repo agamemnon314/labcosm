@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import init, {
@@ -35,12 +36,13 @@ function readScenario(name) {
   return fs.readFileSync(path.join(repoDir, "scenarios", `${name}.json`), "utf8");
 }
 
-test("T16: native CLI and WASM produce identical canonical hashes on single_order, pd_baseline, blocked_analysis, and pd_campus_v3", () => {
+test("T16: native CLI and WASM produce identical canonical hashes on legacy and autonomous scenarios", () => {
   const cases = [
     { name: "single_order", untilMs: 38_000 },
     { name: "pd_baseline", untilMs: 86_400_000 },
     { name: "blocked_analysis", untilMs: 7_200_000 },
-    { name: "pd_campus_v3", untilMs: 2_880_000 }
+    { name: "pd_campus_v3", untilMs: 2_880_000 },
+    { name: "pd_campus_autonomous", untilMs: 2_880_000 }
   ];
 
   for (const c of cases) {
@@ -62,6 +64,81 @@ test("T16: native CLI and WASM produce identical canonical hashes on single_orde
       `${c.name} final_state_hash mismatch between native and WASM`
     );
     assert.deepEqual(view.summary, cliOut.summary, `${c.name} summary mismatch`);
+  }
+});
+
+test("Managed directives, restoration, and autonomy commands have native/WASM parity", () => {
+  const scenario = JSON.parse(readScenario("single_order"));
+  scenario.work_selection_mode = "managed";
+  scenario.materials[0].initial_stock = 0;
+  const scenarioJson = JSON.stringify(scenario);
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pd-autonomy-"));
+  const scenarioPath = path.join(tmpDir, "managed.json");
+  fs.writeFileSync(scenarioPath, scenarioJson);
+  const assignment = {
+    kind: "assign_task", worker_id: "w-1",
+    task_id: { kind: "advance_order", order_id: "ord-1", stage_index: 0 },
+    target_station_id: "prep-1"
+  };
+  const requests = [
+    { op: "act", command: assignment },
+    { op: "step_until", until_ms: 1_000 },
+    { op: "observe" },
+    { op: "act", command: { kind: "clear_worker_directive", worker_id: "w-1" } },
+    { op: "act", command: assignment },
+    { op: "act", command: { kind: "restock_material", material_id: "prep_kit", quantity: 1 } },
+    { op: "act", command: { kind: "set_worker_work_mode", worker_id: "w-1", mode: "managed" } },
+    { op: "act", command: { kind: "set_work_selection_mode", mode: "autonomous" } },
+    { op: "act", command: { kind: "set_worker_work_mode", worker_id: "w-1", mode: null } },
+    { op: "step_until", until_ms: 100_000 },
+    { op: "observe" }
+  ];
+  let world = new WasmWorld(scenarioJson);
+  let originSnapshot;
+  try {
+    const responses = execFileSync(resolveCliPath(), ["agent-session", scenarioPath], {
+      cwd: repoDir, encoding: "utf8",
+      input: requests.map((req) => JSON.stringify(req)).join("\n") + "\n",
+      maxBuffer: 8 * 1024 * 1024
+    }).trim().split("\n").map((line) => JSON.parse(line));
+    assert.equal(responses.length, requests.length);
+    for (const [index, request] of requests.entries()) {
+      const native = responses[index];
+      assert.equal(native.ok, true, JSON.stringify(native));
+      if (request.op === "act") {
+        const result = JSON.parse(world.apply_ui_command_json(JSON.stringify(request.command)));
+        assert.equal(result.accepted, true, JSON.stringify(result));
+        assert.deepEqual(result, native.outcome);
+      } else if (request.op === "step_until") {
+        const result = JSON.parse(world.advance_to(request.until_ms));
+        assert.equal(result.state_hash, native.report.state_hash);
+      } else {
+        const view = JSON.parse(world.view_json());
+        assert.equal(view.state_hash, native.view.state_hash);
+        assert.deepEqual(view.tasks, native.view.tasks);
+        assert.deepEqual(view.work_directives, native.view.work_directives);
+        if (index === 2) {
+          assert.equal(view.reservations.length, 0);
+          assert.equal(view.tasks[0].directed_to, "w-1");
+          originSnapshot = world.snapshot_json();
+          const restored = WasmWorld.from_snapshot_json(originSnapshot);
+          assert.equal(restored.state_hash(), world.state_hash());
+          world.free();
+          world = restored;
+        }
+      }
+    }
+    assert.equal(JSON.parse(world.view_json()).summary.all_orders_completed, true);
+    // Restoring intentionally starts a snapshot-origin command log.
+    const log = world.command_log_json();
+    const replay = JSON.parse(compare_branches_json(
+      originSnapshot, "restored", log, "repeated", log, 100_000
+    ));
+    assert.equal(replay.branch_a.final_state_hash, world.state_hash());
+    assert.equal(replay.branch_b.final_state_hash, world.state_hash());
+  } finally {
+    world.free();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
 

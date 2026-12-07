@@ -19,3 +19,7 @@
    - 当前 Windows 开发机采用便携 GNU 工具链（Rust `1.100.1` `x86_64-pc-windows-gnu`）；仓库根许可证尚未选定（TBD）。
 8. **浏览器运行前提**
    - WASM 演示必须通过 `http://127.0.0.1` 等本地 HTTP 服务提供（需正确 `application/wasm` MIME 头），不支持直接 `file://` 双击打开 HTML。
+9. **人员自治与工作指派**
+   - 自治为确定性的个人选工与轮转机会，尚无 LLM、学习行为、社交或全局通量最优保证；每人只保存一项待执行指派。
+   - 工作方式切换、撤销指派都不取消已承诺的搬运或操作；尚未实现通用中断、工作交接和物料回滚。
+   - 新返岗请求不直接修改需求值。旧 `NudgeWorker` 仅为历史日志保留原语义，新客户端使用 `RequestWorkerReturn`。详见 [ADR-0003](adr/0003-worker-autonomy-and-dispatch.md)。

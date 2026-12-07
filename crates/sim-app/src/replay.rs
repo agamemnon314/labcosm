@@ -1,3 +1,4 @@
+use crate::assets::work_selection_label_zh;
 use sim_core::agent::{AuthorityLevel, CommandDomain};
 use sim_core::commands::{Command, CommandLogFile, CommandLogRecord};
 use sim_core::time::SimTime;
@@ -20,6 +21,17 @@ fn summarize_cmd_zh(cmd: &Command) -> String {
             policies.backlog_standby.len()
         ),
         Command::NudgeWorker { worker_id } => format!("督促离岗人员 {} 返岗", worker_id),
+        Command::RequestWorkerReturn { worker_id } => format!("请求 {} 返岗", worker_id),
+        Command::SetWorkSelectionMode { mode } => {
+            format!("默认工作方式：{}", work_selection_label_zh(*mode))
+        }
+        Command::SetWorkerWorkMode { worker_id, mode } => format!(
+            "调整 {} 工作方式：{}",
+            worker_id,
+            mode.map(work_selection_label_zh).unwrap_or("跟随默认")
+        ),
+        Command::AssignTask { worker_id, .. } => format!("向 {} 指派工作", worker_id),
+        Command::ClearWorkerDirective { worker_id } => format!("撤销 {} 的待执行指派", worker_id),
         Command::RestockMaterial {
             material_id,
             quantity,

@@ -1,6 +1,7 @@
 use crate::assets::{
     ALL_WORK_CATS, BUILTIN_SCENARIOS, create_random_worker, format_assignment_label_zh,
     format_duration_human_zh, format_sim_clock, orientation_label_zh, priority_label_zh,
+    work_selection_label_zh,
 };
 use crate::canvas::{BlueprintTool, LabCanvas, SelectedEntity, draw_worker_portrait};
 use crate::platform::can_quit_app;
@@ -14,6 +15,7 @@ use crate::theme::{
 };
 use eframe::egui::{self, Align2, Area, Color32, Id, Order, Stroke};
 use sim_core::commands::Command;
+use sim_core::dispatch::WorkSelectionMode;
 use sim_core::ids::WorkerId;
 use sim_core::jobs::OrderPriority;
 use sim_core::policy::{
@@ -22,6 +24,7 @@ use sim_core::policy::{
 use sim_core::scenario::{Scenario, StationAvailability, StationKind, TimeAssignment};
 use sim_core::snapshot::{BranchComparisonReport, Snapshot};
 use sim_core::spatial::{GridPos, TileKind};
+use sim_core::tasks::TaskStatus;
 use sim_core::view::WorldView;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -29,6 +32,7 @@ pub enum DrawerKind {
     Policies,
     Architect,
     Workers,
+    Tasks,
     Schedule,
     Orders,
     Flow,
@@ -1101,8 +1105,8 @@ impl HudState {
                         active: !w.active,
                     });
                 }
-                if w.is_slacking && primary_button(ui, "督促返岗").clicked() {
-                    *act = HudAction::Command(Command::NudgeWorker {
+                if w.is_slacking && primary_button(ui, "请求返岗").clicked() {
+                    *act = HudAction::Command(Command::RequestWorkerReturn {
                         worker_id: w.id.clone(),
                     });
                 }
@@ -1146,6 +1150,7 @@ impl HudState {
                             }
                             tabs.extend([
                                 (DrawerKind::Workers, "工作 Work"),
+                                (DrawerKind::Tasks, "任务 Tasks"),
                                 (DrawerKind::Schedule, "日程 Schedule"),
                                 (DrawerKind::Orders, "委托 Bills"),
                                 (DrawerKind::Flow, "流向 Flow"),
@@ -1210,7 +1215,8 @@ impl HudState {
                         DrawerKind::Architect => {
                             "开发者造物与扩建台 (Architect · 右键取消 · R 旋转)"
                         }
-                        DrawerKind::Workers => "团队分工优先级矩阵 (Work 1-4) 与耗材库存",
+                        DrawerKind::Workers => "工作方式、团队分工与耗材库存 (Work)",
+                        DrawerKind::Tasks => "任务清单、阻塞原因与人员指派 (Tasks)",
                         DrawerKind::Schedule => "24小时跨天排班与考勤日程 (Schedule)",
                         DrawerKind::Orders => "实验委托列表 (Bills) 与等待条件",
                         DrawerKind::Flow => "产线流向、洁净倍率与背压透视 (Flow)",
@@ -1233,6 +1239,7 @@ impl HudState {
                                         self.draw_architect_drawer(ui, view, canvas, act)
                                     }
                                     DrawerKind::Workers => self.draw_workers_drawer(ui, view, act),
+                                    DrawerKind::Tasks => self.draw_tasks_drawer(ui, view, act),
                                     DrawerKind::Schedule => {
                                         self.draw_schedule_drawer(ui, view, act)
                                     }
@@ -1482,6 +1489,8 @@ impl HudState {
                     procurement_lead_time_ms: None,
                     standing_policies: StandingPolicySet::default(),
                     scheduled_incidents: Vec::new(),
+                    work_selection_mode: view.work_selection_mode,
+                    worker_work_modes: Default::default(),
                 };
                 let gate_pos = view
                     .stations
@@ -1513,6 +1522,40 @@ impl HudState {
     }
 
     fn draw_workers_drawer(&self, ui: &mut egui::Ui, view: &WorldView, act: &mut HudAction) {
+        ui.horizontal_wrapped(|ui| {
+            ui.strong("默认工作方式");
+            for mode in [
+                WorkSelectionMode::Autonomous,
+                WorkSelectionMode::Greedy,
+                WorkSelectionMode::Managed,
+            ] {
+                if seg_button(
+                    ui,
+                    work_selection_label_zh(mode),
+                    view.work_selection_mode == mode,
+                )
+                .clicked()
+                {
+                    *act = HudAction::Command(Command::SetWorkSelectionMode { mode });
+                }
+            }
+        });
+        ui.label(match view.work_selection_mode {
+            WorkSelectionMode::Autonomous => {
+                "研究员按个人分工与路程选择下一项工作；需求与排班决定何时接活。"
+            }
+            WorkSelectionMode::Greedy => {
+                "调度器在可用人员与任务之间匹配，优先考虑分工、紧急度与路程。"
+            }
+            WorkSelectionMode::Managed => {
+                "研究员自行处理生活需求，实验与清洁工作由你在“任务”中指派。"
+            }
+        });
+        ui.colored_label(
+            TEXT_MUTED,
+            "方式调整对下一项工作生效，已接手的搬运和操作继续完成。",
+        );
+        ui.separator();
         ui.strong("团队分工优先级 (左键 1→2→3→4→停用 · 右键反向)");
         egui::Grid::new("work_matrix_grid")
             .striped(true)
@@ -1520,6 +1563,7 @@ impl HudState {
             .show(ui, |ui| {
                 ui.label("研究员");
                 ui.label("接单");
+                ui.label("选工方式");
                 for &(_, lbl) in ALL_WORK_CATS {
                     ui.label(lbl);
                 }
@@ -1529,11 +1573,40 @@ impl HudState {
                     if ui.link(&w.name_zh).clicked() {
                         *act = HudAction::Select(Some(SelectedEntity::Worker(w.id.clone())));
                     }
-                    if seg_button(ui, if w.active { "在岗" } else { "停领" }, w.active).clicked()
+                    if seg_button(ui, if w.active { "接单" } else { "停领" }, w.active).clicked()
                     {
                         *act = HudAction::Command(Command::SetWorkerActive {
                             worker_id: w.id.clone(),
                             active: !w.active,
+                        });
+                    }
+                    let current_mode = view.worker_work_modes.get(&w.id).copied();
+                    let mut selected_mode = current_mode;
+                    egui::ComboBox::from_id_salt(("worker_work_mode", w.id.as_str()))
+                        .width(100.0)
+                        .selected_text(
+                            current_mode
+                                .map(work_selection_label_zh)
+                                .unwrap_or("跟随默认"),
+                        )
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut selected_mode, None, "跟随默认");
+                            for mode in [
+                                WorkSelectionMode::Autonomous,
+                                WorkSelectionMode::Greedy,
+                                WorkSelectionMode::Managed,
+                            ] {
+                                ui.selectable_value(
+                                    &mut selected_mode,
+                                    Some(mode),
+                                    work_selection_label_zh(mode),
+                                );
+                            }
+                        });
+                    if selected_mode != current_mode {
+                        *act = HudAction::Command(Command::SetWorkerWorkMode {
+                            worker_id: w.id.clone(),
+                            mode: selected_mode,
                         });
                     }
                     for &(cat, _) in ALL_WORK_CATS {
@@ -1569,6 +1642,18 @@ impl HudState {
                     ui.end_row();
                 }
             });
+        for (worker_id, until_ms) in &view.return_to_work_until {
+            if let Some(worker) = view.workers.iter().find(|worker| &worker.id == worker_id) {
+                ui.colored_label(
+                    INFO_BLUE,
+                    format!(
+                        "{}：已请求返岗，{}内优先工作；紧急需求与下班仍会生效。",
+                        worker.name_zh,
+                        format_duration_human_zh(until_ms.0.saturating_sub(view.now_ms.0)),
+                    ),
+                );
+            }
+        }
         ui.separator();
         ui.horizontal_wrapped(|ui| {
             for m in &view.materials {
@@ -1589,6 +1674,122 @@ impl HudState {
                 }
             }
         });
+    }
+
+    fn draw_tasks_drawer(&self, ui: &mut egui::Ui, view: &WorldView, act: &mut HudAction) {
+        ui.horizontal_wrapped(|ui| {
+            ui.strong(format!("当前工作 {} 项", view.tasks.len()));
+            ui.label(format!(
+                "默认：{}",
+                work_selection_label_zh(view.work_selection_mode)
+            ));
+            ui.label("缺料、设备占用或人员忙碌时，指派会保留到条件满足。");
+        });
+        ui.colored_label(
+            TEXT_MUTED,
+            "每人保留一项待执行指派；撤销指派只影响尚未接手的工作。",
+        );
+        if view.tasks.is_empty() {
+            ui.label("当前没有实验或清洁任务，可在“委托”中新建实验。");
+        }
+        for task in &view.tasks {
+            ui.push_id(("task_card", &task.id), |ui| {
+                rw_card_frame().show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.strong(&task.label_zh);
+                        let (status, color) = match task.status {
+                            TaskStatus::Available => ("可接手", OK_GREEN),
+                            TaskStatus::Blocked => ("等待条件", WARN_YELLOW),
+                            TaskStatus::Claimed => ("已接手", INFO_BLUE),
+                            TaskStatus::Running => ("执行中", INFO_BLUE),
+                        };
+                        ui.colored_label(color, status);
+                        if let Some(priority) = task.priority {
+                            ui.label(priority_label_zh(priority));
+                        }
+                        if let Some(worker) = task
+                            .claimed_by
+                            .as_ref()
+                            .and_then(|id| view.workers.iter().find(|w| &w.id == id))
+                            && ui.link(&worker.name_zh).clicked()
+                        {
+                            *act =
+                                HudAction::Select(Some(SelectedEntity::Worker(worker.id.clone())));
+                        }
+                        if let Some(worker_id) = &task.directed_to {
+                            let name = view
+                                .workers
+                                .iter()
+                                .find(|w| &w.id == worker_id)
+                                .map(|w| w.name_zh.as_str())
+                                .unwrap_or(worker_id.as_str());
+                            ui.label(format!("待 {name} 接手"));
+                            if ui.button("撤销指派").clicked() {
+                                *act = HudAction::Command(Command::ClearWorkerDirective {
+                                    worker_id: worker_id.clone(),
+                                });
+                            }
+                        } else if matches!(task.status, TaskStatus::Available | TaskStatus::Blocked)
+                        {
+                            ui.menu_button("指派给…", |ui| {
+                                for worker in &view.workers {
+                                    let permitted = worker.active
+                                        && worker
+                                            .preferences
+                                            .get(&task.category)
+                                            .copied()
+                                            .unwrap_or(0)
+                                            > 0
+                                        && !view.work_directives.contains_key(&worker.id);
+                                    let label = if worker.assignment_id.is_some() {
+                                        format!("{} · 待空闲后接手", worker.name_zh)
+                                    } else {
+                                        worker.name_zh.clone()
+                                    };
+                                    if ui
+                                        .add_enabled(permitted, egui::Button::new(label))
+                                        .clicked()
+                                    {
+                                        *act = HudAction::Command(Command::AssignTask {
+                                            worker_id: worker.id.clone(),
+                                            task_id: task.id.clone(),
+                                            target_station_id: None,
+                                        });
+                                        ui.close_menu();
+                                    }
+                                }
+                                ui.label("停领、未启用此类工作或已有待执行指派的人员不可选。");
+                            });
+                        }
+                    });
+                    if !task.blocking_reasons.is_empty() {
+                        ui.colored_label(
+                            WARN_YELLOW,
+                            task.blocking_reasons
+                                .iter()
+                                .map(|reason| reason.label_zh())
+                                .collect::<Vec<_>>()
+                                .join(" · "),
+                        );
+                    }
+                    if !task.station_ids.is_empty() {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label("设备：");
+                            for station_id in &task.station_ids {
+                                if let Some(station) =
+                                    view.stations.iter().find(|s| &s.id == station_id)
+                                    && ui.link(&station.name_zh).clicked()
+                                {
+                                    *act = HudAction::Select(Some(SelectedEntity::Station(
+                                        station_id.clone(),
+                                    )));
+                                }
+                            }
+                        });
+                    }
+                });
+            });
+        }
     }
 
     fn draw_schedule_drawer(&mut self, ui: &mut egui::Ui, view: &WorldView, act: &mut HudAction) {

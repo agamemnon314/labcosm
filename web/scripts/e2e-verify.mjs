@@ -50,6 +50,7 @@ try {
     ["/pkg_app/sim_app.js", "application/javascript"],
     ["/pkg_app/sim_app_bg.wasm", "application/wasm"],
     ["/scenarios/pd_campus_v3.json", "application/json"],
+    ["/scenarios/pd_campus_autonomous.json", "application/json"],
     ["/scenarios/pd_baseline.json", "application/json"],
     ["/scenarios/blocked_analysis.json", "application/json"]
   ];

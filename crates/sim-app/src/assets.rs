@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use sim_core::agent::{AgentScorecard, AuthorityLevel, LegalActionSpace};
+use sim_core::dispatch::WorkSelectionMode;
 use sim_core::hash::StateHash;
 use sim_core::ids::{RecipeId, WorkerId};
 use sim_core::jobs::OrderPriority;
@@ -31,9 +32,15 @@ pub struct BuiltinScenarioMeta {
 
 pub const BUILTIN_SCENARIOS: &[BuiltinScenarioMeta] = &[
     BuiltinScenarioMeta {
+        id: "pd_campus_autonomous",
+        title_zh: "自治研发园区",
+        subtitle_zh: "5 人自主接活 · 可切换集中派工或管理者指派 · 6 步单抗工艺",
+        json: include_str!("../../../scenarios/pd_campus_autonomous.json"),
+    },
+    BuiltinScenarioMeta {
         id: "pd_campus_v3",
-        title_zh: "生物医药研发园区",
-        subtitle_zh: "42×24 完整园区 · 5 人跨班次考勤 · 6 步单抗工艺",
+        title_zh: "生物医药研发园区（集中派工）",
+        subtitle_zh: "42×24 完整园区 · 5 人跨班次考勤 · 原有策略对照",
         json: include_str!("../../../scenarios/pd_campus_v3.json"),
     },
     BuiltinScenarioMeta {
@@ -95,6 +102,10 @@ pub fn availability_label_zh(av: StationAvailability) -> &'static str {
         StationAvailability::Standby => "冷备待命",
         StationAvailability::Draining => "排空停接",
     }
+}
+
+pub fn work_selection_label_zh(mode: WorkSelectionMode) -> &'static str {
+    mode.label_zh()
 }
 
 pub fn priority_label_zh(p: OrderPriority) -> &'static str {
@@ -752,6 +763,11 @@ pub fn build_preview_world_view(draft: &Scenario) -> WorldView {
         god_mode_tainted: false,
         standing_policies: draft.standing_policies.clone(),
         pending_deliveries: BTreeMap::new(),
+        work_selection_mode: draft.work_selection_mode,
+        worker_work_modes: draft.worker_work_modes.clone(),
+        tasks: Vec::new(),
+        work_directives: BTreeMap::new(),
+        return_to_work_until: BTreeMap::new(),
         scorecard: AgentScorecard {
             now_ms: sim_core::time::SimTime(0),
             completed_orders: 0,

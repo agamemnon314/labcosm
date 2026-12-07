@@ -2,6 +2,7 @@
 
 pub mod agent;
 pub mod commands;
+pub mod dispatch;
 pub mod event;
 pub mod hash;
 pub mod ids;
@@ -13,6 +14,7 @@ pub mod rooms;
 pub mod scenario;
 pub mod snapshot;
 pub mod spatial;
+pub mod tasks;
 pub mod think_tree;
 pub mod time;
 pub mod view;
@@ -25,6 +27,7 @@ pub use commands::{
     AdvanceReport, COMMAND_LOG_SCHEMA_VERSION, Command, CommandLogFile, CommandLogOrigin,
     CommandLogRecord, CommandOutcome, ENGINE_SEMANTICS_VERSION, TileEdit,
 };
+pub use dispatch::{WorkDirective, WorkSelectionMode};
 pub use hash::{CANONICAL_HASH_VERSION, StateHash};
 pub use ids::{
     AssignmentId, MaterialId, OperationId, OrderId, RecipeId, ReservationTokenId, SampleId,
@@ -44,6 +47,7 @@ pub use snapshot::{
     SnapshotError,
 };
 pub use spatial::{GridPos, MapDef, Orientation, RoomDef, TileKind};
+pub use tasks::{TaskBlockingReason, TaskId, TaskStatus, TaskView};
 pub use time::{MAX_SAFE_SIM_TIME_MS, SimTime};
 pub use view::{WaitingKind, WaitingReason, WorldView};
 pub use world::{SimError, World};
