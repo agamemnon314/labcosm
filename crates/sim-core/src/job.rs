@@ -1,4 +1,4 @@
-use crate::ids::{JobDefId, JobId, StationId, TaskId};
+use crate::ids::{JobDefId, JobId, SampleId, StationId, StorageSlotId, TaskId};
 use crate::scenario::GridPos;
 use crate::time::SimTick;
 use serde::{Deserialize, Serialize};
@@ -8,12 +8,26 @@ use std::collections::VecDeque;
 pub const JOB_DEF_MANUAL_CHECK: &str = "ManualStationCheck";
 /// Canonical JobDef ID for S6 worker startup phase before autonomous station run.
 pub const JOB_DEF_AUTONOMOUS_SETUP: &str = "AutonomousSelfCheckSetup";
-/// Debug/inspector name for the approach toil (`Toils_Goto.GotoCell`).
+/// Canonical JobDef ID for S8–S10 haul reagent/sample + load into station.
+pub const JOB_DEF_SAMPLE_LOAD: &str = "SampleHaulAndLoad";
+/// Canonical JobDef ID for S8–S10 unload from station output and return sample to home rack.
+pub const JOB_DEF_SAMPLE_UNLOAD_RETURN: &str = "SampleUnloadAndReturn";
+/// Canonical JobDef ID for S8–S9 mandatory safe-return of carried sample/reagent upon cancellation.
+pub const JOB_DEF_SAFE_RETURN: &str = "SafeReturnCarriedMaterials";
+
+/// Debug/inspector names for atomic Toils.
 pub const TOIL_GOTO_INTERACTION: &str = "goto_interaction";
-/// Debug/inspector name for the manual work delay toil.
 pub const TOIL_MANUAL_CHECK: &str = "manual_check";
-/// Debug/inspector name for the worker-attended autonomous setup toil.
 pub const TOIL_AUTONOMOUS_SETUP: &str = "autonomous_setup";
+pub const TOIL_GOTO_REAGENT: &str = "goto_reagent_stock";
+pub const TOIL_PICKUP_REAGENT: &str = "pickup_reagent";
+pub const TOIL_RETURN_REAGENT: &str = "return_reagent";
+pub const TOIL_GOTO_SAMPLE: &str = "goto_sample";
+pub const TOIL_PICKUP_SAMPLE: &str = "pickup_sample";
+pub const TOIL_LOAD_SAMPLE: &str = "load_sample";
+pub const TOIL_UNLOAD_SAMPLE: &str = "unload_sample";
+pub const TOIL_GOTO_HOME_SLOT: &str = "goto_home_slot";
+pub const TOIL_PLACE_SAMPLE: &str = "place_sample";
 
 /// Completion / termination reason (mirrors `Verse.AI.JobCondition`).
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,6 +43,38 @@ pub enum JobCondition {
 pub enum ToilCompleteMode {
     Delay,
     PatherArrival,
+    Instant,
+}
+
+/// Authoritative world-mutation hook executed when an `Instant` or `Delay` toil finishes.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ToilAction {
+    #[default]
+    None,
+    PickupReagent {
+        amount: u32,
+    },
+    ReturnReagent {
+        amount: u32,
+    },
+    PickupSample {
+        sample_id: SampleId,
+        from_station_output: Option<StationId>,
+    },
+    LoadSampleAndStart {
+        sample_id: SampleId,
+        station_id: StationId,
+        consume_reagent: u32,
+    },
+    UnloadSampleFromOutput {
+        sample_id: SampleId,
+        station_id: StationId,
+    },
+    PlaceSampleHome {
+        sample_id: SampleId,
+        slot_id: StorageSlotId,
+    },
 }
 
 /// One atomic action step inside a [`JobDriver`] (mirrors `Verse.AI.Toil`).
@@ -38,6 +84,10 @@ pub struct Toil {
     pub complete_mode: ToilCompleteMode,
     pub default_duration: u64,
     pub target_station: StationId,
+    #[serde(default)]
+    pub target_pos: Option<GridPos>,
+    #[serde(default)]
+    pub action: ToilAction,
 }
 
 /// Concrete work instance assigned to a worker (mirrors `Verse.AI.Job`).
@@ -50,6 +100,12 @@ pub struct Job {
     pub walk_ticks: u64,
     pub duration_ticks: u64,
     pub start_tick: SimTick,
+    #[serde(default)]
+    pub sample_id: Option<SampleId>,
+    #[serde(default)]
+    pub reagent_reserved: u32,
+    #[serde(default)]
+    pub reagent_cost: u32,
 }
 
 /// Single-cell-per-tick deterministic movement follower (mirrors `Verse.AI.Pawn_PathFollower`).
@@ -176,21 +232,29 @@ impl JobDriver {
     /// Executes one fixed `DriverTick` at simulation tick `now`.
     /// For `Delay` toils, strictly preserves half-open `[toil_started_tick, toil_started_tick + D)`
     /// intervals by charging work ticks only when `now > toil_started_tick`.
-    pub fn driver_tick(&mut self, now: SimTick) -> Option<JobCondition> {
+    pub fn driver_tick(
+        &mut self,
+        now: SimTick,
+    ) -> Option<(Option<ToilAction>, Option<JobCondition>)> {
         if self.ended {
             return None;
         }
         let Some(idx) = self.cur_toil_index else {
-            return Some(JobCondition::Succeeded);
+            return Some((None, Some(JobCondition::Succeeded)));
         };
         let Some(toil) = self.toils.get(idx) else {
-            return Some(JobCondition::Succeeded);
+            return Some((None, Some(JobCondition::Succeeded)));
         };
 
         match toil.complete_mode {
             ToilCompleteMode::PatherArrival => {
                 self.ticks_spent_this_toil = self.ticks_spent_this_toil.saturating_add(1);
                 None
+            }
+            ToilCompleteMode::Instant => {
+                let act = toil.action;
+                let cond = self.advance_to_next_toil(now);
+                Some((Some(act), cond))
             }
             ToilCompleteMode::Delay => {
                 if now <= self.toil_started_tick {
@@ -199,7 +263,9 @@ impl JobDriver {
                 self.ticks_left_this_toil = self.ticks_left_this_toil.saturating_sub(1);
                 self.ticks_spent_this_toil = self.ticks_spent_this_toil.saturating_add(1);
                 if self.ticks_left_this_toil == 0 {
-                    self.advance_to_next_toil(now)
+                    let act = toil.action;
+                    let cond = self.advance_to_next_toil(now);
+                    Some((Some(act), cond))
                 } else {
                     None
                 }

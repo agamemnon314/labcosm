@@ -31,9 +31,21 @@ export interface TaskRecord {
   station_id: number;
   kind:
     | { kind: "manual_check"; duration_ticks: number }
-    | { kind: "autonomous_self_check"; setup_ticks: number; auto_ticks: number };
+    | { kind: "autonomous_self_check"; setup_ticks: number; auto_ticks: number }
+    | {
+        kind: "sample_process";
+        sample_id: number;
+        load_ticks: number;
+        auto_ticks: number;
+        unload_ticks: number;
+        reagent_cost: number;
+        source_station: number | null;
+        followup: Record<string, unknown> | null;
+      };
   assigned_worker: number | null;
   auto_claim: boolean;
+  cancel_requested?: boolean;
+  parent_task_id?: number | null;
   status: { state: string; [key: string]: unknown };
   created_tick: number;
 }
@@ -66,6 +78,8 @@ export interface WorkerView {
   ticks_spent: number;
   ticks_remaining: number;
   total_duration: number;
+  carried_sample?: number | null;
+  carried_reagent?: number;
 }
 
 export interface StationView {
@@ -79,6 +93,46 @@ export interface StationView {
   occupied_by: StationOccupancy | null;
   autonomous: AutonomousProcess | null;
   is_busy: boolean;
+  output_sample?: number | null;
+}
+
+export interface StorageSlotView {
+  id: number;
+  name: string;
+  pos: GridPos;
+  interaction_pos: GridPos;
+  occupant: number | null;
+}
+
+export type SampleLocation =
+  | { kind: "storage_slot"; slot_id: number }
+  | { kind: "carried_by"; worker_id: number }
+  | { kind: "inside_station"; station_id: number }
+  | { kind: "station_output"; station_id: number };
+
+export interface SampleView {
+  id: number;
+  name: string;
+  home_slot: number;
+  location: SampleLocation;
+  owner_task: number | null;
+}
+
+export interface ReagentLedgerView {
+  name: string;
+  stock_pos: GridPos;
+  interaction_pos: GridPos;
+  total_received: number;
+  in_stock: number;
+  reserved_in_stock: number;
+  reservable: number;
+  carried_unconsumed: number;
+  total_consumed: number;
+}
+
+export interface TaskBlockInfo {
+  task_id: number;
+  reason: { code: string; [key: string]: unknown };
 }
 
 export interface CompletionRecord {
@@ -118,6 +172,11 @@ export interface WorldView {
   worker: WorkerView;
   workers: WorkerView[];
   station: StationView;
+  stations?: StationView[];
+  storage_slots?: StorageSlotView[];
+  samples?: SampleView[];
+  reagent?: ReagentLedgerView | null;
+  task_blocks?: TaskBlockInfo[];
   tasks: TaskRecord[];
   wait_queue: WaitRequest[];
   reservations: StationReservation[];
@@ -156,6 +215,17 @@ export type CommandOutcome =
       cancelled_tick: number;
     }
   | {
+      status: "cancel_requested";
+      task_id: number;
+      current_tick: number;
+    }
+  | {
+      status: "reagent_restocked";
+      amount: number;
+      in_stock: number;
+      reservable: number;
+    }
+  | {
       status: "rejected";
       reason: { code: string; [key: string]: unknown };
     };
@@ -167,6 +237,8 @@ export interface WasmWorldInstance {
     duration_ticks?: number | null
   ): string;
   apply_command_json(cmd_json: string): string;
+  save_snapshot_json?(): string;
+  try_replace_from_snapshot_json?(snapshot_json: string): void;
   step_tick(): number | bigint;
   advance_to(target_tick: number): number | bigint;
   set_paused(paused: boolean): void;
@@ -266,6 +338,21 @@ export class WorldClient {
 
   public stateDigest(): string {
     return this.world.state_digest();
+  }
+
+  public saveSnapshotJson(): string {
+    if (!this.world.save_snapshot_json) {
+      throw new Error("save_snapshot_json not exported by WASM module");
+    }
+    return this.world.save_snapshot_json();
+  }
+
+  public loadSnapshotJson(snapshotJson: string): WorldView {
+    if (!this.world.try_replace_from_snapshot_json) {
+      throw new Error("try_replace_from_snapshot_json not exported by WASM module");
+    }
+    this.world.try_replace_from_snapshot_json(snapshotJson);
+    return this.refreshView();
   }
 
   public dispose(): void {

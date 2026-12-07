@@ -37,14 +37,35 @@
     {
       "path": "RimWorld/Bill_Autonomous.cs",
       "stages": [
-        "S6"
+        "S10",
+        "S6",
+        "S7",
+        "S8"
       ],
       "symbols_reviewed": [
+        "Bill_Autonomous",
+        "Building_WorkTableAutonomous",
+        "CheckIfRecipeCanFinishNow",
+        "ExposeData",
+        "GameDataSaveLoader",
+        "LoadGame",
+        "PawnAllowedToStartAnew",
+        "Pawn_CarryTracker",
+        "Pawn_JobTracker",
         "RimWorld.Bill_Autonomous",
         "RimWorld.Bill_Autonomous.BillTick",
         "RimWorld.Bill_Autonomous.Notify_BillWorkFinished",
         "RimWorld.Bill_Autonomous.PawnAllowedToStartAnew",
-        "RimWorld.Bill_Autonomous.ShouldDoNow"
+        "RimWorld.Bill_Autonomous.ShouldDoNow",
+        "SaveGame",
+        "StartCarryThing",
+        "ThingOwner",
+        "TickManager",
+        "Toils_Haul",
+        "Toils_Recipe",
+        "TryDropCarriedThing",
+        "TryStartCarry",
+        "WorkGiver_DoBill"
       ],
       "bytes": 4174,
       "lines": 172,
@@ -54,12 +75,33 @@
     {
       "path": "RimWorld/Building_WorkTableAutonomous.cs",
       "stages": [
-        "S6"
+        "S10",
+        "S6",
+        "S7",
+        "S8"
       ],
       "symbols_reviewed": [
+        "Bill_Autonomous",
+        "Building_WorkTableAutonomous",
+        "CheckIfRecipeCanFinishNow",
+        "ExposeData",
+        "GameDataSaveLoader",
+        "LoadGame",
+        "PawnAllowedToStartAnew",
+        "Pawn_CarryTracker",
+        "Pawn_JobTracker",
         "RimWorld.Building_WorkTableAutonomous",
         "RimWorld.Building_WorkTableAutonomous.Notify_FormingCompleted",
-        "RimWorld.Building_WorkTableAutonomous.Tick"
+        "RimWorld.Building_WorkTableAutonomous.Tick",
+        "SaveGame",
+        "StartCarryThing",
+        "ThingOwner",
+        "TickManager",
+        "Toils_Haul",
+        "Toils_Recipe",
+        "TryDropCarriedThing",
+        "TryStartCarry",
+        "WorkGiver_DoBill"
       ],
       "bytes": 3712,
       "lines": 175,
@@ -495,10 +537,19 @@
     {
       "path": "RimWorld/WorkGiver_DoBill.cs",
       "stages": [
-        "S5"
+        "S10",
+        "S5",
+        "S9"
       ],
       "symbols_reviewed": [
-        "RimWorld.WorkGiver_DoBill.JobOnThing"
+        "Bill_Autonomous",
+        "Building_WorkTableAutonomous",
+        "ConsumeIngredients",
+        "PawnAllowedToStartAnew",
+        "RimWorld.WorkGiver_DoBill.JobOnThing",
+        "StartOrResumeBillJob",
+        "Toils_Recipe",
+        "WorkGiver_DoBill"
       ],
       "bytes": 24742,
       "lines": 730,
@@ -614,9 +665,16 @@
         "S1",
         "S3",
         "S4",
-        "S5"
+        "S5",
+        "S7"
       ],
       "symbols_reviewed": [
+        "Bill_Autonomous",
+        "Building_WorkTableAutonomous",
+        "ExposeData",
+        "GameDataSaveLoader",
+        "LoadGame",
+        "Pawn_JobTracker",
         "Pawn_JobTracker.CleanupCurrentJob",
         "Pawn_JobTracker.ClearDriver",
         "Pawn_JobTracker.EndCurrentJob",
@@ -624,7 +682,9 @@
         "Pawn_JobTracker.JobTrackerTick",
         "Pawn_JobTracker.JobTrackerTickInterval",
         "Pawn_JobTracker.StartJob",
-        "Pawn_JobTracker.TryFindAndStartJob"
+        "Pawn_JobTracker.TryFindAndStartJob",
+        "SaveGame",
+        "TickManager"
       ],
       "bytes": 32032,
       "lines": 1076,
@@ -764,13 +824,50 @@
       "git_blob_sha1": "eb4efe278bbed51514f5a356cc66eaae09b94ee8"
     },
     {
-      "path": "Verse.AI/Toils_Recipe.cs",
+      "path": "Verse.AI/Toils_Haul.cs",
       "stages": [
-        "S6"
+        "S8"
       ],
       "symbols_reviewed": [
+        "Bill_Autonomous",
+        "Building_WorkTableAutonomous",
+        "CheckIfRecipeCanFinishNow",
+        "Pawn_CarryTracker",
+        "StartCarryThing",
+        "ThingOwner",
+        "Toils_Haul",
+        "Toils_Recipe",
+        "TryDropCarriedThing",
+        "TryStartCarry"
+      ],
+      "bytes": 22500,
+      "lines": 636,
+      "sha256": "49efa12ed812a9ebd5c4e72a2389c28492ad0cf1967d225210ef2166c911010b",
+      "git_blob_sha1": "77386a27f86b06906a7fc279941c34d6e40a7593"
+    },
+    {
+      "path": "Verse.AI/Toils_Recipe.cs",
+      "stages": [
+        "S6",
+        "S8",
+        "S9"
+      ],
+      "symbols_reviewed": [
+        "Bill_Autonomous",
+        "Building_WorkTableAutonomous",
+        "CheckIfRecipeCanFinishNow",
+        "ConsumeIngredients",
+        "Pawn_CarryTracker",
+        "StartCarryThing",
+        "StartOrResumeBillJob",
+        "ThingOwner",
+        "Toils_Haul",
+        "Toils_Recipe",
+        "TryDropCarriedThing",
+        "TryStartCarry",
         "Verse.AI.Toils_Recipe.CheckIfRecipeCanFinishNow",
-        "Verse.AI.Toils_Recipe.DoRecipeWork"
+        "Verse.AI.Toils_Recipe.DoRecipeWork",
+        "WorkGiver_DoBill"
       ],
       "bytes": 14704,
       "lines": 392,
@@ -856,6 +953,26 @@
       "lines": 312,
       "sha256": "cbe477a903885d1ea19c551d77f8fde6a833a727ac8b9cd792cf0f8235af8264",
       "git_blob_sha1": "cce1c4b7fc8c7682f4cf712d23f321c11f9d4c8a"
+    },
+    {
+      "path": "Verse/GameDataSaveLoader.cs",
+      "stages": [
+        "S7"
+      ],
+      "symbols_reviewed": [
+        "Bill_Autonomous",
+        "Building_WorkTableAutonomous",
+        "ExposeData",
+        "GameDataSaveLoader",
+        "LoadGame",
+        "Pawn_JobTracker",
+        "SaveGame",
+        "TickManager"
+      ],
+      "bytes": 9246,
+      "lines": 362,
+      "sha256": "77c7fbff97ebb99128431e6bb920a605105b6c646ab2b8f7fc3663063a0fea65",
+      "git_blob_sha1": "2d630ee72b80b931375f047d84757759d2ddb1f3"
     },
     {
       "path": "Verse/GenDraw.cs",
@@ -1291,6 +1408,28 @@
       "git_blob_sha1": "23e94a889dca8146805d76baf26df1b505e4ed9b"
     },
     {
+      "path": "Verse/Pawn_CarryTracker.cs",
+      "stages": [
+        "S8"
+      ],
+      "symbols_reviewed": [
+        "Bill_Autonomous",
+        "Building_WorkTableAutonomous",
+        "CheckIfRecipeCanFinishNow",
+        "Pawn_CarryTracker",
+        "StartCarryThing",
+        "ThingOwner",
+        "Toils_Haul",
+        "Toils_Recipe",
+        "TryDropCarriedThing",
+        "TryStartCarry"
+      ],
+      "bytes": 6034,
+      "lines": 221,
+      "sha256": "ee4797ced9f8c83f9d77ea6dfd7d91073fc696da6e1718b1c6315c04a5c76420",
+      "git_blob_sha1": "ff345a4bf669de66ed3e16da2a8c0b01b39b915c"
+    },
+    {
       "path": "Verse/Pawn_DrawTracker.cs",
       "stages": [
         "UI1"
@@ -1399,6 +1538,28 @@
       "git_blob_sha1": "65ca42b95b692a61a16d4e6828b0feba55906586"
     },
     {
+      "path": "Verse/ThingOwner.cs",
+      "stages": [
+        "S8"
+      ],
+      "symbols_reviewed": [
+        "Bill_Autonomous",
+        "Building_WorkTableAutonomous",
+        "CheckIfRecipeCanFinishNow",
+        "Pawn_CarryTracker",
+        "StartCarryThing",
+        "ThingOwner",
+        "Toils_Haul",
+        "Toils_Recipe",
+        "TryDropCarriedThing",
+        "TryStartCarry"
+      ],
+      "bytes": 28005,
+      "lines": 1075,
+      "sha256": "564f1f219bcff3e6b214db69c62abcc252c1095694d9f1d380af6ce9c3f88347",
+      "git_blob_sha1": "b8c1957b541b3e35dfbac536ff4153e431e3e2f5"
+    },
+    {
       "path": "Verse/ThingUtility.cs",
       "stages": [
         "S2"
@@ -1427,9 +1588,18 @@
     {
       "path": "Verse/TickManager.cs",
       "stages": [
-        "S1"
+        "S1",
+        "S7"
       ],
       "symbols_reviewed": [
+        "Bill_Autonomous",
+        "Building_WorkTableAutonomous",
+        "ExposeData",
+        "GameDataSaveLoader",
+        "LoadGame",
+        "Pawn_JobTracker",
+        "SaveGame",
+        "TickManager",
         "TickManager.DoSingleTick",
         "TickManager.TickManagerUpdate",
         "TickManager.TicksGame"

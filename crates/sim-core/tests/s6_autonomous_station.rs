@@ -168,6 +168,7 @@ fn s6_05_second_worker_waits_through_autonomous_phase_and_starts_at_t8() {
         assigned_worker: Some(WorkerId(2)),
         autonomous: false,
         auto_ticks: None,
+        ..Default::default()
     });
 
     let mut world = World::new(s).unwrap();

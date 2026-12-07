@@ -1,20 +1,23 @@
-# PD World（从零重建版 · 当前阶段 S1–S6）
+# PD World（从零重建版 · 已完成 S1–S10 完整阶段）
 
 **基于 RimWorld `1.7.5028 rev893` 真实机制逆向、采用五步 Reference Research Harness 按阶段从零重建的工艺开发实验室仿真世界。**
 
 旧版（`v0.4` / 引擎 `0.3.0`）已于提交 `ed6a30a` 打标签 **`legacy-v0.4`** 完整归档，现行主干采用“每阶段只啃一个最小问题、真源码追踪、最小真结构、先手算后写代码”的渐进小世界路线（见 [研究驱动工作流](docs/research/workflow.md) 与 [docs/stages/](docs/stages/)）。
 
-## 当前已实装范围（`S0 + S1 → S6`）
+## 已实装范围（`S0 + S1 → S10 + UI1`）
 
-- **S0（洁净重建基线）**：主干已清空旧模拟与旧 UI，保留多端统一编译骨架（桌面原生 `eframe` + 浏览器 WebGL2 WASM + 无头 CLI + `sim-wasm`）。
+- **S0（洁净重建基线）**：多端统一编译骨架（桌面原生 `eframe` + 浏览器 WebGL2 WASM + 无头 CLI + `sim-wasm`）。
 - **S1（原地人工设备检查）**：确定性整数 Tick 时钟（`SimTick` + `TickManager`，`1 tick = 1s`，暂停严格隔绝现实时间）、`Job/JobDriver/Toil(Delay)/cleanup_current_job`，严守半开区间 `[start, end)`。
-- **S2（空间格网、占地与操作位）**：物理占地（`footprint_pos`，不可穿透）与 `interaction_pos` 分离、4 邻域等权静态 BFS 绕障碍、到达接力不重叠 `[0, W) + [W, W+D)`、接单前不可达原子拒绝。
+- **S2（空间格网、占地与操作位）**：物理占地（`footprint_pos`，不可穿透）与 `interaction_pos` 分离、4 邻域静态 BFS 绕障碍、到达接力不重叠 `[0, W) + [W, W+D)`、接单前不可达原子拒绝。
 - **S3（连续接活队列）**：持久化待办任务 `TaskRecord`（`Pending` 不占设备）与在制 `Job` 分离，FIFO 同刻无间隙交接 `[0,3) + [3,8)`。
 - **S4（靶向取消与统一清场）**：支持待办、步行中或人工工作中按 `TaskId`/`JobId` 取消，统一经过 `cleanup_current_job(InterruptForced)` 释放占有，严格免疫旧任务过期取消误伤与旧任务复活。
 - **S5（双人争抢与出发前预约）**：引入多人员（`W1`/`W2`）、集中式 `ReservationManager` 出发前独占预占，以及 `WaitRequest` 请求 FIFO 公平仲裁（禁止刚完工人插队）。
 - **S6（人机时间线分离）**：引入设备自主过程 `AutonomousProcess`（`2t 人工启动 + 6t 自动运行`）；人员于 `t=2` 释放空闲、设备于 `[2,8)` 独立完成并释放、自动阶段拒绝中断（`AutonomousRunNotInterruptible`）。
-- **UI1（RimWorld 启发式空间 HUD、60-FPS 动画与纯程序化 2.5D 美术）**：在零第三方贴图版权风险且完全不改动 `sim-core` 确定性内核的前提下，以真实逆向 RimWorld `1.7.5028` 24 份渲染/UI 源码为基础，实装 `PawnTweener` 子刻度连续插值与弹簧平滑、`Rot4` 朝向与工作倾身、`Graphic_Linked` 4-bit 连通 2.5D 洁净室墙体/气闸门/三联试剂转盘与实时波形示波检查台、`Fleck` 微粒、顶部 `ColonistBar`、左下 `InspectPane + ITab`、矢量图标 `Gizmo` 方格阵列、交互平移缩放镜头与右下 `TimeControls`。
-- 尚未进入阶段：**`S7`（中途保存与重放）** 至 `S10`（双设备两道工序）及后续扩展积木。
+- **S7（版本化快照与命令重放）**：新增 [`snapshot.rs`](crates/sim-core/src/snapshot.rs)（`SNAPSHOT_SCHEMA_V1`、`WorldSnapshot`、`RecordedCommand`、`World::save_snapshot_json` / `load_snapshot_json` / `try_replace_from_snapshot_json` / `replay`），在途行走/人工操作/自主运行/等待队列任意时刻保存与恢复均与连续运行状态及摘要完全一致，损坏或版本不匹配档案在检验阶段原子拒绝且零副作用。
+- **S8（唯一物理样本全生命周期与安全归位）**：新增 [`material.rs`](crates/sim-core/src/material.rs)（`SampleId`、`StorageSlotId` 与互斥 `SampleLocation::{StorageSlot, CarriedBy, InsideStation, StationOutput}`），实装“取样 → 携行 → 装机 → 自主运行 → 输出位占位阻塞下一单 → 卸载 → 归位家槽位”多 Toil 流程，并执行“已在手/设备中取消不可销毁或瞬移，强制安全归位”规则。
+- **S9（有限试剂台账与全局守恒）**：实装双轨 `ReagentLedger`，在每个 tick 严守 `total_received == in_stock + carried_unconsumed + total_consumed` 与 `reservable == in_stock - reserved_in_stock`；缺料生成可见 `TaskBlockReason::MissingReagent`、支持 `RestockReagent` 即时唤醒；装机前取消全额退库、装机后投入则永久核销不可退回。
+- **S10（双机串联流水线与下游背压）**：全面泛化为多设备（`stations: Vec<StationState>`）与线性 `A -> B` 工序（`FollowupStep`）；当下游 `B` 被占用时，样本物理停留在上游 `A` 的 `StationOutput` 产生阻塞链（`DownstreamStationBusy(S2)` + `StationOutputBlocked(S1)`），一旦 `B` 释放即跨站触发卸载移栽与上游连锁疏通。
+- **UI1（RimWorld 启发式空间 HUD、60-FPS 动画与 2.5D 程序化美术）**：完整可视化单/双工位设备、冷链样本架、试剂储存柜及剩余瓶数、人员手持样本管/试剂瓶、设备输出待取/阻塞红标、`任务单` 抽屉阻塞因果链与样本去向追踪、`快存 S7` / `读档 S7` / `+样本流转` / `补料 +1` Gizmo 与 `S1–S10` 全预设切换。
 
 ## 快速启动与验证
 
@@ -32,19 +35,19 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory web/dist
 ```
 浏览器访问 [http://127.0.0.1:8000/](http://127.0.0.1:8000/)（须经静态 HTTP 服务提供 `.wasm`，不支持直接双击 `file://`）。
 
-### 无界面 CLI
+### 无界面 CLI（含 S7 快照保存/恢复）
 ```sh
-cargo run --release --locked -p sim-cli -- validate scenarios/s6_autonomous_check.json
-cargo run --release --locked -p sim-cli -- run scenarios/s6_autonomous_check.json --until-tick 8
-cargo run --release --locked -p sim-cli -- run scenarios/s5_two_workers_contention.json --until-tick 8
-cargo run --release --locked -p sim-cli -- run scenarios/s3_sequential_queue.json --until-tick 8
+cargo run --release --locked -p sim-cli -- validate scenarios/s10_downstream_backpressure.json
+cargo run --release --locked -p sim-cli -- run scenarios/s10_downstream_backpressure.json --until-tick 45
+cargo run --release --locked -p sim-cli -- run scenarios/s7_save_restore.json --until-tick 4 --save-snapshot tmp_snap.json
+cargo run --release --locked -p sim-cli -- run --load-snapshot tmp_snap.json --until-tick 20
 ```
 
 ### 全量测试与源码研究 Harness
 ```sh
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo clippy -p sim-app --lib --target wasm32-unknown-unknown --locked -- -D warnings
+cargo clippy -p sim-core -p sim-wasm -p sim-app --lib --target wasm32-unknown-unknown --locked -- -D warnings
 cargo test --workspace --locked
 npm --prefix web run check
 npm --prefix web test
@@ -56,14 +59,14 @@ python scripts/research/verify-rimworld-1.7-local.py
 
 | 路径 | 职责 |
 | --- | --- |
-| [crates/sim-core](crates/sim-core/) | 纯 Rust 确定性内核（时钟、`Job/JobDriver/Toil/PawnPather`、BFS 寻路、任务队列、取消、`ReservationManager`、自主设备过程） |
-| [crates/sim-app](crates/sim-app/) | 统一 `egui/eframe` 桌面 / WebGL2 客户端（2.5D 洁净室程序化美术、`PawnTweener` 60-FPS 动画、`ColonistBar`/`InspectPane`/`Gizmo`/`TimeControls` 空间 HUD 与 `S1–S6` 预设） |
-| [crates/sim-cli](crates/sim-cli/) | 无界面场景校验与确定性推进 CLI（含 `--commands-json` 时序命令回归） |
-| [crates/sim-wasm](crates/sim-wasm/) | 无头 `WasmWorld` 绑定（支持 `apply_command_json` 与跨端摘要一致性校验） |
-| [web](web/) | 浏览器 WebGL2 宿主、`WorldClient` 与 Node/E2E 对齐测试 |
-| [scenarios](scenarios/) | `S1–S6` 微世界场景剧本（`s1`–`s6` 共 9 份校验场景 JSON） |
-| [scripts/research](scripts/research/) | 仓库外 ILSpy 反编译、符号/XML Def 索引检索与 SHA-256 指纹校验 |
-| [docs](docs/) | 五步研究工作流、[S1–S6 阶段卡规格](docs/stages/)、实测记录与 `legacy-v0.4` 归档 |
+| [crates/sim-core](crates/sim-core/) | 纯 Rust 确定性内核（时钟、`Job/JobDriver/Toil/PawnPather`、BFS、`ReservationManager`、自主过程、`S7` 快照/重放、`S8–S10` 物理样本/试剂台账/多机流水线与背压） |
+| [crates/sim-app](crates/sim-app/) | 统一 `egui/eframe` 桌面 / WebGL2 客户端（2.5D 洁净室程序化美术、多机台/样本架/试剂柜/手持物品、`ColonistBar`/`InspectPane`/`Gizmo`/`TimeControls` 与 `S1–S10` 预设） |
+| [crates/sim-cli](crates/sim-cli/) | 无界面场景校验与确定性推进 CLI（支持 `--commands-json`、`--save-snapshot` 与 `--load-snapshot`） |
+| [crates/sim-wasm](crates/sim-wasm/) | 无头 `WasmWorld` 绑定（`S1–S10` 默认预设、`apply_command_json`、快照存取与跨端摘要校验） |
+| [web](web/) | 浏览器 WebGL2 宿主、`WorldClient` 与 `S1–S10` Node/E2E 对齐测试 |
+| [scenarios](scenarios/) | `S1–S10` 微世界场景剧本（共 14 份校验场景 JSON） |
+| [scripts/research](scripts/research/) | 仓库外 ILSpy 反编译、符号/XML Def 索引检索与 `RimWorld 1.7.5028` SHA-256 指纹校验 |
+| [docs](docs/) | 五步研究工作流、[S1–S10 阶段卡规格](docs/stages/)、实测记录与 `legacy-v0.4` 归档 |
 
 ## License
 

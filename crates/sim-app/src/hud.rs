@@ -11,10 +11,18 @@ use crate::theme::{
 };
 use crate::tween::{SelectedTarget, VisualStateTracker};
 use eframe::egui::{self, Color32, FontId, Key, Margin, Pos2, Rect, Rounding, Sense, Stroke, Vec2};
-use sim_core::{GridPos, ScenarioDef, TaskId, TaskKind, TaskStatus, WorkerId, WorldView};
+use sim_core::{
+    GridPos, SampleLocation, ScenarioDef, StationId, TaskBlockReason, TaskId, TaskKind, TaskStatus,
+    WorkerId, WorldView,
+};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ScenarioPreset {
+    S10Backpressure,
+    S10Pipeline,
+    S9Reagent,
+    S8Sample,
+    S7SaveRestore,
     S6Autonomous,
     S5Contention,
     S4CancelReplace,
@@ -24,7 +32,12 @@ pub enum ScenarioPreset {
 }
 
 impl ScenarioPreset {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 11] = [
+        Self::S10Backpressure,
+        Self::S10Pipeline,
+        Self::S9Reagent,
+        Self::S8Sample,
+        Self::S7SaveRestore,
         Self::S6Autonomous,
         Self::S5Contention,
         Self::S4CancelReplace,
@@ -36,6 +49,11 @@ impl ScenarioPreset {
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
+            Self::S10Backpressure => "S10 下游背压",
+            Self::S10Pipeline => "S10 双机流水",
+            Self::S9Reagent => "S9 试剂台账",
+            Self::S8Sample => "S8 样本流转",
+            Self::S7SaveRestore => "S7 快照读档",
             Self::S6Autonomous => "S6 自动自检",
             Self::S5Contention => "S5 双人争抢",
             Self::S4CancelReplace => "S4 途中取消",
@@ -48,6 +66,26 @@ impl ScenarioPreset {
     #[must_use]
     pub fn load_scenario(self) -> ScenarioDef {
         match self {
+            Self::S10Backpressure => serde_json::from_str(include_str!(
+                "../../../scenarios/s10_downstream_backpressure.json"
+            ))
+            .unwrap_or_else(|_| ScenarioDef::s10_backpressure_default()),
+            Self::S10Pipeline => serde_json::from_str(include_str!(
+                "../../../scenarios/s10_two_station_pipeline.json"
+            ))
+            .unwrap_or_else(|_| ScenarioDef::s10_pipeline_default()),
+            Self::S9Reagent => serde_json::from_str(include_str!(
+                "../../../scenarios/s9_reagent_consumables.json"
+            ))
+            .unwrap_or_else(|_| ScenarioDef::s9_default()),
+            Self::S8Sample => {
+                serde_json::from_str(include_str!("../../../scenarios/s8_sample_lifecycle.json"))
+                    .unwrap_or_else(|_| ScenarioDef::s8_default())
+            }
+            Self::S7SaveRestore => {
+                serde_json::from_str(include_str!("../../../scenarios/s7_save_restore.json"))
+                    .unwrap_or_else(|_| ScenarioDef::s7_default())
+            }
             Self::S6Autonomous => {
                 serde_json::from_str(include_str!("../../../scenarios/s6_autonomous_check.json"))
                     .unwrap_or_else(|_| ScenarioDef::s6_default())
@@ -87,10 +125,14 @@ pub enum InspectTab {
 pub enum HudAction {
     SelectTarget(SelectedTarget),
     FocusWorker(WorkerId),
-    FocusStation,
+    FocusStation(StationId),
     SelectPreset(ScenarioPreset),
     EnqueueManualCheck,
     EnqueueAutonomousCheck,
+    EnqueueSampleProcess,
+    RestockReagent,
+    QuickSaveSnapshot,
+    QuickLoadSnapshot,
     CancelMostRelevant,
     CancelTask(TaskId),
     TogglePause,
@@ -129,6 +171,7 @@ pub fn render_rimworld_hud(
     now_secs: f64,
     subtick_alpha: f32,
     zoom: f32,
+    has_snapshot: bool,
 ) -> HudOutput {
     let mut actions = Vec::new();
     let screen = ctx.screen_rect();
@@ -203,6 +246,28 @@ pub fn render_rimworld_hud(
                                 .size(11.5)
                                 .color(INFO_BLUE),
                         );
+                        if let Some(r) = &view.reagent {
+                            ui.label(
+                                egui::RichText::new(format!(
+                                    "· 试剂 {}/{} (约{})",
+                                    r.in_stock, r.total_received, r.reservable
+                                ))
+                                .size(11.5)
+                                .color(if r.reservable == 0 {
+                                    DANGER_RED
+                                } else {
+                                    OK_GREEN
+                                }),
+                            );
+                        }
+                        if !view.task_blocks.is_empty() {
+                            ui.label(
+                                egui::RichText::new(format!("· 阻塞 {}", view.task_blocks.len()))
+                                    .size(11.5)
+                                    .strong()
+                                    .color(WARN_YELLOW),
+                            );
+                        }
                     });
                 });
         });
@@ -410,86 +475,100 @@ pub fn render_rimworld_hud(
                             ));
                         }
 
-                        // Thin divider + Station quick card
+                        // Thin divider + All Station quick cards (`S1`, `S2`, ...)
                         ui.separator();
-                        let st_sel = selected == SelectedTarget::Station;
-                        let (st_rect, st_resp) =
-                            ui.allocate_exact_size(Vec2::new(76.0_f32, 84.0_f32), Sense::click());
-                        let st_painter = ui.painter_at(st_rect);
-                        st_painter.rect_filled(
-                            st_rect,
-                            Rounding::same(2.0),
-                            if st_sel {
-                                Color32::from_rgb(38, 52, 68)
-                            } else if st_resp.hovered() {
-                                GIZMO_HOVER
-                            } else {
-                                GIZMO_BG
-                            },
-                        );
-                        let st_icon_rect = Rect::from_min_max(
-                            st_rect.left_top() + Vec2::new(9.0_f32, 4.0_f32),
-                            Pos2::new(st_rect.right() - 9.0_f32, st_rect.bottom() - 29.0_f32),
-                        );
-                        draw_station_portrait(
-                            &st_painter,
-                            st_icon_rect,
-                            view.station.autonomous.is_some(),
-                            view.station.occupied_by.is_some(),
-                        );
-                        let st_band = Rect::from_min_max(
-                            Pos2::new(st_rect.left() + 1.0_f32, st_rect.bottom() - 28.0_f32),
-                            Pos2::new(st_rect.right() - 1.0_f32, st_rect.bottom() - 1.0_f32),
-                        );
-                        st_painter.rect_filled(st_band, 0.0, NAMEPLATE_BG);
-                        st_painter.text(
-                            Pos2::new(st_band.center().x, st_band.top() + 2.5_f32),
-                            egui::Align2::CENTER_TOP,
-                            "检查台-01",
-                            FontId::proportional(9.5),
-                            TEXT_PRIMARY,
-                        );
-                        let (st_sub, st_col) = if let Some(auto) = &view.station.autonomous {
-                            (
-                                format!("自动 {}/{}", auto.ticks_spent, auto.total_auto_ticks),
-                                AUTO_CYAN,
-                            )
-                        } else if view.station.occupied_by.is_some() {
-                            ("占用中".to_owned(), WORK_EMERALD)
-                        } else {
-                            ("待机".to_owned(), TEXT_MUTED)
-                        };
-                        st_painter.text(
-                            Pos2::new(st_band.center().x, st_band.bottom() - 2.5_f32),
-                            egui::Align2::CENTER_BOTTOM,
-                            st_sub,
-                            FontId::proportional(8.5),
-                            st_col,
-                        );
-                        st_painter.rect_stroke(
-                            st_rect,
-                            Rounding::same(2.0),
-                            Stroke::new(
-                                if st_sel { 1.6_f32 } else { 1.0_f32 },
-                                if st_sel { AMBER_BRIGHT } else { SLATE_BORDER },
-                            ),
-                        );
-                        if st_sel {
-                            draw_selection_brackets(
-                                &st_painter,
-                                st_rect.shrink(3.0_f32),
-                                AMBER_BRIGHT,
-                                0.0,
-                                now_secs,
+                        for station in &view.stations {
+                            let st_sel = selected == SelectedTarget::Station(station.id);
+                            let (st_rect, st_resp) = ui
+                                .allocate_exact_size(Vec2::new(76.0_f32, 84.0_f32), Sense::click());
+                            let st_painter = ui.painter_at(st_rect);
+                            st_painter.rect_filled(
+                                st_rect,
+                                Rounding::same(2.0),
+                                if st_sel {
+                                    Color32::from_rgb(38, 52, 68)
+                                } else if st_resp.hovered() {
+                                    GIZMO_HOVER
+                                } else {
+                                    GIZMO_BG
+                                },
                             );
+                            let st_icon_rect = Rect::from_min_max(
+                                st_rect.left_top() + Vec2::new(9.0_f32, 4.0_f32),
+                                Pos2::new(st_rect.right() - 9.0_f32, st_rect.bottom() - 29.0_f32),
+                            );
+                            draw_station_portrait(
+                                &st_painter,
+                                st_icon_rect,
+                                station.autonomous.is_some(),
+                                station.occupied_by.is_some(),
+                            );
+                            let st_band = Rect::from_min_max(
+                                Pos2::new(st_rect.left() + 1.0_f32, st_rect.bottom() - 28.0_f32),
+                                Pos2::new(st_rect.right() - 1.0_f32, st_rect.bottom() - 1.0_f32),
+                            );
+                            st_painter.rect_filled(st_band, 0.0, NAMEPLATE_BG);
+                            let short_name: String = station.name.chars().take(5).collect();
+                            st_painter.text(
+                                Pos2::new(st_band.center().x, st_band.top() + 2.5_f32),
+                                egui::Align2::CENTER_TOP,
+                                short_name,
+                                FontId::proportional(9.2),
+                                TEXT_PRIMARY,
+                            );
+                            let (st_sub, st_col) = if let Some(out_s) = station.output_sample
+                                && station.autonomous.is_none()
+                            {
+                                (format!("待取 {out_s}"), WARN_YELLOW)
+                            } else if let Some(auto) = &station.autonomous {
+                                (
+                                    format!("自动 {}/{}", auto.ticks_spent, auto.total_auto_ticks),
+                                    AUTO_CYAN,
+                                )
+                            } else if station.occupied_by.is_some() {
+                                ("占用中".to_owned(), WORK_EMERALD)
+                            } else {
+                                ("待机".to_owned(), TEXT_MUTED)
+                            };
+                            st_painter.text(
+                                Pos2::new(st_band.center().x, st_band.bottom() - 2.5_f32),
+                                egui::Align2::CENTER_BOTTOM,
+                                st_sub,
+                                FontId::proportional(8.5),
+                                st_col,
+                            );
+                            st_painter.rect_stroke(
+                                st_rect,
+                                Rounding::same(2.0),
+                                Stroke::new(
+                                    if st_sel { 1.6_f32 } else { 1.0_f32 },
+                                    if st_sel { AMBER_BRIGHT } else { SLATE_BORDER },
+                                ),
+                            );
+                            if st_sel {
+                                draw_selection_brackets(
+                                    &st_painter,
+                                    st_rect.shrink(3.0_f32),
+                                    AMBER_BRIGHT,
+                                    0.0,
+                                    now_secs,
+                                );
+                            }
+                            if st_resp.double_clicked() {
+                                actions.push(HudAction::SelectTarget(SelectedTarget::Station(
+                                    station.id,
+                                )));
+                                actions.push(HudAction::FocusStation(station.id));
+                            } else if st_resp.clicked() {
+                                actions.push(HudAction::SelectTarget(SelectedTarget::Station(
+                                    station.id,
+                                )));
+                            }
+                            st_resp.on_hover_text(format!(
+                                "{} ({})\n单击选中，双击镜头居中",
+                                station.name, station.id
+                            ));
                         }
-                        if st_resp.double_clicked() {
-                            actions.push(HudAction::SelectTarget(SelectedTarget::Station));
-                            actions.push(HudAction::FocusStation);
-                        } else if st_resp.clicked() {
-                            actions.push(HudAction::SelectTarget(SelectedTarget::Station));
-                        }
-                        st_resp.on_hover_text("设备检查台-01 (S1)\n单击选中，双击镜头居中");
                     });
                 });
         });
@@ -521,7 +600,12 @@ pub fn render_rimworld_hud(
                     .inner_margin(Margin::same(8.0_f32))
                     .show(ui, |ui| {
                         ui.set_width(pane_w - 18.0_f32);
-                        ui.set_height(158.0_f32);
+                        let drawer_h = if screen.height() >= 820.0_f32 {
+                            238.0_f32
+                        } else {
+                            188.0_f32
+                        };
+                        ui.set_height(drawer_h);
                         render_itab_contents(ui, tab, view, &mut actions);
                     });
             }
@@ -606,18 +690,21 @@ pub fn render_rimworld_hud(
     let gizmo_start_x = 12.0_f32 + pane_w + 10.0_f32;
     let time_box_w = 246.0_f32;
     let avail_gizmo_w = (screen.width() - gizmo_start_x - time_box_w - 22.0_f32).max(200.0_f32);
-    let tile_size = if avail_gizmo_w < 465.0_f32 {
-        60.0_f32
-    } else {
-        74.0_f32
-    };
+    let has_samples = !view.samples.is_empty();
+    let has_reagent = view.reagent.is_some();
+    let tile_count = 8usize + usize::from(has_samples) + usize::from(has_reagent);
+    let max_tile_fit = ((avail_gizmo_w - ((tile_count.saturating_sub(1)) as f32 * 4.0_f32))
+        / tile_count as f32)
+        .floor();
+    let tile_size = max_tile_fit.clamp(50.0_f32, 68.0_f32);
     let can_cancel = view.tasks.iter().any(|t| {
         matches!(
             t.status,
             TaskStatus::Pending
                 | TaskStatus::InProgress { .. }
                 | TaskStatus::AutonomousRunning { .. }
-        )
+                | TaskStatus::AwaitingUnload { .. }
+        ) && !t.cancel_requested
     }) || view.workers.iter().any(|w| w.active_job_id.is_some());
 
     let gizmo_area = egui::Area::new(egui::Id::new("hud_gizmos"))
@@ -629,7 +716,7 @@ pub fn render_rimworld_hud(
         .show(ctx, |ui| {
             ui.set_max_width(avail_gizmo_w);
             ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = Vec2::splat(5.0_f32);
+                ui.spacing_mut().item_spacing = Vec2::splat(4.0_f32);
 
                 if draw_gizmo_tile(
                     ui,
@@ -668,6 +755,74 @@ pub fn render_rimworld_hud(
                     actions.push(HudAction::EnqueueAutonomousCheck);
                 }
 
+                if has_samples
+                    && draw_gizmo_tile(
+                        ui,
+                        tile_size,
+                        GizmoIcon::SampleProcess,
+                        "样本流转",
+                        "3",
+                        if view.stations.len() >= 2 {
+                            Some("A→B")
+                        } else {
+                            None
+                        },
+                        true,
+                        "新建样本取放加工任务（自动适配当前单站 S8/S9 或双站 A→B 流水线）",
+                        Key::Num3,
+                    )
+                {
+                    actions.push(HudAction::EnqueueSampleProcess);
+                }
+
+                if has_reagent
+                    && draw_gizmo_tile(
+                        ui,
+                        tile_size,
+                        GizmoIcon::RestockReagent,
+                        "补料 +1",
+                        "G",
+                        None,
+                        true,
+                        "补给 +1 份试剂入库（即时唤醒因 MissingReagent 阻塞的排队任务）",
+                        Key::G,
+                    )
+                {
+                    actions.push(HudAction::RestockReagent);
+                }
+
+                if draw_gizmo_tile(
+                    ui,
+                    tile_size,
+                    GizmoIcon::SaveSnapshot,
+                    "快存 S7",
+                    "F5",
+                    None,
+                    true,
+                    "保存当前世界状态 JSON 快照（含在途路径/自主读秒/样本与台账）",
+                    Key::F5,
+                ) {
+                    actions.push(HudAction::QuickSaveSnapshot);
+                }
+
+                if draw_gizmo_tile(
+                    ui,
+                    tile_size,
+                    GizmoIcon::LoadSnapshot,
+                    "读档 S7",
+                    "F9",
+                    None,
+                    has_snapshot,
+                    if has_snapshot {
+                        "恢复上一次保存的 S7 快照并继续推进"
+                    } else {
+                        "尚未保存快照，请先按快存 S7 [F5]"
+                    },
+                    Key::F9,
+                ) {
+                    actions.push(HudAction::QuickLoadSnapshot);
+                }
+
                 if draw_gizmo_tile(
                     ui,
                     tile_size,
@@ -677,7 +832,7 @@ pub fn render_rimworld_hud(
                     None,
                     can_cancel,
                     if can_cancel {
-                        "尝试取消当前进行中或待办任务（S6 自动运行阶段将依据规则拒绝）"
+                        "尝试取消当前活跃/待办任务（已携样本将安全归位，自检按规则拒绝）"
                     } else {
                         "当前没有可取消的活跃或待办任务"
                     },
@@ -853,18 +1008,23 @@ fn render_inspect_pane_body(
     actions: &mut Vec<HudAction>,
 ) {
     match selected {
-        SelectedTarget::Station => {
+        SelectedTarget::Station(sid) => {
+            let st = view
+                .stations
+                .iter()
+                .find(|s| s.id == sid)
+                .unwrap_or(&view.station);
             ui.horizontal(|ui| {
                 let (icon_r, _) = ui.allocate_exact_size(Vec2::splat(36.0_f32), Sense::hover());
                 draw_station_portrait(
                     &ui.painter_at(icon_r),
                     icon_r,
-                    view.station.autonomous.is_some(),
-                    view.station.occupied_by.is_some(),
+                    st.autonomous.is_some(),
+                    st.occupied_by.is_some(),
                 );
                 ui.vertical(|ui| {
                     ui.label(
-                        egui::RichText::new(format!("{} ({})", view.station.name, view.station.id))
+                        egui::RichText::new(format!("{} ({})", st.name, st.id))
                             .strong()
                             .size(13.5)
                             .color(AMBER_BRIGHT),
@@ -872,22 +1032,22 @@ fn render_inspect_pane_body(
                     ui.label(
                         egui::RichText::new(format!(
                             "占地 ({},{}) · 操作位 ({},{}) · 人工 {}t / 自检 {}+{}t",
-                            view.station.footprint_pos.x,
-                            view.station.footprint_pos.y,
-                            view.station.interaction_pos.x,
-                            view.station.interaction_pos.y,
-                            view.station.default_check_duration_ticks,
-                            view.station.default_auto_setup_ticks,
-                            view.station.default_auto_run_ticks,
+                            st.footprint_pos.x,
+                            st.footprint_pos.y,
+                            st.interaction_pos.x,
+                            st.interaction_pos.y,
+                            st.default_check_duration_ticks,
+                            st.default_auto_setup_ticks,
+                            st.default_auto_run_ticks,
                         ))
                         .size(10.5)
                         .color(TEXT_MUTED),
                     );
                 });
             });
-            ui.add_space(6.0_f32);
+            ui.add_space(5.0_f32);
 
-            if let Some(auto) = &view.station.autonomous {
+            if let Some(auto) = &st.autonomous {
                 let ratio = ((auto.ticks_spent as f32
                     + if view.paused || view.now_tick <= auto.auto_start_tick {
                         0.0_f32
@@ -899,7 +1059,7 @@ fn render_inspect_pane_body(
                 ui.colored_label(
                     AUTO_CYAN,
                     format!(
-                        "人机分离自动运行 {} · 人员已释放，剩余 {} ticks",
+                        "自主运行中 {} · 人员已释放，剩余 {}t",
                         auto.task_id, auto.ticks_remaining
                     ),
                 );
@@ -912,7 +1072,12 @@ fn render_inspect_pane_body(
                         auto.ticks_spent, auto.total_auto_ticks
                     ),
                 );
-            } else if let Some(occ) = view.station.occupied_by {
+            } else if let Some(out_smp) = st.output_sample {
+                ui.colored_label(
+                    WARN_YELLOW,
+                    format!("输出位滞留 {out_smp} · 设备锁定等待卸载/转移后释放"),
+                );
+            } else if let Some(occ) = st.occupied_by {
                 let holder = view.workers.iter().find(|w| w.id == occ.worker_id);
                 if let Some(w) = holder
                     && w.busy
@@ -946,7 +1111,7 @@ fn render_inspect_pane_body(
                     );
                 }
             } else {
-                ui.colored_label(OK_GREEN, "设备状态: 空闲 (0/1) · 可接受人工或自动自检指令");
+                ui.colored_label(OK_GREEN, "设备状态: 空闲 (0/1) · 可接受人工或自动指令");
             }
         }
         SelectedTarget::Worker(wid) => {
@@ -1029,8 +1194,16 @@ fn render_inspect_pane_body(
     ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("快选:").size(10.5).color(TEXT_MUTED));
-            if theme::seg_button(ui, "检查台", selected == SelectedTarget::Station).clicked() {
-                actions.push(HudAction::SelectTarget(SelectedTarget::Station));
+            for st in &view.stations {
+                if theme::seg_button(
+                    ui,
+                    &format!("{}", st.id),
+                    selected == SelectedTarget::Station(st.id),
+                )
+                .clicked()
+                {
+                    actions.push(HudAction::SelectTarget(SelectedTarget::Station(st.id)));
+                }
             }
             for w in &view.workers {
                 if theme::seg_button(
@@ -1108,6 +1281,22 @@ fn render_itab_contents(
                                     setup_ticks,
                                     auto_ticks,
                                 } => format!("自检 {setup_ticks}+{auto_ticks}t"),
+                                TaskKind::SampleProcess {
+                                    sample_id,
+                                    load_ticks,
+                                    auto_ticks,
+                                    unload_ticks,
+                                    reagent_cost,
+                                    ref followup,
+                                    ..
+                                } => {
+                                    let pipe = if followup.is_some() { "→" } else { "" };
+                                    if reagent_cost > 0 {
+                                        format!("{sample_id}{pipe} {load_ticks}+{auto_ticks}+{unload_ticks}t · 试剂{reagent_cost}")
+                                    } else {
+                                        format!("{sample_id}{pipe} {load_ticks}+{auto_ticks}+{unload_ticks}t")
+                                    }
+                                }
                             };
                             let (status_label, col, can_cancel) = match t.status {
                                 TaskStatus::Pending => ("待办排队", TEXT_MUTED, true),
@@ -1125,8 +1314,12 @@ fn render_itab_contents(
                                     true,
                                 ),
                                 TaskStatus::AutonomousRunning { .. } => {
-                                    ("自动运行", AUTO_CYAN, true)
+                                    ("自动运行", AUTO_CYAN, !t.cancel_requested)
                                 }
+                                TaskStatus::AwaitingUnload { .. } => {
+                                    ("待卸载", AUTO_CYAN, !t.cancel_requested)
+                                }
+                                TaskStatus::Cancelling { .. } => ("安全归位", WARN_YELLOW, false),
                                 TaskStatus::Completed { .. } => ("已完成", INFO_BLUE, false),
                                 TaskStatus::Cancelled { .. } => ("已取消", DANGER_RED, false),
                             };
@@ -1149,6 +1342,88 @@ fn render_itab_contents(
                                 }
                             });
                         }
+                    }
+                    if !view.task_blocks.is_empty() {
+                        ui.separator();
+                        ui.label(
+                            egui::RichText::new("阻塞原因 / Backpressure & Shortage")
+                                .strong()
+                                .size(11.0)
+                                .color(DANGER_RED),
+                        );
+                        for blk in &view.task_blocks {
+                            let reason_str = match blk.reason {
+                                TaskBlockReason::MissingReagent {
+                                    required,
+                                    reservable,
+                                } => format!("缺料：需 {required} / 可约 {reservable}"),
+                                TaskBlockReason::DownstreamStationBusy { station_id } => {
+                                    format!("下游 {station_id} 忙占用，等待转移")
+                                }
+                                TaskBlockReason::StationOutputBlocked {
+                                    station_id,
+                                    blocking_sample,
+                                } => format!(
+                                    "{station_id} 输出位被 {blocking_sample} 滞留阻塞"
+                                ),
+                                TaskBlockReason::StationBusy { station_id } => {
+                                    format!("{station_id} 正在执行中")
+                                }
+                                TaskBlockReason::SampleUnavailable { sample_id } => {
+                                    format!("样本 {sample_id} 尚在占用或移动中")
+                                }
+                                TaskBlockReason::Unreachable => "目标交互格不可达".to_owned(),
+                            };
+                            ui.colored_label(
+                                WARN_YELLOW,
+                                format!("· {} -> {reason_str}", blk.task_id),
+                            );
+                        }
+                    }
+                    if !view.samples.is_empty() {
+                        ui.separator();
+                        ui.label(
+                            egui::RichText::new("物理样本唯一去向 (ThingOwner)")
+                                .strong()
+                                .size(11.0)
+                                .color(AUTO_CYAN),
+                        );
+                        for s in &view.samples {
+                            let loc_str = match s.location {
+                                SampleLocation::StorageSlot { slot_id } => {
+                                    format!("在架 {slot_id}")
+                                }
+                                SampleLocation::CarriedBy { worker_id } => {
+                                    format!("携行中 {worker_id}")
+                                }
+                                SampleLocation::InsideStation { station_id } => {
+                                    format!("机内 {station_id}")
+                                }
+                                SampleLocation::StationOutput { station_id } => {
+                                    format!("待取输出 {station_id}")
+                                }
+                            };
+                            ui.label(
+                                egui::RichText::new(format!("· {} {} -> {loc_str}", s.id, s.name))
+                                    .size(10.5)
+                                    .color(TEXT_PRIMARY),
+                            );
+                        }
+                    }
+                    if let Some(r) = &view.reagent {
+                        ui.separator();
+                        ui.colored_label(
+                            OK_GREEN,
+                            format!(
+                                "试剂守恒 {} · 收{}=库{}+在途{}+耗{} (已约{})",
+                                r.name,
+                                r.total_received,
+                                r.in_stock,
+                                r.carried_unconsumed,
+                                r.total_consumed,
+                                r.reserved_in_stock
+                            ),
+                        );
                     }
                     if !view.wait_queue.is_empty() {
                         ui.separator();

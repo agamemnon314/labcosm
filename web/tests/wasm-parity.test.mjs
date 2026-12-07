@@ -224,3 +224,82 @@ test("S3–S6 parity: queue (t=3/8), cancel+replace (t=2/5/7), two-worker conten
     assert.equal(wasmDigest, cliOut.state_digest);
   }
 });
+
+test("S7–S10 parity: snapshot save/load (S7), sample lifecycle (S8), reagent conservation & restock (S9), and two-station backpressure cascade (S10) match between sim-cli and sim-wasm", () => {
+  // S7 mid-run save & load parity
+  const s7Path = "scenarios/s7_save_restore.json";
+  const s7Json = fs.readFileSync(path.join(repoDir, s7Path), "utf8");
+  const snapFile = path.join(webDir, ".tmp_s7_snap.json");
+  try {
+    runCli(["run", s7Path, "--until-tick", "4", "--save-snapshot", snapFile]);
+    const cliS7Restored = runCli(["run", "--load-snapshot", snapFile, "--until-tick", "20"]);
+    const wasmCont = new WasmWorld(s7Json);
+    wasmCont.advance_to(4);
+    const wasmSnap = wasmCont.save_snapshot_json();
+    const wasmRestored = WasmWorld.load_snapshot_json(wasmSnap);
+    wasmRestored.advance_to(20);
+    assert.equal(wasmRestored.state_digest(), cliS7Restored.state_digest);
+    wasmCont.advance_to(20);
+    assert.equal(wasmRestored.state_digest(), wasmCont.state_digest());
+    wasmCont.free();
+    wasmRestored.free();
+  } finally {
+    fs.rmSync(snapFile, { force: true });
+  }
+
+  // S8 physical sample lifecycle parity
+  const s8Path = "scenarios/s8_sample_lifecycle.json";
+  const s8Json = fs.readFileSync(path.join(repoDir, s8Path), "utf8");
+  for (const untilTick of [4, 9, 13]) {
+    const cliOut = runCli(["run", s8Path, "--until-tick", String(untilTick)]);
+    const world = new WasmWorld(s8Json);
+    world.advance_to(untilTick);
+    const wasmView = JSON.parse(world.view_json());
+    assert.deepEqual(wasmView.samples[0].location, cliOut.view.samples[0].location);
+    assert.equal(world.state_digest(), cliOut.state_digest);
+    world.free();
+  }
+
+  // S9 reagent consumables + restock parity
+  const s9Path = "scenarios/s9_reagent_consumables.json";
+  const s9Json = fs.readFileSync(path.join(repoDir, s9Path), "utf8");
+  const s9Cmds = [{ at_tick: 40, cmd: { kind: "restock_reagent", amount: 1 } }];
+  const cliS9 = runCli([
+    "run",
+    s9Path,
+    "--commands-json",
+    JSON.stringify(s9Cmds),
+    "--until-tick",
+    "75",
+  ]);
+  const wasmS9 = new WasmWorld(s9Json);
+  wasmS9.advance_to(40);
+  const blockedView = JSON.parse(wasmS9.view_json());
+  assert.equal(blockedView.completed_count, 2);
+  assert.equal(blockedView.reagent.total_consumed, 2);
+  wasmS9.apply_command_json(JSON.stringify(s9Cmds[0].cmd));
+  wasmS9.advance_to(75);
+  const endS9View = JSON.parse(wasmS9.view_json());
+  assert.equal(endS9View.completed_count, 3);
+  assert.equal(endS9View.reagent.total_consumed, 3);
+  assert.equal(wasmS9.state_digest(), cliS9.state_digest);
+  wasmS9.free();
+
+  // S10 two-station backpressure & cascade unblock parity
+  const s10Path = "scenarios/s10_downstream_backpressure.json";
+  const s10Json = fs.readFileSync(path.join(repoDir, s10Path), "utf8");
+  for (const untilTick of [9, 45]) {
+    const cliOut = runCli(["run", s10Path, "--until-tick", String(untilTick)]);
+    const world = new WasmWorld(s10Json);
+    world.advance_to(untilTick);
+    const wasmView = JSON.parse(world.view_json());
+    assert.equal(wasmView.stations.length, 2);
+    if (untilTick === 9) {
+      assert.ok(wasmView.task_blocks.length >= 2);
+    } else {
+      assert.equal(wasmView.completed_count, 5);
+    }
+    assert.equal(world.state_digest(), cliOut.state_digest);
+    world.free();
+  }
+});

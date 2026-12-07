@@ -1,9 +1,9 @@
 use eframe::egui::Vec2;
-use sim_core::{GridPos, WorkerId, WorkerView, WorldView};
+use sim_core::{GridPos, StationId, WorkerId, WorkerView, WorldView};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum SelectedTarget {
-    Station,
+    Station(StationId),
     Worker(WorkerId),
 }
 
@@ -113,18 +113,29 @@ pub fn cell_center(p: GridPos) -> Vec2 {
     Vec2::new(p.x as f32 + 0.5_f32, p.y as f32 + 0.5_f32)
 }
 
-fn desired_facing(w: &WorkerView, station_footprint: GridPos) -> Rot4 {
+fn desired_facing(w: &WorkerView, view: &WorldView) -> Rot4 {
     if w.moving
         && let Some(next) = w.path_remaining.first()
         && let Some(rot) = Rot4::from_delta(next.x - w.pos.x, next.y - w.pos.y)
     {
         return rot;
     }
-    if w.busy
-        && let Some(rot) =
-            Rot4::from_delta(station_footprint.x - w.pos.x, station_footprint.y - w.pos.y)
-    {
-        return rot;
+    if w.busy {
+        if let Some(st) = view.stations.iter().find(|s| {
+            s.interaction_pos == w.pos || s.occupied_by.is_some_and(|o| o.worker_id == w.id)
+        }) && let Some(rot) =
+            Rot4::from_delta(st.footprint_pos.x - w.pos.x, st.footprint_pos.y - w.pos.y)
+        {
+            return rot;
+        }
+        if let Some(slot) = view
+            .storage_slots
+            .iter()
+            .find(|sl| sl.interaction_pos == w.pos)
+            && let Some(rot) = Rot4::from_delta(slot.pos.x - w.pos.x, slot.pos.y - w.pos.y)
+        {
+            return rot;
+        }
     }
     Rot4::South
 }
@@ -185,14 +196,14 @@ impl VisualStateTracker {
         self.motes.clear();
         self.last_completed = view.completed_count;
         self.last_cancelled = view.cancelled_count;
-        self.was_autonomous = view.station.autonomous.is_some();
+        self.was_autonomous = view.stations.iter().any(|s| s.autonomous.is_some());
         self.selected_at_secs = now_secs;
         self.last_spark_secs = now_secs;
         self.last_auto_fleck_secs = now_secs;
 
         for w in &view.workers {
             let col = collision_offset_for(w, &view.workers);
-            let facing = desired_facing(w, view.station.footprint_pos);
+            let facing = desired_facing(w, view);
             let lean = if w.busy && !w.moving {
                 facing.as_unit_vec() * 0.11_f32
             } else {
@@ -243,10 +254,15 @@ impl VisualStateTracker {
         let lean_k = 1.0_f32 - (-10.0_f32 * dt.max(0.016_f32)).exp();
 
         let mut any_human_working = false;
-        let station_center = cell_center(view.station.footprint_pos);
+        let primary_auto_station = view
+            .stations
+            .iter()
+            .find(|s| s.autonomous.is_some())
+            .unwrap_or(&view.station);
+        let station_center = cell_center(primary_auto_station.footprint_pos);
 
         for (pv, w) in self.pawns.iter_mut().zip(view.workers.iter()) {
-            let facing = desired_facing(w, view.station.footprint_pos);
+            let facing = desired_facing(w, view);
             pv.facing = facing;
 
             let target_col = collision_offset_for(w, &view.workers);
@@ -285,12 +301,17 @@ impl VisualStateTracker {
             }
         }
 
-        // Emit subtle ambient calibration sparks when a worker operates the bench
+        // Emit subtle ambient calibration sparks when a worker operates a bench
         if any_human_working && now_secs - self.last_spark_secs >= 0.42 {
             self.last_spark_secs = now_secs;
             let phase = (now_secs * 5.3) as f32;
+            let active_bench = view
+                .stations
+                .iter()
+                .find(|s| s.occupied_by.is_some())
+                .map_or(station_center, |s| cell_center(s.footprint_pos));
             self.motes.push(VisualMote {
-                pos: station_center + Vec2::new(phase.sin() * 0.16_f32, 0.05_f32),
+                pos: active_bench + Vec2::new(phase.sin() * 0.16_f32, 0.05_f32),
                 vel: Vec2::new(phase.cos() * 0.25_f32, -0.35_f32),
                 born_secs: now_secs,
                 ttl_secs: 0.75,
@@ -298,8 +319,8 @@ impl VisualStateTracker {
             });
         }
 
-        // Emit upward cyan telemetry flecks while station runs autonomously
-        let is_auto = view.station.autonomous.is_some();
+        // Emit upward cyan telemetry flecks while any station runs autonomously
+        let is_auto = view.stations.iter().any(|s| s.autonomous.is_some());
         if is_auto && !self.was_autonomous {
             self.motes.push(VisualMote {
                 pos: station_center,
@@ -367,7 +388,10 @@ impl VisualStateTracker {
 
     #[must_use]
     pub fn is_animating(&self, view: &WorldView, now_secs: f64) -> bool {
-        if !view.paused || !self.motes.is_empty() || view.station.autonomous.is_some() {
+        if !view.paused
+            || !self.motes.is_empty()
+            || view.stations.iter().any(|s| s.autonomous.is_some())
+        {
             return true;
         }
         if (now_secs - self.selected_at_secs) < 0.2 {

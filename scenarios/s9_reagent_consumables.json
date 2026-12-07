@@ -1,0 +1,102 @@
+{
+  "schema_version": "pd-world-s9-scenario-v1",
+  "id": "s9_reagent_consumables",
+  "title": "S9：有限试剂投料与守恒账本（初始 2 份供 3 项样本，缺料阻塞，补料恢复）",
+  "room": {
+    "width": 8,
+    "height": 6
+  },
+  "worker": {
+    "id": 1,
+    "name": "研究员陈澄",
+    "pos": { "x": 1, "y": 4 }
+  },
+  "extra_workers": [
+    {
+      "id": 2,
+      "name": "研究员林岚",
+      "pos": { "x": 2, "y": 4 }
+    }
+  ],
+  "station": {
+    "id": 1,
+    "name": "样本分析仪-01",
+    "footprint_pos": { "x": 5, "y": 2 },
+    "interaction_pos": { "x": 5, "y": 3 },
+    "default_check_duration_ticks": 4,
+    "default_auto_setup_ticks": 1,
+    "default_auto_run_ticks": 3
+  },
+  "storage_slots": [
+    {
+      "id": 1,
+      "name": "1号样本架",
+      "pos": { "x": 1, "y": 1 },
+      "interaction_pos": { "x": 1, "y": 2 }
+    },
+    {
+      "id": 2,
+      "name": "2号样本架",
+      "pos": { "x": 2, "y": 1 },
+      "interaction_pos": { "x": 2, "y": 2 }
+    },
+    {
+      "id": 3,
+      "name": "3号样本架",
+      "pos": { "x": 3, "y": 1 },
+      "interaction_pos": { "x": 3, "y": 2 }
+    }
+  ],
+  "samples": [
+    {
+      "id": 1,
+      "name": "蛋白样本-A",
+      "home_slot": 1
+    },
+    {
+      "id": 2,
+      "name": "蛋白样本-B",
+      "home_slot": 2
+    },
+    {
+      "id": 3,
+      "name": "蛋白样本-C",
+      "home_slot": 3
+    }
+  ],
+  "reagent": {
+    "name": "缓冲试剂盒",
+    "stock_pos": { "x": 1, "y": 5 },
+    "interaction_pos": { "x": 1, "y": 4 },
+    "initial_stock": 2
+  },
+  "initial_tasks": [
+    {
+      "station_id": 1,
+      "duration_ticks": 1,
+      "autonomous": true,
+      "auto_ticks": 3,
+      "sample_id": 1,
+      "unload_ticks": 1,
+      "reagent_cost": 1
+    },
+    {
+      "station_id": 1,
+      "duration_ticks": 1,
+      "autonomous": true,
+      "auto_ticks": 3,
+      "sample_id": 2,
+      "unload_ticks": 1,
+      "reagent_cost": 1
+    },
+    {
+      "station_id": 1,
+      "duration_ticks": 1,
+      "autonomous": true,
+      "auto_ticks": 3,
+      "sample_id": 3,
+      "unload_ticks": 1,
+      "reagent_cost": 1
+    }
+  ]
+}

@@ -51,6 +51,50 @@ impl WasmWorld {
         Ok(Self { inner: world })
     }
 
+    pub fn default_s7() -> Result<WasmWorld, JsValue> {
+        let world = World::new(ScenarioDef::s7_default()).map_err(|e| js_err(e.to_string()))?;
+        Ok(Self { inner: world })
+    }
+
+    pub fn default_s8() -> Result<WasmWorld, JsValue> {
+        let world = World::new(ScenarioDef::s8_default()).map_err(|e| js_err(e.to_string()))?;
+        Ok(Self { inner: world })
+    }
+
+    pub fn default_s9() -> Result<WasmWorld, JsValue> {
+        let world = World::new(ScenarioDef::s9_default()).map_err(|e| js_err(e.to_string()))?;
+        Ok(Self { inner: world })
+    }
+
+    pub fn default_s10_pipeline() -> Result<WasmWorld, JsValue> {
+        let world =
+            World::new(ScenarioDef::s10_pipeline_default()).map_err(|e| js_err(e.to_string()))?;
+        Ok(Self { inner: world })
+    }
+
+    pub fn default_s10_backpressure() -> Result<WasmWorld, JsValue> {
+        let world = World::new(ScenarioDef::s10_backpressure_default())
+            .map_err(|e| js_err(e.to_string()))?;
+        Ok(Self { inner: world })
+    }
+
+    pub fn load_snapshot_json(snapshot_json: &str) -> Result<WasmWorld, JsValue> {
+        let world = World::load_snapshot_json(snapshot_json).map_err(|e| js_err(e.to_string()))?;
+        Ok(Self { inner: world })
+    }
+
+    pub fn save_snapshot_json(&self) -> Result<String, JsValue> {
+        self.inner
+            .save_snapshot_json()
+            .map_err(|e| js_err(e.to_string()))
+    }
+
+    pub fn try_replace_from_snapshot_json(&mut self, snapshot_json: &str) -> Result<(), JsValue> {
+        self.inner
+            .try_replace_from_snapshot_json(snapshot_json)
+            .map_err(|e| js_err(e.to_string()))
+    }
+
     pub fn apply_command_json(&mut self, cmd_json: &str) -> Result<String, JsValue> {
         let cmd: Command = serde_json::from_str(cmd_json)
             .map_err(|e| js_err(format!("command JSON parse error: {e}")))?;

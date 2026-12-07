@@ -6,12 +6,19 @@ use crate::theme::{
 };
 use crate::tween::{MoteKind, Rot4, SelectedTarget, VisualStateTracker, cell_center};
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, Rounding, Stroke, Vec2};
-use sim_core::{GridPos, WorkerId, WorkerView, WorldView};
+use sim_core::{
+    GridPos, ReagentLedgerView, SampleLocation, StationView, StorageSlotView, TaskBlockReason,
+    WorkerId, WorkerView, WorldView,
+};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum GizmoIcon {
     ManualCheck,
     AutonomousCheck,
+    SampleProcess,
+    RestockReagent,
+    SaveSnapshot,
+    LoadSnapshot,
     CancelTask,
     StepOne,
     StepFive,
@@ -218,16 +225,43 @@ pub fn draw_world(
     // Cleanroom airlock sliding door at south-west doorway (1, h)
     draw_airlock_door(painter, proj.cell_rect(1, h), now_secs);
 
-    // 5. Operator InteractionCell cleanroom mat & ergonomic swivel stool
-    draw_interaction_mat_and_stool(
-        painter,
-        proj.cell_rect(
-            view.station.interaction_pos.x,
-            view.station.interaction_pos.y,
-        ),
-        view.station.footprint_pos,
-        view.station.interaction_pos,
-    );
+    // 5. Operator InteractionCell cleanroom mat & ergonomic swivel stool for each station
+    for st in &view.stations {
+        draw_interaction_mat_and_stool(
+            painter,
+            proj.cell_rect(st.interaction_pos.x, st.interaction_pos.y),
+            st.footprint_pos,
+            st.interaction_pos,
+        );
+    }
+
+    // 5b. Storage Rack Slots (`S8+`) and Reagent Supply Cabinet (`S9+`)
+    for slot in &view.storage_slots {
+        draw_storage_slot(painter, proj, view, slot);
+    }
+    if let Some(reagent) = &view.reagent {
+        draw_reagent_cabinet(painter, proj, reagent);
+    }
+
+    // 5c. Subtle floor flow chevrons connecting Station A -> Station B in S10 pipelines
+    if view.stations.len() >= 2 {
+        let a_px = proj.world_to_screen(cell_center(view.stations[0].footprint_pos));
+        let b_px = proj.world_to_screen(cell_center(view.stations[1].footprint_pos));
+        let mid = a_px + (b_px - a_px) * 0.5_f32;
+        painter.line_segment(
+            [
+                a_px + (b_px - a_px) * 0.25_f32,
+                b_px - (b_px - a_px) * 0.25_f32,
+            ],
+            Stroke::new(2.0_f32, INFO_BLUE.gamma_multiply(0.32_f32)),
+        );
+        draw_path_chevron(
+            painter,
+            mid - (b_px - a_px).normalized() * 8.0_f32,
+            mid + (b_px - a_px).normalized() * 8.0_f32,
+            AUTO_CYAN.gamma_multiply(0.65_f32),
+        );
+    }
 
     // 6. Planned paths for moving workers (starting smoothly from tweened_pos)
     for w_view in &view.workers {
@@ -258,10 +292,18 @@ pub fn draw_world(
         }
     }
 
-    // 7. 2.5D Diagnostic Analyzer Station (`station.footprint_pos`)
-    let station_cell_rect =
-        proj.cell_rect(view.station.footprint_pos.x, view.station.footprint_pos.y);
-    draw_diagnostic_station(painter, station_cell_rect, view, now_secs, subtick_alpha);
+    // 7. 2.5D Diagnostic / Processing Stations (`view.stations`)
+    for station in &view.stations {
+        let station_cell_rect = proj.cell_rect(station.footprint_pos.x, station.footprint_pos.y);
+        draw_diagnostic_station(
+            painter,
+            station_cell_rect,
+            view,
+            station,
+            now_secs,
+            subtick_alpha,
+        );
+    }
 
     // 8. Directional Layered Researchers (`PawnRenderer` + `GenMapUI::DrawPawnLabel`)
     for w_view in &view.workers {
@@ -292,14 +334,22 @@ pub fn draw_world(
     // 10. Animated 4-corner RimWorld `SelectionDrawer` brackets
     let sel_jump = visuals.selection_jump(now_secs);
     match selected {
-        SelectedTarget::Station => {
-            draw_selection_brackets(
-                painter,
-                station_cell_rect.shrink(cell * 0.04_f32),
-                AMBER_BRIGHT,
-                sel_jump,
-                now_secs,
-            );
+        SelectedTarget::Station(sid) => {
+            if let Some(st) = view
+                .stations
+                .iter()
+                .find(|s| s.id == sid)
+                .or(Some(&view.station))
+            {
+                let st_rect = proj.cell_rect(st.footprint_pos.x, st.footprint_pos.y);
+                draw_selection_brackets(
+                    painter,
+                    st_rect.shrink(cell * 0.04_f32),
+                    AMBER_BRIGHT,
+                    sel_jump,
+                    now_secs,
+                );
+            }
         }
         SelectedTarget::Worker(wid) => {
             if let Some(w_view) = view.workers.iter().find(|w| w.id == wid) {
@@ -601,23 +651,199 @@ fn draw_path_chevron(painter: &egui::Painter, from: Pos2, to: Pos2, color: Color
     let _ = color;
 }
 
+fn draw_storage_slot(
+    painter: &egui::Painter,
+    proj: &CameraProjection,
+    view: &WorldView,
+    slot: &StorageSlotView,
+) {
+    let cell_r = proj.cell_rect(slot.pos.x, slot.pos.y);
+    let cell = cell_r.width();
+    let rack = cell_r.shrink(cell * 0.12_f32);
+
+    // Floor interaction target ring
+    let inter_c = proj
+        .cell_rect(slot.interaction_pos.x, slot.interaction_pos.y)
+        .center();
+    painter.circle_stroke(
+        inter_c,
+        cell * 0.14_f32,
+        Stroke::new(1.1_f32, INFO_BLUE.gamma_multiply(0.38_f32)),
+    );
+
+    // Shadow & brushed steel rack chassis
+    painter.rect_filled(
+        rack.translate(Vec2::new(cell * 0.04_f32, cell * 0.06_f32)),
+        Rounding::same(4.0),
+        Color32::from_rgba_unmultiplied(8, 12, 18, 85),
+    );
+    painter.rect_filled(rack, Rounding::same(4.0), Color32::from_rgb(42, 52, 64));
+    painter.rect_stroke(
+        rack,
+        Rounding::same(4.0),
+        Stroke::new(1.4_f32, Color32::from_rgb(106, 126, 146)),
+    );
+    // Cryo bay recess
+    let bay = rack.shrink(cell * 0.10_f32);
+    painter.rect_filled(bay, Rounding::same(3.0), Color32::from_rgb(20, 29, 40));
+
+    // Draw sample vial if physically in this slot right now
+    if let Some(sample_id) = slot.occupant {
+        let tube =
+            Rect::from_center_size(bay.center(), Vec2::new(cell * 0.18_f32, cell * 0.34_f32));
+        painter.rect_filled(tube, Rounding::same(3.0), Color32::from_rgb(56, 200, 232));
+        painter.rect_filled(
+            Rect::from_min_max(
+                tube.left_top(),
+                Pos2::new(tube.right(), tube.top() + cell * 0.08_f32),
+            ),
+            Rounding::same(2.0),
+            AMBER_BRIGHT,
+        );
+        painter.rect_stroke(
+            tube,
+            Rounding::same(3.0),
+            Stroke::new(1.0_f32, WALL_OUTLINE),
+        );
+        let lbl_pos = Pos2::new(rack.center().x, rack.top() - 8.5_f32);
+        let lbl_bg = Rect::from_center_size(lbl_pos, Vec2::new(cell * 0.62_f32, 13.0_f32));
+        painter.rect_filled(lbl_bg, Rounding::same(2.0), NAMEPLATE_BG);
+        painter.text(
+            lbl_pos,
+            egui::Align2::CENTER_CENTER,
+            format!("{sample_id}"),
+            FontId::proportional(9.0),
+            AMBER_BRIGHT,
+        );
+    } else {
+        let lbl_pos = Pos2::new(rack.center().x, rack.top() - 8.5_f32);
+        let lbl_bg = Rect::from_center_size(lbl_pos, Vec2::new(cell * 0.72_f32, 13.0_f32));
+        painter.rect_filled(lbl_bg, Rounding::same(2.0), NAMEPLATE_BG);
+        painter.text(
+            lbl_pos,
+            egui::Align2::CENTER_CENTER,
+            format!("空 {}", slot.id),
+            FontId::proportional(8.5),
+            TEXT_PRIMARY,
+        );
+    }
+    let _ = view;
+}
+
+fn draw_reagent_cabinet(
+    painter: &egui::Painter,
+    proj: &CameraProjection,
+    reagent: &ReagentLedgerView,
+) {
+    let cell_r = proj.cell_rect(reagent.stock_pos.x, reagent.stock_pos.y);
+    let cell = cell_r.width();
+    let cab = cell_r.shrink(cell * 0.09_f32);
+    let depleted = reagent.reservable == 0;
+
+    // Interaction floor tag
+    let inter_c = proj
+        .cell_rect(reagent.interaction_pos.x, reagent.interaction_pos.y)
+        .center();
+    painter.circle_stroke(
+        inter_c,
+        cell * 0.15_f32,
+        Stroke::new(1.2_f32, WORK_EMERALD.gamma_multiply(0.42_f32)),
+    );
+
+    // Shadow & medical reagent cabinet
+    painter.rect_filled(
+        cab.translate(Vec2::new(cell * 0.04_f32, cell * 0.06_f32)),
+        Rounding::same(4.0),
+        Color32::from_rgba_unmultiplied(8, 12, 18, 90),
+    );
+    painter.rect_filled(cab, Rounding::same(4.0), Color32::from_rgb(32, 48, 56));
+    painter.rect_stroke(
+        cab,
+        Rounding::same(4.0),
+        Stroke::new(1.6_f32, if depleted { DANGER_RED } else { WORK_EMERALD }),
+    );
+
+    let shelf = cab.shrink(cell * 0.10_f32);
+    painter.rect_filled(shelf, Rounding::same(2.5), Color32::from_rgb(15, 25, 32));
+
+    // Individual reagent bottles visible in stock (up to 6 drawn slots)
+    let shown = reagent.in_stock.min(6) as usize;
+    for i in 0..shown {
+        let col_idx = (i % 3) as f32;
+        let row_idx = (i / 3) as f32;
+        let bx = shelf.left() + shelf.width() * (0.24_f32 + col_idx * 0.26_f32);
+        let by = shelf.top() + shelf.height() * (0.34_f32 + row_idx * 0.36_f32);
+        let bottle = Rect::from_center_size(
+            Pos2::new(bx, by),
+            Vec2::new(cell * 0.11_f32, cell * 0.18_f32),
+        );
+        let reserved = (i as u32) < reagent.reserved_in_stock;
+        painter.rect_filled(
+            bottle,
+            Rounding::same(2.0),
+            if reserved { WARN_YELLOW } else { WORK_EMERALD },
+        );
+        painter.rect_stroke(
+            bottle,
+            Rounding::same(2.0),
+            Stroke::new(0.8_f32, WALL_OUTLINE),
+        );
+    }
+    if reagent.in_stock == 0 {
+        painter.text(
+            shelf.center(),
+            egui::Align2::CENTER_CENTER,
+            "缺料",
+            FontId::proportional(9.5),
+            DANGER_RED,
+        );
+    }
+
+    let badge_rect = Rect::from_center_size(
+        Pos2::new(cab.center().x, cab.top() - 8.5_f32),
+        Vec2::new(cell * 0.94_f32, 13.0_f32),
+    );
+    painter.rect_filled(badge_rect, Rounding::same(2.0), NAMEPLATE_BG);
+    painter.text(
+        badge_rect.center(),
+        egui::Align2::CENTER_CENTER,
+        format!("试剂 {}/{}", reagent.in_stock, reagent.total_received),
+        FontId::proportional(8.8),
+        if depleted { DANGER_RED } else { OK_GREEN },
+    );
+}
+
 fn draw_diagnostic_station(
     painter: &egui::Painter,
     cell_rect: Rect,
     view: &WorldView,
+    station: &StationView,
     now_secs: f64,
     subtick_alpha: f32,
 ) {
     let cell = cell_rect.width();
     let bench = cell_rect.shrink(cell * 0.06_f32);
-    let auto = view.station.autonomous.as_ref();
-    let occ = view.station.occupied_by;
+    let auto = station.autonomous.as_ref();
+    let occ = station.occupied_by;
     let human_active_worker = occ.and_then(|o| {
         view.workers
             .iter()
             .find(|w| w.id == o.worker_id && w.busy && !w.moving)
     });
     let reserved_en_route = occ.is_some() && human_active_worker.is_none();
+    let has_output = station.output_sample.is_some();
+    let output_blocked = view.task_blocks.iter().any(|b| {
+        matches!(
+            b.reason,
+            TaskBlockReason::StationOutputBlocked { station_id, .. } if station_id == station.id
+        )
+    });
+    let inside_sample = view.samples.iter().find(|s| {
+        matches!(
+            s.location,
+            SampleLocation::InsideStation { station_id } if station_id == station.id
+        )
+    });
 
     // Soft cast shadow onto floor
     painter.rect_filled(
@@ -626,13 +852,23 @@ fn draw_diagnostic_station(
         Color32::from_rgba_unmultiplied(8, 12, 18, 95),
     );
 
-    // 2.5D steel bench base & front apron
-    let (accent, chassis_fill) = if auto.is_some() {
+    // 2.5D steel bench base & front apron (Station B shifts slightly toward amber/violet spectrometer finish)
+    let is_station_b = station.id.0 >= 2;
+    let (accent, chassis_fill) = if output_blocked {
+        (DANGER_RED, Color32::from_rgb(66, 38, 42))
+    } else if has_output {
+        (WARN_YELLOW, Color32::from_rgb(60, 56, 40))
+    } else if auto.is_some() {
         (AUTO_CYAN, Color32::from_rgb(36, 56, 78))
     } else if human_active_worker.is_some() {
         (WORK_EMERALD, Color32::from_rgb(42, 62, 74))
     } else if reserved_en_route {
         (WARN_YELLOW, Color32::from_rgb(56, 64, 74))
+    } else if is_station_b {
+        (
+            Color32::from_rgb(168, 152, 224),
+            Color32::from_rgb(54, 52, 76),
+        )
     } else {
         (
             Color32::from_rgb(138, 154, 170),
@@ -797,10 +1033,81 @@ fn draw_diagnostic_station(
     painter.text(
         label_center,
         egui::Align2::CENTER_CENTER,
-        &view.station.name,
+        &station.name,
         FontId::proportional(9.5),
         TEXT_PRIMARY,
     );
+
+    // Physical sample inside chamber / awaiting output tray indicator (`S8+` / `S10`)
+    if inside_sample.is_some() {
+        let dot = Pos2::new(
+            bench.left() + cell * 0.16_f32,
+            bench.top() + cell * 0.16_f32,
+        );
+        painter.circle_filled(dot, cell * 0.07_f32, AUTO_CYAN);
+        painter.circle_stroke(dot, cell * 0.07_f32, Stroke::new(1.0_f32, TEXT_PRIMARY));
+    }
+    if let Some(out_id) = station.output_sample {
+        let tray = Rect::from_center_size(
+            Pos2::new(
+                bench.right() - cell * 0.14_f32,
+                bench.bottom() - cell * 0.24_f32,
+            ),
+            Vec2::new(cell * 0.20_f32, cell * 0.28_f32),
+        );
+        painter.rect_filled(
+            tray,
+            Rounding::same(3.0),
+            if output_blocked {
+                DANGER_RED
+            } else {
+                WARN_YELLOW
+            },
+        );
+        painter.rect_stroke(
+            tray,
+            Rounding::same(3.0),
+            Stroke::new(1.1_f32, WALL_OUTLINE),
+        );
+        if auto.is_none() && human_active_worker.is_none() {
+            let tag = Rect::from_center_size(
+                Pos2::new(bench.center().x, bench.bottom() + 9.0_f32),
+                Vec2::new(bench.width() * 0.96_f32, 14.0_f32),
+            );
+            painter.rect_filled(
+                tag,
+                Rounding::same(2.0),
+                if output_blocked {
+                    Color32::from_rgb(76, 24, 28)
+                } else {
+                    Color32::from_rgb(56, 38, 12)
+                },
+            );
+            painter.rect_stroke(
+                tag,
+                Rounding::same(2.0),
+                Stroke::new(
+                    1.0_f32,
+                    if output_blocked {
+                        DANGER_RED
+                    } else {
+                        WARN_YELLOW
+                    },
+                ),
+            );
+            painter.text(
+                tag.center(),
+                egui::Align2::CENTER_CENTER,
+                if output_blocked {
+                    format!("阻塞 {out_id}")
+                } else {
+                    format!("待取 {out_id}")
+                },
+                FontId::proportional(9.2),
+                AMBER_BRIGHT,
+            );
+        }
+    }
 
     // Floating RimWorld `GenDraw::DrawFillableBar` + live status pill along bottom apron
     if let Some(auto_proc) = auto {
@@ -1056,7 +1363,7 @@ fn draw_researcher_pawn(
         }
     }
 
-    // 4. Active work hand/instrument reaching toward bench (`North` / facing dir)
+    // 4. Active work probe & physically carried Sample / Reagent vials (`S8–S10`)
     if worker.busy && !worker.moving {
         let reach = facing.as_unit_vec() * (13.0_f32 * scale);
         let sway = Vec2::new(-facing.as_unit_vec().y, facing.as_unit_vec().x)
@@ -1064,9 +1371,36 @@ fn draw_researcher_pawn(
         let hand_pos = Pos2::new(pos.x, pos.y + 3.0_f32 * scale) + reach + sway;
         painter.circle_filled(hand_pos, 3.2_f32 * scale, pal.skin);
         painter.circle_stroke(hand_pos, 3.2_f32 * scale, Stroke::new(1.0_f32, outline));
-        // Held glowing diagnostic probe / tablet
         let probe = hand_pos + facing.as_unit_vec() * (3.5_f32 * scale);
         painter.circle_filled(probe, 2.2_f32 * scale, WORK_EMERALD);
+    }
+    if worker.carried_sample.is_some() {
+        let carry_r = Rect::from_center_size(
+            Pos2::new(pos.x + 12.0_f32 * scale, pos.y + 4.0_f32 * scale),
+            Vec2::new(5.5_f32 * scale, 11.0_f32 * scale),
+        );
+        painter.rect_filled(carry_r, Rounding::same(2.0_f32), AUTO_CYAN);
+        painter.rect_filled(
+            Rect::from_min_max(
+                carry_r.left_top(),
+                Pos2::new(carry_r.right(), carry_r.top() + 3.0_f32 * scale),
+            ),
+            Rounding::same(1.5_f32),
+            AMBER_BRIGHT,
+        );
+        painter.rect_stroke(
+            carry_r,
+            Rounding::same(2.0_f32),
+            Stroke::new(1.1_f32, outline),
+        );
+    }
+    if worker.carried_reagent > 0 {
+        let r_r = Rect::from_center_size(
+            Pos2::new(pos.x - 12.0_f32 * scale, pos.y + 4.5_f32 * scale),
+            Vec2::new(6.0_f32 * scale, 9.0_f32 * scale),
+        );
+        painter.rect_filled(r_r, Rounding::same(2.0_f32), WORK_EMERALD);
+        painter.rect_stroke(r_r, Rounding::same(2.0_f32), Stroke::new(1.1_f32, outline));
     }
 
     // 5. Head & Directional Hair/Face (`PawnRenderer` layered head)
@@ -1511,6 +1845,116 @@ pub fn draw_gizmo_icon(painter: &egui::Painter, rect: Rect, icon: GizmoIcon, col
                 Stroke::new(2.0_f32, AUTO_CYAN),
             );
         }
+        GizmoIcon::SampleProcess => {
+            // Test tube + transfer arrow
+            let tube = Rect::from_center_size(
+                Pos2::new(c.x - r * 0.28_f32, c.y),
+                Vec2::new(r * 0.56_f32, r * 1.48_f32),
+            );
+            painter.rect_stroke(tube, Rounding::same(3.0), Stroke::new(1.9_f32, AUTO_CYAN));
+            painter.rect_filled(
+                Rect::from_min_max(
+                    Pos2::new(tube.left() + 2.0, c.y),
+                    Pos2::new(tube.right() - 2.0, tube.bottom() - 2.0),
+                ),
+                Rounding::same(1.5),
+                AMBER_BRIGHT,
+            );
+            painter.line_segment(
+                [
+                    Pos2::new(c.x + r * 0.16_f32, c.y),
+                    Pos2::new(c.x + r * 0.72_f32, c.y),
+                ],
+                Stroke::new(2.0_f32, color),
+            );
+            painter.line_segment(
+                [
+                    Pos2::new(c.x + r * 0.45_f32, c.y - r * 0.28_f32),
+                    Pos2::new(c.x + r * 0.72_f32, c.y),
+                ],
+                Stroke::new(2.0_f32, color),
+            );
+            painter.line_segment(
+                [
+                    Pos2::new(c.x + r * 0.45_f32, c.y + r * 0.28_f32),
+                    Pos2::new(c.x + r * 0.72_f32, c.y),
+                ],
+                Stroke::new(2.0_f32, color),
+            );
+        }
+        GizmoIcon::RestockReagent => {
+            // Emerald vial + plus sign
+            let bottle = Rect::from_center_size(c, Vec2::new(r * 1.15_f32, r * 1.38_f32));
+            painter.rect_stroke(
+                bottle,
+                Rounding::same(3.0),
+                Stroke::new(1.9_f32, WORK_EMERALD),
+            );
+            painter.line_segment(
+                [
+                    Pos2::new(c.x - r * 0.34_f32, c.y),
+                    Pos2::new(c.x + r * 0.34_f32, c.y),
+                ],
+                Stroke::new(2.2_f32, WORK_EMERALD),
+            );
+            painter.line_segment(
+                [
+                    Pos2::new(c.x, c.y - r * 0.34_f32),
+                    Pos2::new(c.x, c.y + r * 0.34_f32),
+                ],
+                Stroke::new(2.2_f32, WORK_EMERALD),
+            );
+        }
+        GizmoIcon::SaveSnapshot => {
+            // Snapshot vault box + down arrow
+            let box_r = Rect::from_center_size(c, Vec2::splat(r * 1.48_f32));
+            painter.rect_stroke(box_r, Rounding::same(2.5), Stroke::new(1.9_f32, INFO_BLUE));
+            painter.rect_filled(
+                Rect::from_center_size(
+                    Pos2::new(c.x, box_r.top() + r * 0.30_f32),
+                    Vec2::new(r * 0.85_f32, r * 0.34_f32),
+                ),
+                1.0,
+                AMBER_BRIGHT,
+            );
+            painter.line_segment(
+                [
+                    Pos2::new(c.x, c.y - r * 0.05_f32),
+                    Pos2::new(c.x, c.y + r * 0.48_f32),
+                ],
+                Stroke::new(2.1_f32, color),
+            );
+        }
+        GizmoIcon::LoadSnapshot => {
+            // Snapshot vault box + upward restore chevron
+            let box_r = Rect::from_center_size(c, Vec2::splat(r * 1.48_f32));
+            painter.rect_stroke(
+                box_r,
+                Rounding::same(2.5),
+                Stroke::new(1.9_f32, AMBER_BRIGHT),
+            );
+            painter.line_segment(
+                [
+                    Pos2::new(c.x, c.y + r * 0.42_f32),
+                    Pos2::new(c.x, c.y - r * 0.35_f32),
+                ],
+                Stroke::new(2.1_f32, color),
+            );
+            painter.line_segment(
+                [
+                    Pos2::new(c.x - r * 0.30_f32, c.y - r * 0.08_f32),
+                    Pos2::new(c.x, c.y - r * 0.38_f32),
+                ],
+                Stroke::new(2.1_f32, AMBER_BRIGHT),
+            );
+            painter.line_segment(
+                [
+                    Pos2::new(c.x + r * 0.30_f32, c.y - r * 0.08_f32),
+                    Pos2::new(c.x, c.y - r * 0.38_f32),
+                ],
+                Stroke::new(2.1_f32, AMBER_BRIGHT),
+            );
+        }
         GizmoIcon::CancelTask => {
             painter.circle_stroke(c, r * 0.92_f32, Stroke::new(2.1_f32, DANGER_RED));
             let d = r * 0.46_f32;
@@ -1598,9 +2042,11 @@ pub fn hit_test_entity(
             return Some(SelectedTarget::Worker(w_view.id));
         }
     }
-    let station_rect = proj.cell_rect(view.station.footprint_pos.x, view.station.footprint_pos.y);
-    if station_rect.contains(click_pos) {
-        return Some(SelectedTarget::Station);
+    for st in &view.stations {
+        let station_rect = proj.cell_rect(st.footprint_pos.x, st.footprint_pos.y);
+        if station_rect.contains(click_pos) {
+            return Some(SelectedTarget::Station(st.id));
+        }
     }
     None
 }
@@ -1610,10 +2056,25 @@ pub fn hover_cell_summary(view: &WorldView, cell: GridPos) -> String {
     let mut parts = vec![format!("({}, {}) 无菌洁净地砖", cell.x, cell.y)];
     if view.obstacles.contains(&cell) {
         parts[0] = format!("({}, {}) 洁净隔断墙体 (不可通行)", cell.x, cell.y);
-    } else if cell == view.station.footprint_pos {
-        parts.push(format!("{} [不可通行]", view.station.name));
-    } else if cell == view.station.interaction_pos {
-        parts.push("设备操作位".to_owned());
+    }
+    for st in &view.stations {
+        if cell == st.footprint_pos {
+            parts.push(format!("{} [不可通行]", st.name));
+        } else if cell == st.interaction_pos {
+            parts.push(format!("{} 操作位", st.name));
+        }
+    }
+    for slot in &view.storage_slots {
+        if cell == slot.pos {
+            parts.push(format!("{} ({})", slot.name, slot.id));
+        } else if cell == slot.interaction_pos {
+            parts.push(format!("{} 取放位", slot.name));
+        }
+    }
+    if let Some(r) = &view.reagent
+        && (cell == r.stock_pos || cell == r.interaction_pos)
+    {
+        parts.push(format!("{} ({}/{})", r.name, r.in_stock, r.total_received));
     }
     for w in &view.workers {
         if w.pos == cell {

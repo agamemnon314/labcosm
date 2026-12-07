@@ -4,7 +4,7 @@ use crate::hud::{self, HudAction, InspectTab, ScenarioPreset};
 use crate::theme::{self, SLATE_BG};
 use crate::tween::{SelectedTarget, VisualStateTracker};
 use eframe::egui::{self, Key, Sense};
-use sim_core::{Command, CommandOutcome, SimTick, TaskStatus, World, WorldView};
+use sim_core::{Command, CommandOutcome, FollowupStep, SimTick, TaskStatus, World, WorldView};
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
@@ -28,6 +28,7 @@ pub struct PdLabApp {
     camera: MapCamera,
     visuals: VisualStateTracker,
     last_time_secs: Option<f64>,
+    saved_snapshot_json: Option<String>,
     #[cfg(not(target_arch = "wasm32"))]
     smoke: Option<SmokeRunner>,
 }
@@ -43,13 +44,61 @@ impl PdLabApp {
         let mut app = Self::new_common(cc, font_bytes);
         if let Some(dir) = smoke_dir {
             let now = cc.egui_ctx.input(|i| i.time);
-            let mode = smoke_preset.as_deref().unwrap_or("s6");
+            let mode = smoke_preset.as_deref().unwrap_or("s10");
             let file_name = match mode {
+                "s10" => {
+                    app.select_preset(ScenarioPreset::S10Backpressure, now);
+                    let _ = app.world.advance_to(SimTick(9));
+                    app.world.set_paused(true);
+                    app.selected = SelectedTarget::Station(sim_core::StationId(1));
+                    app.open_tab = Some(InspectTab::Bills);
+                    app.visuals.toasts.clear();
+                    app.visuals.push_toast(
+                        "S10 下游背压阻塞（t=9：B 台占用阻塞 SMP1 输出，A 台待机槽被占位阻塞 SMP2）"
+                            .to_owned(),
+                        false,
+                        now,
+                        true,
+                    );
+                    "s10_native_exe.png".to_owned()
+                }
+                "s9" => {
+                    app.select_preset(ScenarioPreset::S9Reagent, now);
+                    let _ = app.world.advance_to(SimTick(40));
+                    app.world.set_paused(true);
+                    app.selected = SelectedTarget::Station(sim_core::StationId(1));
+                    app.open_tab = Some(InspectTab::Bills);
+                    app.visuals.toasts.clear();
+                    app.visuals.push_toast(
+                        "S9 有限试剂（t=40：已耗尽 2 份完成 2 单，第 3 单因缺料 MissingReagent 阻塞）"
+                            .to_owned(),
+                        false,
+                        now,
+                        true,
+                    );
+                    "s9_native_exe.png".to_owned()
+                }
+                "s8" => {
+                    app.select_preset(ScenarioPreset::S8Sample, now);
+                    let _ = app.world.advance_to(SimTick(9));
+                    app.world.set_paused(true);
+                    app.selected = SelectedTarget::Station(sim_core::StationId(1));
+                    app.open_tab = Some(InspectTab::Bills);
+                    app.visuals.toasts.clear();
+                    app.visuals.push_toast(
+                        "S8 物理样本流转（t=9：SMP1 加工完毕停在设备输出位等待卸载归位）"
+                            .to_owned(),
+                        false,
+                        now,
+                        true,
+                    );
+                    "s8_native_exe.png".to_owned()
+                }
                 "s5" => {
                     app.select_preset(ScenarioPreset::S5Contention, now);
                     let _ = app.world.advance_to(SimTick(1));
                     app.world.set_paused(true);
-                    app.selected = SelectedTarget::Station;
+                    app.selected = SelectedTarget::Station(app.scenario.station.id);
                     app.visuals.toasts.clear();
                     app.visuals.push_toast(
                         "双人争抢测试（t=1：W1 沿规划路径前往操作位，W2 排队等候设备）".to_owned(),
@@ -116,8 +165,9 @@ impl PdLabApp {
 
     fn new_common(cc: &eframe::CreationContext<'_>, font_bytes: Option<Vec<u8>>) -> Self {
         theme::configure_fonts_and_style(&cc.egui_ctx, font_bytes);
-        let preset = ScenarioPreset::S6Autonomous;
+        let preset = ScenarioPreset::S10Backpressure;
         let scenario = preset.load_scenario();
+        let primary_sid = scenario.station.id;
         let world = World::new(scenario.clone()).expect("valid default scenario");
         let view = world.view();
         let now = cc.egui_ctx.input(|i| i.time);
@@ -128,11 +178,12 @@ impl PdLabApp {
             scenario,
             world,
             speed_multiplier: 1,
-            selected: SelectedTarget::Station,
+            selected: SelectedTarget::Station(primary_sid),
             open_tab: Some(InspectTab::Bills),
             camera: MapCamera::default(),
             visuals,
             last_time_secs: None,
+            saved_snapshot_json: None,
             #[cfg(not(target_arch = "wasm32"))]
             smoke: None,
         }
@@ -141,10 +192,11 @@ impl PdLabApp {
     fn select_preset(&mut self, preset: ScenarioPreset, now_secs: f64) {
         let scenario = preset.load_scenario();
         let world = World::new(scenario.clone()).expect("valid built-in preset scenario");
+        let primary_sid = scenario.station.id;
         self.preset = preset;
         self.scenario = scenario;
         self.world = world;
-        self.selected = SelectedTarget::Station;
+        self.selected = SelectedTarget::Station(primary_sid);
         self.camera.reset_instant();
         let view = self.world.view();
         self.visuals.toasts.clear();
@@ -221,6 +273,29 @@ impl PdLabApp {
                     false,
                 );
             }
+            CommandOutcome::CancelRequested {
+                task_id,
+                current_tick,
+            } => {
+                self.visuals.push_toast(
+                    format!("已于 t={current_tick} 标记 {task_id} 安全撤回/归位（不可中止）"),
+                    false,
+                    now_secs,
+                    false,
+                );
+            }
+            CommandOutcome::ReagentRestocked {
+                amount,
+                in_stock,
+                reservable,
+            } => {
+                self.visuals.push_toast(
+                    format!("已补给试剂 +{amount}（库存 {in_stock} / 可预约 {reservable}）"),
+                    false,
+                    now_secs,
+                    false,
+                );
+            }
             CommandOutcome::Rejected { reason } => {
                 self.visuals
                     .push_toast(format!("命令被拒绝：{reason}"), true, now_secs, false);
@@ -230,10 +305,13 @@ impl PdLabApp {
 
     fn cancel_most_relevant(&mut self, view: &WorldView, now_secs: f64) {
         if let Some(t) = view.tasks.iter().find(|t| {
-            matches!(
-                t.status,
-                TaskStatus::InProgress { .. } | TaskStatus::AutonomousRunning { .. }
-            )
+            !t.cancel_requested
+                && matches!(
+                    t.status,
+                    TaskStatus::InProgress { .. }
+                        | TaskStatus::AutonomousRunning { .. }
+                        | TaskStatus::AwaitingUnload { .. }
+                )
         }) {
             self.run_command(Command::CancelTask { task_id: t.id }, false, now_secs);
             return;
@@ -337,6 +415,7 @@ impl eframe::App for PdLabApp {
             now_secs,
             subtick_alpha,
             self.camera.zoom,
+            self.saved_snapshot_json.is_some(),
         );
 
         let hover_cell = if hud_out.pointer_over_hud {
@@ -404,17 +483,25 @@ impl eframe::App for PdLabApp {
                         self.camera.focus_grid_pos(w.pos, view.room);
                     }
                 }
-                HudAction::FocusStation => {
-                    self.camera
-                        .focus_grid_pos(view.station.footprint_pos, view.room);
+                HudAction::FocusStation(sid) => {
+                    if let Some(st) = view.stations.iter().find(|s| s.id == sid) {
+                        self.camera.focus_grid_pos(st.footprint_pos, view.room);
+                    } else {
+                        self.camera
+                            .focus_grid_pos(view.station.footprint_pos, view.room);
+                    }
                 }
                 HudAction::SelectPreset(p) => {
                     self.select_preset(p, now_secs);
                 }
                 HudAction::EnqueueManualCheck => {
+                    let target_sid = match self.selected {
+                        SelectedTarget::Station(sid) => sid,
+                        SelectedTarget::Worker(_) => view.station.id,
+                    };
                     self.run_command(
                         Command::EnqueueManualCheck {
-                            station_id: view.station.id,
+                            station_id: target_sid,
                             duration_ticks: None,
                         },
                         true,
@@ -422,9 +509,13 @@ impl eframe::App for PdLabApp {
                     );
                 }
                 HudAction::EnqueueAutonomousCheck => {
+                    let target_sid = match self.selected {
+                        SelectedTarget::Station(sid) => sid,
+                        SelectedTarget::Worker(_) => view.station.id,
+                    };
                     self.run_command(
                         Command::EnqueueAutonomousSelfCheck {
-                            station_id: view.station.id,
+                            station_id: target_sid,
                             setup_ticks: None,
                             auto_ticks: None,
                             assigned_worker: None,
@@ -432,6 +523,91 @@ impl eframe::App for PdLabApp {
                         true,
                         now_secs,
                     );
+                }
+                HudAction::EnqueueSampleProcess => {
+                    let chosen = view
+                        .samples
+                        .iter()
+                        .find(|s| s.owner_task.is_none())
+                        .or_else(|| view.samples.first());
+                    if let Some(smp) = chosen {
+                        let st1 = &view.station;
+                        let followup = view.stations.get(1).map(|st2| FollowupStep {
+                            station_id: st2.id,
+                            load_ticks: st2.default_auto_setup_ticks,
+                            auto_ticks: st2.default_auto_run_ticks,
+                            unload_ticks: 1,
+                            reagent_cost: 0,
+                        });
+                        let reagent_cost = u32::from(view.reagent.is_some());
+                        self.run_command(
+                            Command::EnqueueSampleProcess {
+                                station_id: st1.id,
+                                sample_id: smp.id,
+                                assigned_worker: None,
+                                load_ticks: Some(st1.default_auto_setup_ticks),
+                                auto_ticks: Some(st1.default_auto_run_ticks),
+                                unload_ticks: Some(1),
+                                reagent_cost,
+                                followup,
+                            },
+                            true,
+                            now_secs,
+                        );
+                    } else {
+                        self.visuals.push_toast(
+                            "当前场景未配置物理样本".to_owned(),
+                            true,
+                            now_secs,
+                            false,
+                        );
+                    }
+                }
+                HudAction::RestockReagent => {
+                    self.run_command(Command::RestockReagent { amount: 1 }, true, now_secs);
+                }
+                HudAction::QuickSaveSnapshot => match self.world.save_snapshot_json() {
+                    Ok(snap_json) => {
+                        self.saved_snapshot_json = Some(snap_json);
+                        self.visuals.push_toast(
+                            format!("已保存 S7 快照 (t={})", view.now_tick.0),
+                            false,
+                            now_secs,
+                            false,
+                        );
+                    }
+                    Err(e) => {
+                        self.visuals.push_toast(
+                            format!("保存快照失败：{e}"),
+                            true,
+                            now_secs,
+                            false,
+                        );
+                    }
+                },
+                HudAction::QuickLoadSnapshot => {
+                    if let Some(snap_json) = &self.saved_snapshot_json {
+                        match self.world.try_replace_from_snapshot_json(snap_json) {
+                            Ok(()) => {
+                                let restored = self.world.view();
+                                self.visuals.reset_from_view(&restored, now_secs, false);
+                                self.visuals.push_toast(
+                                    format!("已从 S7 快照恢复至 t={}", restored.now_tick.0),
+                                    false,
+                                    now_secs,
+                                    false,
+                                );
+                            }
+                            Err(e) => {
+                                self.visuals.push_toast(
+                                    format!("快照校验失败（原世界不受影响）：{e}"),
+                                    true,
+                                    now_secs,
+                                    false,
+                                );
+                            }
+                        }
+                    }
                 }
                 HudAction::CancelMostRelevant => {
                     self.cancel_most_relevant(&view, now_secs);
