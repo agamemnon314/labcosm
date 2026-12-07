@@ -11,7 +11,7 @@ use crate::time::SimTime;
 use serde::{Deserialize, Serialize};
 
 pub const COMMAND_LOG_SCHEMA_VERSION: &str = "pd-world-command-log-v1";
-pub const ENGINE_SEMANTICS_VERSION: &str = "0.2.0";
+pub const ENGINE_SEMANTICS_VERSION: &str = "0.3.0";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TileEdit {
@@ -58,6 +58,15 @@ pub enum Command {
         task_id: TaskId,
         #[serde(default)]
         target_station_id: Option<StationId>,
+    },
+    EnqueueTask {
+        worker_id: WorkerId,
+        task_id: TaskId,
+        #[serde(default)]
+        target_station_id: Option<StationId>,
+    },
+    InterruptWorkerJob {
+        worker_id: WorkerId,
     },
     ClearWorkerDirective {
         worker_id: WorkerId,
@@ -145,6 +154,8 @@ impl Command {
             | Self::SetWorkSelectionMode { .. }
             | Self::SetWorkerWorkMode { .. }
             | Self::AssignTask { .. }
+            | Self::EnqueueTask { .. }
+            | Self::InterruptWorkerJob { .. }
             | Self::ClearWorkerDirective { .. }
             | Self::RequestWorkerReturn { .. }
             | Self::SetStationActive { .. }

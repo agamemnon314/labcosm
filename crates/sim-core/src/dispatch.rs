@@ -38,11 +38,16 @@ pub struct WorkDirective {
 /// The request ends on the next lab commitment or after one simulated minute.
 pub const RETURN_TO_WORK_WINDOW_MS: u64 = 60_000;
 
+/// Pending intent queue bound shared by core and clients.
+pub const MAX_QUEUED_JOBS: usize = 32;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkProposal {
     pub worker_id: WorkerId,
     pub task_id: TaskId,
     pub target_station_id: StationId,
+    pub storage_id: Option<StationId>,
+    pub tool_id: Option<crate::ids::ToolId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,11 +68,11 @@ impl GreedyDispatchPolicy {
     }
 }
 
-/// Each eligible worker pulls their own preferred task. A persisted cursor
-/// rotates the first opportunity between workers when scarce work appears.
-pub struct AutonomousWorkerPolicy;
+/// Scheduling order only. WorkGivers choose jobs within each worker; a saved
+/// cursor rotates which worker gets the first opportunity for scarce resources.
+pub struct WorkerTurnOrder;
 
-impl AutonomousWorkerPolicy {
+impl WorkerTurnOrder {
     pub fn worker_order(worker_ids: &[WorkerId], after: Option<&WorkerId>) -> Vec<WorkerId> {
         let mut ids = worker_ids.to_vec();
         ids.sort();
@@ -77,16 +82,5 @@ impl AutonomousWorkerPolicy {
             ids.rotate_left(split);
         }
         ids
-    }
-
-    pub fn select_for_worker(
-        worker_id: &WorkerId,
-        proposals: &[ScoredWorkProposal],
-    ) -> Option<WorkProposal> {
-        proposals
-            .iter()
-            .filter(|p| &p.proposal.worker_id == worker_id)
-            .min_by_key(|p| &p.key)
-            .map(|p| p.proposal.clone())
     }
 }

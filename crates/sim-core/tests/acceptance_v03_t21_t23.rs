@@ -20,7 +20,13 @@ fn load_campus_v3() -> Scenario {
 
 #[test]
 fn t21_architect_room_enclosure_role_detection_and_path_safety() {
-    let scenario = load_campus_v3();
+    let mut scenario = load_campus_v3();
+    // Explicit PD calibration for this scenario; the default is neutral.
+    scenario.room_tuning = sim_core::rooms::RoomTuning {
+        dedicated_speed_permille: 1050,
+        contaminated_speed_permille: 850,
+        ..Default::default()
+    };
     let mut world = World::new(scenario).expect("pd_campus_v3 valid");
 
     // 1. Enclose a 6x6 room on the East Expansion Outdoor lot (x: 34..40, y: 9..15)
@@ -173,12 +179,10 @@ fn t22_multiday_timetable_clock_in_out_and_safe_sample_handoff() {
 }
 
 #[test]
-fn t23_think_tree_needs_involuntary_slack_nudge_and_chunk_hash_parity() {
+fn t23_valid_recreation_partial_recovery_return_and_chunk_hash_parity() {
     let scenario = load_campus_v3();
     let mut world_single = World::new(scenario.clone()).expect("pd_campus_v3 valid");
     let mut world_chunked = World::new(scenario).expect("pd_campus_v3 valid");
-
-    // Step in fine chunks vs direct jumps -> must retain 100% identical state hash (T13 invariance)
     for t in (15_000..=240_000).step_by(15_000) {
         world_chunked.advance_to(SimTime(t)).unwrap();
         let _ = world_chunked.view();
@@ -187,52 +191,60 @@ fn t23_think_tree_needs_involuntary_slack_nudge_and_chunk_hash_parity() {
     assert_eq!(
         world_chunked.state_hash(),
         world_single.state_hash(),
-        "needs decay & think tree must be 100% chunk-invariant"
+        "needs integration must be chunk invariant"
     );
 
-    // Advance 5000ms ticks until overworked 沈墨 (w-shen) triggers involuntary slack, then test NudgeWorker + Snapshot!
-    let mut observed_slack = false;
-    for t in (245_000..=720_000).step_by(5_000) {
-        world_single.advance_to(SimTime(t)).unwrap();
-        let v = world_single.view();
-        if let Some(w_shen) = v.workers.iter().find(|w| w.id.as_str() == "w-shen")
-            && w_shen.is_slacking
-        {
-            observed_slack = true;
-            // Snapshot while slacking -> restore -> hashes match
-            let snap = world_single.snapshot().unwrap();
-            let restored = World::restore(snap).unwrap();
-            assert_eq!(restored.state_hash(), world_single.state_hash());
-
-            // Player nudges 沈墨 back to work
-            let nudge = world_single
-                .apply_command_now(Command::NudgeWorker {
-                    worker_id: WorkerId::new("w-shen").unwrap(),
-                })
-                .unwrap();
-            assert!(nudge.accepted, "{}", nudge.message_zh);
-            let v_after = world_single.view();
-            let w_shen_after = v_after
-                .workers
-                .iter()
-                .find(|w| w.id.as_str() == "w-shen")
-                .unwrap();
-            assert!(!w_shen_after.is_slacking);
+    // Recreation is an explicit timetable/need choice, not a hidden punishment
+    // attached to a worker ID or the number of Work slots.
+    let mut source = load_campus_v3();
+    source.initial_orders.clear();
+    source.work_selection_mode = sim_core::WorkSelectionMode::Managed;
+    source.workers.retain(|w| w.id.as_str() == "w-shen");
+    source.workers[0].initial_schedule = Some(vec![TimeAssignment::Joy; 24]);
+    source.needs_tuning.initial.joy = 0;
+    let mut world = World::new(source).unwrap();
+    for _ in 0..100 {
+        if world.view().workers[0].step_kind.as_deref() == Some("performing_slack") {
             break;
         }
+        world.advance_next_event().unwrap().unwrap();
     }
+    assert_eq!(
+        world.view().workers[0].step_kind.as_deref(),
+        Some("performing_slack")
+    );
+    world.advance_to(SimTime(world.now().0 + 1_000)).unwrap();
+    let before = world.view().workers[0].needs.clone().unwrap();
     assert!(
-        observed_slack,
-        "overworked worker w-shen with zero joy slots should naturally trigger involuntary slack"
+        before.joy > 0 && before.joy < 340,
+        "a partial activity earns a partial gain"
+    );
+    let mut restored = World::restore(world.snapshot().unwrap()).unwrap();
+    assert_eq!(restored.state_hash(), world.state_hash());
+    let command = Command::RequestWorkerReturn {
+        worker_id: WorkerId::new("w-shen").unwrap(),
+    };
+    assert!(world.apply_command_now(command.clone()).unwrap().accepted);
+    assert!(restored.apply_command_now(command).unwrap().accepted);
+    assert_eq!(restored.state_hash(), world.state_hash());
+    let after_view = world.view();
+    let after = after_view.workers[0].needs.as_ref().unwrap();
+    assert!(!after_view.workers[0].is_slacking);
+    assert_eq!(
+        (before.food, before.rest, before.joy, before.bladder),
+        (after.food, after.rest, after.joy, after.bladder)
     );
 
-    // Verify Schedule command works cleanly
-    let sched_out = world_single
+    let scheduled = world
         .apply_command_now(Command::SetWorkerSchedule {
             worker_id: WorkerId::new("w-shen").unwrap(),
             hours: vec![12, 15],
-            assignment: TimeAssignment::Joy,
+            assignment: TimeAssignment::Work,
         })
         .unwrap();
-    assert!(sched_out.accepted, "{}", sched_out.message_zh);
+    assert!(scheduled.accepted, "{}", scheduled.message_zh);
+    let view = world.view();
+    let schedule = view.workers[0].schedule.as_ref().unwrap();
+    assert_eq!(schedule[12], TimeAssignment::Work);
+    assert_eq!(schedule[15], TimeAssignment::Work);
 }

@@ -573,26 +573,30 @@ fn new_policy_and_arbitration_state_are_chunk_invariant_and_snapshot_complete() 
 }
 
 #[test]
-fn return_request_preserves_needs_and_expires_even_when_no_work_exists() {
-    let mut s = scenario("pd_campus_v3", WorkSelectionMode::Managed);
-    s.initial_orders.clear();
-    s.workers.retain(|w| w.id == worker("w-shen"));
-    s.workers[0].initial_schedule = Some(vec![TimeAssignment::Work; 24]);
-    let base = World::new(s).unwrap();
-    let mut world = edit_snapshot(&base, |snapshot| {
-        let col = snapshot
-            .state
-            .workers
-            .get_mut(&worker("w-shen"))
-            .unwrap()
-            .colony
-            .as_mut()
-            .unwrap();
-        col.joy_pm_ms = 0;
-    });
-    world.advance_to(SimTime(30_000)).unwrap();
+fn return_request_preserves_earned_recovery_and_expires_without_work() {
+    let mut source = scenario("pd_campus_v3", WorkSelectionMode::Managed);
+    source.initial_orders.clear();
+    source.workers.retain(|w| w.id == worker("w-shen"));
+    source.workers[0].initial_schedule = Some(vec![TimeAssignment::Joy; 24]);
+    source.needs_tuning.initial.joy = 0;
+    let mut world = World::new(source).unwrap();
+    for _ in 0..100 {
+        if world.view().workers[0].step_kind.as_deref() == Some("performing_slack") {
+            break;
+        }
+        world.advance_next_event().unwrap().unwrap();
+    }
+    assert_eq!(
+        world.view().workers[0].step_kind.as_deref(),
+        Some("performing_slack")
+    );
+    world.advance_to(SimTime(world.now().0 + 1_000)).unwrap();
     let before = world.view().workers[0].clone();
     assert!(before.is_slacking);
+    assert!(
+        before.needs.as_ref().unwrap().joy > 0,
+        "recreation restores joy while executing"
+    );
     accept(
         &mut world,
         Command::RequestWorkerReturn {
@@ -612,15 +616,22 @@ fn return_request_preserves_needs_and_expires_even_when_no_work_exists() {
         world.view().return_to_work_until[&worker("w-shen")],
         expires
     );
-
     let mut restored = World::restore(world.snapshot().unwrap()).unwrap();
     world.advance_to(SimTime(expires.0 - 1)).unwrap();
     assert!(!world.view().workers[0].is_slacking);
     world.advance_to(expires).unwrap();
-    restored.advance_to(expires).unwrap();
-    assert_eq!(world.state_hash(), restored.state_hash());
     assert!(world.view().return_to_work_until.is_empty());
+    // Expiry permits the next choice; it does not tear down a currently executing idle toil.
+    for _ in 0..30 {
+        if world.view().workers[0].is_slacking {
+            break;
+        }
+        world.advance_next_event().unwrap().unwrap();
+        assert!(world.now().0 <= expires.0 + 10_000);
+    }
     assert!(world.view().workers[0].is_slacking);
+    restored.advance_to(world.now()).unwrap();
+    assert_eq!(world.state_hash(), restored.state_hash());
     world.validate_invariants().unwrap();
 }
 
@@ -630,7 +641,7 @@ fn mode_changes_during_manual_work_do_not_cancel_an_operation() {
     world.advance_to(SimTime(5_000)).unwrap();
     let before = world.snapshot().unwrap().state;
     assert!(matches!(
-        before.assignments.values().next().unwrap().step,
+        before.assignments.values().next().unwrap().step(),
         AssignmentStep::PerformingManualStage { .. }
     ));
     accept(
@@ -795,60 +806,51 @@ fn inactive_worker_with_urgent_needs_does_not_break_dispatch() {
 }
 
 #[test]
-fn urgent_need_fallback_is_limited_to_legacy_greedy() {
-    let mut s = scenario("pd_campus_v3", WorkSelectionMode::Managed);
-    s.workers.retain(|w| w.id == worker("w-lin"));
-    // A missing cafeteria is an ordinary unreachable need action. Standby is
-    // insufficient here: the legacy facility picker does not check availability.
-    s.stations
+fn missing_need_job_falls_through_consistently_for_every_work_mode() {
+    let mut source = scenario("pd_campus_v3", WorkSelectionMode::Managed);
+    source.workers.retain(|w| w.id == worker("w-lin"));
+    source
+        .stations
         .retain(|station| station.kind != sim_core::StationKind::Cafeteria);
-    let base = World::new(s).unwrap();
-    let hungry = edit_snapshot(&base, |snapshot| {
-        let colony = snapshot
-            .state
-            .workers
-            .get_mut(&worker("w-lin"))
-            .unwrap()
-            .colony
-            .as_mut()
-            .unwrap();
-        colony.food_pm_ms = 0;
-    });
-
-    let mut legacy = World::restore(hungry.snapshot().unwrap()).unwrap();
-    accept(
-        &mut legacy,
-        Command::SetWorkSelectionMode {
-            mode: WorkSelectionMode::Greedy,
-        },
-    );
-    let state = legacy.snapshot().unwrap().state;
-    let assignment_id = state.workers[&worker("w-lin")].assignment_id.unwrap();
-    assert!(matches!(
-        state.assignments[&assignment_id].kind,
-        WorkRequestKind::AdvanceSampleStage { .. }
-    ));
-
-    let mut autonomous = World::restore(hungry.snapshot().unwrap()).unwrap();
-    accept(
-        &mut autonomous,
-        Command::SetWorkSelectionMode {
-            mode: WorkSelectionMode::Autonomous,
-        },
-    );
-    let state = autonomous.snapshot().unwrap().state;
-    assert!(state.assignments.is_empty());
-    assert!(state.reservations.records.is_empty());
-
-    for mode in [WorkSelectionMode::Managed, WorkSelectionMode::Greedy] {
-        let mut directed = edit_snapshot(&hungry, |snapshot| {
-            snapshot.state.work_selection_mode = mode;
-        });
-        assign(&mut directed, "w-lin", stage(1, 0), Some("buf-1"));
-        let state = directed.snapshot().unwrap().state;
-        assert!(state.assignments.is_empty());
-        assert!(state.reservations.records.is_empty());
-        assert_eq!(directed.view().work_directives.len(), 1);
-        directed.validate_invariants().unwrap();
+    source.needs_tuning.initial.food = 0;
+    for mode in [
+        WorkSelectionMode::Greedy,
+        WorkSelectionMode::Autonomous,
+        WorkSelectionMode::Managed,
+    ] {
+        let mut source = source.clone();
+        source.work_selection_mode = mode;
+        let mut world = World::new(source).unwrap();
+        if mode == WorkSelectionMode::Managed {
+            assign(&mut world, "w-lin", stage(1, 0), Some("buf-1"));
+        }
+        // A pre-existing idle action may finish first, but no unavailable food
+        // giver may permanently veto an otherwise valid assigned/work job.
+        for _ in 0..100 {
+            let has_lab = world
+                .snapshot()
+                .unwrap()
+                .state
+                .assignments
+                .values()
+                .any(|a| matches!(a.kind, WorkRequestKind::AdvanceSampleStage { .. }));
+            if has_lab {
+                break;
+            }
+            world.advance_next_event().unwrap().unwrap();
+            assert!(world.now().0 <= 20_000, "{mode:?} stranded the worker");
+        }
+        let state = world.snapshot().unwrap().state;
+        let id = state.workers[&worker("w-lin")].assignment_id.unwrap();
+        assert!(
+            matches!(
+                state.assignments[&id].kind,
+                WorkRequestKind::AdvanceSampleStage { .. }
+            ),
+            "{mode:?}"
+        );
+        assert!(!state.reservations.station_tokens.is_empty());
+        assert!(world.view().work_directives.is_empty());
+        world.validate_invariants().unwrap();
     }
 }

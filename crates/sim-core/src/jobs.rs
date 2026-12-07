@@ -88,6 +88,8 @@ pub struct WorkRequest {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AssignmentStep {
+    /// Derived view only; an ended driver is removed before the next observation.
+    Finished,
     /// Walk to storage to pick up required consumables.
     WalkToStorageForMaterials {
         storage_id: StationId,
@@ -134,6 +136,7 @@ pub enum AssignmentStep {
 impl AssignmentStep {
     pub fn kind_str(&self) -> &'static str {
         match self {
+            Self::Finished => "finished",
             Self::WalkToStorageForMaterials { .. } => "walk_to_storage",
             Self::WalkToSampleSource { .. } => "walk_to_sample_source",
             Self::WalkToTargetStation { .. } => "walk_to_target_station",
@@ -162,6 +165,7 @@ impl AssignmentStep {
 
     pub fn target_station_id(&self, kind: &WorkRequestKind) -> Option<StationId> {
         match self {
+            Self::Finished => None,
             Self::WalkToStorageForMaterials { storage_id, .. } => Some(storage_id.clone()),
             Self::WalkToSampleSource {
                 source_station_id, ..
@@ -187,13 +191,315 @@ impl AssignmentStep {
     }
 }
 
+/// Why a job ended. These are lifecycle outcomes, not new work-selection policies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum JobCondition {
+    Succeeded,
+    Incompletable,
+    InterruptForced,
+    InterruptOptional,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InterruptOutcome {
+    NoJob,
+    Interrupted,
+    /// The worker must finish the physical commitment before switching jobs.
+    Deferred,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum MovePurpose {
+    Storage { station_id: StationId },
+    Sample { station_id: StationId },
+    Stage,
+    ToolCheckout { dock_id: StationId },
+    Cleaning,
+    ToolReturn { dock_id: StationId },
+    Personal { station_id: Option<StationId> },
+    Exit { gate_id: StationId },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StationWork {
+    Setup,
+    Cleaning,
+}
+
+/// Serializable actions rather than closures. A driver composes the same movement,
+/// condition, pickup and asynchronous-operation actions into domain workflows.
+/// Only `cursor` advances; operations complete by signalling the waiting action.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Toil {
+    Move {
+        goal: GridPos,
+        purpose: MovePurpose,
+    },
+    IssueMaterials {
+        storage_id: StationId,
+    },
+    PickUpSample {
+        source_station_id: StationId,
+    },
+    WaitForStation {
+        station_id: StationId,
+        work: StationWork,
+    },
+    ManualStage,
+    TakeTool {
+        dock_id: StationId,
+    },
+    CleanStation,
+    ReturnTool {
+        dock_id: StationId,
+    },
+    UseFacility {
+        station_id: Option<StationId>,
+        activity: PersonalActivityKind,
+    },
+    ExitCampus {
+        gate_id: StationId,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JobDriver {
+    pub toils: Vec<Toil>,
+    pub cursor: usize,
+    /// The active asynchronous action; operation generations own stale-event checks.
+    pub waiting_operation: Option<OperationId>,
+}
+
+impl JobDriver {
+    pub fn new(toils: Vec<Toil>) -> Self {
+        Self {
+            toils,
+            cursor: 0,
+            waiting_operation: None,
+        }
+    }
+
+    pub fn current(&self) -> Option<&Toil> {
+        self.toils.get(self.cursor)
+    }
+
+    pub fn advance_stage(
+        storage: Option<(StationId, GridPos)>,
+        source: (StationId, GridPos),
+        target: (StationId, GridPos),
+    ) -> Self {
+        let mut toils = Vec::new();
+        if let Some((storage_id, goal)) = storage {
+            toils.push(Toil::Move {
+                goal,
+                purpose: MovePurpose::Storage {
+                    station_id: storage_id.clone(),
+                },
+            });
+            toils.push(Toil::IssueMaterials { storage_id });
+        }
+        toils.extend([
+            Toil::Move {
+                goal: source.1,
+                purpose: MovePurpose::Sample {
+                    station_id: source.0.clone(),
+                },
+            },
+            Toil::PickUpSample {
+                source_station_id: source.0,
+            },
+            Toil::Move {
+                goal: target.1,
+                purpose: MovePurpose::Stage,
+            },
+            Toil::WaitForStation {
+                station_id: target.0,
+                work: StationWork::Setup,
+            },
+            Toil::ManualStage,
+        ]);
+        Self::new(toils)
+    }
+
+    pub fn clean(dock: (StationId, GridPos), station: (StationId, GridPos)) -> Self {
+        Self::new(vec![
+            Toil::Move {
+                goal: dock.1,
+                purpose: MovePurpose::ToolCheckout {
+                    dock_id: dock.0.clone(),
+                },
+            },
+            Toil::TakeTool {
+                dock_id: dock.0.clone(),
+            },
+            Toil::Move {
+                goal: station.1,
+                purpose: MovePurpose::Cleaning,
+            },
+            Toil::WaitForStation {
+                station_id: station.0,
+                work: StationWork::Cleaning,
+            },
+            Toil::CleanStation,
+            Toil::Move {
+                goal: dock.1,
+                purpose: MovePurpose::ToolReturn {
+                    dock_id: dock.0.clone(),
+                },
+            },
+            Toil::ReturnTool { dock_id: dock.0 },
+        ])
+    }
+
+    pub fn personal(
+        activity: PersonalActivityKind,
+        station_id: Option<StationId>,
+        goal: GridPos,
+        exit: Option<(StationId, GridPos)>,
+    ) -> Self {
+        let mut toils = vec![
+            Toil::Move {
+                goal,
+                purpose: MovePurpose::Personal {
+                    station_id: station_id.clone(),
+                },
+            },
+            Toil::UseFacility {
+                station_id,
+                activity,
+            },
+        ];
+        if let Some((gate_id, goal)) = exit {
+            toils.push(Toil::Move {
+                goal,
+                purpose: MovePurpose::Exit {
+                    gate_id: gate_id.clone(),
+                },
+            });
+            toils.push(Toil::ExitCampus { gate_id });
+        }
+        Self::new(toils)
+    }
+
+    fn last_goal(&self) -> GridPos {
+        self.toils[..self.cursor.min(self.toils.len())]
+            .iter()
+            .rev()
+            .find_map(|t| {
+                if let Toil::Move { goal, .. } = t {
+                    Some(*goal)
+                } else {
+                    None
+                }
+            })
+            .unwrap_or(GridPos::new(0, 0))
+    }
+
+    pub fn step(&self) -> AssignmentStep {
+        match self.current() {
+            None => AssignmentStep::Finished,
+            Some(Toil::Move { goal, purpose }) => match purpose {
+                MovePurpose::Storage { station_id } => AssignmentStep::WalkToStorageForMaterials {
+                    storage_id: station_id.clone(),
+                    goal: *goal,
+                },
+                MovePurpose::Sample { station_id } => AssignmentStep::WalkToSampleSource {
+                    source_station_id: station_id.clone(),
+                    goal: *goal,
+                },
+                MovePurpose::Stage => AssignmentStep::WalkToTargetStation { goal: *goal },
+                MovePurpose::ToolCheckout { dock_id } => {
+                    AssignmentStep::WalkToToolDockForCheckout {
+                        dock_id: dock_id.clone(),
+                        goal: *goal,
+                    }
+                }
+                MovePurpose::Cleaning => AssignmentStep::WalkToDirtyStation { goal: *goal },
+                MovePurpose::ToolReturn { dock_id } => AssignmentStep::WalkToToolDockForReturn {
+                    dock_id: dock_id.clone(),
+                    goal: *goal,
+                },
+                MovePurpose::Personal { station_id } => AssignmentStep::WalkToPersonalFacility {
+                    station_id: station_id.clone(),
+                    goal: *goal,
+                },
+                MovePurpose::Exit { gate_id } => AssignmentStep::WalkToGateToExit {
+                    gate_id: gate_id.clone(),
+                    goal: *goal,
+                },
+            },
+            Some(Toil::WaitForStation { station_id, work }) => match work {
+                StationWork::Setup => AssignmentStep::WaitStationRepairForSetup {
+                    station_id: station_id.clone(),
+                },
+                StationWork::Cleaning => AssignmentStep::WaitStationRepairForClean {
+                    station_id: station_id.clone(),
+                },
+            },
+            Some(Toil::ManualStage) => self.waiting_operation.map_or(
+                AssignmentStep::WalkToTargetStation {
+                    goal: self.last_goal(),
+                },
+                |operation_id| AssignmentStep::PerformingManualStage { operation_id },
+            ),
+            Some(Toil::CleanStation) => self.waiting_operation.map_or(
+                AssignmentStep::WalkToDirtyStation {
+                    goal: self.last_goal(),
+                },
+                |operation_id| AssignmentStep::PerformingClean { operation_id },
+            ),
+            Some(Toil::UseFacility {
+                station_id,
+                activity,
+            }) => self.waiting_operation.map_or(
+                AssignmentStep::WalkToPersonalFacility {
+                    station_id: station_id.clone(),
+                    goal: self.last_goal(),
+                },
+                |operation_id| AssignmentStep::PerformingPersonal {
+                    operation_id,
+                    station_id: station_id.clone(),
+                    activity: *activity,
+                },
+            ),
+            Some(Toil::IssueMaterials { storage_id }) => {
+                AssignmentStep::WalkToStorageForMaterials {
+                    storage_id: storage_id.clone(),
+                    goal: self.last_goal(),
+                }
+            }
+            Some(Toil::PickUpSample { source_station_id }) => AssignmentStep::WalkToSampleSource {
+                source_station_id: source_station_id.clone(),
+                goal: self.last_goal(),
+            },
+            Some(Toil::TakeTool { dock_id }) => AssignmentStep::WalkToToolDockForCheckout {
+                dock_id: dock_id.clone(),
+                goal: self.last_goal(),
+            },
+            Some(Toil::ReturnTool { dock_id }) => AssignmentStep::WalkToToolDockForReturn {
+                dock_id: dock_id.clone(),
+                goal: self.last_goal(),
+            },
+            Some(Toil::ExitCampus { gate_id }) => AssignmentStep::WalkToGateToExit {
+                gate_id: gate_id.clone(),
+                goal: self.last_goal(),
+            },
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Assignment {
     pub id: AssignmentId,
     pub work_request_id: WorkRequestId,
     pub worker_id: WorkerId,
     pub kind: WorkRequestKind,
-    pub step: AssignmentStep,
+    /// The persisted program and cursor are the sole execution state.
+    pub driver: JobDriver,
     pub started_at_ms: SimTime,
     /// Reservation tokens owned directly by this Assignment.
     pub worker_token: ReservationTokenId,
@@ -201,8 +507,16 @@ pub struct Assignment {
     pub material_tokens: BTreeMap<MaterialId, (ReservationTokenId, u64)>,
     pub station_token: Option<ReservationTokenId>,
     pub tool_token: Option<ReservationTokenId>,
+    /// Facility capacity is reserved during both travel and use.
+    pub facility_token: Option<ReservationTokenId>,
     /// Consumables already picked from storage and carried by worker (`issued_unconsumed`).
     pub carried_materials: BTreeMap<MaterialId, u64>,
+}
+
+impl Assignment {
+    pub fn step(&self) -> AssignmentStep {
+        self.driver.step()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

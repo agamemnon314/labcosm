@@ -137,8 +137,49 @@ try {
   assert.throws(() => client.importSnapshotJson("{not-valid-snapshot"));
   assert.equal(client.stateHash(), hashBeforeBadImport);
 
+  // Step 5: exercise the actual compiled client queue/interrupt/snapshot API.
+  const queued = JSON.parse(fs.readFileSync(path.join(distDir, "scenarios", "single_order.json"), "utf8"));
+  queued.work_selection_mode = "managed";
+  queued.materials[0].initial_stock = 0;
+  queued.initial_orders.push({ ...queued.initial_orders[0], order_code: "e2e-queued-order" });
+  client.loadScenario(JSON.stringify(queued));
+  for (const orderId of ["ord-1", "ord-2"]) {
+    assert.equal(client.applyCommand({
+      kind: "enqueue_task", worker_id: "w-1",
+      task_id: { kind: "advance_order", order_id: orderId, stage_index: 0 },
+      target_station_id: "prep-1"
+    }).accepted, true);
+  }
+  assert.equal(client.view.work_queues["w-1"].length, 2);
+  assert.equal(client.view.reservations.length, 0);
+  const queueSnapshot = client.saveSnapshot("queued-work");
+  const parsedQueueSnapshot = JSON.parse(queueSnapshot.snapshot_json);
+  assert.equal(parsedQueueSnapshot.schema_version, "pd-world-snapshot-v2");
+  assert.equal(parsedQueueSnapshot.engine_semantics_version, "0.3.0");
+  const incompatible = { ...parsedQueueSnapshot, schema_version: "pd-world-snapshot-v1", engine_semantics_version: "0.2.0" };
+  assert.throws(() => client.importSnapshotJson(JSON.stringify(incompatible)));
+  assert.equal(client.stateHash(), queueSnapshot.state_hash);
+  client.importSnapshotJson(queueSnapshot.snapshot_json);
+  assert.equal(client.view.work_queues["w-1"].length, 2);
+  assert.equal(client.applyCommand({
+    kind: "restock_material", material_id: "prep_kit", quantity: 2
+  }).accepted, true);
+  const interrupt = client.applyCommand({ kind: "interrupt_worker_job", worker_id: "w-1" });
+  assert.equal(interrupt.accepted, true);
+  assert.equal(interrupt.reason_code, "DEFERRED");
+  assert.equal(client.view.pending_job_interruptions["w-1"], "interrupt_forced");
+  assert.notEqual(client.view.workers[0].carried_sample, null);
+  assert.equal(client.applyCommand({ kind: "clear_worker_directive", worker_id: "w-1" }).accepted, true);
+  assert.notEqual(client.view.workers[0].assignment_id, null, "clearing pending work must preserve the current physical job");
+  assert.equal(client.applyCommand({ kind: "set_work_selection_mode", mode: "autonomous" }).accepted, true);
+  client.advanceTo(160_000);
+  assert.equal(client.view.summary.completed_orders, 2);
+  assert.equal(client.view.summary.lab_settled_and_clean, true);
+  assert.equal(client.view.reservations.length, 0);
+  assert.deepEqual(client.view.pending_job_interruptions, {});
+
   client.dispose();
-  console.log("[test:e2e] Static bundle MIME/offline check and 4-step WASM E2E walkthrough PASSED.");
+  console.log("[test:e2e] Static bundle HTTP/MIME/offline checks and 5 compiled-client WASM workflows PASSED (no graphical browser run).");
 } finally {
   server.close();
 }

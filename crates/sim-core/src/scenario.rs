@@ -2,10 +2,12 @@ use crate::dispatch::WorkSelectionMode;
 use crate::hash::{StateHash, sha256_hex};
 use crate::ids::{MaterialId, RecipeId, StationId, ToolId, WorkerId};
 use crate::jobs::OrderPriority;
+use crate::needs::{ActivityTuning, NeedsTuning};
 use crate::policy::{
     ScenarioDiagnostic, ScenarioValidationReport, ScheduledIncidentDef, StandingPolicySet,
 };
 use crate::spatial::{GridMap, GridPos, MapDef, Orientation};
+use crate::think_tree::DecisionTuning;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -311,6 +313,14 @@ pub struct InitialOrderDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Scenario {
+    #[serde(default)]
+    pub room_tuning: crate::rooms::RoomTuning,
+    #[serde(default)]
+    pub needs_tuning: NeedsTuning,
+    #[serde(default)]
+    pub activity_tuning: ActivityTuning,
+    #[serde(default)]
+    pub decision_tuning: DecisionTuning,
     pub schema_version: String,
     pub scenario_id: String,
     pub name_zh: String,
@@ -375,6 +385,15 @@ impl Scenario {
             return Err(ScenarioError::new("scenario_id cannot be empty"));
         }
 
+        self.room_tuning.validate().map_err(ScenarioError::new)?;
+        self.needs_tuning.validate().map_err(ScenarioError::new)?;
+        self.activity_tuning
+            .validate()
+            .map_err(ScenarioError::new)?;
+        self.decision_tuning
+            .validate()
+            .map_err(ScenarioError::new)?;
+
         let mut footprints = Vec::new();
         let mut occupied_footprints = BTreeSet::new();
         let mut station_map: BTreeMap<&StationId, &StationDef> = BTreeMap::new();
@@ -401,6 +420,18 @@ impl Scenario {
                 }
                 footprints.push(pos);
             }
+            if st.kind.is_facility()
+                && st
+                    .facility_capacity
+                    .or_else(|| st.kind.default_facility_capacity())
+                    .unwrap_or(0)
+                    == 0
+            {
+                return Err(ScenarioError::new(format!(
+                    "facility {} must have positive capacity",
+                    st.id
+                )));
+            }
             if st.kind.is_processing() && st.clean_ms == 0 {
                 return Err(ScenarioError::new(format!(
                     "processing station {} must have clean_ms > 0",
@@ -415,6 +446,12 @@ impl Scenario {
                         st.id
                     )));
                 }
+            }
+            if st.clean_ms > crate::time::MAX_SAFE_SIM_TIME_MS {
+                return Err(ScenarioError::new(format!(
+                    "station {} cleaning duration exceeds safe simulation time",
+                    st.id
+                )));
             }
             if !st.kind.is_processing() && st.initial_availability != StationAvailability::Active {
                 return Err(ScenarioError::new(format!(
@@ -508,9 +545,9 @@ impl Scenario {
             if !worker_ids.insert(&w.id) {
                 return Err(ScenarioError::new(format!("duplicate worker id {}", w.id)));
             }
-            if w.walk_ms_per_tile == 0 {
+            if w.walk_ms_per_tile == 0 || w.walk_ms_per_tile > crate::time::MAX_SAFE_SIM_TIME_MS {
                 return Err(ScenarioError::new(format!(
-                    "worker {} walk_ms_per_tile must be > 0",
+                    "worker {} walk_ms_per_tile must be a positive safe duration",
                     w.id
                 )));
             }
@@ -552,9 +589,11 @@ impl Scenario {
             }
         }
         if let Some(dc) = &self.day_cycle {
-            if dc.ms_per_game_hour < 1_000 {
+            if dc.ms_per_game_hour < 1_000
+                || dc.ms_per_game_hour > crate::time::MAX_SAFE_SIM_TIME_MS
+            {
                 return Err(ScenarioError::new(
-                    "day_cycle.ms_per_game_hour must be >= 1000",
+                    "day_cycle.ms_per_game_hour must be in 1000..=MAX_SAFE_SIM_TIME_MS",
                 ));
             }
             if dc.start_hour >= 24 {
@@ -589,16 +628,34 @@ impl Scenario {
                         recipe.id, idx, stage.category, stage.station_kind
                     )));
                 }
-                if stage.manual_ms == 0 {
+                if stage.manual_ms == 0 || stage.manual_ms > crate::time::MAX_SAFE_SIM_TIME_MS {
                     return Err(ScenarioError::new(format!(
-                        "recipe {} stage {} manual_ms must be > 0",
+                        "recipe {} stage {} manual_ms must be a positive safe duration",
                         recipe.id, idx
                     )));
                 }
-                if let Some(auto_ms) = stage.auto_ms {
-                    if auto_ms == 0 {
+                if self
+                    .day_cycle
+                    .as_ref()
+                    .is_some_and(|d| d.apply_room_speed_effects)
+                {
+                    let slowest = self
+                        .room_tuning
+                        .dedicated_speed_permille
+                        .min(self.room_tuning.contaminated_speed_permille)
+                        .min(1000);
+                    let scaled = (u128::from(stage.manual_ms) * 1000).div_ceil(u128::from(slowest));
+                    if scaled > u128::from(crate::time::MAX_SAFE_SIM_TIME_MS) {
                         return Err(ScenarioError::new(format!(
-                            "recipe {} stage {} auto_ms must be > 0 when present",
+                            "recipe {} stage {} room-scaled duration exceeds safe simulation time",
+                            recipe.id, idx
+                        )));
+                    }
+                }
+                if let Some(auto_ms) = stage.auto_ms {
+                    if auto_ms == 0 || auto_ms > crate::time::MAX_SAFE_SIM_TIME_MS {
+                        return Err(ScenarioError::new(format!(
+                            "recipe {} stage {} auto_ms must be a positive safe duration when present",
                             recipe.id, idx
                         )));
                     }
@@ -780,6 +837,21 @@ impl Scenario {
                     );
                 }
                 footprints.push(pos);
+            }
+            if st.kind.is_facility()
+                && st
+                    .facility_capacity
+                    .or_else(|| st.kind.default_facility_capacity())
+                    .unwrap_or(0)
+                    == 0
+            {
+                add(
+                    "FACILITY_CAPACITY_ZERO",
+                    format!("设施 {} 容量必须大于0", st.id),
+                    "配置正整数容量。",
+                    Some(st.id.to_string()),
+                    Some(st.entry_pos),
+                );
             }
             if st.kind.is_processing() && st.clean_ms == 0 {
                 add(

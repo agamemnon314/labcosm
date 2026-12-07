@@ -1,5 +1,7 @@
 # ADR-0003：任务发现、人员自治与管理指派的边界
 
+> 历史决策：本 ADR 描述引擎 0.2 的自治重构。单项指派、Greedy 需求特例、基于 WorkRequest 计数的清洁周期及旧 hash 兼容已被 [ADR-0004](0004-pawn-runtime-foundation.md) 取代。现行接口见 [工作方式与任务指派](../spec/worker-autonomy.md)。
+
 - 状态：已实现，验证结果见[验收记录](../verification.md)
 - 日期：2026-12-07
 - 关联：[ADR-0001](0001-architecture-and-determinism.md)、[命令与重放语义](../spec/time-and-command-semantics.md)

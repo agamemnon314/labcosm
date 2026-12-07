@@ -1,5 +1,7 @@
 # 时间、命令、事件队列与重放语义规范（M0 冻结版）
 
+当前实现采用引擎语义 `0.3.0`、快照 `pd-world-snapshot-v2`。本文保留基础事件/命令约定；人员运行结构与兼容变更见 [ADR-0004](../adr/0004-pawn-runtime-foundation.md)。旧语义日志必须由对应旧引擎执行，不应只修改版本字段复用。
+
 本文档冻结 `sim-core` 必须严格遵守的时间推进、全序事件、外部命令边界、故障失效及快照恢复契约。
 
 ## 1. 模拟时间 (`SimTime`)
@@ -52,7 +54,7 @@
 ```json
 {
   "schema_version": "pd-world-command-log-v1",
-  "engine_semantics_version": "0.2.0",
+  "engine_semantics_version": "0.3.0",
   "origin": { "kind": "scenario", "scenario_hash": "..." },
   "records": [
     {
@@ -68,7 +70,7 @@
 ```
 
 重放严格按 `(sim_time_ms, command_sequence)` 升序逐条执行：
-1. 校验起点匹配（`scenario_hash` 或 `origin_snapshot_hash` + `origin_time_ms` + `start_command_seq`）且 `sim_time_ms >= world.now()`；
+1. 校验引擎语义版本与日志格式，再校验起点匹配（`scenario_hash` 或 `origin_snapshot_hash` + `origin_time_ms` + `start_command_seq`）且 `sim_time_ms >= world.now()`；
 2. `world.advance_to(rec.sim_time_ms)`；
 3. `let outcome = world.apply_command_now(rec.command)`；
 4. 核对 `outcome.accepted == rec.accepted` 与 `outcome.reason_code == rec.reason_code`，不一致则返回 `ReplayError`；
