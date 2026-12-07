@@ -1,0 +1,108 @@
+use crate::ids::{JobDefId, JobId, StationId};
+use crate::time::SimTick;
+use serde::{Deserialize, Serialize};
+
+/// Canonical JobDef ID for S1 manual station inspection.
+pub const JOB_DEF_MANUAL_CHECK: &str = "ManualStationCheck";
+
+/// Completion / termination reason (mirrors `Verse.AI.JobCondition`).
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum JobCondition {
+    Succeeded,
+}
+
+/// Completion trigger for a [`Toil`] (mirrors `Verse.AI.ToilCompleteMode`).
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ToilCompleteMode {
+    Delay,
+}
+
+/// One atomic action step inside a [`JobDriver`] (mirrors `Verse.AI.Toil`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Toil {
+    pub debug_name: String,
+    pub complete_mode: ToilCompleteMode,
+    pub default_duration: u64,
+    pub target_station: StationId,
+}
+
+/// Concrete work instance assigned to a worker (mirrors `Verse.AI.Job`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Job {
+    pub id: JobId,
+    pub def_id: JobDefId,
+    pub target_station: StationId,
+    pub duration_ticks: u64,
+    pub start_tick: SimTick,
+}
+
+/// Stateful per-job execution cursor (mirrors `Verse.AI.JobDriver`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JobDriver {
+    pub job_id: JobId,
+    pub toils: Vec<Toil>,
+    pub cur_toil_index: Option<usize>,
+    pub ticks_left_this_toil: u64,
+    pub ticks_spent_this_toil: u64,
+    pub start_tick: SimTick,
+    pub ended: bool,
+}
+
+impl JobDriver {
+    /// Initializes a driver with its toil list and primes the first toil (mirrors `SetupToils` + `ReadyForNextToil`).
+    #[must_use]
+    pub fn start(job: &Job, toils: Vec<Toil>) -> Self {
+        let first_duration = toils.first().map_or(0, |t| t.default_duration);
+        let cur_toil_index = if toils.is_empty() { None } else { Some(0) };
+        Self {
+            job_id: job.id,
+            toils,
+            cur_toil_index,
+            ticks_left_this_toil: first_duration,
+            ticks_spent_this_toil: 0,
+            start_tick: job.start_tick,
+            ended: false,
+        }
+    }
+
+    #[must_use]
+    pub fn cur_toil(&self) -> Option<&Toil> {
+        self.cur_toil_index.and_then(|idx| self.toils.get(idx))
+    }
+
+    /// Executes one fixed `DriverTick`, decrementing `ticks_left_this_toil` before checking `<= 0`.
+    /// Returns `Some(JobCondition::Succeeded)` once all toils have finished.
+    pub fn driver_tick(&mut self) -> Option<JobCondition> {
+        if self.ended {
+            return None;
+        }
+        let Some(idx) = self.cur_toil_index else {
+            return Some(JobCondition::Succeeded);
+        };
+        let Some(toil) = self.toils.get(idx) else {
+            return Some(JobCondition::Succeeded);
+        };
+
+        self.ticks_left_this_toil = self.ticks_left_this_toil.saturating_sub(1);
+        self.ticks_spent_this_toil = self.ticks_spent_this_toil.saturating_add(1);
+
+        match toil.complete_mode {
+            ToilCompleteMode::Delay => {
+                if self.ticks_left_this_toil == 0 {
+                    let next_idx = idx + 1;
+                    if next_idx < self.toils.len() {
+                        self.cur_toil_index = Some(next_idx);
+                        self.ticks_left_this_toil = self.toils[next_idx].default_duration;
+                        self.ticks_spent_this_toil = 0;
+                        None
+                    } else {
+                        self.cur_toil_index = None;
+                        Some(JobCondition::Succeeded)
+                    }
+                } else {
+                    None
+                }
+            }
+        }
+    }
+}

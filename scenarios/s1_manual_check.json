@@ -1,0 +1,21 @@
+{
+  "schema_version": "pd-world-s1-scenario-v1",
+  "id": "s1_manual_check",
+  "title": "S1：单人人工设备检查（8×6 微世界）",
+  "room": {
+    "width": 8,
+    "height": 6
+  },
+  "worker": {
+    "id": 1,
+    "name": "研究员陈澄",
+    "pos": { "x": 4, "y": 3 }
+  },
+  "station": {
+    "id": 1,
+    "name": "设备检查台-01",
+    "footprint_pos": { "x": 4, "y": 2 },
+    "interaction_pos": { "x": 4, "y": 3 },
+    "default_check_duration_ticks": 5
+  }
+}

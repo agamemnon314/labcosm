@@ -2,35 +2,19 @@
 
 ## 开始开发
 
-- [开发指南](development.md)：工具链、构建、CLI、Agent 会话、测试及协作。
-- [当前进度与范围](status.md)：已实现能力及后续边界。
-- [已知限制](known-limitations.md)：尚未实现的模拟机制与平台限制。
+- [开发指南](development.md)：工具链、桌面/WebGL2 构建、CLI、跨端与研究 Harness 命令。
+- [当前进度与范围](status.md)：当前阶段（S1）已实现能力与未进入阶段的明确边界。
+- [阶段设计卡：S1](stages/S1-single-manual-work.md)：单人设备旁 5-tick 人工检查的 E1 源码证据、最小真结构设计与手算验收。
 
-## 长期研究知识库
+## 长期研究知识库（Reference Research Harness）
 
-- [机制与算法研究索引](research/README.md)：按主题查阅 RimWorld、游戏 AI 算法、Mod 与验证工具。
-- [研究工作流](research/workflow.md)：证据层级、研究笔记、实现和验收要求。
-
-## 架构与规格
-
-- [ADR-0001：确定性内核与跨平台契约](adr/0001-architecture-and-determinism.md)（原始 v0.2 决策；客户端架构已演进）
-- [ADR-0002：统一 Rust 客户端](adr/0002-unified-client.md)
-- [ADR-0004：人员决策与任务运行基础](adr/0004-pawn-runtime-foundation.md)（当前引擎 0.3）
-- [ADR-0003：任务发现、人员自治与管理指派](adr/0003-worker-autonomy-and-dispatch.md)（历史决策，已部分取代）
-- [工作方式与任务指派](spec/worker-autonomy.md)：游戏操作、场景设置与 Agent 命令。
-- [时间、命令、事件队列与重放语义](spec/time-and-command-semantics.md)（M0 基线）
-- [PD 业务范围、生命周期与验收规格](spec/scope-and-scenarios.md)（M0 基线）
-- [RimWorld 机制映射](research/rimworld-architecture-mapping.md)
-- [源码审计、方法证据与适配](research/rimworld-source-audit.md)
-- [调研来源台账](research/source-register.md)
-- [固定参考源码与指纹](../research/rimworld-source.lock.json)
+- [机制与算法研究索引](research/README.md)：证据层级与研究入口。
+- [五步研究驱动开发流程](research/workflow.md)：最小问题 → ILSpy/`rw_harness.py` 真源码研究 → 原版实机实验 → 最小真结构设计 → 实现与停步验收。
+- [调研来源登记](research/source-register.md)：本地 `RimWorld 1.7.5028 rev893` 全量基准与历史 1.0 对照基线。
+- [1.7.5028 本地源码指纹锁](../research/rimworld-1.7.5028.lock.json)：各阶段实际审阅文件的 SHA-256 与字节验证锁。
 - [第三方依赖说明](../THIRD_PARTY.md)
 
-## 验证
+## 验证与历史归档
 
-- [验收矩阵与测试记录](verification.md)：T01–T27，以及决策、队列、任务生命周期、需求积分、事件代次与跨端一致性测试。
-- [性能基准](benchmarks.md)：v0.2 历史性能数据，不代表当前版本重新实测结果。
-
-## 历史资料
-
-[初始工程计划与 Codex 执行记录](archive/README.md)仅供追溯早期决策，不作为现行开发指令。
+- [验收矩阵与实测记录](verification.md)：S1 手算/反例、桌面 OpenGL 冒烟与浏览器 WebGL2 实测结果。
+- [历史工程归档](archive/README.md)：`legacy-v0.4` 标签（`ed6a30a`）之前的历史 ADR、规格与早期计划文档（仅追溯用）。

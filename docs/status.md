@@ -1,33 +1,30 @@
 # 当前进度与范围
 
-本次更新：2026-12-07，对照固定版本 RimWorld 源码重构人员决策与执行基础。当前引擎语义版本为 **0.3.0**，快照格式为 **`pd-world-snapshot-v2`**，命令日志格式仍为 **`pd-world-command-log-v1`**。文档中的 v0.3 / v0.4 是历史功能里程碑，不代表当前引擎语义版本。
+- 本次更新：2026-12-07
+- 重建基线：已在历史提交 `ed6a30a584cae9122838b302d582bd2acc7258a1` 创建归档标签 **`legacy-v0.4`**，主干从零按 `S0 + S1 → S10` 渐进重搓。
+- 当前活跃阶段：**S1（一个人在设备旁完成一次固定时长人工检查）**，详见 [S1 阶段规格](stages/S1-single-manual-work.md)。
 
-## 已实现
+## 已完成（S0 + S1）
 
-- 确定性离散事件内核：工单、人员、设备、样品、物料、资源预约、清洁及故障恢复。
-- 同版本快照保存/恢复、命令日志重放、分支比较和 native/WASM 状态一致性；旧引擎日志与旧快照明确拒绝，四份命令夹具已按新机制重新生成。
-- 可组合的条件、顺序与动态优先决策节点；提供器按人员分工扫描真实任务，候选失败后继续尝试。中央匹配作为可选策略，任务看板由世界事实只读派生。
-- 可序列化 JobDriver/Toil、统一终结与安全中断、预约所有权转交及运行时不变量；移动与操作完成事件校验身份、代次和准确时刻，施工重排保留已经开始的物理移动段。
-- FIFO 待执行队列、替换/追加/清空指令、按人选工模式和延期中断；当前承诺与未领取管理意图分别处理，返岗请求保留已经获得的休息效果。默认游戏入口为自治研发园区；操作见[工作方式与任务指派](spec/worker-autonomy.md)。
-- 园区房间拓扑、跨天排班、需求区间积分、场景编辑和预定事件。需求、活动、决策与房间参数均为显式场景配置，房间速度默认中性 `1000/1000`；没有未经源码证实的低娱乐强制摸鱼规则。
-- 运营策略与导演模式隔离、常驻补料/备机/清洁策略、合法动作查询、评分卡及 AI 轨迹回放。
-- JSON Lines Agent 会话；重生成的演示在 `2280000 ms` 完成 8/8 订单，脏设备为 0，实验室完成安全收尾，`god_mode_tainted=false`。
-- 桌面与浏览器共用 sim-app Rust 客户端，另保留 sim-cli 与无界面 sim-wasm。
+1. **ILSpy + Reference Research Harness 基建**：
+   - 仓库外部署 `ILSpy GUI 11.2.0.10050` 与 `ilspycmd 9.1.0.7988`（`.NET 8`），离线全量反编译本地 `RimWorld 1.7.5028 rev893`（`9,256` 个 `.cs` 文件）；
+   - [rw_harness.py](../scripts/research/rw_harness.py) 索引全量 C# 类型/方法与 `14,084` 个 XML `Def`（支持 `ParentName` 继承展开），[verify-rimworld-1.7-local.py](../scripts/research/verify-rimworld-1.7-local.py) 校验证据锁 [rimworld-1.7.5028.lock.json](../research/rimworld-1.7.5028.lock.json)。
+2. **S0 清理**：归档旧 ADR/规格至 `docs/archive/legacy-v0.4/`，清空旧模拟器与旧 UI 代码，保留跨平台 Rust + `eframe` 桌面/WebGL2 骨架。
+3. **S1 核心内核（`crates/sim-core`）**：
+   - `SimTick` / `TickManager` 确定性整数时钟（先递增 `ticks_game` 再执行实体 Tick，暂停严格隔绝现实时间）；
+   - 对齐 `RimWorld 1.7` 的 `Job` / `JobDriver` / `Toil(Delay)` / 统一 `cleanup_current_job` 状态释放路径；
+   - 不可变拒绝语义（重复接单、未知 ID、非法时长 `0`、倒退推进均零副作用）、纯只读 `view()`。
+4. **多端同一套界面与无头对接（`sim-app` / `sim-cli` / `sim-wasm` / `web`）**：
+   - 原生 `pd-world.exe`（OpenGL）与浏览器 WebGL2 运行同一套 S1 `8×6` 微世界交互画布与检查器；
+   - CLI 与 WASM 跨端完全一致（含 `duration=7` 参数防写死测试与 `WasmLoadError` 显式报错）。
 
-源码参照固定为 **RimWorld 1.0** 的 `josh-m/RW-Decompile` 提交 `d5bbfd741a46452bbfbec3a38b11a122f766f057`，28 个文件的指纹可独立核验。已核对机制、PD 领域设计与未覆盖范围分别记录在[来源登记](research/source-register.md)、[源码核对记录](research/rimworld-source-audit.md)和[架构映射](research/rimworld-architecture-mapping.md)中；没有宣称完整移植或已经核对 1.7。
+## 尚未实现（严格留待后续阶段卡片）
 
-## 验证基线
-
-[验收记录](verification.md)记录当前 **112/112 Rust 测试通过**（core 105 + app 7）、**9/9 Web 测试通过**，以及 5 项 WorldClient WASM 工作流、HTTP/MIME/离线资源检查通过。release CLI、`sim-wasm` 与 `sim-app` WASM、TypeScript 检查和 Web 构建均通过；格式化及原生/WASM Clippy 均通过。T01–T27 在当前机制下继续验收，其中 T21 明确配置 `1050/850`，T23 验证合法休闲、过程恢复和返岗。
-
-旧 47 项测试、24 个旧场景检查点和 24 份旧快照兼容结果已归入历史，不能作为 0.3.0 的兼容承诺。本轮不保持旧 hash 或旧快照语义。Windows OpenGL 和浏览器 WebGL2 视觉走查也仅有 v0.4 历史记录，当前界面尚未做原生窗口或真实浏览器视觉验收。[性能基准](benchmarks.md)来自 v0.2，当前版本需另行测量。
-
-## 尚未实现或待决策
-
-- 工艺时长固定；没有真实生化动力学、随机实验结果或科学知识发现模型。
-- 参考源码不等于完整 RimWorld 行为；需求和房间参数未按真实人员数据标定，预定事件也不构成自适应 Storyteller。
-- 已有启发式 Agent 示例，但尚未建立 LLM/RL 策略评测平台。
-- 其余工程边界见[已知限制](known-limitations.md)。
-- 项目许可证待项目负责人决定。
-
-此文档描述基线能力，不承诺后续路线或发布日期。
+- **S2**：空间阻挡、操作位寻路（`Goto` `Toil`）与不可达处理
+- **S3**：待办任务集合（FIFO）与当前工作分离
+- **S4**：行走途中或检查途中取消及统一清理反例
+- **S5**：双人竞争与出发前 `ReservationManager` 预占及候选跳过
+- **S6**：人机时间线分离（对齐 `Building_WorkTableAutonomous` / `Bill_Autonomous`）
+- **S7**：中途快照保存、损坏档案事务拒绝与命令日志重放
+- **S8–S10**：物理实体 `Thing` / `ThingOwner` 转移、有限耗材守恒、双设备两道工序与阻塞传播
+- **后续积木**：`Filth` 清洁、增量 `Region/Room`、`ThinkTree` + 需求与排班、原版风检查器/蓝图、`ScenPart/Storyteller` 及 PD 实验室专业工艺/Agent 接口。

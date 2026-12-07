@@ -1,0 +1,254 @@
+{
+  "schema_version": 1,
+  "verified_on": "2026-12-07",
+  "purpose": "Cryptographic E1 evidence lock for local RimWorld 1.7.5028 rev893 files actually audited by PD World stages. No upstream DLLs, C#, or XML files are copied into git.",
+  "game_version": "1.7.5028 rev893",
+  "assemblies": [
+    {
+      "relative_path": "Assembly-CSharp.dll",
+      "bytes": 15654400,
+      "sha256": "2c7329071431f108378cc1d2c2b0d2a3dcebd5d3053d7bd4f60684fd00966919",
+      "git_blob_sha1": "0461fd334458547a8a7552ec65a0564770279311"
+    }
+  ],
+  "decompiler": {
+    "tool": "ilspycmd",
+    "version": "9.1.0.7988",
+    "gui_tool": "ILSpy",
+    "gui_version": "11.2.0.10050",
+    "runtime": "Microsoft.NETCore.App 8.0.21"
+  },
+  "audited_decompiled_files": [
+    {
+      "path": "Verse.AI/Job.cs",
+      "stages": [
+        "S1"
+      ],
+      "symbols_reviewed": [
+        "Job",
+        "Job.MakeDriver"
+      ],
+      "bytes": 23101,
+      "lines": 768,
+      "sha256": "482069c606e107ada1923c85eb0df70642f7de7f547900218160ad216b859086",
+      "git_blob_sha1": "f76aee127e7a22600b293025f0a38606b1c63b9d"
+    },
+    {
+      "path": "Verse.AI/JobCondition.cs",
+      "stages": [
+        "S1"
+      ],
+      "symbols_reviewed": [
+        "JobCondition"
+      ],
+      "bytes": 275,
+      "lines": 17,
+      "sha256": "82b463ea1a421f5a50b328eb4e896c944065a135eceabeee25bbbcd9183ed042",
+      "git_blob_sha1": "1299bf9e5820de7558d3c016e2ce2112381a3ddc"
+    },
+    {
+      "path": "Verse.AI/JobDriver.cs",
+      "stages": [
+        "S1"
+      ],
+      "symbols_reviewed": [
+        "JobDriver.Cleanup",
+        "JobDriver.DriverTick",
+        "JobDriver.DriverTickInterval",
+        "JobDriver.EndJobWith",
+        "JobDriver.ReadyForNextToil",
+        "JobDriver.SetupToils",
+        "JobDriver.TryActuallyStartNextToil"
+      ],
+      "bytes": 15405,
+      "lines": 699,
+      "sha256": "ef859011ed623be3a4a04844d89ee094b41b161f9f9d44fef1edb20d62fe1a35",
+      "git_blob_sha1": "230b12eafcd555daebb06b1c530548c4c73e8786"
+    },
+    {
+      "path": "Verse.AI/Pawn_JobTracker.cs",
+      "stages": [
+        "S1"
+      ],
+      "symbols_reviewed": [
+        "Pawn_JobTracker.CleanupCurrentJob",
+        "Pawn_JobTracker.ClearDriver",
+        "Pawn_JobTracker.EndCurrentJob",
+        "Pawn_JobTracker.JobTrackerTick",
+        "Pawn_JobTracker.JobTrackerTickInterval",
+        "Pawn_JobTracker.StartJob"
+      ],
+      "bytes": 32032,
+      "lines": 1076,
+      "sha256": "44168aa031a7f9802c334c129ef38abb59db47800989cd463b90c8ba5f9ce267",
+      "git_blob_sha1": "92c0050bb98ed1a2feb869cb76b5935dd3044f1a"
+    },
+    {
+      "path": "Verse.AI/Toil.cs",
+      "stages": [
+        "S1"
+      ],
+      "symbols_reviewed": [
+        "Toil",
+        "Toil.Cleanup"
+      ],
+      "bytes": 2952,
+      "lines": 136,
+      "sha256": "9aec6af1cbae59e6eba44da8a4a641caf6388290853f1c74468f4f96808578f4",
+      "git_blob_sha1": "e8de57cf60782b2b4dadcf51f23457e51fdc0491"
+    },
+    {
+      "path": "Verse.AI/ToilCompleteMode.cs",
+      "stages": [
+        "S1"
+      ],
+      "symbols_reviewed": [
+        "ToilCompleteMode"
+      ],
+      "bytes": 140,
+      "lines": 11,
+      "sha256": "c6c5da062063ca23f73a3707d113de47a6bc906faaac8bd032e4783ce9444b0e",
+      "git_blob_sha1": "533138de7371403a679cb16ee5a94246f2ecf5e0"
+    },
+    {
+      "path": "Verse.AI/Toils_General.cs",
+      "stages": [
+        "S1"
+      ],
+      "symbols_reviewed": [
+        "Toils_General.Wait"
+      ],
+      "bytes": 4681,
+      "lines": 163,
+      "sha256": "893458f67d99b9c0905ddd25fdecf2e036b4b155116d577acf206a6a54002138",
+      "git_blob_sha1": "7b16a5fcb771d89947e4d939675fe989fc4c394c"
+    },
+    {
+      "path": "Verse/JobMaker.cs",
+      "stages": [
+        "S1"
+      ],
+      "symbols_reviewed": [
+        "JobMaker.MakeJob",
+        "JobMaker.ReturnToPool"
+      ],
+      "bytes": 1838,
+      "lines": 83,
+      "sha256": "5361d17d702ac99c113295a44ea27ef6ec87fa9b324745a18f2cf0f847d25a51",
+      "git_blob_sha1": "a2c07f430434d220892a8a16be6800b8685fec1a"
+    },
+    {
+      "path": "Verse/Pawn.cs",
+      "stages": [
+        "S1"
+      ],
+      "symbols_reviewed": [
+        "Pawn.ClearReservationsForJob",
+        "Pawn.Tick",
+        "Pawn.TickInterval"
+      ],
+      "bytes": 126761,
+      "lines": 4758,
+      "sha256": "4e6d45b56fdbf62da0a34e896db194acb54073e5066e0d191215fa6dba1e2665",
+      "git_blob_sha1": "b9c555aa5d9a6eea97da629aec3f07da01083bce"
+    },
+    {
+      "path": "Verse/Thing.cs",
+      "stages": [
+        "S1"
+      ],
+      "symbols_reviewed": [
+        "Thing.DoTick"
+      ],
+      "bytes": 57586,
+      "lines": 2235,
+      "sha256": "f1ef21de415fed5cb2c728e89b9ce4f468747de36a3139c42abe2cb2ba66c3d9",
+      "git_blob_sha1": "65ca42b95b692a61a16d4e6828b0feba55906586"
+    },
+    {
+      "path": "Verse/TickList.cs",
+      "stages": [
+        "S1"
+      ],
+      "symbols_reviewed": [
+        "TickList.Tick"
+      ],
+      "bytes": 2755,
+      "lines": 127,
+      "sha256": "6e23ceb38e52eb9b152e98fa28eadb0744169194cee1299bab8574679120953a",
+      "git_blob_sha1": "18095c02ab9e16c773681b2fcae222f4c39fba99"
+    },
+    {
+      "path": "Verse/TickManager.cs",
+      "stages": [
+        "S1"
+      ],
+      "symbols_reviewed": [
+        "TickManager.DoSingleTick",
+        "TickManager.TickManagerUpdate",
+        "TickManager.TicksGame"
+      ],
+      "bytes": 10910,
+      "lines": 527,
+      "sha256": "2ef5c0e7c3b994d1f261ed665734f52ee44cd42d299b9f02dd1057d66237439f",
+      "git_blob_sha1": "eb0c35414bb697b5836f2a7355668f912ccb41b3"
+    },
+    {
+      "path": "Verse/ToilMaker.cs",
+      "stages": [
+        "S1"
+      ],
+      "symbols_reviewed": [
+        "ToilMaker.MakeToil",
+        "ToilMaker.ReturnToPool"
+      ],
+      "bytes": 777,
+      "lines": 35,
+      "sha256": "35fd7b16aa832b603d76e82dedd8a7635c667c741a41de380c8e13fc84c33f5a",
+      "git_blob_sha1": "65e3882f04ccbe01ff609d9f040332a0fc0bd009"
+    }
+  ],
+  "audited_official_source_files": [
+    {
+      "path": "Source/Verse/Defs/DefTypes/JobDef.cs",
+      "stages": [
+        "S1"
+      ],
+      "symbols_reviewed": [
+        "JobDef"
+      ],
+      "bytes": 2610,
+      "lines": 78,
+      "sha256": "238b420fa010d80bdd8a370b9e7c80267145a318f68ee027e04c944228ef9f5e",
+      "git_blob_sha1": "b4e299e1c86fb1ecd6c8da1dc0d8b706ee9eadd7"
+    }
+  ],
+  "audited_xml_defs": [
+    {
+      "path": "Data/Core/Defs/JobDefs/Jobs_Misc.xml",
+      "stages": [
+        "S1"
+      ],
+      "symbols_reviewed": [
+        "JobDef:Wait"
+      ],
+      "bytes": 24803,
+      "lines": 727,
+      "sha256": "537728d9066def61890253439953631e86afb7f2d5f08501a2a70172bcf5d714",
+      "git_blob_sha1": "03aa2b80694acf502627540010058199d24ed2c1"
+    },
+    {
+      "path": "Data/Core/Defs/JobDefs/Jobs_Work.xml",
+      "stages": [
+        "S1"
+      ],
+      "symbols_reviewed": [
+        "JobDef:DoBill"
+      ],
+      "bytes": 20080,
+      "lines": 576,
+      "sha256": "0c2cc583de4ad306681c1dcd65763539461adedf33a5360fe716a36deddef2a1",
+      "git_blob_sha1": "f96539cf8e208d62159624ecedb4902d8bc72cd0"
+    }
+  ]
+}

@@ -1,62 +1,42 @@
-use crate::assets::{AGENT_DEMO_LOG_JSON, builtin_json, next_orientation};
-use crate::blueprint::{BlueprintAction, BlueprintEditorState};
-use crate::canvas::{BlueprintTool, LabCanvas, SelectedEntity};
-use crate::hud::{HudAction, HudState, SavedSnapshotEntry};
-use crate::platform::{ImportKind, poll_opened_json, save_json_dialog, trigger_open_json_dialog};
-use crate::replay::AgentReplayController;
-use crate::theme;
-use crate::wizard::{SetupWizardState, WizardAction, WizardPage};
-use eframe::egui::{self, Color32, Key};
-use sim_core::agent::AuthorityLevel;
-use sim_core::commands::{Command, CommandLogFile, CommandLogOrigin, TileEdit};
-use sim_core::scenario::Scenario;
-use sim_core::snapshot::Snapshot;
-use sim_core::spatial::{GridPos, TileKind};
-use sim_core::world::World;
-#[cfg(not(target_arch = "wasm32"))]
-use std::path::{Path, PathBuf};
+use crate::platform::can_quit_app;
+use crate::theme::{
+    self, AMBER, AMBER_BRIGHT, AMBER_DARK_BG, DANGER_RED, DANGER_RED_BG, INFO_BLUE, OK_GREEN,
+    OK_GREEN_BG, SLATE_BG, SLATE_BORDER, SLATE_HEADER, SLATE_INPUT, SLATE_PANEL, TEXT_MUTED,
+    TEXT_PRIMARY, WARN_YELLOW, WARN_YELLOW_BG,
+};
+use eframe::egui::{self, Color32, Key, Pos2, Rect, Rounding, Stroke, Vec2};
+use sim_core::{
+    Command, CommandOutcome, ScenarioDef, SimTick, StationId, WorkerId, World, WorldView,
+};
 
 #[cfg(not(target_arch = "wasm32"))]
-struct SmokeCaptureRunner {
-    out_dir: PathBuf,
-    step: u8,
-    frames_in_step: u32,
-    pending_shot: bool,
-    captured: usize,
+use std::path::PathBuf;
+
+const S1_DEFAULT_SCENARIO_JSON: &str = include_str!("../../../scenarios/s1_manual_check.json");
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum SelectedTarget {
+    Worker,
+    Station,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-impl SmokeCaptureRunner {
-    fn new(out_dir: PathBuf) -> Self {
-        Self {
-            out_dir,
-            step: 0,
-            frames_in_step: 0,
-            pending_shot: false,
-            captured: 0,
-        }
-    }
+struct SmokeRunner {
+    out_dir: PathBuf,
+    frames: u32,
+    requested: bool,
+    saved: bool,
 }
 
 pub struct PdLabApp {
+    scenario: ScenarioDef,
     world: World,
-    scenario: Scenario,
-    current_scenario_id: String,
-    canvas: LabCanvas,
-    hud: HudState,
-    wizard: SetupWizardState,
-    blueprint: BlueprintEditorState,
-    replay: AgentReplayController,
-    selected: Option<SelectedEntity>,
-    snapshots: Vec<SavedSnapshotEntry>,
-    last_time_sec: Option<f64>,
-    pending_sim_ms: f64,
+    speed_multiplier: u32,
+    selected: SelectedTarget,
+    last_time_secs: Option<f64>,
+    notice: Option<(String, bool)>,
     #[cfg(not(target_arch = "wasm32"))]
-    smoke: Option<SmokeCaptureRunner>,
-    blueprint_from_menu: bool,
-    wizard_return_pawns: bool,
-    dragging_cam: bool,
-    drag_moved: bool,
+    smoke: Option<SmokeRunner>,
 }
 
 impl PdLabApp {
@@ -67,19 +47,20 @@ impl PdLabApp {
         font_bytes: Option<Vec<u8>>,
     ) -> Self {
         let mut app = Self::new_common(cc, font_bytes);
-        app.smoke = smoke_dir.map(SmokeCaptureRunner::new);
-        if app.smoke.is_some() {
-            let scenario: Scenario = serde_json::from_str(builtin_json("pd_campus_v3"))
-                .expect("valid legacy demo scenario");
-            app.load_scenario(scenario, Some("pd_campus_v3"), false);
-            if let Ok(log) = serde_json::from_str::<CommandLogFile>(AGENT_DEMO_LOG_JSON) {
-                app.replay.start(log, "自动化策略回放 (生物医药研发园区)");
-                let _ = app
-                    .replay
-                    .advance_with_replay(&mut app.world, sim_core::time::SimTime(380_000));
-            }
-            app.hud.active_drawer = Some(crate::hud::DrawerKind::Policies);
-            app.hud.speed_multiplier = 10;
+        if let Some(dir) = smoke_dir {
+            let _ = app.world.apply_command(Command::StartManualCheck {
+                worker_id: app.scenario.worker.id,
+                station_id: app.scenario.station.id,
+                duration_ticks: None,
+            });
+            let _ = app.world.advance_to(SimTick(3));
+            app.world.set_paused(true);
+            app.smoke = Some(SmokeRunner {
+                out_dir: dir,
+                frames: 0,
+                requested: false,
+                saved: false,
+            });
         }
         app
     }
@@ -91,959 +72,599 @@ impl PdLabApp {
 
     fn new_common(cc: &eframe::CreationContext<'_>, font_bytes: Option<Vec<u8>>) -> Self {
         theme::configure_fonts_and_style(&cc.egui_ctx, font_bytes);
-        let raw = builtin_json("pd_campus_autonomous");
-        let scenario: Scenario = serde_json::from_str(raw).expect("valid embedded campus scenario");
-        let world = World::new(scenario.clone()).expect("campus world initializes");
-
+        let scenario: ScenarioDef = serde_json::from_str(S1_DEFAULT_SCENARIO_JSON)
+            .unwrap_or_else(|_| ScenarioDef::s1_default());
+        let world = World::new(scenario.clone()).expect("valid S1 default scenario");
         Self {
-            world,
             scenario,
-            current_scenario_id: "pd_campus_autonomous".to_string(),
-            canvas: LabCanvas::default(),
-            hud: HudState::default(),
-            wizard: SetupWizardState::default(),
-            blueprint: BlueprintEditorState::default(),
-            replay: AgentReplayController::default(),
-            selected: None,
-            snapshots: Vec::new(),
-            last_time_sec: None,
-            pending_sim_ms: 0.0,
+            world,
+            speed_multiplier: 1,
+            selected: SelectedTarget::Station,
+            last_time_secs: None,
+            notice: None,
             #[cfg(not(target_arch = "wasm32"))]
             smoke: None,
-            blueprint_from_menu: false,
-            wizard_return_pawns: false,
-            dragging_cam: false,
-            drag_moved: false,
         }
     }
 
-    fn is_smoke_hold(&self) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.smoke.is_some()
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            false
-        }
-    }
-
-    fn load_scenario(&mut self, sc: Scenario, id_hint: Option<&str>, start_god: bool) {
-        match World::new(sc.clone()) {
-            Ok(mut w) => {
-                if start_god {
-                    let _ = w.apply_command_checked(
-                        Command::SetGodMode { enabled: true },
-                        AuthorityLevel::DirectorGodMode,
-                    );
-                }
-                self.current_scenario_id = id_hint.unwrap_or(&sc.scenario_id).to_string();
-                self.scenario = sc;
-                self.world = w;
-                self.replay.stop();
-                self.selected = None;
-                self.snapshots.clear();
-                self.hud.active_drawer = None;
-                self.hud.game_menu_open = false;
-                self.hud.last_comparison = None;
-                self.hud.policy_draft = None;
-                self.canvas.active_tool = None;
-                self.canvas.camera.has_auto_centered = false;
-            }
-            Err(err) => {
-                self.hud
-                    .show_banner(format!("加载剧本失败：{err}"), true, 0.0);
-            }
-        }
-    }
-
-    fn apply_ui_command(&mut self, cmd: Command, now_sec: f64) {
-        match self
-            .world
-            .apply_command_checked(cmd, AuthorityLevel::DirectorGodMode)
-        {
-            Ok(outcome) => {
-                self.hud
-                    .show_banner(outcome.message_zh, !outcome.accepted, now_sec);
-            }
-            Err(err) => {
-                self.hud
-                    .show_banner(format!("命令执行异常：{err}"), true, now_sec);
-            }
-        }
-    }
-
-    fn handle_imported_json(
-        &mut self,
-        kind: ImportKind,
-        res: Result<String, String>,
-        now_sec: f64,
-    ) {
-        match (kind, res) {
-            (ImportKind::WizardScenario, Ok(raw)) => match serde_json::from_str::<Scenario>(&raw) {
-                Ok(loaded) => {
-                    let title = self.wizard.apply_imported_scenario(loaded);
-                    self.hud
-                        .show_banner(format!("已导入剧本文件「{title}」"), false, now_sec);
-                }
-                Err(err) => {
-                    self.hud
-                        .show_banner(format!("导入剧本失败：{err}"), true, now_sec);
-                }
-            },
-            (ImportKind::WorldSnapshot, Ok(raw)) => {
-                match serde_json::from_str::<Snapshot>(&raw)
-                    .map_err(|e| e.to_string())
-                    .and_then(|snap| World::restore(snap).map_err(|e| e.to_string()))
-                {
-                    Ok(w) => {
-                        self.world = w;
-                        self.replay.stop();
-                        self.hud
-                            .show_banner("已成功导入并还原外部快照。", false, now_sec);
-                    }
-                    Err(err) => {
-                        self.hud
-                            .show_banner(format!("快照导入失败：{err}"), true, now_sec);
-                    }
-                }
-            }
-            (ImportKind::AgentReplay, Ok(raw)) => {
-                match serde_json::from_str::<CommandLogFile>(&raw) {
-                    Ok(log) => {
-                        self.replay.start(log, "外部导入决策轨迹");
-                        self.hud.speed_multiplier = 10;
-                        self.hud
-                            .show_banner("已载入决策轨迹，开始 10× 回放。", false, now_sec);
-                    }
-                    Err(err) => {
-                        self.hud
-                            .show_banner(format!("读取轨迹失败：{err}"), true, now_sec);
-                    }
-                }
-            }
-            (_, Err(err)) => {
-                self.hud
-                    .show_banner(format!("读取文件失败：{err}"), true, now_sec);
-            }
-        }
-    }
-
-    fn build_tile_edits(start: GridPos, end: GridPos, tk: TileKind) -> Vec<TileEdit> {
-        let mut edits = Vec::new();
-        if tk == TileKind::Wall || tk == TileKind::Door {
-            let dx = end.x.abs_diff(start.x);
-            let dy = end.y.abs_diff(start.y);
-            if dx >= dy {
-                for x in start.x.min(end.x)..=start.x.max(end.x) {
-                    edits.push(TileEdit {
-                        pos: GridPos::new(x, start.y),
-                        tile: tk,
-                    });
-                }
-            } else {
-                for y in start.y.min(end.y)..=start.y.max(end.y) {
-                    edits.push(TileEdit {
-                        pos: GridPos::new(start.x, y),
-                        tile: tk,
-                    });
-                }
-            }
-        } else {
-            for y in start.y.min(end.y)..=start.y.max(end.y) {
-                for x in start.x.min(end.x)..=start.x.max(end.x) {
-                    edits.push(TileEdit {
-                        pos: GridPos::new(x, y),
-                        tile: tk,
-                    });
-                }
-            }
-        }
-        edits.truncate(128);
-        edits
-    }
-
-    fn handle_hud_action(&mut self, ctx: &egui::Context, action: HudAction, now_sec: f64) {
-        match action {
-            HudAction::None => {}
-            HudAction::Command(cmd) => self.apply_ui_command(cmd, now_sec),
-            HudAction::SetSpeed(sp) => self.hud.speed_multiplier = sp,
-            HudAction::StepNextEvent => {
-                self.hud.speed_multiplier = 0;
-                match self.world.advance_next_event() {
-                    Ok(Some(rep)) => self.hud.show_banner(
-                        format!(
-                            "推进至 {}s (处理 {} 个事件)",
-                            rep.to_ms.0 / 1000,
-                            rep.events_processed
-                        ),
-                        false,
-                        now_sec,
-                    ),
-                    Ok(None) => self
-                        .hud
-                        .show_banner("当前无待处理离散事件。", false, now_sec),
-                    Err(e) => self
-                        .hud
-                        .show_banner(format!("推进失败：{e}"), true, now_sec),
-                }
-            }
-            HudAction::Select(sel) => self.selected = sel,
-            HudAction::FocusTile(pos) => {
-                self.canvas.camera.focus_tile(ctx.screen_rect(), pos);
-            }
-            HudAction::CenterMap => {
-                let v = self.world.view();
-                self.canvas
-                    .camera
-                    .center_map(ctx.screen_rect(), v.map.width, v.map.height);
-            }
-            HudAction::PickArchitectTool(t) => {
-                self.canvas.active_tool = t;
-                self.canvas.drag_start_tile = None;
-            }
-            HudAction::RotateArchitect => {
-                self.canvas.orientation = next_orientation(self.canvas.orientation);
-            }
-            HudAction::SaveSnapshot(lbl) => {
-                if let Ok(snap) = self.world.snapshot() {
-                    let entry = SavedSnapshotEntry {
-                        label: if lbl.trim().is_empty() {
-                            format!("快照 #{}", self.snapshots.len() + 1)
-                        } else {
-                            lbl
-                        },
-                        now_ms: snap.state.now_ms.0,
-                        state_hash: snap.expected_state_hash.to_string(),
-                        snapshot: snap,
-                    };
-                    self.hud
-                        .show_banner(format!("已保存快照「{}」", entry.label), false, now_sec);
-                    self.snapshots.push(entry);
-                }
-            }
-            HudAction::RestoreSnapshot(snap) => match World::restore(*snap) {
-                Ok(w) => {
-                    self.world = w;
-                    self.replay.stop();
-                    self.hud.show_banner("已还原所选世界快照。", false, now_sec);
-                }
-                Err(e) => self
-                    .hud
-                    .show_banner(format!("快照校验失败：{e}"), true, now_sec),
-            },
-            HudAction::ImportSnapshotFile => {
-                trigger_open_json_dialog(ctx, ImportKind::WorldSnapshot);
-            }
-            HudAction::ExportSnapshotFile => {
-                if let Ok(snap) = self.world.snapshot()
-                    && let Ok(txt) = serde_json::to_string_pretty(&snap)
-                {
-                    let name = format!("{}.snapshot.json", self.current_scenario_id);
-                    match save_json_dialog(&name, &txt) {
-                        Ok(Some(dest)) => {
-                            self.hud
-                                .show_banner(format!("已导出快照至 {dest}"), false, now_sec)
-                        }
-                        Ok(None) => {}
-                        Err(e) => self
-                            .hud
-                            .show_banner(format!("导出快照失败：{e}"), true, now_sec),
-                    }
-                }
-            }
-            HudAction::ExportCommandLogFile => {
-                let log = self.world.command_log();
-                if let Ok(txt) = serde_json::to_string_pretty(&log) {
-                    let name = format!("{}.commands.json", self.current_scenario_id);
-                    match save_json_dialog(&name, &txt) {
-                        Ok(Some(dest)) => {
-                            self.hud
-                                .show_banner(format!("已导出命令日志至 {dest}"), false, now_sec)
-                        }
-                        Ok(None) => {}
-                        Err(e) => {
-                            self.hud
-                                .show_banner(format!("导出命令日志失败：{e}"), true, now_sec)
-                        }
-                    }
-                }
-            }
-            HudAction::RunBranchCompare {
-                snap_idx,
-                horizon_ms,
-                preset_b,
+    fn start_manual_check(&mut self, worker_id: WorkerId, station_id: StationId) {
+        match self.world.apply_command(Command::StartManualCheck {
+            worker_id,
+            station_id,
+            duration_ticks: None,
+        }) {
+            CommandOutcome::Accepted {
+                job_id,
+                start_tick,
+                expected_end_tick,
             } => {
-                if let Some(entry) = self.snapshots.get(snap_idx) {
-                    let origin_hash = entry.snapshot.expected_state_hash.clone();
-                    let t0 = entry.now_ms;
-                    let until_ms = t0 + horizon_ms;
-                    let log_a = CommandLogFile {
-                        schema_version: sim_core::COMMAND_LOG_SCHEMA_VERSION.to_string(),
-                        engine_semantics_version: sim_core::ENGINE_SEMANTICS_VERSION.to_string(),
-                        origin: CommandLogOrigin::Snapshot {
-                            origin_snapshot_hash: origin_hash.clone(),
-                            origin_time_ms: sim_core::time::SimTime(t0),
-                            start_command_sequence: entry.snapshot.state.next_command_sequence,
-                        },
-                        records: Vec::new(),
-                    };
-                    let mut cmds_b = Vec::new();
-                    match preset_b {
-                        0 => {
-                            if let Ok(s1) = sim_core::ids::StationId::new("ana-1") {
-                                cmds_b.push((
-                                    t0,
-                                    Command::SetStationActive {
-                                        station_id: s1,
-                                        active: true,
-                                    },
-                                ));
-                            }
-                            if let Ok(s2) = sim_core::ids::StationId::new("ana-2") {
-                                cmds_b.push((
-                                    t0,
-                                    Command::SetStationActive {
-                                        station_id: s2,
-                                        active: true,
-                                    },
-                                ));
-                            }
-                        }
-                        1 => {
-                            if let Ok(s2) = sim_core::ids::StationId::new("ana-2") {
-                                cmds_b.push((t0, Command::EnableStandbyStation { station_id: s2 }));
-                            }
-                        }
-                        _ => {
-                            if let Ok(mid) = sim_core::ids::MaterialId::new("prep_kit") {
-                                cmds_b.push((
-                                    t0,
-                                    Command::RestockMaterial {
-                                        material_id: mid,
-                                        quantity: 4,
-                                    },
-                                ));
-                            }
-                        }
-                    }
-                    let mut start_seq = entry.snapshot.state.next_command_sequence;
-                    let recs_b = cmds_b
-                        .into_iter()
-                        .map(|(sim_time_ms, command)| {
-                            let r = sim_core::commands::CommandLogRecord {
-                                command_sequence: start_seq,
-                                sim_time_ms: sim_core::time::SimTime(sim_time_ms),
-                                boundary: "after_settle".to_string(),
-                                command,
-                                accepted: true,
-                                reason_code: "OK".to_string(),
-                                authority: None,
-                            };
-                            start_seq += 1;
-                            r
-                        })
-                        .collect();
-                    let log_b = CommandLogFile {
-                        schema_version: sim_core::COMMAND_LOG_SCHEMA_VERSION.to_string(),
-                        engine_semantics_version: sim_core::ENGINE_SEMANTICS_VERSION.to_string(),
-                        origin: CommandLogOrigin::Snapshot {
-                            origin_snapshot_hash: origin_hash,
-                            origin_time_ms: sim_core::time::SimTime(t0),
-                            start_command_sequence: entry.snapshot.state.next_command_sequence,
-                        },
-                        records: recs_b,
-                    };
-                    match World::compare_branches(
-                        entry.snapshot.clone(),
-                        "当前配置",
-                        &log_a,
-                        "对照干预",
-                        &log_b,
-                        sim_core::time::SimTime(until_ms),
-                    ) {
-                        Ok(rep) => {
-                            self.hud.last_comparison = Some(rep);
-                            self.hud
-                                .show_banner("已完成双分支反事实比较。", false, now_sec);
-                        }
-                        Err(e) => self
-                            .hud
-                            .show_banner(format!("分支比较失败：{e}"), true, now_sec),
-                    }
-                }
+                self.world.set_paused(false);
+                self.notice = Some((
+                    format!(
+                        "已启动检查 {job_id}（t={start_tick} 开始，预计 t={expected_end_tick} 完成）"
+                    ),
+                    false,
+                ));
             }
-            HudAction::LoadBuiltinScenario(id) => {
-                if let Ok(sc) = serde_json::from_str::<Scenario>(builtin_json(id)) {
-                    self.load_scenario(sc, Some(id), false);
-                }
-            }
-            HudAction::OpenWizard => {
-                self.wizard
-                    .open_with(self.scenario.clone(), WizardPage::Scenario);
-            }
-            HudAction::OpenBlueprint => {
-                self.blueprint_from_menu = true;
-                self.wizard_return_pawns = false;
-                self.blueprint.open(&self.scenario, None, &mut self.canvas);
-            }
-            HudAction::ExportGodToWizard => {
-                let mut exported = self.world.export_as_scenario(
-                    format!("{}_edited", self.scenario.scenario_id),
-                    format!("{}（自建改装）", self.scenario.name_zh),
-                );
-                exported.description_zh = self.scenario.description_zh.clone();
-                self.wizard.open_with(exported, WizardPage::Scenario);
-            }
-            HudAction::StartAgentDemoReplay => {
-                if let (Ok(sc), Ok(log)) = (
-                    serde_json::from_str::<Scenario>(builtin_json("pd_campus_v3")),
-                    serde_json::from_str::<CommandLogFile>(AGENT_DEMO_LOG_JSON),
-                ) {
-                    self.load_scenario(sc, Some("pd_campus_v3"), false);
-                    self.replay.start(log, "智能体示范回放 (生物医药研发园区)");
-                    self.hud.speed_multiplier = 10;
-                    self.hud
-                        .show_banner("已启动 10× 策略运营回放。", false, now_sec);
-                }
-            }
-            HudAction::ImportAgentReplayFile => {
-                trigger_open_json_dialog(ctx, ImportKind::AgentReplay);
-            }
-            HudAction::StopAgentReplay => {
-                self.replay.stop();
-                self.hud
-                    .show_banner("已停止回放，接管手动操作。", false, now_sec);
-            }
-            HudAction::QuitApp => {
-                #[cfg(not(target_arch = "wasm32"))]
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            CommandOutcome::Rejected { reason } => {
+                self.notice = Some((format!("命令被拒绝：{reason}"), true));
             }
         }
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
-    fn save_rgba_png(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<(), String> {
-        let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
-        let w = std::io::BufWriter::new(file);
-        let mut enc = png::Encoder::new(w, width, height);
-        enc.set_color(png::ColorType::Rgba);
-        enc.set_depth(png::BitDepth::Eight);
-        let mut writer = enc.write_header().map_err(|e| e.to_string())?;
-        writer.write_image_data(rgba).map_err(|e| e.to_string())
+    fn reset_world(&mut self) {
+        self.world = World::new(self.scenario.clone()).expect("valid S1 scenario");
+        self.notice = Some(("场景已重置到 t=0 初始状态（已暂停）".to_owned(), false));
     }
+}
 
-    #[cfg(not(target_arch = "wasm32"))]
-    fn process_smoke_capture(&mut self, ctx: &egui::Context) {
-        let captured_img = ctx.input(|i| {
-            i.events.iter().find_map(|ev| {
-                if let egui::Event::Screenshot { image, .. } = ev {
-                    Some(image.clone())
-                } else {
-                    None
-                }
-            })
-        });
-
-        let Some(smoke) = self.smoke.as_mut() else {
-            return;
+impl eframe::App for PdLabApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let now_secs = ctx.input(|i| i.time);
+        let dt_secs = match self.last_time_secs {
+            Some(prev) => (now_secs - prev).clamp(0.0, 0.25),
+            None => 0.0,
         };
+        self.last_time_secs = Some(now_secs);
 
-        if let Some(img) = captured_img {
-            let fname = match smoke.step {
-                0 => "native_exe_gameplay.png",
-                1 => "native_exe_wizard.png",
-                _ => "native_exe_blueprint.png",
-            };
-            let out_path = smoke.out_dir.join(fname);
-            let mut rgba = Vec::with_capacity(img.pixels.len() * 4);
-            for c in &img.pixels {
-                rgba.extend_from_slice(&[c.r(), c.g(), c.b(), c.a()]);
+        if ctx.input(|i| i.key_pressed(Key::Space)) {
+            let next_paused = !self.world.is_paused();
+            self.world.set_paused(next_paused);
+        }
+
+        if !self.world.is_paused() {
+            self.world.advance_real_time(dt_secs, self.speed_multiplier);
+            ctx.request_repaint();
+        }
+
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(smoke) = self.smoke.as_mut() {
+            smoke.frames += 1;
+            if smoke.frames >= 4 && !smoke.requested {
+                smoke.requested = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot);
             }
-            let _ = Self::save_rgba_png(&out_path, img.width() as u32, img.height() as u32, &rgba);
-            smoke.captured += 1;
-            smoke.pending_shot = false;
-            smoke.frames_in_step = 0;
-
-            match smoke.step {
-                0 => {
-                    smoke.step = 1;
-                    self.hud.active_drawer = None;
-                    self.wizard
-                        .open_with(self.scenario.clone(), WizardPage::Scenario);
-                    self.wizard.edit_mode = true;
-                }
-                1 => {
-                    smoke.step = 2;
-                    self.wizard.close();
-                    self.blueprint_from_menu = false;
-                    self.blueprint.open(&self.scenario, None, &mut self.canvas);
-                    self.canvas.show_room_stats = true;
-                    if let Some(st) = self.scenario.stations.first() {
-                        self.blueprint.selected = Some(SelectedEntity::Station(st.id.clone()));
-                    }
-                    self.blueprint.active_group = 2;
-                }
-                _ => {
+            let image = ctx.input(|i| {
+                i.events.iter().find_map(|ev| match ev {
+                    egui::Event::Screenshot { image, .. } => Some(image.clone()),
+                    _ => None,
+                })
+            });
+            if let Some(img) = image
+                && !smoke.saved
+            {
+                let out_path = smoke.out_dir.join("s1_native_exe.png");
+                if save_png(&out_path, &img).is_ok() {
+                    smoke.saved = true;
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
             }
             ctx.request_repaint();
-            return;
         }
 
-        smoke.frames_in_step += 1;
-        if smoke.frames_in_step >= 4 && !smoke.pending_shot {
-            smoke.pending_shot = true;
-            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot);
-        } else if smoke.frames_in_step > 60 {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-        }
-        ctx.request_repaint();
-    }
-
-    fn cycle_selected_worker(&mut self, ctx: &egui::Context, forward: bool) {
         let view = self.world.view();
-        let workers = &view.workers;
-        if workers.is_empty() {
-            return;
-        }
-        let cur_idx = match &self.selected {
-            Some(SelectedEntity::Worker(id)) => workers.iter().position(|w| &w.id == id),
-            _ => None,
-        };
-        let next_idx = match (cur_idx, forward) {
-            (Some(i), true) => (i + 1) % workers.len(),
-            (Some(i), false) => (i + workers.len() - 1) % workers.len(),
-            (None, true) => 0,
-            (None, false) => workers.len() - 1,
-        };
-        let target = &workers[next_idx];
-        self.selected = Some(SelectedEntity::Worker(target.id.clone()));
-        self.hud.inspector_hidden_manual = false;
-        self.canvas.camera.focus_tile(ctx.screen_rect(), target.pos);
-    }
-}
 
-fn compute_zoom_factor(pinch_delta: f32, scroll_y: f32) -> Option<f32> {
-    if (pinch_delta - 1.0).abs() > 0.001 {
-        return Some(pinch_delta.clamp(0.75, 1.35));
-    }
-    if scroll_y.abs() > 0.1 {
-        return Some((scroll_y * 0.0025).clamp(-0.22, 0.22).exp());
-    }
-    None
-}
+        // Top Header + Transport Toolbar
+        egui::TopBottomPanel::top("s1_topbar")
+            .frame(
+                egui::Frame::none()
+                    .fill(SLATE_HEADER)
+                    .stroke(Stroke::new(1.0_f32, SLATE_BORDER))
+                    .inner_margin(egui::Margin::symmetric(12.0, 8.0)),
+            )
+            .show(ctx, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    theme::rw_chip(ui, "S1 微世界", AMBER_BRIGHT, AMBER_DARK_BG, AMBER);
+                    ui.label(
+                        egui::RichText::new(&view.scenario_title)
+                            .strong()
+                            .size(14.0)
+                            .color(TEXT_PRIMARY),
+                    );
+                    ui.separator();
 
-impl eframe::App for PdLabApp {
+                    ui.label(
+                        egui::RichText::new(format!("模拟时钟 t = {} tick", view.now_tick))
+                            .strong()
+                            .monospace()
+                            .size(13.5)
+                            .color(AMBER_BRIGHT),
+                    );
+
+                    if view.paused {
+                        theme::rw_chip(ui, "已暂停", WARN_YELLOW, WARN_YELLOW_BG, WARN_YELLOW);
+                    } else {
+                        theme::rw_chip(
+                            ui,
+                            &format!("运行中 {}x", self.speed_multiplier),
+                            OK_GREEN,
+                            OK_GREEN_BG,
+                            OK_GREEN,
+                        );
+                    }
+
+                    theme::rw_chip(
+                        ui,
+                        &format!("已完成检查: {}", view.completed_count),
+                        INFO_BLUE,
+                        SLATE_INPUT,
+                        SLATE_BORDER_LIGHT_FALLBACK,
+                    );
+
+                    if can_quit_app() {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.button("退出桌面").clicked() {
+                                #[cfg(not(target_arch = "wasm32"))]
+                                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                            }
+                        });
+                    }
+                });
+
+                ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    if theme::primary_button(ui, "开始检查 (Start)").clicked() {
+                        self.start_manual_check(view.worker.id, view.station.id);
+                    }
+                    let play_label = if view.paused {
+                        "继续 (Play)"
+                    } else {
+                        "暂停 (Pause)"
+                    };
+                    if theme::seg_button(ui, play_label, !view.paused).clicked() {
+                        self.world.set_paused(!view.paused);
+                    }
+                    if ui.button("单步 +1 Tick").clicked() {
+                        self.world.set_paused(true);
+                        self.world.step_tick();
+                    }
+                    if ui.button("推进 +5 Ticks").clicked() {
+                        self.world.set_paused(true);
+                        let target = SimTick(view.now_tick.0.saturating_add(5));
+                        let _ = self.world.advance_to(target);
+                    }
+                    ui.separator();
+                    ui.label(egui::RichText::new("倍速:").color(TEXT_MUTED));
+                    for mult in [1u32, 2, 5] {
+                        if theme::seg_button(ui, &format!("{mult}x"), self.speed_multiplier == mult)
+                            .clicked()
+                        {
+                            self.speed_multiplier = mult;
+                        }
+                    }
+                    ui.separator();
+                    if ui.button("重置场景 (Reset)").clicked() {
+                        self.reset_world();
+                    }
+                });
+
+                if let Some((msg, is_err)) = &self.notice {
+                    ui.add_space(4.0);
+                    let (fg, bg, border) = if *is_err {
+                        (DANGER_RED, DANGER_RED_BG, DANGER_RED)
+                    } else {
+                        (OK_GREEN, OK_GREEN_BG, OK_GREEN)
+                    };
+                    theme::rw_chip(ui, msg, fg, bg, border);
+                }
+            });
+
+        // Right Inspector + Authoritative Core Logs
+        egui::SidePanel::right("s1_inspector")
+            .resizable(true)
+            .default_width(360.0)
+            .min_width(300.0)
+            .frame(
+                egui::Frame::none()
+                    .fill(SLATE_PANEL)
+                    .stroke(Stroke::new(1.0_f32, SLATE_BORDER))
+                    .inner_margin(egui::Margin::same(10.0)),
+            )
+            .show(ctx, |ui| {
+                self.render_inspector_panel(ui, &view);
+            });
+
+        // Center 8x6 Micro-World Canvas
+        egui::CentralPanel::default()
+            .frame(egui::Frame::none().fill(SLATE_BG))
+            .show(ctx, |ui| {
+                self.render_room_canvas(ui, &view);
+            });
+    }
+
     #[cfg(target_arch = "wasm32")]
     fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
-        Some(&mut *self)
-    }
-
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        let now_sec = ctx.input(|i| i.time);
-        let dt_wall = self
-            .last_time_sec
-            .map(|prev| (now_sec - prev).clamp(0.0, 0.1))
-            .unwrap_or(0.016);
-        self.last_time_sec = Some(now_sec);
-
-        while let Some((kind, res)) = poll_opened_json() {
-            self.handle_imported_json(kind, res, now_sec);
-        }
-
-        // Advance simulation only during active gameplay
-        let running_sim = !self.is_smoke_hold()
-            && !self.wizard.open
-            && !self.blueprint.active
-            && self.hud.speed_multiplier > 0;
-        if running_sim {
-            self.pending_sim_ms += dt_wall * 1000.0 * (self.hud.speed_multiplier as f64) * 4.0;
-            if self.pending_sim_ms >= 40.0 {
-                let step = self.pending_sim_ms.floor().min(50_000.0) as u64;
-                self.pending_sim_ms -= step as f64;
-                let target = sim_core::time::SimTime(self.world.now().0 + step);
-                if self.replay.active {
-                    if let Some(msg) = self.replay.advance_with_replay(&mut self.world, target) {
-                        self.hud.show_banner(msg, false, now_sec);
-                    }
-                } else {
-                    let _ = self.world.advance_to(target);
-                }
-            }
-            ctx.request_repaint();
-        } else {
-            self.pending_sim_ms = 0.0;
-        }
-
-        // Keyboard shortcuts
-        let wants_kb = ctx.wants_keyboard_input();
-        if !wants_kb {
-            let mut cycle_worker: Option<bool> = None;
-            ctx.input(|i| {
-                if i.key_pressed(Key::Escape) {
-                    if self.blueprint.active {
-                        if !self.blueprint.handle_escape(&mut self.canvas) {
-                            self.blueprint.close(&mut self.canvas);
-                            if self.blueprint_from_menu {
-                                self.hud.game_menu_open = true;
-                            } else {
-                                self.wizard.return_from_blueprint(
-                                    self.blueprint
-                                        .draft
-                                        .clone()
-                                        .unwrap_or_else(|| self.scenario.clone()),
-                                    self.wizard_return_pawns,
-                                );
-                            }
-                        }
-                    } else if self.wizard.open {
-                        self.wizard.close();
-                    } else if self.hud.game_menu_open {
-                        self.hud.game_menu_open = false;
-                    } else if self.canvas.active_tool.is_some() {
-                        self.canvas.active_tool = None;
-                        self.canvas.drag_start_tile = None;
-                    } else if self.hud.active_drawer.is_some() {
-                        self.hud.active_drawer = None;
-                    } else if self.hud.legend_open {
-                        self.hud.legend_open = false;
-                    } else if self.selected.is_some() {
-                        self.selected = None;
-                    } else {
-                        self.hud.game_menu_open = true;
-                    }
-                }
-                if i.key_pressed(Key::R)
-                    && (self.blueprint.active || self.canvas.active_tool.is_some())
-                {
-                    self.canvas.orientation = next_orientation(self.canvas.orientation);
-                }
-                if i.key_pressed(Key::Home) || i.key_pressed(Key::H) {
-                    let v = if self.blueprint.active {
-                        self.blueprint
-                            .preview_view
-                            .clone()
-                            .unwrap_or_else(|| self.world.view())
-                    } else {
-                        self.world.view()
-                    };
-                    self.canvas
-                        .camera
-                        .center_map(ctx.screen_rect(), v.map.width, v.map.height);
-                }
-                if !self.wizard.open && !self.blueprint.active {
-                    if i.key_pressed(Key::Space) {
-                        self.hud.speed_multiplier =
-                            if self.hud.speed_multiplier == 0 { 1 } else { 0 };
-                    } else if i.key_pressed(Key::Num1) {
-                        self.hud.speed_multiplier = 1;
-                    } else if i.key_pressed(Key::Num2) {
-                        self.hud.speed_multiplier = 3;
-                    } else if i.key_pressed(Key::Num3) {
-                        self.hud.speed_multiplier = 10;
-                    } else if i.key_pressed(Key::Num4) {
-                        self.hud.speed_multiplier = 30;
-                    } else if i.key_pressed(Key::OpenBracket) {
-                        cycle_worker = Some(false);
-                    } else if i.key_pressed(Key::CloseBracket) {
-                        cycle_worker = Some(true);
-                    }
-                }
-            });
-            if let Some(forward) = cycle_worker {
-                self.cycle_selected_worker(ctx, forward);
-            }
-        }
-
-        // Render Main Full-Bleed Canvas
-        let active_view = if self.blueprint.active
-            && let Some(pv) = &self.blueprint.preview_view
-        {
-            pv.clone()
-        } else {
-            self.world.view()
-        };
-        let active_selected = if self.blueprint.active {
-            self.blueprint.selected.clone()
-        } else {
-            self.selected.clone()
-        };
-        let diags = if self.blueprint.active {
-            self.blueprint.report.diagnostics.clone()
-        } else {
-            Vec::new()
-        };
-
-        let mut canvas_rect_out = ctx.screen_rect();
-        egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(Color32::from_rgb(16, 23, 30)))
-            .show(ctx, |ui| {
-                let rect = ui.max_rect();
-                canvas_rect_out = rect;
-                let resp = ui.allocate_rect(rect, egui::Sense::click_and_drag());
-
-                let painting = self.canvas.active_tool.is_some()
-                    || (self.blueprint.active && self.blueprint.moving_worker_idx.is_some());
-
-                if resp.hovered() {
-                    if let Some(ptr) = ctx.input(|i| i.pointer.hover_pos()) {
-                        self.canvas.hover_tile = self.canvas.camera.screen_to_tile(
-                            rect,
-                            ptr,
-                            active_view.map.width,
-                            active_view.map.height,
-                        );
-                        self.canvas.hover_entity = if painting {
-                            None
-                        } else {
-                            self.canvas.hit_test(rect, ptr)
-                        };
-                    }
-                    let (pinch_delta, scroll_y, anchor) = ctx
-                        .input(|i| (i.zoom_delta(), i.raw_scroll_delta.y, i.pointer.hover_pos()));
-                    if let Some(factor) = compute_zoom_factor(pinch_delta, scroll_y) {
-                        self.canvas.camera.zoom_by(rect, factor, anchor);
-                    }
-                } else {
-                    self.canvas.hover_tile = None;
-                    self.canvas.hover_entity = None;
-                }
-
-                let ctrl_secondary =
-                    cfg!(target_os = "macos") && resp.clicked() && ctx.input(|i| i.modifiers.ctrl);
-                if resp.secondary_clicked() || ctrl_secondary {
-                    if self.blueprint.active {
-                        self.canvas.active_tool = None;
-                        self.canvas.drag_start_tile = None;
-                        self.blueprint.moving_worker_idx = None;
-                        self.blueprint.active_group = 0;
-                    } else if self.canvas.active_tool.is_some() {
-                        self.canvas.active_tool = None;
-                        self.canvas.drag_start_tile = None;
-                    }
-                }
-
-                if painting {
-                    if resp.drag_started_by(egui::PointerButton::Primary)
-                        && let Some(pos) = ctx.input(|i| i.pointer.interact_pos())
-                    {
-                        self.canvas.drag_start_tile = self.canvas.camera.screen_to_tile(
-                            rect,
-                            pos,
-                            active_view.map.width,
-                            active_view.map.height,
-                        );
-                    }
-                    if !ctrl_secondary
-                        && (resp.clicked() || resp.drag_stopped_by(egui::PointerButton::Primary))
-                        && let Some(pos) = ctx.input(|i| i.pointer.interact_pos())
-                    {
-                        let tile = self.canvas.camera.screen_to_tile(
-                            rect,
-                            pos,
-                            active_view.map.width,
-                            active_view.map.height,
-                        );
-                        if self.blueprint.active {
-                            if let Some((msg, err)) = self.blueprint.apply_tile_or_station_action(
-                                &mut self.canvas,
-                                tile,
-                                None,
-                            ) {
-                                self.hud.show_banner(msg, err, now_sec);
-                            }
-                        } else if let (Some(tool), Some(tpos)) = (self.canvas.active_tool, tile) {
-                            match tool {
-                                BlueprintTool::Tile(tk, _) => {
-                                    let start = self.canvas.drag_start_tile.take().unwrap_or(tpos);
-                                    let edits = Self::build_tile_edits(start, tpos, tk);
-                                    let lbl = self.hud.room_label_input.trim().to_string();
-                                    self.apply_ui_command(
-                                        Command::PaintTiles {
-                                            edits,
-                                            room_label_zh: if lbl.is_empty() {
-                                                None
-                                            } else {
-                                                Some(lbl)
-                                            },
-                                        },
-                                        now_sec,
-                                    );
-                                }
-                                BlueprintTool::Station(kind, _) => {
-                                    self.apply_ui_command(
-                                        Command::PlaceStation {
-                                            station_id: None,
-                                            name_zh: None,
-                                            station_kind: kind,
-                                            top_left: tpos,
-                                            orientation: self.canvas.orientation,
-                                        },
-                                        now_sec,
-                                    );
-                                }
-                                BlueprintTool::Demolish => {
-                                    if let Some(st) = active_view
-                                        .stations
-                                        .iter()
-                                        .find(|s| s.footprint.contains(&tpos))
-                                    {
-                                        self.apply_ui_command(
-                                            Command::DemolishStation {
-                                                station_id: st.id.clone(),
-                                            },
-                                            now_sec,
-                                        );
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    if resp.dragged_by(egui::PointerButton::Primary)
-                        || resp.dragged_by(egui::PointerButton::Middle)
-                    {
-                        let delta = ctx.input(|i| i.pointer.delta());
-                        if delta.length_sq() > 0.2 {
-                            self.dragging_cam = true;
-                            self.drag_moved = true;
-                            self.canvas.camera.pan += delta;
-                        }
-                    }
-                    if resp.drag_stopped() {
-                        self.dragging_cam = false;
-                    }
-                    if resp.clicked()
-                        && !self.drag_moved
-                        && let Some(pos) = ctx.input(|i| i.pointer.interact_pos())
-                    {
-                        let hit = self.canvas.hit_test(rect, pos);
-                        if self.blueprint.active {
-                            self.blueprint.selected = hit;
-                        } else {
-                            self.selected = hit;
-                            if self.selected.is_some() {
-                                self.hud.inspector_hidden_manual = false;
-                            }
-                        }
-                    }
-                    if !resp.dragged() {
-                        self.drag_moved = false;
-                    }
-                }
-
-                let display_ms = active_view.now_ms.0 + (self.pending_sim_ms as u64);
-                let anim_phase = if self.is_smoke_hold() {
-                    1.25_f32
-                } else {
-                    now_sec as f32
-                };
-                self.canvas.render(
-                    ui,
-                    rect,
-                    &active_view,
-                    active_selected.as_ref(),
-                    display_ms,
-                    anim_phase,
-                    &diags,
-                    true,
-                );
-            });
-
-        // Foreground HUD / Blueprint / Setup Wizard
-        if self.blueprint.active {
-            let bp_act = self
-                .blueprint
-                .draw_hud(ctx, &mut self.canvas, canvas_rect_out);
-            match bp_act {
-                BlueprintAction::None => {}
-                BlueprintAction::Cancel => {
-                    self.blueprint.close(&mut self.canvas);
-                    if self.blueprint_from_menu {
-                        self.hud.game_menu_open = true;
-                    } else {
-                        let fallback = self
-                            .wizard
-                            .draft
-                            .clone()
-                            .unwrap_or_else(|| self.scenario.clone());
-                        self.wizard
-                            .return_from_blueprint(fallback, self.wizard_return_pawns);
-                    }
-                }
-                BlueprintAction::SaveAndReturn(updated) => {
-                    self.blueprint.close(&mut self.canvas);
-                    if self.blueprint_from_menu {
-                        self.wizard.open_with(updated, WizardPage::Scenario);
-                    } else {
-                        self.wizard
-                            .return_from_blueprint(updated, self.wizard_return_pawns);
-                    }
-                }
-                BlueprintAction::LaunchDirect(updated) => {
-                    self.blueprint.close(&mut self.canvas);
-                    self.load_scenario(updated, None, false);
-                }
-                BlueprintAction::Notify(msg, err) => self.hud.show_banner(msg, err, now_sec),
-            }
-        } else if self.wizard.open {
-            match self.wizard.draw(ctx) {
-                WizardAction::None => {}
-                WizardAction::Close => self.wizard.close(),
-                WizardAction::Launch(sc, god) => {
-                    self.wizard.close();
-                    self.load_scenario(sc, None, god);
-                }
-                WizardAction::EnterBlueprint(draft, worker_idx) => {
-                    self.wizard.close();
-                    self.blueprint_from_menu = false;
-                    self.wizard_return_pawns = worker_idx.is_some();
-                    self.blueprint.open(&draft, worker_idx, &mut self.canvas);
-                }
-                WizardAction::Notify(msg, err) => self.hud.show_banner(msg, err, now_sec),
-            }
-        } else {
-            let hud_act = self.hud.draw(
-                ctx,
-                &active_view,
-                &self.scenario,
-                &mut self.canvas,
-                self.selected.as_ref(),
-                &self.snapshots,
-                &self.replay,
-                &self.current_scenario_id,
-            );
-            self.handle_hud_action(ctx, hud_act, now_sec);
-        }
-
-        #[cfg(not(target_arch = "wasm32"))]
-        self.process_smoke_capture(ctx);
+        Some(self)
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::compute_zoom_factor;
+const SLATE_BORDER_LIGHT_FALLBACK: Color32 = Color32::from_rgb(82, 95, 110);
 
-    #[test]
-    fn zoom_factor_handles_pinch_and_smooth_trackpad_scroll() {
-        assert_eq!(compute_zoom_factor(1.0, 0.0), None);
-        assert_eq!(compute_zoom_factor(1.0, 0.05), None);
+impl PdLabApp {
+    fn render_room_canvas(&mut self, ui: &mut egui::Ui, view: &WorldView) {
+        let avail = ui.available_rect_before_wrap();
+        let response = ui.allocate_rect(avail, egui::Sense::click());
+        let painter = ui.painter_at(avail);
 
-        let pinch = compute_zoom_factor(1.08, 40.0).unwrap();
-        assert!((pinch - 1.08).abs() < 1e-6);
-        assert_eq!(compute_zoom_factor(2.5, 0.0), Some(1.35));
-        assert_eq!(compute_zoom_factor(0.3, 0.0), Some(0.75));
+        painter.rect_filled(avail, 0.0, SLATE_BG);
 
-        let small_trackpad = compute_zoom_factor(1.0, 4.0).unwrap();
-        assert!(small_trackpad > 1.0 && small_trackpad < 1.02);
+        let cols = view.room.width as f32;
+        let rows = view.room.height as f32;
+        let pad = 42.0_f32;
+        let cell = ((avail.width() - pad * 2.0) / cols)
+            .min((avail.height() - pad * 2.0 - 28.0) / rows)
+            .clamp(36.0, 96.0);
 
-        let wheel_notch = compute_zoom_factor(1.0, 45.0).unwrap();
-        assert!(wheel_notch > 1.10 && wheel_notch < 1.14);
+        let board_w = cols * cell;
+        let board_h = rows * cell;
+        let origin = Pos2::new(
+            avail.center().x - board_w * 0.5,
+            avail.center().y - board_h * 0.5 + 8.0,
+        );
+        let board_rect = Rect::from_min_size(origin, Vec2::new(board_w, board_h));
 
-        let neg_clamped = compute_zoom_factor(1.0, -500.0).unwrap();
-        assert!((neg_clamped - (-0.22_f32).exp()).abs() < 1e-6);
+        // Room title above grid
+        painter.text(
+            Pos2::new(board_rect.left(), board_rect.top() - 18.0),
+            egui::Align2::LEFT_BOTTOM,
+            format!(
+                "固定实验间 {}×{} · 1 tick = 1s · 半开区间 [start, end)",
+                view.room.width, view.room.height
+            ),
+            egui::FontId::proportional(13.0),
+            TEXT_MUTED,
+        );
+
+        // Floor tiles
+        for y in 0..view.room.height {
+            for x in 0..view.room.width {
+                let r = Rect::from_min_size(
+                    Pos2::new(origin.x + x as f32 * cell, origin.y + y as f32 * cell),
+                    Vec2::splat(cell),
+                );
+                let checker = (x + y) % 2 == 0;
+                let fill = if checker {
+                    Color32::from_rgb(203, 211, 219)
+                } else {
+                    Color32::from_rgb(193, 202, 211)
+                };
+                painter.rect_filled(r, 0.0, fill);
+                painter.rect_stroke(
+                    r,
+                    0.0,
+                    Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(64, 78, 92, 42)),
+                );
+                painter.text(
+                    Pos2::new(r.left() + 4.0, r.top() + 3.0),
+                    egui::Align2::LEFT_TOP,
+                    format!("{x},{y}"),
+                    egui::FontId::monospace(9.5),
+                    Color32::from_rgba_unmultiplied(60, 74, 88, 130),
+                );
+            }
+        }
+
+        // Room perimeter walls
+        painter.rect_stroke(
+            board_rect.expand(2.0),
+            2.0,
+            Stroke::new(4.0_f32, Color32::from_rgb(71, 85, 105)),
+        );
+
+        let cell_rect = |gx: i32, gy: i32| -> Rect {
+            Rect::from_min_size(
+                Pos2::new(origin.x + gx as f32 * cell, origin.y + gy as f32 * cell),
+                Vec2::splat(cell),
+            )
+        };
+
+        // Interaction cell marker
+        let inter_rect = cell_rect(
+            view.station.interaction_pos.x,
+            view.station.interaction_pos.y,
+        );
+        painter.rect_stroke(
+            inter_rect.shrink(4.0),
+            Rounding::same(4.0),
+            Stroke::new(2.0_f32, INFO_BLUE),
+        );
+        painter.text(
+            Pos2::new(inter_rect.center().x, inter_rect.bottom() - 4.0),
+            egui::Align2::CENTER_BOTTOM,
+            "操作位",
+            egui::FontId::proportional(10.5),
+            Color32::from_rgb(30, 64, 175),
+        );
+
+        // Station footprint box
+        let station_rect = cell_rect(view.station.footprint_pos.x, view.station.footprint_pos.y)
+            .shrink(cell * 0.10);
+        let station_busy = view.station.occupied_by.is_some();
+        let station_fill = if station_busy {
+            Color32::from_rgb(56, 72, 92)
+        } else {
+            Color32::from_rgb(66, 78, 90)
+        };
+        let station_border = if self.selected == SelectedTarget::Station {
+            AMBER_BRIGHT
+        } else if station_busy {
+            INFO_BLUE
+        } else {
+            Color32::from_rgb(148, 163, 184)
+        };
+        painter.rect_filled(station_rect, Rounding::same(6.0), station_fill);
+        painter.rect_stroke(
+            station_rect,
+            Rounding::same(6.0),
+            Stroke::new(2.5_f32, station_border),
+        );
+
+        // Equipment inner panel detail
+        let inner = station_rect.shrink(cell * 0.14);
+        painter.rect_filled(
+            Rect::from_min_size(inner.min, Vec2::new(inner.width(), inner.height() * 0.45)),
+            Rounding::same(3.0),
+            if station_busy {
+                Color32::from_rgb(14, 116, 144)
+            } else {
+                Color32::from_rgb(30, 41, 59)
+            },
+        );
+        painter.text(
+            Pos2::new(station_rect.center().x, station_rect.top() - 4.0),
+            egui::Align2::CENTER_BOTTOM,
+            &view.station.name,
+            egui::FontId::proportional(11.5),
+            Color32::from_rgb(15, 23, 42),
+        );
+
+        // Progress bar sourced directly from WorldView
+        if view.worker.busy && view.worker.total_duration > 0 {
+            let ratio = (view.worker.ticks_spent as f32 / view.worker.total_duration as f32)
+                .clamp(0.0, 1.0);
+            let bar_bg = Rect::from_min_size(
+                Pos2::new(station_rect.left() + 6.0, station_rect.bottom() - 14.0),
+                Vec2::new(station_rect.width() - 12.0, 8.0),
+            );
+            painter.rect_filled(bar_bg, Rounding::same(2.0), Color32::from_rgb(15, 23, 42));
+            let bar_fg = Rect::from_min_size(
+                bar_bg.min,
+                Vec2::new((bar_bg.width() * ratio).max(2.0), bar_bg.height()),
+            );
+            painter.rect_filled(bar_fg, Rounding::same(2.0), OK_GREEN);
+            painter.text(
+                Pos2::new(station_rect.center().x, bar_bg.top() - 2.0),
+                egui::Align2::CENTER_BOTTOM,
+                format!("{}/{}", view.worker.ticks_spent, view.worker.total_duration),
+                egui::FontId::monospace(10.5),
+                AMBER_BRIGHT,
+            );
+        }
+
+        // Worker pawn token at worker.pos
+        let worker_cell = cell_rect(view.worker.pos.x, view.worker.pos.y);
+        let worker_center = worker_cell.center();
+        let worker_radius = cell * 0.24;
+        painter.circle_filled(
+            worker_center,
+            worker_radius,
+            if view.worker.busy {
+                Color32::from_rgb(22, 163, 74)
+            } else {
+                Color32::from_rgb(241, 245, 249)
+            },
+        );
+        painter.circle_stroke(
+            worker_center,
+            worker_radius,
+            Stroke::new(
+                2.5_f32,
+                if self.selected == SelectedTarget::Worker {
+                    AMBER_BRIGHT
+                } else {
+                    Color32::from_rgb(30, 41, 59)
+                },
+            ),
+        );
+        painter.text(
+            Pos2::new(worker_center.x, worker_center.y - worker_radius - 4.0),
+            egui::Align2::CENTER_BOTTOM,
+            &view.worker.name,
+            egui::FontId::proportional(11.5),
+            Color32::from_rgb(15, 23, 42),
+        );
+
+        // Handle canvas click selection
+        if response.clicked()
+            && let Some(click_pos) = response.interact_pointer_pos()
+        {
+            if worker_center.distance(click_pos) <= worker_radius + 8.0 {
+                self.selected = SelectedTarget::Worker;
+            } else if station_rect.contains(click_pos) {
+                self.selected = SelectedTarget::Station;
+            }
+        }
     }
+
+    fn render_inspector_panel(&mut self, ui: &mut egui::Ui, view: &WorldView) {
+        theme::rw_card_frame().show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new("实体状态检查器")
+                        .strong()
+                        .size(13.0)
+                        .color(AMBER_BRIGHT),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if theme::seg_button(ui, "设备", self.selected == SelectedTarget::Station)
+                        .clicked()
+                    {
+                        self.selected = SelectedTarget::Station;
+                    }
+                    if theme::seg_button(ui, "人员", self.selected == SelectedTarget::Worker)
+                        .clicked()
+                    {
+                        self.selected = SelectedTarget::Worker;
+                    }
+                });
+            });
+            ui.separator();
+
+            match self.selected {
+                SelectedTarget::Station => {
+                    ui.label(
+                        egui::RichText::new(format!("{} ({})", view.station.name, view.station.id))
+                            .strong()
+                            .color(TEXT_PRIMARY),
+                    );
+                    ui.label(format!(
+                        "占地格: ({}, {})  |  操作位: ({}, {})",
+                        view.station.footprint_pos.x,
+                        view.station.footprint_pos.y,
+                        view.station.interaction_pos.x,
+                        view.station.interaction_pos.y
+                    ));
+                    ui.label(format!(
+                        "配置检查时长: {} ticks",
+                        view.station.default_check_duration_ticks
+                    ));
+                    match view.station.occupied_by {
+                        Some(occ) => {
+                            ui.colored_label(
+                                WARN_YELLOW,
+                                format!("容量占用: 1/1 · {} / {}", occ.worker_id, occ.job_id),
+                            );
+                        }
+                        None => {
+                            ui.colored_label(OK_GREEN, "容量占用: 0/1 · 空闲可接单");
+                        }
+                    }
+                }
+                SelectedTarget::Worker => {
+                    ui.label(
+                        egui::RichText::new(format!("{} ({})", view.worker.name, view.worker.id))
+                            .strong()
+                            .color(TEXT_PRIMARY),
+                    );
+                    ui.label(format!(
+                        "当前位置: ({}, {})",
+                        view.worker.pos.x, view.worker.pos.y
+                    ));
+                    if let Some(job_id) = view.worker.active_job_id {
+                        ui.colored_label(
+                            OK_GREEN,
+                            format!(
+                                "状态: 正在执行 {job_id} ({}/{} ticks, 剩余 {} ticks)",
+                                view.worker.ticks_spent,
+                                view.worker.total_duration,
+                                view.worker.ticks_remaining
+                            ),
+                        );
+                    } else {
+                        ui.colored_label(TEXT_MUTED, "状态: 空闲（无当前 Job）");
+                    }
+                }
+            }
+        });
+
+        ui.add_space(8.0);
+        theme::rw_card_frame().show(ui, |ui| {
+            ui.label(
+                egui::RichText::new(format!("完成记录 ({})", view.completions.len()))
+                    .strong()
+                    .size(13.0)
+                    .color(AMBER_BRIGHT),
+            );
+            ui.separator();
+            if view.completions.is_empty() {
+                ui.label(egui::RichText::new("尚无已完成的检查任务").color(TEXT_MUTED));
+            } else {
+                for rec in view.completions.iter().rev().take(6) {
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{} | {} -> {} | t=[{}, {}) ({} ticks)",
+                            rec.job_id,
+                            rec.worker_id,
+                            rec.station_id,
+                            rec.start_tick,
+                            rec.completed_tick,
+                            rec.duration_ticks
+                        ))
+                        .monospace()
+                        .size(11.5),
+                    );
+                }
+            }
+        });
+
+        ui.add_space(8.0);
+        theme::rw_card_frame().show(ui, |ui| {
+            ui.label(
+                egui::RichText::new("内核状态日志")
+                    .strong()
+                    .size(13.0)
+                    .color(AMBER_BRIGHT),
+            );
+            ui.separator();
+            egui::ScrollArea::vertical()
+                .max_height(280.0)
+                .show(ui, |ui| {
+                    for entry in view.logs.iter().rev() {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(
+                                egui::RichText::new(format!("[t={}]", entry.tick))
+                                    .monospace()
+                                    .size(11.0)
+                                    .color(AMBER),
+                            );
+                            ui.label(
+                                egui::RichText::new(&entry.message)
+                                    .size(11.5)
+                                    .color(TEXT_PRIMARY),
+                            );
+                        });
+                    }
+                });
+        });
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn save_png(path: &std::path::Path, image: &egui::ColorImage) -> Result<(), String> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
+    let w = std::io::BufWriter::new(file);
+    let mut enc = png::Encoder::new(w, image.width() as u32, image.height() as u32);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    let mut writer = enc.write_header().map_err(|e| e.to_string())?;
+    let mut bytes = Vec::with_capacity(image.pixels.len() * 4);
+    for px in &image.pixels {
+        bytes.extend_from_slice(&px.to_array());
+    }
+    writer.write_image_data(&bytes).map_err(|e| e.to_string())
 }

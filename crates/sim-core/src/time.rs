@@ -1,63 +1,96 @@
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Deserialize, Serialize};
 use std::fmt;
 
-/// Maximum integer timestamp safely representable in JavaScript `Number` (`2^53 - 1`).
-pub const MAX_SAFE_SIM_TIME_MS: u64 = 9_007_199_254_740_991;
+/// Maximum integer tick safely representable in JavaScript `Number` (`2^53 - 1`).
+pub const MAX_SAFE_SIM_TICK: u64 = 9_007_199_254_740_991;
 
-/// Non-negative integer simulation clock in milliseconds.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct SimTime(pub u64);
+/// Monotonic discrete simulation clock in integer ticks.
+#[derive(
+    Copy, Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+pub struct SimTick(pub u64);
 
-impl SimTime {
-    pub const ZERO: SimTime = SimTime(0);
-
-    pub fn new(ms: u64) -> Result<Self, String> {
-        if ms > MAX_SAFE_SIM_TIME_MS {
-            return Err(format!(
-                "simulation time {ms} exceeds JS safe integer bound {MAX_SAFE_SIM_TIME_MS}"
-            ));
+impl SimTick {
+    /// Creates a new [`SimTick`] validated against [`MAX_SAFE_SIM_TICK`].
+    pub fn new(raw: u64) -> Result<Self, &'static str> {
+        if raw > MAX_SAFE_SIM_TICK {
+            return Err("simulation tick exceeds MAX_SAFE_SIM_TICK (2^53 - 1)");
         }
-        Ok(Self(ms))
-    }
-
-    pub const fn as_u64(self) -> u64 {
-        self.0
-    }
-
-    pub fn checked_add_ms(self, delta_ms: u64) -> Result<Self, String> {
-        let sum = self
-            .0
-            .checked_add(delta_ms)
-            .ok_or_else(|| format!("simulation time overflow: {} + {}", self.0, delta_ms))?;
-        Self::new(sum)
-    }
-
-    pub fn saturating_sub(self, earlier: SimTime) -> u64 {
-        self.0.saturating_sub(earlier.0)
+        Ok(Self(raw))
     }
 }
 
-impl fmt::Display for SimTime {
+impl fmt::Display for SimTick {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}ms", self.0)
+        write!(f, "{}", self.0)
     }
 }
 
-impl Serialize for SimTime {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        if self.0 > MAX_SAFE_SIM_TIME_MS {
-            return Err(serde::ser::Error::custom(format!(
-                "simulation time {} exceeds JS safe integer bound",
-                self.0
-            )));
+/// Deterministic integer tick clock mirroring `Verse.TickManager`.
+///
+/// Real-time delta accumulation only occurs when unpaused and strictly decouples
+/// frame rate from discrete simulation progress.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TickManager {
+    pub ticks_game: SimTick,
+    pub paused: bool,
+    pub real_time_accum_secs: f64,
+    pub seconds_per_tick: f64,
+}
+
+impl Default for TickManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl TickManager {
+    /// Default seconds per tick (`1.0` second/tick) for S1 human-readable hand-checks.
+    pub const DEFAULT_SECONDS_PER_TICK: f64 = 1.0;
+    const MAX_TICKS_PER_FRAME: u64 = 60;
+
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            ticks_game: SimTick(0),
+            paused: true,
+            real_time_accum_secs: 0.0,
+            seconds_per_tick: Self::DEFAULT_SECONDS_PER_TICK,
         }
-        serializer.serialize_u64(self.0)
     }
-}
 
-impl<'de> Deserialize<'de> for SimTime {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let raw = u64::deserialize(deserializer)?;
-        SimTime::new(raw).map_err(serde::de::Error::custom)
+    /// Advances the global clock by one tick before entities execute (mirrors `DoSingleTick` `ticksGameInt++`).
+    pub fn increment_tick(&mut self) -> SimTick {
+        self.ticks_game.0 = self.ticks_game.0.saturating_add(1);
+        self.ticks_game
+    }
+
+    /// Updates pause state, discarding fractional sub-tick lag when paused.
+    pub fn set_paused(&mut self, paused: bool) {
+        self.paused = paused;
+        if paused {
+            self.real_time_accum_secs = 0.0;
+        }
+    }
+
+    /// Converts elapsed wall-clock seconds into whole ticks to advance while honoring `paused`.
+    pub fn consume_real_time(&mut self, dt_secs: f64, speed_multiplier: u32) -> u64 {
+        if self.paused || speed_multiplier == 0 || !dt_secs.is_finite() || dt_secs <= 0.0 {
+            return 0;
+        }
+        let step = if self.seconds_per_tick > 0.0 && self.seconds_per_tick.is_finite() {
+            self.seconds_per_tick
+        } else {
+            Self::DEFAULT_SECONDS_PER_TICK
+        };
+        self.real_time_accum_secs += dt_secs * f64::from(speed_multiplier);
+        let mut ticks = (self.real_time_accum_secs / step).floor() as u64;
+        if ticks > Self::MAX_TICKS_PER_FRAME {
+            ticks = Self::MAX_TICKS_PER_FRAME;
+            self.real_time_accum_secs = 0.0;
+        } else {
+            self.real_time_accum_secs -= (ticks as f64) * step;
+        }
+        ticks
     }
 }

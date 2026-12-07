@@ -82,7 +82,6 @@ fs.copyFileSync(path.join(webDir, "src", "styles.css"), path.join(distDir, "src"
 copyDirRecursive(path.join(webDir, "pkg"), path.join(distDir, "pkg"));
 copyDirRecursive(path.join(webDir, "pkg_app"), path.join(distDir, "pkg_app"));
 copyDirRecursive(path.join(repoDir, "scenarios"), path.join(distDir, "scenarios"));
-copyDirRecursive(path.join(repoDir, "fixtures", "commands"), path.join(distDir, "fixtures", "commands"));
 
 const cjkFontPath = findHostCjkFont();
 if (cjkFontPath) {

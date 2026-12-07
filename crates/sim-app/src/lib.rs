@@ -1,14 +1,6 @@
 pub mod app;
-pub mod assets;
-pub mod blueprint;
-pub mod canvas;
-pub mod hud;
-pub mod lab_props;
 pub mod platform;
-pub mod replay;
-pub mod sprites;
 pub mod theme;
-pub mod wizard;
 
 #[cfg(target_arch = "wasm32")]
 mod wasm_entry {

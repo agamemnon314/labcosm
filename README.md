@@ -1,93 +1,65 @@
-# PD Lab World
+# PD World（从零重建版 · 当前阶段 S1）
 
-**一个面向人类玩家与 AI 智能体的工艺开发实验室模拟世界。**
+**基于 RimWorld `1.7.5028 rev893` 真实机制逆向、采用五步 Reference Research Harness 按阶段从零重建的工艺开发实验室仿真世界。**
 
-PD Lab World 受到 RimWorld 和 Factorio 的启发，将实验室中的人员、设备、样品、物料和实验工序建模为一个可交互的离散事件世界。玩家通过制定运营策略来管理实验室；外部智能体可以使用同样的运营动作进行观察、决策和评估。
+旧版（`v0.4` / 引擎 `0.3.0`）已于提交 `ed6a30a` 打标签 **`legacy-v0.4`** 完整归档，现行主干采用“每阶段只啃一个最小问题、真源码追踪、最小真结构、先手算后写代码”的渐进小世界路线（见 [S1 阶段规格](docs/stages/S1-single-manual-work.md) 与 [研究驱动工作流](docs/research/workflow.md)）。
 
-项目目前聚焦于实验室运营仿真与可复现的策略实验，而非真实生化过程或自主科学发现。
+## 当前已实装范围（S0 + S1）
 
-## 核心能力
+- **S0（洁净重建基线）**：主干已清空旧模拟与旧 UI，保留多端统一编译空壳（Windows / macOS / Linux 原生 `eframe` + 浏览器 WebGL2 WASM + 无头 CLI + `sim-wasm`）。
+- **S1（一个人在设备旁完成一次固定时长人工检查）**：
+  - 确定性整数 Tick 时钟（`SimTick` + `TickManager`，默认 `1 tick = 1s`，暂停严格隔绝现实时间流逝）；
+  - 对齐 RimWorld 1.7 `JobMaker / Job / JobDriver / Toil (Delay) / CleanupCurrentJob` 的最小真结构与统一终结清理路径；
+  - 固定 `8×6` 房间、`1` 名人员在操作位、`1` 台容量为 `1` 的设备、可配置检查时长（默认 `5` ticks，拒绝硬编码），严格按半开区间 `[start, start + duration)` 完成一次并同时释放人员与设备。
+- 尚未进入阶段：`S2`（行走寻路）至 `S10`（双设备两道工序）及后续积木按后续执行卡逐关解锁。
 
-- **实验室模拟**：人员寻路、样品搬运、多阶段工艺、资源预约、设备清洁、故障恢复及上下游阻塞。
-- **园区运营**：房间布局、跨天排班、人员需求、库存补给、备用设备和常驻运营策略。
-- **人员自治与任务管理**：组合行为树、按人扫描的 WorkGiver、可保存的任务步骤、FIFO 待办与安全中断；自主接活、集中匹配和指派遵守共同的身体、考勤和资源边界。
-- **场景编辑**：可配置的实验室布局、人员、工艺和预定事件；运营权限与导演模式分离。
-- **可复现推演**：确定性事件队列、完整快照、命令重放、分支比较与状态哈希。
-- **Agent 接口**：通过 JSON Lines 协议观察世界、查询合法动作、执行策略和评估反事实分支。
+## 快速启动与验证
 
-## 快速开始
-
-先克隆仓库并进入项目目录。需要安装 Rust（使用 [rust-toolchain.toml](rust-toolchain.toml) 中锁定的工具链）及所在平台的原生构建依赖。
-
-### 桌面客户端
-
+### 桌面客户端（原生 OpenGL / macOS Metal）
 ```sh
 cargo run --release --locked -p sim-app --bin pd-world
 ```
+Windows 便携工具链环境下使用 `.\scripts\dev-run.cmd cargo build --release --locked -p sim-app --bin pd-world`。
 
-桌面客户端不需要浏览器或 HTTP 服务。Windows 可通过 `cargo build --release --locked -p sim-app --bin pd-world` 生成 `target/release/pd-world.exe`；macOS 默认启用原生 Metal（wgpu）渲染，也可运行 `./scripts/package-macos-app.sh` 打包为可双击启动的 `target/release/bundle/PD Lab World.app`。仓库不跟踪编译后的可执行文件与应用包。
-
-新开局默认进入自治研发园区。在底部“工作”调整选工方式，在“任务”查看阻塞与指派人员；[操作与接口说明](docs/spec/worker-autonomy.md)包含三种模式及新命令。原集中派工场景仍可从场景菜单载入。当前引擎语义为 0.3.0，快照为 v2；旧日志须由旧引擎运行，详见[迁移与架构说明](docs/adr/0004-pawn-runtime-foundation.md)。
-
-### 浏览器客户端
-
-额外需要 Node.js 24+、npm 11+、Python 3.10+ 及与项目锁定版本一致的 wasm-bindgen CLI（0.2.130）。
-
+### 浏览器客户端（WebGL2 + WASM）
 ```sh
-cargo install wasm-bindgen-cli --version 0.2.130 --locked
-npm --prefix web ci
 npm --prefix web run build:wasm
 npm --prefix web run build
 python3 -m http.server 8000 --bind 127.0.0.1 --directory web/dist
 ```
+浏览器访问 [http://127.0.0.1:8000/](http://127.0.0.1:8000/)（须经静态 HTTP 服务提供 `.wasm`，不支持直接双击 `file://`）。
 
-访问 [http://127.0.0.1:8000/](http://127.0.0.1:8000/)。需要支持 WebGL2 的浏览器；不支持直接打开 `file://` 页面。中文字体及跨平台构建注意事项见[开发指南](docs/development.md)。
-
-### Headless 模拟与 Agent
-
+### 无界面 CLI
 ```sh
-cargo run --release --locked -p sim-cli -- run scenarios/pd_campus_v3.json --until-ms 2880000
-cargo build --release --locked -p sim-cli
-node scripts/demo-heuristic-agent.mjs
+cargo run --release --locked -p sim-cli -- validate scenarios/s1_manual_check.json
+cargo run --release --locked -p sim-cli -- run scenarios/s1_manual_check.json --start --until-tick 5
+cargo run --release --locked -p sim-cli -- run scenarios/s1_manual_check.json --start --duration-ticks 7 --until-tick 7
 ```
 
-也可以启动交互会话：
-
-```sh
-cargo run --release --locked -p sim-cli -- agent-session scenarios/pd_campus_v3.json
-```
-
-在标准输入逐行发送 JSON（如 `{"op":"observe"}`），从标准输出读取响应。现有示例使用启发式策略，并非 LLM 或训练后的智能体。更多命令及测试方法见[开发指南](docs/development.md)。
-
-## 项目结构
-
-| 路径 | 职责 |
-| --- | --- |
-| [crates/sim-core](crates/sim-core/) | 确定性离散事件内核、资源与行为规则、快照 |
-| [crates/sim-app](crates/sim-app/) | 共用的 egui 桌面 / WebGL2 客户端 |
-| [crates/sim-cli](crates/sim-cli/) | 无界面仿真、Agent 会话、重放与基准 |
-| [crates/sim-wasm](crates/sim-wasm/) | 无界面 WASM 绑定 |
-| [web](web/) | 浏览器宿主、构建与跨端测试 |
-| [scenarios](scenarios/) | 场景定义 |
-| [fixtures](fixtures/) | 命令日志与测试夹具 |
-| [scripts](scripts/) | 开发、场景生成与演示脚本 |
-| [docs](docs/) | 开发文档、架构、规格与验证记录 |
-
-## 开发与协作
-
+### 全量测试与源码研究 Harness
 ```sh
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo clippy -p sim-app --lib --target wasm32-unknown-unknown --locked -- -D warnings
 cargo test --workspace --locked
+npm --prefix web run check
+npm --prefix web test
+npm --prefix web run test:e2e
+python scripts/research/verify-rimworld-1.7-local.py
 ```
 
-修改世界规则时应保持资源守恒、确定性及 native/WASM 一致性。建议在独立分支开发，通过 Pull Request 提交变更，并为新规则补充相应测试。
+## 仓库结构
 
-- [机制与算法研究知识库](docs/research/README.md)：RimWorld 架构、游戏 AI 算法、Mod 与验证资料；基础机制开发遵循 [研究工作流](docs/research/workflow.md)。
-- [开发指南](docs/development.md)
-- [当前进度与范围](docs/status.md)
-- [架构及完整文档索引](docs/README.md)
-- [验收记录](docs/verification.md) · [已知限制](docs/known-limitations.md)
+| 路径 | 职责 |
+| --- | --- |
+| [crates/sim-core](crates/sim-core/) | 纯 Rust 确定性内核（当前实现 S1 时钟、`Job/JobDriver/Toil` 与统一清理） |
+| [crates/sim-app](crates/sim-app/) | 统一 `egui/eframe` 桌面 / WebGL2 客户端（含薄平台适配层 `platform/{native, web}`） |
+| [crates/sim-cli](crates/sim-cli/) | 无界面场景校验与确定性推进 CLI |
+| [crates/sim-wasm](crates/sim-wasm/) | 无头 `WasmWorld` 绑定（跨端数值一致性测试） |
+| [web](web/) | 浏览器 WebGL2 宿主、`WorldClient` 与 Node/E2E 对齐测试 |
+| [scenarios](scenarios/) | 当前阶段场景（`s1_manual_check.json`） |
+| [scripts/research](scripts/research/) | 仓库外 ILSpy 反编译、符号/XML Def 索引检索与 SHA-256 指纹校验 |
+| [docs](docs/) | 五步研究工作流、[阶段卡规格](docs/stages/S1-single-manual-work.md)、实测记录与 `legacy-v0.4` 归档 |
 
 ## License
 
