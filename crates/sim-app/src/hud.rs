@@ -15,7 +15,7 @@ use crate::theme::{
 };
 use eframe::egui::{self, Align2, Area, Color32, Id, Order, Stroke};
 use sim_core::commands::Command;
-use sim_core::dispatch::WorkSelectionMode;
+use sim_core::dispatch::{MAX_QUEUED_JOBS, WorkSelectionMode};
 use sim_core::ids::WorkerId;
 use sim_core::jobs::OrderPriority;
 use sim_core::policy::{
@@ -24,8 +24,40 @@ use sim_core::policy::{
 use sim_core::scenario::{Scenario, StationAvailability, StationKind, TimeAssignment};
 use sim_core::snapshot::{BranchComparisonReport, Snapshot};
 use sim_core::spatial::{GridPos, TileKind};
-use sim_core::tasks::TaskStatus;
+use sim_core::tasks::{TaskId, TaskStatus};
+use sim_core::think_tree::{JobGiverKind, ThinkOption};
 use sim_core::view::WorldView;
+
+fn decision_label(option: &ThinkOption) -> &'static str {
+    match option {
+        ThinkOption::PunchIn => "打卡上班",
+        ThinkOption::PunchOut => "下班离园",
+        ThinkOption::Personal(activity) => activity.label_zh(),
+        ThinkOption::LabWork => "接手可执行的实验或清洁工作",
+    }
+}
+
+fn task_label(view: &WorldView, id: &TaskId) -> String {
+    view.tasks
+        .iter()
+        .find(|task| &task.id == id)
+        .map(|task| task.label_zh.clone())
+        .unwrap_or_else(|| match id {
+            TaskId::AdvanceOrder {
+                order_id,
+                stage_index,
+            } => format!("订单 {order_id} · 第 {} 步", stage_index + 1),
+            TaskId::CleanStation { station_id, .. } => {
+                let name = view
+                    .stations
+                    .iter()
+                    .find(|station| &station.id == station_id)
+                    .map(|station| station.name_zh.as_str())
+                    .unwrap_or(station_id.as_str());
+                format!("清洁 {name}")
+            }
+        })
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum DrawerKind {
@@ -908,7 +940,7 @@ impl HudState {
                             "班次: {} · {}",
                             w.shift_label_zh.as_deref().unwrap_or("常规班"),
                             if w.is_slacking {
-                                "离岗摸鱼中"
+                                "休息中"
                             } else if !w.active {
                                 "停领新任务"
                             } else {
@@ -926,6 +958,102 @@ impl HudState {
                                 .map(|s| s.to_string())
                                 .unwrap_or_else(|| "无".to_string())
                         ));
+                        if view.pending_job_interruptions.contains_key(&w.id) {
+                            let message = if w.carried_tool.is_some() {
+                                "已请求中断；先完成清洁并归还工具。"
+                            } else if w.carried_sample.is_some() {
+                                "已请求中断；先送达样品并完成当前上机操作。"
+                            } else {
+                                "已请求中断；当前不可中断的操作完成后切换。"
+                            };
+                            ui.colored_label(WARN_YELLOW, message);
+                        } else if w.assignment_id.is_some() {
+                            ui.colored_label(TEXT_MUTED, "正在完成当前任务。");
+                        } else if let Some(trace) = view.worker_decisions.get(&w.id) {
+                            if let Some(option) = &trace.selected {
+                                ui.label(format!("下一步：{}", decision_label(option)));
+                            }
+                            for check in trace
+                                .checks
+                                .iter()
+                                .filter(|check| check.priority > 0 && !check.produced_job)
+                                .take(3)
+                            {
+                                let explanation = match check.giver {
+                                    JobGiverKind::Attendance => {
+                                        "暂时无法打卡或离园，请检查设施与路线。"
+                                    }
+                                    JobGiverKind::Bladder => {
+                                        "暂时无法如厕，请检查卫生间名额与路线。"
+                                    }
+                                    JobGiverKind::Food => "暂时无法用餐，请检查餐厅名额与路线。",
+                                    JobGiverKind::Rest => "暂时无法休息，请检查休息区名额与路线。",
+                                    JobGiverKind::Recreation => "暂时没有可用的休闲地点。",
+                                    JobGiverKind::Work => {
+                                        let mode = view
+                                            .worker_work_modes
+                                            .get(&w.id)
+                                            .copied()
+                                            .unwrap_or(view.work_selection_mode);
+                                        if mode == WorkSelectionMode::Managed
+                                            && !view.work_queues.contains_key(&w.id)
+                                        {
+                                            "等待安排工作，可从“任务”加入待办。"
+                                        } else {
+                                            "暂无可接手的工作，可在“任务”查看设备、物料与人员条件。"
+                                        }
+                                    }
+                                    JobGiverKind::Idle => "暂时没有可达的巡视地点。",
+                                };
+                                ui.colored_label(TEXT_MUTED, explanation);
+                            }
+                        }
+                        ui.separator();
+                        let queue = view
+                            .work_queues
+                            .get(&w.id)
+                            .map(Vec::as_slice)
+                            .unwrap_or(&[]);
+                        ui.horizontal(|ui| {
+                            ui.strong(format!("待办 {} 项", queue.len()));
+                            if !queue.is_empty() && ui.button("清空待办").clicked() {
+                                *act = HudAction::Command(Command::ClearWorkerDirective {
+                                    worker_id: w.id.clone(),
+                                });
+                            }
+                        });
+                        if queue.is_empty() {
+                            ui.colored_label(TEXT_MUTED, "在“任务”中可连续安排多项工作。");
+                        } else {
+                            egui::ScrollArea::vertical()
+                                .id_salt(("worker_pending_queue", w.id.as_str()))
+                                .max_height(110.0)
+                                .show(ui, |ui| {
+                                    for (index, directive) in queue.iter().enumerate() {
+                                        ui.label(format!(
+                                            "{}. {}",
+                                            index + 1,
+                                            task_label(view, &directive.task_id)
+                                        ));
+                                        if let Some(task) = view
+                                            .tasks
+                                            .iter()
+                                            .find(|task| task.id == directive.task_id)
+                                            && !task.blocking_reasons.is_empty()
+                                        {
+                                            ui.colored_label(
+                                                WARN_YELLOW,
+                                                task.blocking_reasons
+                                                    .iter()
+                                                    .map(|reason| reason.label_zh())
+                                                    .collect::<Vec<_>>()
+                                                    .join(" · "),
+                                            );
+                                        }
+                                    }
+                                });
+                            ui.colored_label(TEXT_MUTED, "按顺序接手；清空待办不停止当前任务。");
+                        }
                     }
                     InspectorTab::Needs => {
                         if let Some(n) = &w.needs {
@@ -1109,6 +1237,21 @@ impl HudState {
                     *act = HudAction::Command(Command::RequestWorkerReturn {
                         worker_id: w.id.clone(),
                     });
+                }
+                if w.assignment_id.is_some() {
+                    let pending = view.pending_job_interruptions.contains_key(&w.id);
+                    if ui.add_enabled(!pending, egui::Button::new(if pending {
+                        "等待当前\n操作结束"
+                    } else {
+                        "中断当前\n任务"
+                    }))
+                        .on_hover_text("正在搬运样品、上机或使用工具时，会先完成必要操作再切换。待办队列继续保留。自动选工仍会继续；要等待安排可先选择“等待指派”。")
+                        .clicked()
+                    {
+                        *act = HudAction::Command(Command::InterruptWorkerJob {
+                            worker_id: w.id.clone(),
+                        });
+                    }
                 }
                 if view.god_mode
                     && view.workers.len() > 1
@@ -1491,6 +1634,10 @@ impl HudState {
                     scheduled_incidents: Vec::new(),
                     work_selection_mode: view.work_selection_mode,
                     worker_work_modes: Default::default(),
+                    needs_tuning: Default::default(),
+                    activity_tuning: Default::default(),
+                    decision_tuning: Default::default(),
+                    room_tuning: Default::default(),
                 };
                 let gate_pos = view
                     .stations
@@ -1564,6 +1711,7 @@ impl HudState {
                 ui.label("研究员");
                 ui.label("接单");
                 ui.label("选工方式");
+                ui.label("待办");
                 for &(_, lbl) in ALL_WORK_CATS {
                     ui.label(lbl);
                 }
@@ -1608,6 +1756,10 @@ impl HudState {
                             worker_id: w.id.clone(),
                             mode: selected_mode,
                         });
+                    }
+                    let queued = view.work_queues.get(&w.id).map_or(0, Vec::len);
+                    if ui.link(format!("{queued} 项")).clicked() {
+                        *act = HudAction::Select(Some(SelectedEntity::Worker(w.id.clone())));
                     }
                     for &(cat, _) in ALL_WORK_CATS {
                         let cur = w.preferences.get(&cat).copied().unwrap_or(0);
@@ -1690,7 +1842,7 @@ impl HudState {
         });
         ui.colored_label(
             TEXT_MUTED,
-            "每人保留一项待执行指派；撤销指派只影响尚未接手的工作。",
+            "任务加入人员待办末尾，按顺序接手；点击人员可查看队列、清空待办或中断当前任务。",
         );
         if view.tasks.is_empty() {
             ui.label("当前没有实验或清洁任务，可在“委托”中新建实验。");
@@ -1726,34 +1878,43 @@ impl HudState {
                                 .find(|w| &w.id == worker_id)
                                 .map(|w| w.name_zh.as_str())
                                 .unwrap_or(worker_id.as_str());
-                            ui.label(format!("待 {name} 接手"));
-                            if ui.button("撤销指派").clicked() {
-                                *act = HudAction::Command(Command::ClearWorkerDirective {
-                                    worker_id: worker_id.clone(),
-                                });
+                            let queue = view.work_queues.get(worker_id);
+                            let position = queue.and_then(|queue| queue.iter()
+                                .position(|directive| directive.task_id == task.id));
+                            let label = if let Some(position) = position {
+                                format!("{name} · 待办第 {} 项", position + 1)
+                            } else {
+                                format!("待 {name} 接手")
+                            };
+                            if ui.link(label).clicked() {
+                                *act = HudAction::Select(Some(SelectedEntity::Worker(worker_id.clone())));
                             }
                         } else if matches!(task.status, TaskStatus::Available | TaskStatus::Blocked)
                         {
-                            ui.menu_button("指派给…", |ui| {
+                            ui.menu_button("加入待办…", |ui| {
                                 for worker in &view.workers {
-                                    let permitted = worker.active
-                                        && worker
+                                    let queued = view.work_queues.get(&worker.id).map_or(0, Vec::len);
+                                    let permitted = worker
                                             .preferences
                                             .get(&task.category)
                                             .copied()
                                             .unwrap_or(0)
-                                            > 0
-                                        && !view.work_directives.contains_key(&worker.id);
-                                    let label = if worker.assignment_id.is_some() {
-                                        format!("{} · 待空闲后接手", worker.name_zh)
+                                            > 0 && queued < MAX_QUEUED_JOBS;
+                                    let availability = if queued >= MAX_QUEUED_JOBS {
+                                        "待办已满"
+                                    } else if !worker.active {
+                                        "恢复接单后执行"
+                                    } else if worker.assignment_id.is_some() {
+                                        "当前任务结束后执行"
                                     } else {
-                                        worker.name_zh.clone()
+                                        "条件满足后接手"
                                     };
+                                    let label = format!("{} · 已排 {} 项 · {}", worker.name_zh, queued, availability);
                                     if ui
                                         .add_enabled(permitted, egui::Button::new(label))
                                         .clicked()
                                     {
-                                        *act = HudAction::Command(Command::AssignTask {
+                                        *act = HudAction::Command(Command::EnqueueTask {
                                             worker_id: worker.id.clone(),
                                             task_id: task.id.clone(),
                                             target_station_id: None,
@@ -1761,7 +1922,7 @@ impl HudState {
                                         ui.close_menu();
                                     }
                                 }
-                                ui.label("停领、未启用此类工作或已有待执行指派的人员不可选。");
+                                ui.label("已安排的工作会依次执行；未启用此类工作或待办已满的人员不可选。");
                             });
                         }
                     });

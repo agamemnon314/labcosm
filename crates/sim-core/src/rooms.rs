@@ -4,12 +4,46 @@ use crate::scenario::StationKind;
 use crate::spatial::{GridPos, MapDef, RoomDef, TileKind};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-/// Flood-fill 4-connected indoor `Floor` regions (RimWorld `RegionAndRoomUpdater` style)
-/// and evaluate room roles, cleanliness, and `WorkSpeedFactor` (permille).
+/// PD room effects are model parameters, not a reconstruction of RimWorld's
+/// room stats. Speed is neutral until a scenario explicitly calibrates it.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct RoomTuning {
+    pub dedicated_speed_permille: u32,
+    pub contaminated_speed_permille: u32,
+    pub dirty_station_penalty: u16,
+    pub mixed_use_penalty: u16,
+}
+
+impl Default for RoomTuning {
+    fn default() -> Self {
+        Self {
+            dedicated_speed_permille: 1000,
+            contaminated_speed_permille: 1000,
+            dirty_station_penalty: 35,
+            mixed_use_penalty: 60,
+        }
+    }
+}
+
+impl RoomTuning {
+    pub fn validate(&self) -> Result<(), String> {
+        if !(1..=10_000).contains(&self.dedicated_speed_permille)
+            || !(1..=10_000).contains(&self.contaminated_speed_permille)
+        {
+            return Err("room speed permille must be in 1..=10000".into());
+        }
+        Ok(())
+    }
+}
+
+/// Four-connected enclosed floors with independently defined PD room roles.
+/// This is a full-map flood fill, not RimWorld's incremental region graph.
 pub fn recompute_enclosed_rooms(
     map: &mut MapDef,
     stations: &BTreeMap<StationId, StationState>,
     custom_room_names: &BTreeMap<GridPos, String>,
+    tuning: &RoomTuning,
 ) {
     let w = map.width as usize;
     let h = map.height as usize;
@@ -92,6 +126,7 @@ pub fn recompute_enclosed_rooms(
 
     let mut used_old = vec![false; old_rooms.len()];
     let mut next_auto_idx = 1usize;
+    let mut used_ids: BTreeSet<String> = old_rooms.iter().map(|r| r.room_id.clone()).collect();
     let mut new_rooms = Vec::with_capacity(components.len());
 
     for cells in components {
@@ -106,8 +141,14 @@ pub fn recompute_enclosed_rooms(
             })
             .collect();
 
-        let (role_kind, default_role_name, cleanliness_score, work_speed_permille) =
-            classify_room(&cells, &room_stations, &map.tiles, map.width, map.height);
+        let (role_kind, default_role_name, cleanliness_score, work_speed_permille) = classify_room(
+            &cells,
+            &room_stations,
+            &map.tiles,
+            map.width,
+            map.height,
+            tuning,
+        );
 
         // Match best overlapping old room to retain stable IDs where possible
         let mut best_old: Option<(usize, usize)> = None;
@@ -142,7 +183,11 @@ pub fn recompute_enclosed_rooms(
                 custom_name.unwrap_or_else(|| default_role_name.to_string()),
             )
         } else {
+            while used_ids.contains(&format!("room-auto-{next_auto_idx}")) {
+                next_auto_idx += 1;
+            }
             let rid = format!("room-auto-{next_auto_idx}");
+            used_ids.insert(rid.clone());
             next_auto_idx += 1;
             (
                 rid,
@@ -185,6 +230,7 @@ fn classify_room(
     tiles: &[TileKind],
     width: u16,
     height: u16,
+    tuning: &RoomTuning,
 ) -> (&'static str, &'static str, i32, u32) {
     let has_processing = room_stations.iter().any(|s| s.kind.is_processing());
     let has_messy_facility = room_stations
@@ -196,8 +242,14 @@ fn classify_room(
         .count() as i32;
 
     if has_processing && has_messy_facility {
-        let clean = -60 - dirty_count * 35;
-        return ("contaminated_lab", "混用污染实验室", clean, 850);
+        let clean = -(i32::from(tuning.mixed_use_penalty))
+            - dirty_count * i32::from(tuning.dirty_station_penalty);
+        return (
+            "contaminated_lab",
+            "混用污染实验室",
+            clean,
+            tuning.contaminated_speed_permille,
+        );
     }
 
     let has = |k: StationKind| room_stations.iter().any(|s| s.kind == k);
@@ -245,11 +297,11 @@ fn classify_room(
         }
     };
 
-    let cleanliness = base_clean - dirty_count * 35;
+    let cleanliness = base_clean - dirty_count * i32::from(tuning.dirty_station_penalty);
     let speed = if has_processing && cleanliness < 0 {
-        850
+        tuning.contaminated_speed_permille
     } else if dedicated_lab && cleanliness >= 0 {
-        1050
+        tuning.dedicated_speed_permille
     } else {
         1000
     };

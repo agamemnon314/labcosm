@@ -71,6 +71,29 @@ export interface WorkDirective {
   issued_at_ms: number;
 }
 
+export type JobCondition = "succeeded" | "incompletable" | "interrupt_forced" | "interrupt_optional";
+
+export type PersonalActivityKind =
+  | "punch_in"
+  | "punch_out"
+  | "eat_meal"
+  | "use_restroom"
+  | "rest_coffee"
+  | "slack_phone"
+  | "slack_coffee_chat"
+  | "slack_wander"
+  | "idle_wander";
+
+export type ThinkOption = "punch_in" | "punch_out" | "lab_work" | { personal: PersonalActivityKind };
+
+export type JobGiverKind = "attendance" | "bladder" | "food" | "rest" | "recreation" | "work" | "idle";
+
+export interface DecisionTrace {
+  checks: Array<{ giver: JobGiverKind; priority: number; produced_job: boolean }>;
+  selected: ThinkOption | null;
+  work_giver: string | null;
+}
+
 export interface ActionAffordance {
   action_key: string;
   domain: CommandDomain;
@@ -171,6 +194,47 @@ export interface DayCycleConfig {
   apply_room_speed_effects?: boolean;
 }
 
+export interface NeedValues {
+  food: number;
+  rest: number;
+  joy: number;
+  bladder: number;
+}
+
+export interface NeedsTuning {
+  initial: NeedValues;
+  idle_drain_per_hour: NeedValues;
+  work_drain_per_hour: NeedValues;
+  offsite_recovery_per_hour: NeedValues;
+  offsite_caps: NeedValues;
+}
+
+export interface ActivityParameters {
+  duration_ms: number;
+  gain: NeedValues;
+}
+
+export type ActivityTuning = Record<PersonalActivityKind, ActivityParameters>;
+
+export interface DecisionTuning {
+  reconsider_ms: number;
+  urgent_food: number;
+  hungry_food: number;
+  urgent_rest: number;
+  tired_rest: number;
+  urgent_bladder: number;
+  low_bladder: number;
+  joy_anything_target: number;
+  joy_schedule_target: number;
+}
+
+export interface RoomTuning {
+  dedicated_speed_permille: number;
+  contaminated_speed_permille: number;
+  dirty_station_penalty: number;
+  mixed_use_penalty: number;
+}
+
 export interface StationDef {
   id: string;
   name_zh: string;
@@ -247,6 +311,10 @@ export interface ScenarioData {
   scheduled_incidents?: ScheduledIncidentDef[];
   work_selection_mode?: WorkSelectionMode;
   worker_work_modes?: Record<string, WorkSelectionMode>;
+  needs_tuning?: Partial<NeedsTuning>;
+  activity_tuning?: Partial<ActivityTuning>;
+  decision_tuning?: Partial<DecisionTuning>;
+  room_tuning?: Partial<RoomTuning>;
 }
 
 export interface CommandLogRecord {
@@ -300,6 +368,8 @@ export interface MapDef {
 }
 
 export interface WorkerMotion {
+  generation: number;
+  toil_index: number;
   path: GridPos[];
   path_index: number;
   from: GridPos;
@@ -536,8 +606,12 @@ export interface WorldView {
   work_selection_mode: WorkSelectionMode;
   worker_work_modes: Record<string, WorkSelectionMode>;
   tasks: TaskView[];
+  /** Derived queue heads for clients that only show the next pending task. */
   work_directives: Record<string, WorkDirective>;
+  work_queues: Record<string, WorkDirective[]>;
   return_to_work_until: Record<string, number>;
+  pending_job_interruptions: Record<string, JobCondition>;
+  worker_decisions: Record<string, DecisionTrace>;
   scorecard: AgentScorecard;
   affordances: LegalActionSpace;
 }
@@ -593,12 +667,13 @@ export type SimCommand =
   | { kind: "set_work_selection_mode"; mode: WorkSelectionMode }
   | { kind: "set_worker_work_mode"; worker_id: string; mode: WorkSelectionMode | null }
   | {
-      kind: "assign_task";
+      kind: "assign_task" | "enqueue_task";
       worker_id: string;
       task_id: TaskId;
       target_station_id: string | null;
     }
   | { kind: "clear_worker_directive"; worker_id: string }
+  | { kind: "interrupt_worker_job"; worker_id: string }
   | { kind: "request_worker_return"; worker_id: string }
   | { kind: "set_station_active"; station_id: string; active: boolean }
   | { kind: "enable_standby_station"; station_id: string }
@@ -865,13 +940,14 @@ export class WorldClient {
     untilMs: number
   ): BranchComparisonReport {
     const snap = JSON.parse(snapshotJson) as {
+      engine_semantics_version: string;
       expected_state_hash: string;
       state: { now_ms: number; next_command_sequence: number };
     };
     const buildLog = (cmds: Array<{ sim_time_ms: number; command: SimCommand }>) =>
       JSON.stringify({
         schema_version: "pd-world-command-log-v1",
-        engine_semantics_version: "0.2.0",
+        engine_semantics_version: snap.engine_semantics_version,
         origin: {
           kind: "snapshot",
           origin_snapshot_hash: snap.expected_state_hash,

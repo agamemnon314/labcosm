@@ -22,6 +22,8 @@ pub enum EventPayload {
     WorkerStepArrived {
         worker_id: WorkerId,
         assignment_id: AssignmentId,
+        motion_generation: u64,
+        toil_index: usize,
         path_index: usize,
     },
     OperationCompleted {

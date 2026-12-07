@@ -110,7 +110,8 @@ async function runAgent() {
   const polRes = await call({ op: "act", command: policyCmd });
   assert.equal(polRes.outcome.accepted, true);
 
-  // 4. Closed-loop control over up to 72 game hours (4_320_000 ms) nudging slacking workers
+  // 4. Closed-loop control over up to 72 game hours (4_320_000 ms), requesting
+  // return from recreation only when the kernel exposes that action as allowed.
   let latestObs = await call({ op: "observe" });
   const maxMs = 4_320_000;
   while (
@@ -123,16 +124,18 @@ async function runAgent() {
     latestObs = await call({ op: "observe" });
 
     for (const [eid, affs] of Object.entries(latestObs.legal_actions.entity_affordances)) {
-      const nudgeAff = affs.find((a) => a.action_key === "request_worker_return" && a.allowed);
-      if (nudgeAff) {
-        const nudgeRes = await call({
+      const returnAffordance = affs.find((a) => a.action_key === "request_worker_return" && a.allowed);
+      if (returnAffordance) {
+        const returnOutcome = await call({
           op: "act",
           command: { kind: "request_worker_return", worker_id: eid }
         });
-        assert.equal(nudgeRes.outcome.accepted, true);
+        assert.equal(returnOutcome.outcome.accepted, true);
       }
     }
   }
+
+  latestObs = await call({ op: "observe" });
 
   assert.equal(
     latestObs.scorecard.completed_orders,
@@ -140,6 +143,8 @@ async function runAgent() {
     `Agent should complete all 8 orders in pd_campus_v3 (got ${latestObs.scorecard.completed_orders}/${latestObs.scorecard.total_orders})`
   );
   assert.equal(latestObs.scorecard.god_mode_tainted, false);
+  assert.equal(latestObs.scorecard.pending_dirty_stations, 0, "Agent must return tools and finish cleanup");
+  assert.equal(latestObs.view.summary.lab_settled_and_clean, true);
 
   const finalTime = latestObs.scorecard.now_ms;
   const finalHash = latestObs.view.state_hash;
@@ -162,6 +167,7 @@ async function runAgent() {
   const replayReport = JSON.parse(replayStdout);
   assert.equal(replayReport.final_state_hash, finalHash);
   assert.equal(replayReport.completed_orders, 8);
+  assert.equal(replayReport.lab_settled_and_clean, true);
 
   console.log(
     `[demo-heuristic-agent] Completed 8/8 orders cleanly (tainted=false) at t=${finalTime}ms, hash=${finalHash}, replay parity VERIFIED.`

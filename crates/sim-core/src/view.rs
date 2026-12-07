@@ -69,6 +69,7 @@ pub enum AuditEventKind {
     SamplePickedUp,
     SamplePlaced,
     AssignmentStarted,
+    JobEnded,
     OperationStarted,
     OperationCompleted,
     OperationPausedByFault,
@@ -118,6 +119,7 @@ impl AuditEventKind {
             Self::SamplePickedUp => "取走样品",
             Self::SamplePlaced => "放置样品",
             Self::AssignmentStarted => "领取任务",
+            Self::JobEnded => "任务结束",
             Self::OperationStarted => "开始作业",
             Self::OperationCompleted => "完成作业",
             Self::OperationPausedByFault => "故障暂停作业",
@@ -390,6 +392,12 @@ pub struct WorldView {
     pub tasks: Vec<TaskView>,
     #[serde(default)]
     pub work_directives: BTreeMap<WorkerId, WorkDirective>,
+    #[serde(default)]
+    pub work_queues: BTreeMap<WorkerId, Vec<WorkDirective>>,
+    #[serde(default)]
+    pub pending_job_interruptions: BTreeMap<WorkerId, crate::jobs::JobCondition>,
+    #[serde(default)]
+    pub worker_decisions: BTreeMap<WorkerId, crate::think_tree::DecisionTrace>,
     #[serde(default)]
     pub return_to_work_until: BTreeMap<WorkerId, SimTime>,
 }

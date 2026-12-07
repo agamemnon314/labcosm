@@ -767,7 +767,10 @@ pub fn build_preview_world_view(draft: &Scenario) -> WorldView {
         worker_work_modes: draft.worker_work_modes.clone(),
         tasks: Vec::new(),
         work_directives: BTreeMap::new(),
+        work_queues: BTreeMap::new(),
         return_to_work_until: BTreeMap::new(),
+        pending_job_interruptions: BTreeMap::new(),
+        worker_decisions: BTreeMap::new(),
         scorecard: AgentScorecard {
             now_ms: sim_core::time::SimTime(0),
             completed_orders: 0,

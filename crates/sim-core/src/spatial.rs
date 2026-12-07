@@ -67,6 +67,11 @@ pub struct MapDef {
 /// Deterministic movement segment tracked for both DES step scheduling and UI interpolation.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkerMotion {
+    /// A new walk or route revision uses a fresh deterministic event sequence.
+    /// Path indices alone can repeat after construction or another movement toil.
+    pub generation: u64,
+    /// The authoritative driver action that owns this movement.
+    pub toil_index: usize,
     pub path: Vec<GridPos>,
     /// Index of the tile the worker is currently moving INTO (`1..path.len()`).
     pub path_index: usize,

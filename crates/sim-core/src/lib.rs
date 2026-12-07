@@ -8,6 +8,7 @@ pub mod hash;
 pub mod ids;
 pub mod jobs;
 pub mod lab;
+pub mod needs;
 pub mod policy;
 pub mod resources;
 pub mod rooms;

@@ -130,6 +130,9 @@ pub struct StationState {
     pub clean_ms: u64,
     pub archive_capacity: Option<u32>,
     pub cleanliness: StationCleanliness,
+    /// Increments only when an output pickup creates a new dirty episode.
+    #[serde(default)]
+    pub cleaning_cycle: u64,
     pub slot: ProcessSlot,
     pub fault: Option<StationFault>,
     pub next_repair_generation: u64,
@@ -220,7 +223,7 @@ impl WorkerState {
                 self.metrics_base.walking_ms += dt;
             } else if let Some(asg_id) = self.assignment_id {
                 if let Some(asg) = assignments.get(&asg_id) {
-                    match asg.step {
+                    match asg.step() {
                         AssignmentStep::WaitStationRepairForSetup { .. }
                         | AssignmentStep::WaitStationRepairForClean { .. } => {
                             self.metrics_base.waiting_fault_ms += dt;
@@ -274,6 +277,7 @@ impl WorkerState {
 
 pub fn step_label_zh(step: &AssignmentStep) -> &'static str {
     match step {
+        AssignmentStep::Finished => "任务已结束",
         AssignmentStep::WalkToStorageForMaterials { .. } => "前往库房领取耗材",
         AssignmentStep::WalkToSampleSource { .. } => "前往取样",
         AssignmentStep::WalkToTargetStation { .. } => "搬运样品前往目标设备",
@@ -342,6 +346,7 @@ pub fn try_reserve_all(
     let mut req_samples = BTreeSet::new();
     let mut req_stations = BTreeSet::new();
     let mut req_tools = BTreeSet::new();
+    let mut req_facilities = BTreeSet::new();
     let mut req_materials: BTreeMap<MaterialId, u64> = BTreeMap::new();
 
     // Pass 1: validate internal conflicts and live availability without mutating anything.
@@ -397,7 +402,9 @@ pub fn try_reserve_all(
                     return Err(format!("zero quantity material request for {material_id}"));
                 }
                 let sum = req_materials.entry(material_id.clone()).or_insert(0);
-                *sum += *qty;
+                *sum = sum
+                    .checked_add(*qty)
+                    .ok_or_else(|| format!("material request total overflow for {material_id}"))?;
                 let ledger = materials
                     .get(material_id)
                     .ok_or_else(|| format!("unknown material {material_id}"))?;
@@ -451,6 +458,32 @@ pub fn try_reserve_all(
                 }
                 if reservations.station_tokens.contains_key(stid) {
                     return Err(format!("station {stid} already reserved"));
+                }
+            }
+            ResourceRequest::FacilitySlot(stid) => {
+                if !req_facilities.insert(stid.clone()) {
+                    return Err(format!("duplicate facility request {stid}"));
+                }
+                let station = stations
+                    .get(stid)
+                    .ok_or_else(|| format!("unknown facility {stid}"))?;
+                if !matches!(
+                    station.kind,
+                    StationKind::Cafeteria
+                        | StationKind::Restroom
+                        | StationKind::Lounge
+                        | StationKind::Timeclock
+                ) || station.availability != StationAvailability::Active
+                    || station.fault.is_some()
+                {
+                    return Err(format!("facility {stid} is unavailable"));
+                }
+                let count = reservations
+                    .facility_tokens
+                    .get(stid)
+                    .map_or(0, BTreeSet::len);
+                if count >= station.facility_capacity.unwrap_or(4) as usize {
+                    return Err(format!("facility {stid} has no reservable places"));
                 }
             }
             ResourceRequest::SharedTool(tid) => {
@@ -507,6 +540,16 @@ pub fn try_reserve_all(
             ResourceRequest::StationClean(stid) => {
                 reservations.station_tokens.insert(stid.clone(), token);
                 ReservationTarget::StationClean {
+                    station_id: stid.clone(),
+                }
+            }
+            ResourceRequest::FacilitySlot(stid) => {
+                reservations
+                    .facility_tokens
+                    .entry(stid.clone())
+                    .or_default()
+                    .insert(token);
+                ReservationTarget::FacilitySlot {
                     station_id: stid.clone(),
                 }
             }

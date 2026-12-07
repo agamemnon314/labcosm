@@ -6,7 +6,7 @@ use crate::ids::{
     AssignmentId, IdCounters, MaterialId, OperationId, OrderId, SampleId, StationId, ToolId,
     WorkRequestId, WorkerId,
 };
-use crate::jobs::{Assignment, ExperimentOrder, Operation, WorkRequest};
+use crate::jobs::{Assignment, ExperimentOrder, JobCondition, Operation, WorkRequest};
 use crate::lab::{StationState, WorkerState};
 use crate::policy::StandingPolicySet;
 use crate::resources::{MaterialLedger, ReservationIndex, Sample, SharedTool};
@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt;
 
-pub const SNAPSHOT_SCHEMA_VERSION: &str = "pd-world-snapshot-v1";
+pub const SNAPSHOT_SCHEMA_VERSION: &str = "pd-world-snapshot-v2";
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct WaitingSinceEntry {
@@ -67,11 +67,13 @@ pub struct CanonicalWorldState {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub worker_work_modes: BTreeMap<WorkerId, WorkSelectionMode>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub work_directives: BTreeMap<WorkerId, WorkDirective>,
+    pub work_queues: BTreeMap<WorkerId, Vec<WorkDirective>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub autonomy_cursor: Option<WorkerId>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub return_to_work_until: BTreeMap<WorkerId, SimTime>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub pending_job_interruptions: BTreeMap<WorkerId, JobCondition>,
 }
 
 fn is_zero_u64(v: &u64) -> bool {

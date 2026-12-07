@@ -62,7 +62,9 @@ impl MaterialLedger {
     }
 
     pub fn reserved_total(&self) -> u64 {
-        self.reserved_on_shelf.values().copied().sum()
+        self.reserved_on_shelf
+            .values()
+            .fold(0u64, |sum, quantity| sum.saturating_add(*quantity))
     }
 
     pub fn reservable(&self) -> u64 {
@@ -88,7 +90,12 @@ impl MaterialLedger {
                 self.scrapped
             ));
         }
-        if self.reserved_total() > self.shelf_available_total {
+        let reserved_total = self
+            .reserved_on_shelf
+            .values()
+            .try_fold(0u64, |sum, quantity| sum.checked_add(*quantity))
+            .ok_or_else(|| format!("material {} reservation count overflow", self.material_id))?;
+        if reserved_total > self.shelf_available_total {
             return Err(format!(
                 "material {} reserved ({}) > shelf_available_total ({})",
                 self.material_id,
@@ -184,6 +191,7 @@ pub enum ReservationTarget {
     StationCapacity { station_id: StationId },
     StationClean { station_id: StationId },
     SharedTool { tool_id: ToolId },
+    FacilitySlot { station_id: StationId },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -202,6 +210,7 @@ pub enum ResourceRequest {
     StationCapacity(StationId),
     StationClean(StationId),
     SharedTool(ToolId),
+    FacilitySlot(StationId),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -211,6 +220,8 @@ pub struct ReservationIndex {
     pub sample_tokens: BTreeMap<SampleId, ReservationTokenId>,
     pub station_tokens: BTreeMap<StationId, ReservationTokenId>,
     pub tool_tokens: BTreeMap<ToolId, ReservationTokenId>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub facility_tokens: BTreeMap<StationId, BTreeSet<ReservationTokenId>>,
 }
 
 impl ReservationIndex {
@@ -249,6 +260,14 @@ impl ReservationIndex {
             ReservationTarget::SharedTool { tool_id } => {
                 self.tool_tokens.remove(tool_id);
             }
+            ReservationTarget::FacilitySlot { station_id } => {
+                if let Some(tokens) = self.facility_tokens.get_mut(station_id) {
+                    tokens.remove(&token);
+                    if tokens.is_empty() {
+                        self.facility_tokens.remove(station_id);
+                    }
+                }
+            }
         }
         Ok(removed)
     }
@@ -272,37 +291,133 @@ impl ReservationIndex {
         Ok(())
     }
 
-    pub fn validate_no_duplicates(&self) -> Result<(), String> {
-        let mut seen_workers = BTreeSet::new();
-        let mut seen_samples = BTreeSet::new();
-        let mut seen_stations = BTreeSet::new();
-        let mut seen_tools = BTreeSet::new();
-        for rec in self.records.values() {
-            match &rec.target {
-                ReservationTarget::Worker { worker_id } => {
-                    if !seen_workers.insert(worker_id.clone()) {
-                        return Err(format!("duplicate worker reservation {worker_id}"));
-                    }
-                }
-                ReservationTarget::SamplePickup { sample_id } => {
-                    if !seen_samples.insert(*sample_id) {
-                        return Err(format!("duplicate sample reservation {sample_id}"));
-                    }
-                }
-                ReservationTarget::StationCapacity { station_id }
-                | ReservationTarget::StationClean { station_id } => {
-                    if !seen_stations.insert(station_id.clone()) {
-                        return Err(format!("duplicate station reservation {station_id}"));
-                    }
-                }
-                ReservationTarget::SharedTool { tool_id } => {
-                    if !seen_tools.insert(tool_id.clone()) {
-                        return Err(format!("duplicate tool reservation {tool_id}"));
-                    }
-                }
-                ReservationTarget::MaterialShelf { .. } => {}
-            }
+    /// Release all resources still owned by one job. Transferred equipment/output
+    /// ownership is deliberately outside this set.
+    pub fn release_owner(
+        &mut self,
+        owner: &ReservationOwner,
+        materials: &mut BTreeMap<MaterialId, MaterialLedger>,
+    ) -> Result<(), String> {
+        let tokens: Vec<_> = self
+            .records
+            .values()
+            .filter(|r| &r.owner == owner)
+            .map(|r| r.token)
+            .collect();
+        for token in tokens {
+            self.release(token, owner, materials)?;
         }
         Ok(())
+    }
+
+    pub fn validate_no_duplicates(&self) -> Result<(), String> {
+        let mut worker_tokens = BTreeMap::new();
+        let mut sample_tokens = BTreeMap::new();
+        let mut station_tokens = BTreeMap::new();
+        let mut tool_tokens = BTreeMap::new();
+        let mut facility_tokens: BTreeMap<StationId, BTreeSet<ReservationTokenId>> =
+            BTreeMap::new();
+        for (key, rec) in &self.records {
+            if key != &rec.token {
+                return Err(format!(
+                    "reservation key {key} differs from record token {}",
+                    rec.token
+                ));
+            }
+            let duplicate = match &rec.target {
+                ReservationTarget::Worker { worker_id } => {
+                    worker_tokens.insert(worker_id.clone(), rec.token).is_some()
+                }
+                ReservationTarget::SamplePickup { sample_id } => {
+                    sample_tokens.insert(*sample_id, rec.token).is_some()
+                }
+                ReservationTarget::StationCapacity { station_id }
+                | ReservationTarget::StationClean { station_id } => station_tokens
+                    .insert(station_id.clone(), rec.token)
+                    .is_some(),
+                ReservationTarget::SharedTool { tool_id } => {
+                    tool_tokens.insert(tool_id.clone(), rec.token).is_some()
+                }
+                ReservationTarget::FacilitySlot { station_id } => !facility_tokens
+                    .entry(station_id.clone())
+                    .or_default()
+                    .insert(rec.token),
+                ReservationTarget::MaterialShelf { .. } => false,
+            };
+            if duplicate {
+                return Err(format!("duplicate reservation target {:?}", rec.target));
+            }
+        }
+        if self.worker_tokens != worker_tokens
+            || self.sample_tokens != sample_tokens
+            || self.station_tokens != station_tokens
+            || self.tool_tokens != tool_tokens
+            || self.facility_tokens != facility_tokens
+        {
+            return Err("reservation records and target indices disagree".to_string());
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod reservation_tests {
+    use super::*;
+
+    #[test]
+    fn reservation_quantity_overflow_rejects_without_allocating_or_mutating() {
+        let material_id = MaterialId::new("material").unwrap();
+        let mut materials = BTreeMap::from([(
+            material_id.clone(),
+            MaterialLedger::new(material_id.clone(), "M".into(), "u".into(), u64::MAX),
+        )]);
+        let before = materials.clone();
+        let mut ids = crate::ids::IdCounters::default();
+        let old_ids = ids.clone();
+        let mut reservations = ReservationIndex::default();
+        let requests = [
+            ResourceRequest::MaterialShelf {
+                material_id: material_id.clone(),
+                qty: u64::MAX,
+            },
+            ResourceRequest::MaterialShelf {
+                material_id,
+                qty: 1,
+            },
+        ];
+        let result = crate::lab::try_reserve_all(
+            ReservationOwner::Assignment {
+                id: AssignmentId(1),
+            },
+            &requests,
+            SimTime::ZERO,
+            &mut ids,
+            &mut reservations,
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            &mut materials,
+            &BTreeMap::new(),
+        );
+        assert!(result.is_err());
+        assert_eq!(ids, old_ids);
+        assert_eq!(materials, before);
+        assert!(reservations.records.is_empty());
+    }
+
+    #[test]
+    fn corrupted_shelf_totals_return_an_error_instead_of_panicking() {
+        let mut material = MaterialLedger::new(
+            MaterialId::new("m").unwrap(),
+            "M".into(),
+            "u".into(),
+            u64::MAX,
+        );
+        material
+            .reserved_on_shelf
+            .insert(ReservationTokenId(1), u64::MAX);
+        material.reserved_on_shelf.insert(ReservationTokenId(2), 1);
+        assert!(material.check_conservation().is_err());
+        assert_eq!(material.reservable(), 0);
     }
 }

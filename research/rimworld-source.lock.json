@@ -1,0 +1,352 @@
+{
+  "schema_version": 1,
+  "verified_on": "2026-12-07",
+  "purpose": "Architecture reference only; no upstream source files are included in the PD implementation.",
+  "source": {
+    "repository": "josh-m/RW-Decompile",
+    "url": "https://github.com/josh-m/RW-Decompile",
+    "commit": "d5bbfd741a46452bbfbec3a38b11a122f766f057",
+    "commit_message": "1.0 Decompile",
+    "commit_date": "2018-10-25T20:09:57Z",
+    "declared_game_version": "1.0",
+    "assembly_version": "1.0.6864.30166",
+    "derived_game_version": "1.0.2059 rev1005",
+    "version_derivation": "AssemblyInfo version and VersionControl constructor: game build = assembly build - 4805; revision = assembly revision * 2 / 60 with integer division.",
+    "scope": "Pinned 1.0 C# decompilation. Does not establish 1.7 behavior or complete ThinkTree/TimeAssignment XML definitions.",
+    "retrieval": "GitHub connector file reads and an independent local git checkout at the same commit."
+  },
+  "unavailable_sources": [
+    {
+      "repository": "codexvn/RimWorldDecompiled",
+      "attempted_url": "https://api.github.com/repos/codexvn/RimWorldDecompiled/commits/main",
+      "observed_status": 404,
+      "consequence": "Cannot pin or verify the previously mentioned 1.7 source; search-index snippets were not used as complete source."
+    },
+    {
+      "repository": "Chillu1/RimWorldDecompiled",
+      "attempted_url": "https://api.github.com/repos/Chillu1/RimWorldDecompiled/commits/master",
+      "observed_status": 451,
+      "observed_message": "Repository access blocked",
+      "observed_reason": "dmca",
+      "consequence": "Not used as the pinned reference."
+    }
+  ],
+  "files": [
+    {
+      "path": "Properties/AssemblyInfo.cs",
+      "git_blob_sha1": "79acf6c4f879749b6eaf419f462c2062cc1c3ab0",
+      "sha256": "df290b7b916a1a557416e6f28f5283bc9dd3a10f841f01126861f12f8e6382ab",
+      "bytes": 670,
+      "symbols_reviewed": [
+        "AssemblyVersion"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/Properties/AssemblyInfo.cs"
+    },
+    {
+      "path": "RimWorld/VersionControl.cs",
+      "git_blob_sha1": "f7278525a61c8ed1875ba9d3da24c982578cf8cc",
+      "sha256": "ee459255c8e47ac9f18fd6ccba65d8bab28a8d3152b1c763feca1b554606972c",
+      "bytes": 5757,
+      "symbols_reviewed": [
+        "static VersionControl"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/RimWorld/VersionControl.cs"
+    },
+    {
+      "path": "Verse.AI/ThinkNode.cs",
+      "git_blob_sha1": "47e40af45b16c913617e6dfb3348b972dd29c0d6",
+      "sha256": "3beab31415ad77887a018ce2e55720a69ed0a68d0fd4c9b04c160195305d20f2",
+      "bytes": 2437,
+      "symbols_reviewed": [
+        "ThinkNode"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/Verse.AI/ThinkNode.cs"
+    },
+    {
+      "path": "Verse.AI/ThinkNode_Priority.cs",
+      "git_blob_sha1": "7fb1ed81512eec5caf84a0dfbb089b1d74529a7a",
+      "sha256": "0da23dc76ce3b38bdd5baad1f23d28da7a865435b6b5f2a80c977edf77b3db13",
+      "bytes": 680,
+      "symbols_reviewed": [
+        "TryIssueJobPackage"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/Verse.AI/ThinkNode_Priority.cs"
+    },
+    {
+      "path": "Verse.AI/ThinkNode_PrioritySorter.cs",
+      "git_blob_sha1": "d132461113ed8bb0347ade8ccc8c88112f4f82e3",
+      "sha256": "0a6306d2a76addabfbe520da5c9a507afeb67416244fe55b561080fbaeb11b21",
+      "bytes": 2052,
+      "symbols_reviewed": [
+        "TryIssueJobPackage"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/Verse.AI/ThinkNode_PrioritySorter.cs"
+    },
+    {
+      "path": "Verse.AI/ThinkNode_Conditional.cs",
+      "git_blob_sha1": "7f6bdd1797b1b6ba136cdd3f45a8f0d41a1767bd",
+      "sha256": "8706aaa7803ebd6cdf4d5d481fccb0a7f712804b9705505a4cdda49878014238",
+      "bytes": 656,
+      "symbols_reviewed": [
+        "TryIssueJobPackage"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/Verse.AI/ThinkNode_Conditional.cs"
+    },
+    {
+      "path": "Verse.AI/ThinkNode_JobGiver.cs",
+      "git_blob_sha1": "bc74081b557781e1e6ac9de53f6fa9f2036fa319",
+      "sha256": "ad0db92cf8dc99c3c118c39c38d3b3b67f62a968ed1802f684abbcf749a77ad9",
+      "bytes": 388,
+      "symbols_reviewed": [
+        "TryIssueJobPackage"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/Verse.AI/ThinkNode_JobGiver.cs"
+    },
+    {
+      "path": "Verse.AI/ThinkNode_QueuedJob.cs",
+      "git_blob_sha1": "968d9e935a922feebdc3fe3a178db14bc01a1d3c",
+      "sha256": "4f5e46fd57a2bdd6f949c3fb10238792a06e1961426a29128879cb33323bf7b9",
+      "bytes": 1295,
+      "symbols_reviewed": [
+        "TryIssueJobPackage"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/Verse.AI/ThinkNode_QueuedJob.cs"
+    },
+    {
+      "path": "RimWorld/JobGiver_Work.cs",
+      "git_blob_sha1": "e6fe52de0c4564f9a7ddc6da93cacb70640da152",
+      "sha256": "829d2aa0692f6aad0d774f9fec0d9fa81c7156e572ff0103006e4a20cb4272c2",
+      "bytes": 9663,
+      "symbols_reviewed": [
+        "GetPriority",
+        "TryIssueJobPackage",
+        "PawnCanUseWorkGiver"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/RimWorld/JobGiver_Work.cs"
+    },
+    {
+      "path": "RimWorld/Pawn_WorkSettings.cs",
+      "git_blob_sha1": "8c43126b476c056f2b52efc49e947ebaf171f5e7",
+      "sha256": "95339c4c8b17deca262ff6a42adcf7016d9dd5e542fbf929443fae8aee7c65ab",
+      "bytes": 7245,
+      "symbols_reviewed": [
+        "SetPriority",
+        "CacheWorkGiversInOrder"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/RimWorld/Pawn_WorkSettings.cs"
+    },
+    {
+      "path": "RimWorld/WorkGiver.cs",
+      "git_blob_sha1": "4f097e5c7bbd73dbd2bae9fd46adf11926f79e49",
+      "sha256": "34fe32d2cea10ea636c1462afe11f2b08fd2c4e4d52ed5f9a6463e912f695a45",
+      "bytes": 581,
+      "symbols_reviewed": [
+        "ShouldSkip",
+        "NonScanJob",
+        "MissingRequiredCapacity"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/RimWorld/WorkGiver.cs"
+    },
+    {
+      "path": "RimWorld/WorkGiver_Scanner.cs",
+      "git_blob_sha1": "88a790402d08832305d4d039c29e00e92ce9f4fc",
+      "sha256": "144bc9440427ccdd557d5f75e562511783dc6841da484f60636c86f9c1ef6a91",
+      "bytes": 1659,
+      "symbols_reviewed": [
+        "PotentialWorkThingsGlobal",
+        "HasJobOnThing",
+        "JobOnThing",
+        "GetPriority"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/RimWorld/WorkGiver_Scanner.cs"
+    },
+    {
+      "path": "Verse.AI/Job.cs",
+      "git_blob_sha1": "9f10fc29107a8003a3b3bed824075a8412f53101",
+      "sha256": "f167b6bb5a88fa5f380884b3b9301baef3ff461e65c4792fc2c0a0a0fade9c4e",
+      "bytes": 11097,
+      "symbols_reviewed": [
+        "Job",
+        "CanBeginNow",
+        "TryMakePreToilReservations"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/Verse.AI/Job.cs"
+    },
+    {
+      "path": "Verse.AI/Pawn_JobTracker.cs",
+      "git_blob_sha1": "e7d194a98a37a27efde6b0db88ae4cd9bdf6ccc6",
+      "sha256": "56591c836b9c15dcbc7f40ca6ba39d3c7c16bff034697af7db7810ba2f93ee00",
+      "bytes": 25032,
+      "symbols_reviewed": [
+        "JobTrackerTick",
+        "StartJob",
+        "EndCurrentJob",
+        "CleanupCurrentJob",
+        "CheckForJobOverride",
+        "TryTakeOrderedJob"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/Verse.AI/Pawn_JobTracker.cs"
+    },
+    {
+      "path": "Verse.AI/JobQueue.cs",
+      "git_blob_sha1": "1b868de7ce8af6347319205f9e00dda20260c0b5",
+      "sha256": "300dce93b892249a3e5daf6f86749460de54bcce13177d99972e63999ec1a76c",
+      "bytes": 1841,
+      "symbols_reviewed": [
+        "EnqueueFirst",
+        "EnqueueLast",
+        "Dequeue",
+        "Extract",
+        "AnyCanBeginNow"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/Verse.AI/JobQueue.cs"
+    },
+    {
+      "path": "Verse.AI/JobDriver.cs",
+      "git_blob_sha1": "a3e2256e86d442ccbe1b267753574d51037606dd",
+      "sha256": "6926e88ba881d3853846de179e6ab6de66155de04c78e126c7c5b1bb26d8a315",
+      "bytes": 15529,
+      "symbols_reviewed": [
+        "TryMakePreToilReservations",
+        "MakeNewToils",
+        "SetupToils",
+        "DriverTick",
+        "TryActuallyStartNextToil",
+        "Cleanup",
+        "CheckCurrentToilEndOrFail"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/Verse.AI/JobDriver.cs"
+    },
+    {
+      "path": "Verse.AI/Toil.cs",
+      "git_blob_sha1": "ca59f44036f3c84f7c55c32b8699960fe7cdfa82",
+      "sha256": "4f2cea9041dd0c2bdb32504a724bd73e0c99184f8aba1de2248997b9a1ac8c8b",
+      "bytes": 2297,
+      "symbols_reviewed": [
+        "Cleanup",
+        "AddFailCondition",
+        "AddFinishAction"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/Verse.AI/Toil.cs"
+    },
+    {
+      "path": "Verse.AI/ToilCompleteMode.cs",
+      "git_blob_sha1": "b1271cddc021cce3c78f832e0c49bd5e4c37db4f",
+      "sha256": "aa1970c9069bbf0219a1e346ca064c13436f297c436e52255fc49a2563af30c8",
+      "bytes": 155,
+      "symbols_reviewed": [
+        "ToilCompleteMode"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/Verse.AI/ToilCompleteMode.cs"
+    },
+    {
+      "path": "Verse.AI/JobCondition.cs",
+      "git_blob_sha1": "65dc7bbc18165851ea84bff8d2ef24bd10294f4c",
+      "sha256": "857e2a87c3879458190c28927b1257f6068e2784ad4c993712ec5d838c4a34f6",
+      "bytes": 216,
+      "symbols_reviewed": [
+        "JobCondition"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/Verse.AI/JobCondition.cs"
+    },
+    {
+      "path": "Verse.AI/ReservationManager.cs",
+      "git_blob_sha1": "859798d1df8ab376651149c3bf3440ec1c306ccc",
+      "sha256": "27fb343ef7ee2c062d3302e48b38efcefdf4dabfe8bee7eb048ccbcc15134e7b",
+      "bytes": 18498,
+      "symbols_reviewed": [
+        "CanReserve",
+        "Reserve",
+        "Release",
+        "ReleaseClaimedBy"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/Verse.AI/ReservationManager.cs"
+    },
+    {
+      "path": "RimWorld/Pawn_NeedsTracker.cs",
+      "git_blob_sha1": "8eb781937c6c842ab6c6cb300bf685eb20b147a9",
+      "sha256": "96c7431a0bd3268bca74ceb4eea0c3db390024ef3ba3643a2d1eee53b8f4a29b",
+      "bytes": 3987,
+      "symbols_reviewed": [
+        "NeedsTrackerTick",
+        "SetInitialLevels"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/RimWorld/Pawn_NeedsTracker.cs"
+    },
+    {
+      "path": "RimWorld/Need_Joy.cs",
+      "git_blob_sha1": "66c6c55b2b8c821a92d808b3589d1c408963cb4e",
+      "sha256": "d10ab09d09f9a744e11c8218c280af310ffa3cc9196bc29be203b1d301a68946",
+      "bytes": 3600,
+      "symbols_reviewed": [
+        "SetInitialLevel",
+        "GainJoy",
+        "NeedInterval"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/RimWorld/Need_Joy.cs"
+    },
+    {
+      "path": "RimWorld/Need_Rest.cs",
+      "git_blob_sha1": "d3eb2a500c7e03916f9b94ead2cfe7e7b6685f24",
+      "sha256": "93ee284ccd655841d1c3bb59d2bc505002712a1045dd46ad0c1d540da224f1f7",
+      "bytes": 4146,
+      "symbols_reviewed": [
+        "SetInitialLevel",
+        "NeedInterval"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/RimWorld/Need_Rest.cs"
+    },
+    {
+      "path": "RimWorld/ThinkNode_Priority_GetJoy.cs",
+      "git_blob_sha1": "b52dd0095f227b797fc0c703f1eca977f6355bbd",
+      "sha256": "5d756aa7fb702dd87f7d9359919d56566eddca2ca133894382ce53dbcaa178d9",
+      "bytes": 1144,
+      "symbols_reviewed": [
+        "GetPriority"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/RimWorld/ThinkNode_Priority_GetJoy.cs"
+    },
+    {
+      "path": "RimWorld/JobGiver_GetRest.cs",
+      "git_blob_sha1": "f2fe34e20670608a2f7f7e3be32772550ec7a9c9",
+      "sha256": "f59a94b6b496fc18428bf27a680f736278c12edcdfeabab8b89f492cc16073bf",
+      "bytes": 3068,
+      "symbols_reviewed": [
+        "GetPriority",
+        "TryGiveJob"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/RimWorld/JobGiver_GetRest.cs"
+    },
+    {
+      "path": "RimWorld/JobGiver_GetFood.cs",
+      "git_blob_sha1": "b95557060cd5bdd2a0890285686b03cca33e26cd",
+      "sha256": "609b319e8f78eceab8e46eddc421887cf7f1aff2b45930d43565cc179ae1caf9",
+      "bytes": 3160,
+      "symbols_reviewed": [
+        "GetPriority",
+        "TryGiveJob"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/RimWorld/JobGiver_GetFood.cs"
+    },
+    {
+      "path": "RimWorld/TimeAssignmentDef.cs",
+      "git_blob_sha1": "2c44613a3d3f7dde0e5540ac9434e735fc50d556",
+      "sha256": "8d87303c277361d40e9bd38123c7352ed505273de23d98a0833f8204d2ca6cc9",
+      "bytes": 462,
+      "symbols_reviewed": [
+        "TimeAssignmentDef"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/RimWorld/TimeAssignmentDef.cs"
+    },
+    {
+      "path": "RimWorld/RoomRoleWorker_Laboratory.cs",
+      "git_blob_sha1": "0290c462af22256395937be27f48166388f8c843",
+      "sha256": "8df3092e140d54d46e8b9e5929f67ce50209c57714240f288c1ce9626633e715",
+      "bytes": 507,
+      "symbols_reviewed": [
+        "GetScore"
+      ],
+      "url": "https://github.com/josh-m/RW-Decompile/blob/d5bbfd741a46452bbfbec3a38b11a122f766f057/RimWorld/RoomRoleWorker_Laboratory.cs"
+    }
+  ]
+}
