@@ -35,6 +35,51 @@
       "git_blob_sha1": "aa30bd3fa25126ceb2a26cd062229aff9717cac0"
     },
     {
+      "path": "RimWorld/Bill_Autonomous.cs",
+      "stages": [
+        "S6"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.Bill_Autonomous",
+        "RimWorld.Bill_Autonomous.BillTick",
+        "RimWorld.Bill_Autonomous.Notify_BillWorkFinished",
+        "RimWorld.Bill_Autonomous.PawnAllowedToStartAnew",
+        "RimWorld.Bill_Autonomous.ShouldDoNow"
+      ],
+      "bytes": 4174,
+      "lines": 172,
+      "sha256": "28d9cc78acd0628830d0b0508ec8246873dbec3f4f52e317ea8775437b676d72",
+      "git_blob_sha1": "fd6e675b888cf4d13ed006ba3dd516b4e4bc9313"
+    },
+    {
+      "path": "RimWorld/Building_WorkTableAutonomous.cs",
+      "stages": [
+        "S6"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.Building_WorkTableAutonomous",
+        "RimWorld.Building_WorkTableAutonomous.Notify_FormingCompleted",
+        "RimWorld.Building_WorkTableAutonomous.Tick"
+      ],
+      "bytes": 3712,
+      "lines": 175,
+      "sha256": "9245efe232245afdb728035159c51caa79d2db3e7c8ed985b45ceabd4e658ce6",
+      "git_blob_sha1": "4d5497db7d445894cc988e5b016d136f6f69071a"
+    },
+    {
+      "path": "RimWorld/FormingState.cs",
+      "stages": [
+        "S6"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.FormingState"
+      ],
+      "bytes": 101,
+      "lines": 9,
+      "sha256": "8b5d6f5b884acd750082daa671d7fa5e51d5b724412f82f0d434ce19a5909fbd",
+      "git_blob_sha1": "cf3aa4715f5d63d8bfa5a7b78b29cdc9db0bd189"
+    },
+    {
       "path": "RimWorld/JobGiver_Work.cs",
       "stages": [
         "S5"
@@ -121,6 +166,19 @@
       "lines": 699,
       "sha256": "ef859011ed623be3a4a04844d89ee094b41b161f9f9d44fef1edb20d62fe1a35",
       "git_blob_sha1": "230b12eafcd555daebb06b1c530548c4c73e8786"
+    },
+    {
+      "path": "Verse.AI/JobDriver_DoBill.cs",
+      "stages": [
+        "S6"
+      ],
+      "symbols_reviewed": [
+        "Verse.AI.JobDriver_DoBill.MakeNewToils"
+      ],
+      "bytes": 8207,
+      "lines": 212,
+      "sha256": "1a773a650da7a1ed82da5d7acaf77c243d33e40c7f279a17c6159132aad34131",
+      "git_blob_sha1": "f8443c8c3bd5fea8d3c5458e368cfd99615e281c"
     },
     {
       "path": "Verse.AI/JobQueue.cs",
@@ -306,6 +364,20 @@
       "git_blob_sha1": "eb4efe278bbed51514f5a356cc66eaae09b94ee8"
     },
     {
+      "path": "Verse.AI/Toils_Recipe.cs",
+      "stages": [
+        "S6"
+      ],
+      "symbols_reviewed": [
+        "Verse.AI.Toils_Recipe.CheckIfRecipeCanFinishNow",
+        "Verse.AI.Toils_Recipe.DoRecipeWork"
+      ],
+      "bytes": 14704,
+      "lines": 392,
+      "sha256": "e32ecb4f5e25430f24ad95dffb92b62f369fa20148a811d822f25b1668be5e0e",
+      "git_blob_sha1": "1f61fbb81c5a44637eba2f2d1ad91adf574fbb70"
+    },
+    {
       "path": "Verse/JobMaker.cs",
       "stages": [
         "S1"
@@ -466,6 +538,20 @@
     }
   ],
   "audited_xml_defs": [
+    {
+      "path": "Data/Biotech/Defs/RecipeDefs/Recipes_MechGestator_Light.xml",
+      "stages": [
+        "S6"
+      ],
+      "symbols_reviewed": [
+        "RecipeDef:BaseMechanoidRecipe",
+        "RecipeDef:Militor"
+      ],
+      "bytes": 4753,
+      "lines": 161,
+      "sha256": "2a4e2f33345ae0f1e7c2e9cb06cc5ced2c82438948910afb4e05f9ff44c9f405",
+      "git_blob_sha1": "6275981ca53b327479aed6807c21a2dfe3f7d77d"
+    },
     {
       "path": "Data/Core/Defs/JobDefs/Jobs_Misc.xml",
       "stages": [

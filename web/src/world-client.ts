@@ -13,6 +13,47 @@ export interface StationOccupancy {
   job_id: number;
 }
 
+export interface AutonomousProcess {
+  task_id: number;
+  started_by: number;
+  setup_job_id: number;
+  task_start_tick: number;
+  auto_start_tick: number;
+  walk_ticks: number;
+  setup_ticks: number;
+  ticks_spent: number;
+  ticks_remaining: number;
+  total_auto_ticks: number;
+}
+
+export interface TaskRecord {
+  id: number;
+  station_id: number;
+  kind:
+    | { kind: "manual_check"; duration_ticks: number }
+    | { kind: "autonomous_self_check"; setup_ticks: number; auto_ticks: number };
+  assigned_worker: number | null;
+  auto_claim: boolean;
+  status: { state: string; [key: string]: unknown };
+  created_tick: number;
+}
+
+export interface WaitRequest {
+  id: number;
+  worker_id: number;
+  task_id: number;
+  station_id: number;
+  submitted_tick: number;
+}
+
+export interface StationReservation {
+  station_id: number;
+  claimant: number;
+  job_id: number;
+  task_id: number | null;
+  reserved_tick: number;
+}
+
 export interface WorkerView {
   id: number;
   name: string;
@@ -33,17 +74,32 @@ export interface StationView {
   footprint_pos: GridPos;
   interaction_pos: GridPos;
   default_check_duration_ticks: number;
+  default_auto_setup_ticks: number;
+  default_auto_run_ticks: number;
   occupied_by: StationOccupancy | null;
+  autonomous: AutonomousProcess | null;
+  is_busy: boolean;
 }
 
 export interface CompletionRecord {
   job_id: number;
+  task_id: number | null;
   worker_id: number;
   station_id: number;
   start_tick: number;
   completed_tick: number;
   walk_ticks: number;
   duration_ticks: number;
+  auto_ticks: number;
+}
+
+export interface CancellationRecord {
+  task_id: number | null;
+  job_id: number | null;
+  worker_id: number | null;
+  station_id: number;
+  cancelled_tick: number;
+  was_moving: boolean;
 }
 
 export interface SimLogEntry {
@@ -60,9 +116,15 @@ export interface WorldView {
   now_tick: number;
   paused: boolean;
   worker: WorkerView;
+  workers: WorkerView[];
   station: StationView;
+  tasks: TaskRecord[];
+  wait_queue: WaitRequest[];
+  reservations: StationReservation[];
   completed_count: number;
   completions: CompletionRecord[];
+  cancelled_count: number;
+  cancellations: CancellationRecord[];
   logs: SimLogEntry[];
 }
 
@@ -72,6 +134,26 @@ export type CommandOutcome =
       job_id: number;
       start_tick: number;
       expected_end_tick: number;
+    }
+  | {
+      status: "task_enqueued";
+      task_id: number;
+      started_job_id: number | null;
+    }
+  | {
+      status: "request_submitted";
+      request_id: number;
+      granted_job_id: number | null;
+    }
+  | {
+      status: "wait_request_cancelled";
+      request_id: number;
+    }
+  | {
+      status: "cancelled";
+      task_id: number | null;
+      job_id: number | null;
+      cancelled_tick: number;
     }
   | {
       status: "rejected";
@@ -84,6 +166,7 @@ export interface WasmWorldInstance {
     station_id: number,
     duration_ticks?: number | null
   ): string;
+  apply_command_json(cmd_json: string): string;
   step_tick(): number | bigint;
   advance_to(target_tick: number): number | bigint;
   set_paused(paused: boolean): void;
@@ -149,6 +232,12 @@ export class WorldClient {
     durationTicks?: number
   ): CommandOutcome {
     const raw = this.world.start_manual_check(workerId, stationId, durationTicks ?? null);
+    this.refreshView();
+    return JSON.parse(raw) as CommandOutcome;
+  }
+
+  public applyCommand(cmd: Record<string, unknown>): CommandOutcome {
+    const raw = this.world.apply_command_json(JSON.stringify(cmd));
     this.refreshView();
     return JSON.parse(raw) as CommandOutcome;
   }

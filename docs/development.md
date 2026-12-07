@@ -1,6 +1,6 @@
 # 开发指南
 
-适用于从零重建架构的四 crate Rust workspace（当前阶段 **S2**）。Windows 便携工具链环境下命令前加 `.\scripts\dev-run.cmd`。
+适用于从零重建架构的四 crate Rust workspace（当前阶段 **S1–S6**）。Windows 便携工具链环境下命令前加 `.\scripts\dev-run.cmd`。
 
 ## 工具链
 

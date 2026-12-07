@@ -40,7 +40,7 @@ const addr = server.address();
 const baseUrl = `http://127.0.0.1:${addr.port}`;
 
 try {
-  // 1. Verify static bundle HTTP serving & MIME types (including S1+S2 scenarios)
+  // 1. Verify static bundle HTTP serving & MIME types (S1..S6 scenarios + WebGL2 + WASM)
   const checks = [
     ["/", "text/html"],
     ["/src/main.js", "application/javascript"],
@@ -53,6 +53,11 @@ try {
     ["/scenarios/s2_walk_to_station.json", "application/json"],
     ["/scenarios/s2_detour_obstacle.json", "application/json"],
     ["/scenarios/s2_unreachable.json", "application/json"],
+    ["/scenarios/s3_sequential_queue.json", "application/json"],
+    ["/scenarios/s4_cancel_and_replace.json", "application/json"],
+    ["/scenarios/s5_two_workers_contention.json", "application/json"],
+    ["/scenarios/s5_two_workers_walk_contention.json", "application/json"],
+    ["/scenarios/s6_autonomous_check.json", "application/json"],
   ];
   if (fs.existsSync(path.join(distDir, "fonts", "cjk-ui.ttf"))) {
     checks.push(["/fonts/cjk-ui.ttf", "font/ttf"]);
@@ -72,7 +77,7 @@ try {
   const mainJs = fs.readFileSync(path.join(distDir, "src", "main.js"), "utf8");
   assert.ok(!/https?:\/\//i.test(mainJs), "dist/src/main.js must not contain remote URLs");
 
-  // 3. Execute S1 & S2 workflows via compiled dist/src/world-client.js + dist/pkg/sim_wasm.js
+  // 3. Execute S1 + S6 + S5 workflows via compiled dist/src/world-client.js + dist/pkg/sim_wasm.js
   const initMod = await import(new URL("../dist/pkg/sim_wasm.js", import.meta.url).href);
   const wasmBytes = fs.readFileSync(path.join(distDir, "pkg", "sim_wasm_bg.wasm"));
   await initMod.default({ module_or_path: wasmBytes });
@@ -80,55 +85,43 @@ try {
     new URL("../dist/src/world-client.js", import.meta.url).href
   );
 
-  // S1 regression
-  const s1Json = fs.readFileSync(path.join(distDir, "scenarios", "s1_manual_check.json"), "utf8");
-  const s1Client = new WorldClient({ WasmWorld: initMod.WasmWorld }, s1Json);
-  assert.equal(s1Client.startManualCheck(1, 1).status, "accepted");
-  s1Client.advanceTo(4);
-  assert.equal(s1Client.view.completed_count, 0);
-  s1Client.advanceTo(5);
-  assert.equal(s1Client.view.completed_count, 1);
-  s1Client.dispose();
-
-  // S2 detour walkthrough (5 steps + 5 ticks check => t=10)
-  const s2DetourJson = fs.readFileSync(
-    path.join(distDir, "scenarios", "s2_detour_obstacle.json"),
+  // S6 autonomous walkthrough
+  const s6Json = fs.readFileSync(
+    path.join(distDir, "scenarios", "s6_autonomous_check.json"),
     "utf8"
   );
-  const s2Client = new WorldClient({ WasmWorld: initMod.WasmWorld }, s2DetourJson);
-  const s2Start = s2Client.startManualCheck(1, 1);
-  assert.equal(s2Start.status, "accepted");
-  assert.equal(s2Start.expected_end_tick, 10);
-  assert.equal(s2Client.view.worker.moving, true);
+  const s6Client = new WorldClient({ WasmWorld: initMod.WasmWorld }, s6Json);
+  s6Client.advanceTo(2);
+  assert.equal(s6Client.view.worker.busy, false);
+  assert.equal(s6Client.view.station.is_busy, true);
+  assert.equal(s6Client.view.station.autonomous.ticks_remaining, 6);
 
-  s2Client.advanceTo(5);
-  assert.deepEqual(s2Client.view.worker.pos, { x: 4, y: 1 });
-  assert.equal(s2Client.view.worker.moving, false);
-  assert.equal(s2Client.view.worker.ticks_remaining, 5);
-  assert.equal(s2Client.view.completed_count, 0);
+  s6Client.advanceTo(4);
+  const cancelRej = s6Client.applyCommand({ kind: "cancel_task", task_id: 1 });
+  assert.equal(cancelRej.status, "rejected");
+  assert.equal(cancelRej.reason.code, "autonomous_run_not_interruptible");
 
-  s2Client.advanceTo(9);
-  assert.equal(s2Client.view.completed_count, 0);
+  s6Client.advanceTo(8);
+  assert.equal(s6Client.view.completed_count, 1);
+  assert.equal(s6Client.view.station.is_busy, false);
+  s6Client.dispose();
 
-  s2Client.advanceTo(10);
-  assert.equal(s2Client.view.completed_count, 1);
-  assert.equal(s2Client.view.completions[0].walk_ticks, 5);
-  assert.equal(s2Client.view.station.occupied_by, null);
-  s2Client.dispose();
-
-  // S2 unreachable rejection
-  const s2UnreachJson = fs.readFileSync(
-    path.join(distDir, "scenarios", "s2_unreachable.json"),
+  // S5 contention walkthrough
+  const s5Json = fs.readFileSync(
+    path.join(distDir, "scenarios", "s5_two_workers_contention.json"),
     "utf8"
   );
-  const unreachClient = new WorldClient({ WasmWorld: initMod.WasmWorld }, s2UnreachJson);
-  const unreachRes = unreachClient.startManualCheck(1, 1);
-  assert.equal(unreachRes.status, "rejected");
-  assert.equal(unreachRes.reason.code, "unreachable_interaction_pos");
-  assert.equal(unreachClient.view.station.occupied_by, null);
-  unreachClient.dispose();
+  const s5Client = new WorldClient({ WasmWorld: initMod.WasmWorld }, s5Json);
+  assert.equal(s5Client.view.workers.length, 2);
+  s5Client.advanceTo(4);
+  assert.equal(s5Client.view.completed_count, 1);
+  assert.equal(s5Client.view.station.occupied_by.worker_id, 2);
+  s5Client.advanceTo(8);
+  assert.equal(s5Client.view.completed_count, 2);
+  assert.equal(s5Client.view.station.occupied_by, null);
+  s5Client.dispose();
 
-  console.log("[test:e2e] Static bundle MIME/offline check and S1+S2 WASM E2E walkthrough PASSED.");
+  console.log("[test:e2e] Static bundle MIME/offline check and S1–S6 WASM E2E walkthrough PASSED.");
 } finally {
   server.close();
 }

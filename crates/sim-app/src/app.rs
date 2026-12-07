@@ -6,56 +6,74 @@ use crate::theme::{
 };
 use eframe::egui::{self, Color32, Key, Pos2, Rect, Rounding, Stroke, Vec2};
 use sim_core::{
-    Command, CommandOutcome, ScenarioDef, SimTick, StationId, WorkerId, World, WorldView,
+    Command, CommandOutcome, ScenarioDef, SimTick, TaskId, TaskKind, TaskStatus, WorkerId, World,
+    WorldView,
 };
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 
 const S1_DEFAULT_SCENARIO_JSON: &str = include_str!("../../../scenarios/s1_manual_check.json");
-const S2_WALK_SCENARIO_JSON: &str = include_str!("../../../scenarios/s2_walk_to_station.json");
 const S2_DETOUR_SCENARIO_JSON: &str = include_str!("../../../scenarios/s2_detour_obstacle.json");
-const S2_UNREACHABLE_SCENARIO_JSON: &str = include_str!("../../../scenarios/s2_unreachable.json");
+const S3_QUEUE_SCENARIO_JSON: &str = include_str!("../../../scenarios/s3_sequential_queue.json");
+const S4_CANCEL_SCENARIO_JSON: &str = include_str!("../../../scenarios/s4_cancel_and_replace.json");
+const S5_WALK_CONTENTION_JSON: &str =
+    include_str!("../../../scenarios/s5_two_workers_walk_contention.json");
+const S6_AUTONOMOUS_SCENARIO_JSON: &str =
+    include_str!("../../../scenarios/s6_autonomous_check.json");
+
+const AUTO_CYAN: Color32 = Color32::from_rgb(56, 189, 248);
+const W2_ORANGE: Color32 = Color32::from_rgb(251, 146, 60);
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 enum SelectedTarget {
-    Worker,
     Station,
+    Worker(WorkerId),
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 enum ScenarioPreset {
-    S2Walk,
+    S6Autonomous,
+    S5Contention,
+    S4CancelReplace,
+    S3Queue,
     S2Detour,
-    S2Unreachable,
     S1Regression,
 }
 
 impl ScenarioPreset {
-    const ALL: [Self; 4] = [
-        Self::S2Walk,
+    const ALL: [Self; 6] = [
+        Self::S6Autonomous,
+        Self::S5Contention,
+        Self::S4CancelReplace,
+        Self::S3Queue,
         Self::S2Detour,
-        Self::S2Unreachable,
         Self::S1Regression,
     ];
 
     fn label(self) -> &'static str {
         match self {
-            Self::S2Walk => "S2 直线走向设备",
+            Self::S6Autonomous => "S6 自动自检",
+            Self::S5Contention => "S5 双人争抢设备",
+            Self::S4CancelReplace => "S4 途中取消重开",
+            Self::S3Queue => "S3 连续排队检查",
             Self::S2Detour => "S2 绕障走向设备",
-            Self::S2Unreachable => "S2 操作位不可达",
             Self::S1Regression => "S1 原地检查",
         }
     }
 
     fn load_scenario(self) -> ScenarioDef {
         match self {
-            Self::S2Walk => serde_json::from_str(S2_WALK_SCENARIO_JSON)
-                .unwrap_or_else(|_| ScenarioDef::s2_default()),
+            Self::S6Autonomous => serde_json::from_str(S6_AUTONOMOUS_SCENARIO_JSON)
+                .unwrap_or_else(|_| ScenarioDef::s6_default()),
+            Self::S5Contention => serde_json::from_str(S5_WALK_CONTENTION_JSON)
+                .unwrap_or_else(|_| ScenarioDef::s5_walk_contention_default()),
+            Self::S4CancelReplace => serde_json::from_str(S4_CANCEL_SCENARIO_JSON)
+                .unwrap_or_else(|_| ScenarioDef::s4_default()),
+            Self::S3Queue => serde_json::from_str(S3_QUEUE_SCENARIO_JSON)
+                .unwrap_or_else(|_| ScenarioDef::s3_default()),
             Self::S2Detour => serde_json::from_str(S2_DETOUR_SCENARIO_JSON)
                 .unwrap_or_else(|_| ScenarioDef::s2_detour_default()),
-            Self::S2Unreachable => serde_json::from_str(S2_UNREACHABLE_SCENARIO_JSON)
-                .unwrap_or_else(|_| ScenarioDef::s2_unreachable_default()),
             Self::S1Regression => serde_json::from_str(S1_DEFAULT_SCENARIO_JSON)
                 .unwrap_or_else(|_| ScenarioDef::s1_default()),
         }
@@ -91,16 +109,16 @@ impl PdLabApp {
     ) -> Self {
         let mut app = Self::new_common(cc, font_bytes);
         if let Some(dir) = smoke_dir {
-            app.select_preset(ScenarioPreset::S2Detour);
-            let _ = app.world.apply_command(Command::StartManualCheck {
-                worker_id: app.scenario.worker.id,
+            app.select_preset(ScenarioPreset::S6Autonomous);
+            let _ = app.world.apply_command(Command::EnqueueManualCheck {
                 station_id: app.scenario.station.id,
                 duration_ticks: None,
             });
-            let _ = app.world.advance_to(SimTick(2));
+            let _ = app.world.advance_to(SimTick(5));
             app.world.set_paused(true);
             app.notice = Some((
-                "绕障步行中（t=2，预计 t=5 抵达操作位，t=10 完成检查）".to_owned(),
+                "人机分离运行中（t=5：W1 已释放空闲，设备独立自动推进 3/6，T2 待办排队中）"
+                    .to_owned(),
                 false,
             ));
             app.smoke = Some(SmokeRunner {
@@ -120,7 +138,7 @@ impl PdLabApp {
 
     fn new_common(cc: &eframe::CreationContext<'_>, font_bytes: Option<Vec<u8>>) -> Self {
         theme::configure_fonts_and_style(&cc.egui_ctx, font_bytes);
-        let preset = ScenarioPreset::S2Walk;
+        let preset = ScenarioPreset::S6Autonomous;
         let scenario = preset.load_scenario();
         let world = World::new(scenario.clone()).expect("valid default scenario");
         Self {
@@ -142,33 +160,96 @@ impl PdLabApp {
         self.preset = preset;
         self.scenario = scenario;
         self.world = world;
+        self.selected = SelectedTarget::Station;
         self.notice = Some((format!("已载入预设：{}", self.scenario.title), false));
     }
 
-    fn start_manual_check(&mut self, worker_id: WorkerId, station_id: StationId) {
-        match self.world.apply_command(Command::StartManualCheck {
-            worker_id,
-            station_id,
-            duration_ticks: None,
-        }) {
+    fn run_command(&mut self, cmd: Command, unpause_on_accept: bool) {
+        match self.world.apply_command(cmd) {
             CommandOutcome::Accepted {
                 job_id,
                 start_tick,
                 expected_end_tick,
             } => {
-                self.world.set_paused(false);
+                if unpause_on_accept {
+                    self.world.set_paused(false);
+                }
                 self.notice = Some((
                     format!(
-                        "已启动检查 {job_id}（t={start_tick} 开始，预计 t={expected_end_tick} 完成）"
+                        "已启动作业 {job_id}（t={start_tick} 开始，预计 t={expected_end_tick} 完成）"
                     ),
+                    false,
+                ));
+            }
+            CommandOutcome::TaskEnqueued {
+                task_id,
+                started_job_id,
+            } => {
+                if unpause_on_accept {
+                    self.world.set_paused(false);
+                }
+                let msg = match started_job_id {
+                    Some(jid) => format!("已新增待办 {task_id} 并立即开跑 {jid}"),
+                    None => format!("已新增待办 {task_id}（排队等待设备/人员空闲）"),
+                };
+                self.notice = Some((msg, false));
+            }
+            CommandOutcome::RequestSubmitted {
+                request_id,
+                granted_job_id,
+            } => {
+                let msg = match granted_job_id {
+                    Some(jid) => format!("申请 {request_id} 已核准并启动 {jid}"),
+                    None => format!("申请 {request_id} 已进入等待队列"),
+                };
+                self.notice = Some((msg, false));
+            }
+            CommandOutcome::WaitRequestCancelled { request_id } => {
+                self.notice = Some((format!("已撤销等待请求 {request_id}"), false));
+            }
+            CommandOutcome::Cancelled {
+                task_id,
+                job_id,
+                cancelled_tick,
+            } => {
+                let target = task_id
+                    .map(|t| t.to_string())
+                    .or_else(|| job_id.map(|j| j.to_string()))
+                    .unwrap_or_else(|| "任务".to_owned());
+                self.notice = Some((
+                    format!("已于 t={cancelled_tick} 取消 {target} 并统一清场释放"),
                     false,
                 ));
             }
             CommandOutcome::Rejected { reason } => {
                 self.notice = Some((format!("命令被拒绝：{reason}"), true));
             }
-            _ => {}
         }
+    }
+
+    fn cancel_most_relevant(&mut self, view: &WorldView) {
+        if let Some(t) = view.tasks.iter().find(|t| {
+            matches!(
+                t.status,
+                TaskStatus::InProgress { .. } | TaskStatus::AutonomousRunning { .. }
+            )
+        }) {
+            self.run_command(Command::CancelTask { task_id: t.id }, false);
+            return;
+        }
+        if let Some(t) = view
+            .tasks
+            .iter()
+            .find(|t| matches!(t.status, TaskStatus::Pending))
+        {
+            self.run_command(Command::CancelTask { task_id: t.id }, false);
+            return;
+        }
+        if let Some(jid) = view.workers.iter().find_map(|w| w.active_job_id) {
+            self.run_command(Command::CancelJob { job_id: jid }, false);
+            return;
+        }
+        self.notice = Some(("当前无进行中或待办中的可取消任务".to_owned(), true));
     }
 
     fn reset_world(&mut self) {
@@ -212,7 +293,7 @@ impl eframe::App for PdLabApp {
             if let Some(img) = image
                 && !smoke.saved
             {
-                let out_path = smoke.out_dir.join("s2_native_exe.png");
+                let out_path = smoke.out_dir.join("s6_native_exe.png");
                 if save_png(&out_path, &img).is_ok() {
                     smoke.saved = true;
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -224,7 +305,7 @@ impl eframe::App for PdLabApp {
         let view = self.world.view();
 
         // Top Header + Transport Toolbar + Scenario Presets
-        egui::TopBottomPanel::top("s2_topbar")
+        egui::TopBottomPanel::top("s6_topbar")
             .frame(
                 egui::Frame::none()
                     .fill(SLATE_HEADER)
@@ -233,7 +314,7 @@ impl eframe::App for PdLabApp {
             )
             .show(ctx, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    theme::rw_chip(ui, "S2 微世界", AMBER_BRIGHT, AMBER_DARK_BG, AMBER);
+                    theme::rw_chip(ui, "S6 微世界", AMBER_BRIGHT, AMBER_DARK_BG, AMBER);
                     ui.label(
                         egui::RichText::new(&view.scenario_title)
                             .strong()
@@ -269,6 +350,15 @@ impl eframe::App for PdLabApp {
                         SLATE_INPUT,
                         SLATE_BORDER_LIGHT_FALLBACK,
                     );
+                    if view.cancelled_count > 0 {
+                        theme::rw_chip(
+                            ui,
+                            &format!("已取消: {}", view.cancelled_count),
+                            WARN_YELLOW,
+                            WARN_YELLOW_BG,
+                            WARN_YELLOW,
+                        );
+                    }
 
                     if can_quit_app() {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -282,9 +372,30 @@ impl eframe::App for PdLabApp {
 
                 ui.add_space(6.0);
                 ui.horizontal_wrapped(|ui| {
-                    if theme::primary_button(ui, "开始检查 (Start)").clicked() {
-                        self.start_manual_check(view.worker.id, view.station.id);
+                    if theme::primary_button(ui, "+人工检查").clicked() {
+                        self.run_command(
+                            Command::EnqueueManualCheck {
+                                station_id: view.station.id,
+                                duration_ticks: None,
+                            },
+                            true,
+                        );
                     }
+                    if theme::seg_button(ui, "+自动自检 (2+6t)", false).clicked() {
+                        self.run_command(
+                            Command::EnqueueAutonomousSelfCheck {
+                                station_id: view.station.id,
+                                setup_ticks: None,
+                                auto_ticks: None,
+                                assigned_worker: None,
+                            },
+                            true,
+                        );
+                    }
+                    if ui.button("取消当前任务").clicked() {
+                        self.cancel_most_relevant(&view);
+                    }
+                    ui.separator();
                     let play_label = if view.paused {
                         "继续 (Play)"
                     } else {
@@ -338,11 +449,11 @@ impl eframe::App for PdLabApp {
                 }
             });
 
-        // Right Inspector + Authoritative Core Logs
-        egui::SidePanel::right("s2_inspector")
+        // Right Inspector + Task/Wait Queues + Logs
+        egui::SidePanel::right("s6_inspector")
             .resizable(true)
-            .default_width(370.0)
-            .min_width(300.0)
+            .default_width(390.0)
+            .min_width(320.0)
             .frame(
                 egui::Frame::none()
                     .fill(SLATE_PANEL)
@@ -392,12 +503,11 @@ impl PdLabApp {
         );
         let board_rect = Rect::from_min_size(origin, Vec2::new(board_w, board_h));
 
-        // Room title above grid
         painter.text(
             Pos2::new(board_rect.left(), board_rect.top() - 18.0),
             egui::Align2::LEFT_BOTTOM,
             format!(
-                "固定实验间 {}×{} · 1 tick = 1s · 步行+检查 [0, W) + [W, W+D)",
+                "固定实验间 {}×{} · 1 tick = 1s · 半开区间与人机独立时间线",
                 view.room.width, view.room.height
             ),
             egui::FontId::proportional(13.0),
@@ -480,29 +590,37 @@ impl PdLabApp {
             Color32::from_rgb(30, 64, 175),
         );
 
-        // Planned path overlay while worker is walking
-        if view.worker.moving && !view.worker.path_remaining.is_empty() {
-            let mut prev = cell_rect(view.worker.pos.x, view.worker.pos.y).center();
-            for step in &view.worker.path_remaining {
-                let next = cell_rect(step.x, step.y).center();
-                painter.line_segment([prev, next], Stroke::new(3.0_f32, INFO_BLUE));
-                painter.circle_filled(next, 4.0_f32, INFO_BLUE);
-                prev = next;
+        // Planned paths for any moving workers
+        for w in &view.workers {
+            if w.moving && !w.path_remaining.is_empty() {
+                let path_color = if w.id.0 > 1 { W2_ORANGE } else { INFO_BLUE };
+                let mut prev = cell_rect(w.pos.x, w.pos.y).center();
+                for step in &w.path_remaining {
+                    let next = cell_rect(step.x, step.y).center();
+                    painter.line_segment([prev, next], Stroke::new(3.0_f32, path_color));
+                    painter.circle_filled(next, 4.0_f32, path_color);
+                    prev = next;
+                }
             }
         }
 
         // Station footprint box (Impassable)
         let station_rect = cell_rect(view.station.footprint_pos.x, view.station.footprint_pos.y)
             .shrink(cell * 0.10);
-        let station_busy = view.station.occupied_by.is_some();
-        let station_fill = if station_busy {
+        let station_auto = view.station.autonomous.as_ref();
+        let station_reserved = view.station.occupied_by.is_some();
+        let station_fill = if station_auto.is_some() {
+            Color32::from_rgb(30, 58, 86)
+        } else if station_reserved {
             Color32::from_rgb(56, 72, 92)
         } else {
             Color32::from_rgb(66, 78, 90)
         };
         let station_border = if self.selected == SelectedTarget::Station {
             AMBER_BRIGHT
-        } else if station_busy {
+        } else if station_auto.is_some() {
+            AUTO_CYAN
+        } else if station_reserved {
             INFO_BLUE
         } else {
             Color32::from_rgb(148, 163, 184)
@@ -514,7 +632,6 @@ impl PdLabApp {
             Stroke::new(2.5_f32, station_border),
         );
 
-        // Equipment inner panel detail
         let inner = station_rect.shrink(cell * 0.14);
         painter.rect_filled(
             Rect::from_min_size(
@@ -522,7 +639,9 @@ impl PdLabApp {
                 Vec2::new(inner.width(), (inner.height() - 14.0).max(10.0) * 0.45),
             ),
             Rounding::same(3.0),
-            if station_busy {
+            if station_auto.is_some() {
+                Color32::from_rgb(14, 165, 233)
+            } else if station_reserved {
                 Color32::from_rgb(14, 116, 144)
             } else {
                 Color32::from_rgb(30, 41, 59)
@@ -536,18 +655,13 @@ impl PdLabApp {
             TEXT_PRIMARY,
         );
 
-        // Progress or reserved badge sourced directly from WorldView
-        if view.station.occupied_by.is_some() && view.worker.moving {
-            painter.text(
-                Pos2::new(station_rect.center().x, station_rect.bottom() - 6.0),
-                egui::Align2::CENTER_BOTTOM,
-                "已预约",
-                egui::FontId::proportional(10.5),
-                WARN_YELLOW,
-            );
-        } else if view.worker.busy && !view.worker.moving && view.worker.total_duration > 0 {
-            let ratio = (view.worker.ticks_spent as f32 / view.worker.total_duration as f32)
-                .clamp(0.0, 1.0);
+        // Station progress / status overlay
+        if let Some(auto) = station_auto {
+            let ratio = if auto.total_auto_ticks > 0 {
+                (auto.ticks_spent as f32 / auto.total_auto_ticks as f32).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
             let bar_bg = Rect::from_min_size(
                 Pos2::new(station_rect.left() + 6.0, station_rect.bottom() - 14.0),
                 Vec2::new(station_rect.width() - 12.0, 8.0),
@@ -557,84 +671,148 @@ impl PdLabApp {
                 bar_bg.min,
                 Vec2::new((bar_bg.width() * ratio).max(2.0), bar_bg.height()),
             );
-            painter.rect_filled(bar_fg, Rounding::same(2.0), OK_GREEN);
+            painter.rect_filled(bar_fg, Rounding::same(2.0), AUTO_CYAN);
             painter.text(
                 Pos2::new(station_rect.center().x, bar_bg.top() - 2.0),
                 egui::Align2::CENTER_BOTTOM,
-                format!("{}/{}", view.worker.ticks_spent, view.worker.total_duration),
-                egui::FontId::monospace(10.5),
-                AMBER_BRIGHT,
+                format!("自动 {}/{}", auto.ticks_spent, auto.total_auto_ticks),
+                egui::FontId::proportional(10.5),
+                AUTO_CYAN,
             );
+        } else if let Some(occ) = view.station.occupied_by {
+            let holder = view.workers.iter().find(|w| w.id == occ.worker_id);
+            if holder.is_some_and(|w| w.moving) {
+                painter.text(
+                    Pos2::new(station_rect.center().x, station_rect.bottom() - 6.0),
+                    egui::Align2::CENTER_BOTTOM,
+                    "已预约",
+                    egui::FontId::proportional(10.5),
+                    WARN_YELLOW,
+                );
+            } else if let Some(w) = holder
+                && w.busy
+                && w.total_duration > 0
+            {
+                let ratio = (w.ticks_spent as f32 / w.total_duration as f32).clamp(0.0, 1.0);
+                let bar_bg = Rect::from_min_size(
+                    Pos2::new(station_rect.left() + 6.0, station_rect.bottom() - 14.0),
+                    Vec2::new(station_rect.width() - 12.0, 8.0),
+                );
+                painter.rect_filled(bar_bg, Rounding::same(2.0), Color32::from_rgb(15, 23, 42));
+                let bar_fg = Rect::from_min_size(
+                    bar_bg.min,
+                    Vec2::new((bar_bg.width() * ratio).max(2.0), bar_bg.height()),
+                );
+                painter.rect_filled(bar_fg, Rounding::same(2.0), OK_GREEN);
+                painter.text(
+                    Pos2::new(station_rect.center().x, bar_bg.top() - 2.0),
+                    egui::Align2::CENTER_BOTTOM,
+                    format!("人工 {}/{}", w.ticks_spent, w.total_duration),
+                    egui::FontId::proportional(10.5),
+                    AMBER_BRIGHT,
+                );
+            }
         }
 
-        // Worker pawn token at worker.pos
-        let worker_cell = cell_rect(view.worker.pos.x, view.worker.pos.y);
-        let worker_center = worker_cell.center();
-        let worker_radius = cell * 0.24;
-        painter.circle_filled(
-            worker_center,
-            worker_radius,
-            if view.worker.moving {
-                INFO_BLUE
-            } else if view.worker.busy {
+        // Worker pawn tokens (with sub-cell offset if multiple workers occupy the same grid cell)
+        let mut clicked_worker: Option<WorkerId> = None;
+        let click_pos = if response.clicked() {
+            response.interact_pointer_pos()
+        } else {
+            None
+        };
+
+        for (idx, w) in view.workers.iter().enumerate() {
+            let same_cell_count = view.workers.iter().filter(|o| o.pos == w.pos).count();
+            let same_cell_rank = view
+                .workers
+                .iter()
+                .take(idx)
+                .filter(|o| o.pos == w.pos)
+                .count();
+            let x_shift = if same_cell_count > 1 {
+                (same_cell_rank as f32 - (same_cell_count as f32 - 1.0) * 0.5) * (cell * 0.34)
+            } else {
+                0.0
+            };
+            let base_center = cell_rect(w.pos.x, w.pos.y).center();
+            let worker_center = Pos2::new(base_center.x + x_shift, base_center.y);
+            let worker_radius = if same_cell_count > 1 {
+                cell * 0.19
+            } else {
+                cell * 0.24
+            };
+            let fill = if w.moving {
+                if w.id.0 > 1 { W2_ORANGE } else { INFO_BLUE }
+            } else if w.busy {
                 Color32::from_rgb(22, 163, 74)
+            } else if w.id.0 > 1 {
+                Color32::from_rgb(254, 215, 170)
             } else {
                 Color32::from_rgb(241, 245, 249)
-            },
-        );
-        painter.circle_stroke(
-            worker_center,
-            worker_radius,
-            Stroke::new(
-                2.5_f32,
-                if self.selected == SelectedTarget::Worker {
-                    AMBER_BRIGHT
-                } else {
-                    Color32::from_rgb(30, 41, 59)
-                },
-            ),
-        );
-        painter.text(
-            Pos2::new(worker_center.x, worker_center.y - worker_radius - 4.0),
-            egui::Align2::CENTER_BOTTOM,
-            &view.worker.name,
-            egui::FontId::proportional(11.5),
-            Color32::from_rgb(15, 23, 42),
-        );
+            };
+            painter.circle_filled(worker_center, worker_radius, fill);
+            painter.circle_stroke(
+                worker_center,
+                worker_radius,
+                Stroke::new(
+                    2.5_f32,
+                    if self.selected == SelectedTarget::Worker(w.id) {
+                        AMBER_BRIGHT
+                    } else {
+                        Color32::from_rgb(30, 41, 59)
+                    },
+                ),
+            );
+            painter.text(
+                Pos2::new(worker_center.x, worker_center.y - worker_radius - 3.0),
+                egui::Align2::CENTER_BOTTOM,
+                format!("{} {}", w.id, w.name),
+                egui::FontId::proportional(10.5),
+                Color32::from_rgb(15, 23, 42),
+            );
 
-        // Handle canvas click selection
-        if response.clicked()
-            && let Some(click_pos) = response.interact_pointer_pos()
-        {
-            if worker_center.distance(click_pos) <= worker_radius + 8.0 {
-                self.selected = SelectedTarget::Worker;
-            } else if station_rect.contains(click_pos) {
-                self.selected = SelectedTarget::Station;
+            if let Some(cp) = click_pos
+                && worker_center.distance(cp) <= worker_radius + 8.0
+            {
+                clicked_worker = Some(w.id);
             }
+        }
+
+        if let Some(wid) = clicked_worker {
+            self.selected = SelectedTarget::Worker(wid);
+        } else if let Some(cp) = click_pos
+            && station_rect.contains(cp)
+        {
+            self.selected = SelectedTarget::Station;
         }
     }
 
     fn render_inspector_panel(&mut self, ui: &mut egui::Ui, view: &WorldView) {
         theme::rw_card_frame().show(ui, |ui| {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(
-                    egui::RichText::new("实体状态检查器")
+                    egui::RichText::new("实体检查器")
                         .strong()
                         .size(13.0)
                         .color(AMBER_BRIGHT),
                 );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if theme::seg_button(ui, "设备", self.selected == SelectedTarget::Station)
-                        .clicked()
+                ui.separator();
+                if theme::seg_button(ui, "设备", self.selected == SelectedTarget::Station).clicked()
+                {
+                    self.selected = SelectedTarget::Station;
+                }
+                for w in &view.workers {
+                    if theme::seg_button(
+                        ui,
+                        &format!("{}", w.id),
+                        self.selected == SelectedTarget::Worker(w.id),
+                    )
+                    .clicked()
                     {
-                        self.selected = SelectedTarget::Station;
+                        self.selected = SelectedTarget::Worker(w.id);
                     }
-                    if theme::seg_button(ui, "人员", self.selected == SelectedTarget::Worker)
-                        .clicked()
-                    {
-                        self.selected = SelectedTarget::Worker;
-                    }
-                });
+                }
             });
             ui.separator();
 
@@ -646,102 +824,214 @@ impl PdLabApp {
                             .color(TEXT_PRIMARY),
                     );
                     ui.label(format!(
-                        "占地格(不可穿): ({}, {})  |  操作位: ({}, {})",
+                        "占地: ({}, {})  |  操作位: ({}, {})",
                         view.station.footprint_pos.x,
                         view.station.footprint_pos.y,
                         view.station.interaction_pos.x,
                         view.station.interaction_pos.y
                     ));
                     ui.label(format!(
-                        "配置检查时长: {} ticks  |  房间障碍数: {}",
+                        "人工默认: {}t  |  自检: {}t + {}t",
                         view.station.default_check_duration_ticks,
-                        view.obstacles.len()
+                        view.station.default_auto_setup_ticks,
+                        view.station.default_auto_run_ticks
                     ));
-                    match view.station.occupied_by {
-                        Some(occ) => {
-                            let mode = if view.worker.moving {
-                                "在途预约"
-                            } else {
-                                "在位作业"
-                            };
-                            ui.colored_label(
-                                WARN_YELLOW,
-                                format!("容量占用 ({mode}): 1/1 · {} / {}", occ.worker_id, occ.job_id),
-                            );
-                        }
-                        None => {
-                            ui.colored_label(OK_GREEN, "容量占用: 0/1 · 空闲可接单");
-                        }
+                    if let Some(auto) = &view.station.autonomous {
+                        ui.colored_label(
+                            AUTO_CYAN,
+                            format!(
+                                "设备状态: 独立自动运行 {}（{}/{} ticks，余 {}，人员已释放）",
+                                auto.task_id,
+                                auto.ticks_spent,
+                                auto.total_auto_ticks,
+                                auto.ticks_remaining
+                            ),
+                        );
+                    } else if let Some(occ) = view.station.occupied_by {
+                        let moving = view
+                            .workers
+                            .iter()
+                            .find(|w| w.id == occ.worker_id)
+                            .is_some_and(|w| w.moving);
+                        let mode = if moving {
+                            "在途预约"
+                        } else {
+                            "人工在位"
+                        };
+                        ui.colored_label(
+                            WARN_YELLOW,
+                            format!(
+                                "设备占用 ({mode}): 1/1 · {} / {}",
+                                occ.worker_id, occ.job_id
+                            ),
+                        );
+                    } else {
+                        ui.colored_label(OK_GREEN, "设备占用: 0/1 · 空闲可接单");
                     }
                 }
-                SelectedTarget::Worker => {
-                    ui.label(
-                        egui::RichText::new(format!("{} ({})", view.worker.name, view.worker.id))
-                            .strong()
-                            .color(TEXT_PRIMARY),
-                    );
-                    ui.label(format!(
-                        "当前位置: ({}, {})",
-                        view.worker.pos.x, view.worker.pos.y
-                    ));
-                    if let Some(job_id) = view.worker.active_job_id {
-                        if view.worker.moving {
-                            ui.colored_label(
-                                INFO_BLUE,
-                                format!(
-                                    "状态: 行走前往操作位 ({job_id}) · 剩余 {} 步（随后检查 {} ticks）",
-                                    view.worker.path_remaining.len(),
-                                    view.worker.ticks_remaining
-                                ),
-                            );
+                SelectedTarget::Worker(wid) => {
+                    if let Some(w) = view.workers.iter().find(|w| w.id == wid) {
+                        ui.label(
+                            egui::RichText::new(format!("{} ({})", w.name, w.id))
+                                .strong()
+                                .color(TEXT_PRIMARY),
+                        );
+                        ui.label(format!("当前位置: ({}, {})", w.pos.x, w.pos.y));
+                        if let Some(job_id) = w.active_job_id {
+                            if w.moving {
+                                ui.colored_label(
+                                    INFO_BLUE,
+                                    format!(
+                                        "状态: 行走中 ({job_id}) · 剩余 {} 步（随后 {} ticks）",
+                                        w.path_remaining.len(),
+                                        w.ticks_remaining
+                                    ),
+                                );
+                            } else {
+                                ui.colored_label(
+                                    OK_GREEN,
+                                    format!(
+                                        "状态: 执行 {job_id} ({}/{} ticks, 剩余 {} ticks)",
+                                        w.ticks_spent, w.total_duration, w.ticks_remaining
+                                    ),
+                                );
+                            }
                         } else {
-                            ui.colored_label(
-                                OK_GREEN,
-                                format!(
-                                    "状态: 正在执行 {job_id} ({}/{} ticks, 剩余 {} ticks)",
-                                    view.worker.ticks_spent,
-                                    view.worker.total_duration,
-                                    view.worker.ticks_remaining
-                                ),
-                            );
+                            ui.colored_label(TEXT_MUTED, "状态: 空闲（无当前 Job）");
                         }
-                    } else {
-                        ui.colored_label(TEXT_MUTED, "状态: 空闲（无当前 Job）");
                     }
                 }
             }
         });
 
-        ui.add_space(8.0);
+        ui.add_space(6.0);
+        let mut cancel_task_req: Option<TaskId> = None;
         theme::rw_card_frame().show(ui, |ui| {
             ui.label(
-                egui::RichText::new(format!("完成记录 ({})", view.completions.len()))
-                    .strong()
-                    .size(13.0)
-                    .color(AMBER_BRIGHT),
+                egui::RichText::new(format!(
+                    "任务与等待队列（任务 {} · 等候 {}）",
+                    view.tasks.len(),
+                    view.wait_queue.len()
+                ))
+                .strong()
+                .size(13.0)
+                .color(AMBER_BRIGHT),
             );
             ui.separator();
-            if view.completions.is_empty() {
-                ui.label(egui::RichText::new("尚无已完成的检查任务").color(TEXT_MUTED));
+            if view.tasks.is_empty() {
+                ui.label(egui::RichText::new("任务队列为空").color(TEXT_MUTED));
             } else {
-                for rec in view.completions.iter().rev().take(6) {
+                egui::ScrollArea::vertical()
+                    .id_salt("tasks_scroll")
+                    .max_height(130.0)
+                    .show(ui, |ui| {
+                        for t in &view.tasks {
+                            let kind_label = match t.kind {
+                                TaskKind::ManualCheck { duration_ticks } => {
+                                    format!("人工 {duration_ticks}t")
+                                }
+                                TaskKind::AutonomousSelfCheck {
+                                    setup_ticks,
+                                    auto_ticks,
+                                } => format!("自检 {setup_ticks}+{auto_ticks}t"),
+                            };
+                            let (status_label, color, can_cancel) = match t.status {
+                                TaskStatus::Pending => ("待办", TEXT_MUTED, true),
+                                TaskStatus::InProgress { worker_id, .. } => {
+                                    if worker_id.0 > 1 {
+                                        ("W2执行中", W2_ORANGE, true)
+                                    } else {
+                                        ("人工中", OK_GREEN, true)
+                                    }
+                                }
+                                TaskStatus::AutonomousRunning { .. } => {
+                                    ("自动运行中", AUTO_CYAN, true)
+                                }
+                                TaskStatus::Completed { completed_tick, .. } => {
+                                    let _ = completed_tick;
+                                    ("已完成", INFO_BLUE, false)
+                                }
+                                TaskStatus::Cancelled { .. } => ("已取消", DANGER_RED, false),
+                            };
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    egui::RichText::new(format!("{} | {kind_label}", t.id))
+                                        .monospace()
+                                        .size(11.0),
+                                );
+                                ui.colored_label(color, status_label);
+                                if can_cancel && ui.small_button("取消").clicked() {
+                                    cancel_task_req = Some(t.id);
+                                }
+                            });
+                        }
+                    });
+            }
+            if !view.wait_queue.is_empty() {
+                ui.separator();
+                for req in &view.wait_queue {
+                    ui.colored_label(
+                        WARN_YELLOW,
+                        format!("等待: {} · {} 申请 {}", req.id, req.worker_id, req.task_id),
+                    );
+                }
+            }
+        });
+        if let Some(tid) = cancel_task_req {
+            self.run_command(Command::CancelTask { task_id: tid }, false);
+        }
+
+        ui.add_space(6.0);
+        theme::rw_card_frame().show(ui, |ui| {
+            ui.label(
+                egui::RichText::new(format!(
+                    "完成 ({}) / 取消 ({})",
+                    view.completions.len(),
+                    view.cancellations.len()
+                ))
+                .strong()
+                .size(13.0)
+                .color(AMBER_BRIGHT),
+            );
+            ui.separator();
+            if view.completions.is_empty() && view.cancellations.is_empty() {
+                ui.label(egui::RichText::new("尚无结束记录").color(TEXT_MUTED));
+            } else {
+                for rec in view.completions.iter().rev().take(4) {
+                    let auto_part = if rec.auto_ticks > 0 {
+                        format!("+自{}", rec.auto_ticks)
+                    } else {
+                        String::new()
+                    };
                     ui.label(
                         egui::RichText::new(format!(
-                            "{} | 步行 {} + 检查 {} | t=[{}, {})",
+                            "✓ {} ({}) | 步{}+人{}{auto_part} | t=[{}, {})",
                             rec.job_id,
+                            rec.worker_id,
                             rec.walk_ticks,
                             rec.duration_ticks,
                             rec.start_tick,
                             rec.completed_tick
                         ))
                         .monospace()
-                        .size(11.5),
+                        .size(11.0),
+                    );
+                }
+                for cre in view.cancellations.iter().rev().take(2) {
+                    let id_str = cre
+                        .task_id
+                        .map(|t| t.to_string())
+                        .or_else(|| cre.job_id.map(|j| j.to_string()))
+                        .unwrap_or_else(|| "-".to_owned());
+                    ui.colored_label(
+                        WARN_YELLOW,
+                        format!("✕ {id_str} 于 t={} 取消", cre.cancelled_tick),
                     );
                 }
             }
         });
 
-        ui.add_space(8.0);
+        ui.add_space(6.0);
         theme::rw_card_frame().show(ui, |ui| {
             ui.label(
                 egui::RichText::new("内核状态日志")
@@ -751,7 +1041,8 @@ impl PdLabApp {
             );
             ui.separator();
             egui::ScrollArea::vertical()
-                .max_height(260.0)
+                .id_salt("logs_scroll")
+                .max_height(190.0)
                 .show(ui, |ui| {
                     for entry in view.logs.iter().rev() {
                         ui.horizontal_wrapped(|ui| {
@@ -763,7 +1054,7 @@ impl PdLabApp {
                             );
                             ui.label(
                                 egui::RichText::new(&entry.message)
-                                    .size(11.5)
+                                    .size(11.0)
                                     .color(TEXT_PRIMARY),
                             );
                         });

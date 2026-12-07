@@ -175,6 +175,7 @@ fn s2_03_station_footprint_is_impassable_forcing_4_step_detour_completing_at_t9(
             footprint_pos: GridPos { x: 2, y: 1 },
             interaction_pos: GridPos { x: 3, y: 1 },
             default_check_duration_ticks: 5,
+            ..ScenarioDef::s2_default().station
         },
         obstacles: vec![GridPos { x: 2, y: 0 }],
         ..ScenarioDef::s2_default()

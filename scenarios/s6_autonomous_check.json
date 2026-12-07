@@ -1,0 +1,33 @@
+{
+  "schema_version": "pd-world-s6-scenario-v1",
+  "id": "s6_autonomous_check",
+  "title": "S6：人机时间线分离（2t 启动释放人 + 6t 自动运行 -> t=8）",
+  "room": {
+    "width": 8,
+    "height": 6
+  },
+  "worker": {
+    "id": 1,
+    "name": "研究员陈澄",
+    "pos": { "x": 4, "y": 3 }
+  },
+  "station": {
+    "id": 1,
+    "name": "设备检查台-01",
+    "footprint_pos": { "x": 4, "y": 2 },
+    "interaction_pos": { "x": 4, "y": 3 },
+    "default_check_duration_ticks": 4,
+    "default_auto_setup_ticks": 2,
+    "default_auto_run_ticks": 6
+  },
+  "obstacles": [],
+  "initial_tasks": [
+    {
+      "station_id": 1,
+      "duration_ticks": 2,
+      "assigned_worker": 1,
+      "autonomous": true,
+      "auto_ticks": 6
+    }
+  ]
+}

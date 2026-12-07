@@ -1,22 +1,19 @@
-# PD World（从零重建版 · 当前阶段 S2）
+# PD World（从零重建版 · 当前阶段 S1–S6）
 
 **基于 RimWorld `1.7.5028 rev893` 真实机制逆向、采用五步 Reference Research Harness 按阶段从零重建的工艺开发实验室仿真世界。**
 
-旧版（`v0.4` / 引擎 `0.3.0`）已于提交 `ed6a30a` 打标签 **`legacy-v0.4`** 完整归档，现行主干采用“每阶段只啃一个最小问题、真源码追踪、最小真结构、先手算后写代码”的渐进小世界路线（见 [S1 阶段规格](docs/stages/S1-single-manual-work.md)、[S2 阶段规格](docs/stages/S2-walk-to-station.md) 与 [研究驱动工作流](docs/research/workflow.md)）。
+旧版（`v0.4` / 引擎 `0.3.0`）已于提交 `ed6a30a` 打标签 **`legacy-v0.4`** 完整归档，现行主干采用“每阶段只啃一个最小问题、真源码追踪、最小真结构、先手算后写代码”的渐进小世界路线（见 [研究驱动工作流](docs/research/workflow.md) 与 [docs/stages/](docs/stages/)）。
 
-## 当前已实装范围（S0 + S1 + S2）
+## 当前已实装范围（`S0 + S1 → S6`）
 
-- **S0（洁净重建基线）**：主干已清空旧模拟与旧 UI，保留多端统一编译骨架（Windows / macOS / Linux 原生 `eframe` + 浏览器 WebGL2 WASM + 无头 CLI + `sim-wasm`）。
-- **S1（一个人在设备旁完成一次固定时长人工检查）**：
-  - 确定性整数 Tick 时钟（`SimTick` + `TickManager`，默认 `1 tick = 1s`，暂停严格隔绝现实时间流逝）；
-  - 对齐 RimWorld 1.7 `JobMaker / Job / JobDriver / Toil (Delay) / CleanupCurrentJob` 的最小真结构与统一终结清理路径；
-  - 严格按半开区间 `[start, start + duration)` 完成并释放人员与设备。
-- **S2（从房间另一端走到同一台设备）**：
-  - 设备占地（`footprint_pos`，不可穿过）与人员操作位（`interaction_pos`，对照 `ThingDef.hasInteractionCell` / `GenPath.ResolvePathMode`）严格分离；
-  - `ToilCompleteMode::PatherArrival`（`goto_interaction`）+ `PawnPather` + 4 邻域等权静态 BFS（绕开 `"墙体"` 障碍与设备占地）；
-  - 通过 `toil_started_tick` 严格保证半开区间叠加 `[0, walk) + [walk, walk + duration)`（如 3 步直行 + 5 tick 检查 → `t=8`，5 步绕障 → `t=10`，0 步原地 S1 保持 `t=5`）；
-  - 接单前可达性校验拒绝围死/不可达操作位（`RejectReason::UnreachableInteractionPos`），零占用泄漏、绝不穿墙。
-- 尚未进入阶段：**`S3`（连续完成 3 项人工任务）** 至 `S10` 及后续积木按后续执行卡逐关解锁。
+- **S0（洁净重建基线）**：主干已清空旧模拟与旧 UI，保留多端统一编译骨架（桌面原生 `eframe` + 浏览器 WebGL2 WASM + 无头 CLI + `sim-wasm`）。
+- **S1（原地人工设备检查）**：确定性整数 Tick 时钟（`SimTick` + `TickManager`，`1 tick = 1s`，暂停严格隔绝现实时间）、`Job/JobDriver/Toil(Delay)/cleanup_current_job`，严守半开区间 `[start, end)`。
+- **S2（空间格网、占地与操作位）**：物理占地（`footprint_pos`，不可穿透）与 `interaction_pos` 分离、4 邻域等权静态 BFS 绕障碍、到达接力不重叠 `[0, W) + [W, W+D)`、接单前不可达原子拒绝。
+- **S3（连续接活队列）**：持久化待办任务 `TaskRecord`（`Pending` 不占设备）与在制 `Job` 分离，FIFO 同刻无间隙交接 `[0,3) + [3,8)`。
+- **S4（靶向取消与统一清场）**：支持待办、步行中或人工工作中按 `TaskId`/`JobId` 取消，统一经过 `cleanup_current_job(InterruptForced)` 释放占有，严格免疫旧任务过期取消误伤与旧任务复活。
+- **S5（双人争抢与出发前预约）**：引入多人员（`W1`/`W2`）、集中式 `ReservationManager` 出发前独占预占，以及 `WaitRequest` 请求 FIFO 公平仲裁（禁止刚完工人插队）。
+- **S6（人机时间线分离）**：引入设备自主过程 `AutonomousProcess`（`2t 人工启动 + 6t 自动运行`）；人员于 `t=2` 释放空闲、设备于 `[2,8)` 独立完成并释放、自动阶段拒绝中断（`AutonomousRunNotInterruptible`）。
+- 尚未进入阶段：**`S7`（中途保存与重放）** 至 `S10`（双设备两道工序）及后续扩展积木。
 
 ## 快速启动与验证
 
@@ -36,10 +33,10 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory web/dist
 
 ### 无界面 CLI
 ```sh
-cargo run --release --locked -p sim-cli -- validate scenarios/s2_walk_to_station.json
-cargo run --release --locked -p sim-cli -- run scenarios/s2_walk_to_station.json --start --until-tick 8
-cargo run --release --locked -p sim-cli -- run scenarios/s2_detour_obstacle.json --start --until-tick 10
-cargo run --release --locked -p sim-cli -- run scenarios/s2_unreachable.json --start --until-tick 10
+cargo run --release --locked -p sim-cli -- validate scenarios/s6_autonomous_check.json
+cargo run --release --locked -p sim-cli -- run scenarios/s6_autonomous_check.json --until-tick 8
+cargo run --release --locked -p sim-cli -- run scenarios/s5_two_workers_contention.json --until-tick 8
+cargo run --release --locked -p sim-cli -- run scenarios/s3_sequential_queue.json --until-tick 8
 ```
 
 ### 全量测试与源码研究 Harness
@@ -58,14 +55,14 @@ python scripts/research/verify-rimworld-1.7-local.py
 
 | 路径 | 职责 |
 | --- | --- |
-| [crates/sim-core](crates/sim-core/) | 纯 Rust 确定性内核（时钟、`Job/JobDriver/Toil/PawnPather`、BFS 空间寻路与统一清理） |
-| [crates/sim-app](crates/sim-app/) | 统一 `egui/eframe` 桌面 / WebGL2 客户端（含 S1/S2 预设切换、障碍、路径折线与检查器） |
-| [crates/sim-cli](crates/sim-cli/) | 无界面场景校验与确定性推进 CLI |
-| [crates/sim-wasm](crates/sim-wasm/) | 无头 `WasmWorld` 绑定（跨端数值一致性测试） |
+| [crates/sim-core](crates/sim-core/) | 纯 Rust 确定性内核（时钟、`Job/JobDriver/Toil/PawnPather`、BFS 寻路、任务队列、取消、`ReservationManager`、自主设备过程） |
+| [crates/sim-app](crates/sim-app/) | 统一 `egui/eframe` 桌面 / WebGL2 客户端（内置 `S1–S6` 预设、双人渲染、青色自动进度、队列/日志检查器） |
+| [crates/sim-cli](crates/sim-cli/) | 无界面场景校验与确定性推进 CLI（含 `--commands-json` 时序命令回归） |
+| [crates/sim-wasm](crates/sim-wasm/) | 无头 `WasmWorld` 绑定（支持 `apply_command_json` 与跨端摘要一致性校验） |
 | [web](web/) | 浏览器 WebGL2 宿主、`WorldClient` 与 Node/E2E 对齐测试 |
-| [scenarios](scenarios/) | S1 与 S2 微世界场景剧本（`s1_manual_check.json`、`s2_walk_to_station.json`、`s2_detour_obstacle.json`、`s2_unreachable.json`） |
+| [scenarios](scenarios/) | `S1–S6` 微世界场景剧本（`s1`–`s6` 共 9 份校验场景 JSON） |
 | [scripts/research](scripts/research/) | 仓库外 ILSpy 反编译、符号/XML Def 索引检索与 SHA-256 指纹校验 |
-| [docs](docs/) | 五步研究工作流、[S1](docs/stages/S1-single-manual-work.md) / [S2](docs/stages/S2-walk-to-station.md) 阶段卡、实测记录与 `legacy-v0.4` 归档 |
+| [docs](docs/) | 五步研究工作流、[S1–S6 阶段卡规格](docs/stages/)、实测记录与 `legacy-v0.4` 归档 |
 
 ## License
 

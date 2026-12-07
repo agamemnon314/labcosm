@@ -95,3 +95,33 @@ test("S2 WorldClient: walks 3 steps to t=3, checks to t=8, and rejects unreachab
   assert.equal(uClient.view.station.occupied_by, null);
   uClient.dispose();
 });
+
+test("S6 WorldClient: releases worker at t=2, rejects cancel in [2,8), and completes autonomous run at t=8", async () => {
+  const { loadWasmKernel, WorldClient } = await import("../src/world-client.ts");
+
+  const wasmBytes = fs.readFileSync(path.join(webDir, "pkg", "sim_wasm_bg.wasm"));
+  const bindings = await loadWasmKernel("../pkg/sim_wasm.js", wasmBytes);
+  const s6Json = fs.readFileSync(
+    path.join(repoDir, "scenarios", "s6_autonomous_check.json"),
+    "utf8"
+  );
+
+  const client = new WorldClient(bindings, s6Json);
+  client.advanceTo(2);
+  assert.equal(client.view.worker.busy, false);
+  assert.equal(client.view.station.is_busy, true);
+  assert.equal(client.view.station.autonomous?.ticks_remaining, 6);
+
+  client.advanceTo(3);
+  const rej = client.applyCommand({ kind: "cancel_task", task_id: 1 });
+  assert.equal(rej.status, "rejected");
+  if (rej.status === "rejected") {
+    assert.equal(rej.reason.code, "autonomous_run_not_interruptible");
+  }
+
+  client.advanceTo(8);
+  assert.equal(client.view.completed_count, 1);
+  assert.equal(client.view.station.is_busy, false);
+  assert.equal(client.view.completions[0].auto_ticks, 6);
+  client.dispose();
+});

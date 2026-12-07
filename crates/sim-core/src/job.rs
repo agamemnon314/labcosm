@@ -4,12 +4,16 @@ use crate::time::SimTick;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
-/// Canonical JobDef ID for S1/S2/S3 manual station inspection.
+/// Canonical JobDef ID for S1–S5 manual station inspection.
 pub const JOB_DEF_MANUAL_CHECK: &str = "ManualStationCheck";
+/// Canonical JobDef ID for S6 worker startup phase before autonomous station run.
+pub const JOB_DEF_AUTONOMOUS_SETUP: &str = "AutonomousSelfCheckSetup";
 /// Debug/inspector name for the approach toil (`Toils_Goto.GotoCell`).
 pub const TOIL_GOTO_INTERACTION: &str = "goto_interaction";
 /// Debug/inspector name for the manual work delay toil.
 pub const TOIL_MANUAL_CHECK: &str = "manual_check";
+/// Debug/inspector name for the worker-attended autonomous setup toil.
+pub const TOIL_AUTONOMOUS_SETUP: &str = "autonomous_setup";
 
 /// Completion / termination reason (mirrors `Verse.AI.JobCondition`).
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

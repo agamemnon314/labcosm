@@ -227,6 +227,7 @@ fn s5_05_unreachable_worker_cannot_claim_or_leak_partial_reservation_while_reach
             footprint_pos: GridPos { x: 4, y: 0 },
             interaction_pos: GridPos { x: 4, y: 1 },
             default_check_duration_ticks: 4,
+            ..ScenarioDef::s5_default().station
         },
         obstacles: vec![
             GridPos { x: 1, y: 0 },
@@ -238,6 +239,7 @@ fn s5_05_unreachable_worker_cannot_claim_or_leak_partial_reservation_while_reach
             station_id: StationId(1),
             duration_ticks: Some(4),
             assigned_worker: None,
+            ..Default::default()
         }],
     };
 

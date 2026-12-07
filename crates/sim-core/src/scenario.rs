@@ -13,6 +13,16 @@ pub const SCENARIO_SCHEMA_S3: &str = "pd-world-s3-scenario-v1";
 pub const SCENARIO_SCHEMA_S4: &str = "pd-world-s4-scenario-v1";
 /// Schema version tag for S5 scenarios.
 pub const SCENARIO_SCHEMA_S5: &str = "pd-world-s5-scenario-v1";
+/// Schema version tag for S6 scenarios.
+pub const SCENARIO_SCHEMA_S6: &str = "pd-world-s6-scenario-v1";
+
+fn default_auto_setup_ticks() -> u64 {
+    2
+}
+
+fn default_auto_run_ticks() -> u64 {
+    6
+}
 
 /// Integer grid cell inside the room.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -43,7 +53,7 @@ pub struct WorkerDef {
     pub pos: GridPos,
 }
 
-/// Initial single-capacity station placement and configurable check duration.
+/// Initial single-capacity station placement and configurable check durations.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StationDef {
     pub id: StationId,
@@ -51,15 +61,29 @@ pub struct StationDef {
     pub footprint_pos: GridPos,
     pub interaction_pos: GridPos,
     pub default_check_duration_ticks: u64,
+    #[serde(default = "default_auto_setup_ticks")]
+    pub default_auto_setup_ticks: u64,
+    #[serde(default = "default_auto_run_ticks")]
+    pub default_auto_run_ticks: u64,
 }
 
 /// Initial pending task pre-seeded into the world task board at t=0.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InitialTaskDef {
     pub station_id: StationId,
     pub duration_ticks: Option<u64>,
     #[serde(default)]
     pub assigned_worker: Option<WorkerId>,
+    #[serde(default)]
+    pub autonomous: bool,
+    #[serde(default)]
+    pub auto_ticks: Option<u64>,
+}
+
+impl Default for StationId {
+    fn default() -> Self {
+        Self(1)
+    }
 }
 
 /// Declarative S1–S5 scenario configuration.
@@ -222,6 +246,8 @@ impl ScenarioDef {
                 footprint_pos: GridPos { x: 4, y: 2 },
                 interaction_pos: GridPos { x: 4, y: 3 },
                 default_check_duration_ticks: 5,
+                default_auto_setup_ticks: 2,
+                default_auto_run_ticks: 6,
             },
             obstacles: Vec::new(),
             initial_tasks: Vec::new(),
@@ -251,6 +277,8 @@ impl ScenarioDef {
                 footprint_pos: GridPos { x: 4, y: 0 },
                 interaction_pos: GridPos { x: 4, y: 1 },
                 default_check_duration_ticks: 5,
+                default_auto_setup_ticks: 2,
+                default_auto_run_ticks: 6,
             },
             obstacles: Vec::new(),
             initial_tasks: Vec::new(),
@@ -306,18 +334,20 @@ impl ScenarioDef {
                 footprint_pos: GridPos { x: 4, y: 2 },
                 interaction_pos: GridPos { x: 4, y: 3 },
                 default_check_duration_ticks: 5,
+                default_auto_setup_ticks: 2,
+                default_auto_run_ticks: 6,
             },
             obstacles: Vec::new(),
             initial_tasks: vec![
                 InitialTaskDef {
                     station_id: StationId(1),
                     duration_ticks: Some(3),
-                    assigned_worker: None,
+                    ..Default::default()
                 },
                 InitialTaskDef {
                     station_id: StationId(1),
                     duration_ticks: Some(5),
-                    assigned_worker: None,
+                    ..Default::default()
                 },
             ],
         }
@@ -346,12 +376,14 @@ impl ScenarioDef {
                 footprint_pos: GridPos { x: 4, y: 0 },
                 interaction_pos: GridPos { x: 4, y: 1 },
                 default_check_duration_ticks: 5,
+                default_auto_setup_ticks: 2,
+                default_auto_run_ticks: 6,
             },
             obstacles: Vec::new(),
             initial_tasks: vec![InitialTaskDef {
                 station_id: StationId(1),
                 duration_ticks: Some(5),
-                assigned_worker: None,
+                ..Default::default()
             }],
         }
     }
@@ -383,6 +415,8 @@ impl ScenarioDef {
                 footprint_pos: GridPos { x: 4, y: 2 },
                 interaction_pos: GridPos { x: 4, y: 3 },
                 default_check_duration_ticks: 4,
+                default_auto_setup_ticks: 2,
+                default_auto_run_ticks: 6,
             },
             obstacles: Vec::new(),
             initial_tasks: vec![
@@ -390,11 +424,13 @@ impl ScenarioDef {
                     station_id: StationId(1),
                     duration_ticks: Some(4),
                     assigned_worker: Some(WorkerId(1)),
+                    ..Default::default()
                 },
                 InitialTaskDef {
                     station_id: StationId(1),
                     duration_ticks: Some(4),
                     assigned_worker: Some(WorkerId(2)),
+                    ..Default::default()
                 },
             ],
         }
@@ -427,6 +463,8 @@ impl ScenarioDef {
                 footprint_pos: GridPos { x: 4, y: 0 },
                 interaction_pos: GridPos { x: 4, y: 1 },
                 default_check_duration_ticks: 4,
+                default_auto_setup_ticks: 2,
+                default_auto_run_ticks: 6,
             },
             obstacles: vec![GridPos { x: 2, y: 3 }, GridPos { x: 5, y: 3 }],
             initial_tasks: vec![
@@ -434,27 +472,67 @@ impl ScenarioDef {
                     station_id: StationId(1),
                     duration_ticks: Some(4),
                     assigned_worker: Some(WorkerId(1)),
+                    ..Default::default()
                 },
                 InitialTaskDef {
                     station_id: StationId(1),
                     duration_ticks: Some(4),
                     assigned_worker: Some(WorkerId(2)),
+                    ..Default::default()
                 },
             ],
         }
     }
 
-    /// Validates all structural invariants of an S1–S5 scenario before initializing a world.
+    /// Canonical S6 autonomous self-check scenario: worker setup `[0, 2)` + autonomous `[2, 8)` -> `t=8`.
+    #[must_use]
+    pub fn s6_default() -> Self {
+        Self {
+            schema_version: SCENARIO_SCHEMA_S6.to_owned(),
+            id: "s6_autonomous_check".to_owned(),
+            title: "S6：人机时间线分离（2t 启动释放人 + 6t 自动运行 -> t=8）".to_owned(),
+            room: RoomRect {
+                width: 8,
+                height: 6,
+            },
+            worker: WorkerDef {
+                id: WorkerId(1),
+                name: "研究员陈澄".to_owned(),
+                pos: GridPos { x: 4, y: 3 },
+            },
+            extra_workers: Vec::new(),
+            station: StationDef {
+                id: StationId(1),
+                name: "设备检查台-01".to_owned(),
+                footprint_pos: GridPos { x: 4, y: 2 },
+                interaction_pos: GridPos { x: 4, y: 3 },
+                default_check_duration_ticks: 4,
+                default_auto_setup_ticks: 2,
+                default_auto_run_ticks: 6,
+            },
+            obstacles: Vec::new(),
+            initial_tasks: vec![InitialTaskDef {
+                station_id: StationId(1),
+                duration_ticks: Some(2),
+                assigned_worker: Some(WorkerId(1)),
+                autonomous: true,
+                auto_ticks: Some(6),
+            }],
+        }
+    }
+
+    /// Validates all structural invariants of an S1–S6 scenario before initializing a world.
     pub fn validate(&self) -> Result<(), ScenarioError> {
         let is_s1 = self.schema_version == SCENARIO_SCHEMA_S1;
         let is_s2 = self.schema_version == SCENARIO_SCHEMA_S2;
         let is_s3 = self.schema_version == SCENARIO_SCHEMA_S3;
         let is_s4 = self.schema_version == SCENARIO_SCHEMA_S4;
         let is_s5 = self.schema_version == SCENARIO_SCHEMA_S5;
-        if !is_s1 && !is_s2 && !is_s3 && !is_s4 && !is_s5 {
+        let is_s6 = self.schema_version == SCENARIO_SCHEMA_S6;
+        if !is_s1 && !is_s2 && !is_s3 && !is_s4 && !is_s5 && !is_s6 {
             return Err(ScenarioError::UnsupportedSchema {
                 found: self.schema_version.clone(),
-                expected: "pd-world-s1..s5-scenario-v1",
+                expected: "pd-world-s1..s6-scenario-v1",
             });
         }
         if self.room.width < 3 || self.room.height < 3 {
@@ -498,7 +576,7 @@ impl ScenarioDef {
             });
         }
 
-        if !self.extra_workers.is_empty() && !is_s5 {
+        if !self.extra_workers.is_empty() && !is_s5 && !is_s6 {
             return Err(ScenarioError::SchemaForbidsExtraWorkers);
         }
 
@@ -541,6 +619,16 @@ impl ScenarioDef {
                 duration_ticks: self.station.default_check_duration_ticks,
             });
         }
+        if self.station.default_auto_setup_ticks == 0 {
+            return Err(ScenarioError::InvalidDuration {
+                duration_ticks: self.station.default_auto_setup_ticks,
+            });
+        }
+        if self.station.default_auto_run_ticks == 0 {
+            return Err(ScenarioError::InvalidDuration {
+                duration_ticks: self.station.default_auto_run_ticks,
+            });
+        }
         for task in &self.initial_tasks {
             if task.station_id != self.station.id {
                 return Err(ScenarioError::UnknownTaskStation {
@@ -552,11 +640,21 @@ impl ScenarioDef {
             {
                 return Err(ScenarioError::UnknownAssignedWorker { worker_id: wid });
             }
-            let d = task
-                .duration_ticks
-                .unwrap_or(self.station.default_check_duration_ticks);
+            let d = task.duration_ticks.unwrap_or(if task.autonomous {
+                self.station.default_auto_setup_ticks
+            } else {
+                self.station.default_check_duration_ticks
+            });
             if d == 0 {
                 return Err(ScenarioError::InvalidDuration { duration_ticks: 0 });
+            }
+            if task.autonomous {
+                let auto_d = task
+                    .auto_ticks
+                    .unwrap_or(self.station.default_auto_run_ticks);
+                if auto_d == 0 {
+                    return Err(ScenarioError::InvalidDuration { duration_ticks: 0 });
+                }
             }
         }
         Ok(())

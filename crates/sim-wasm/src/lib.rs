@@ -46,6 +46,18 @@ impl WasmWorld {
         Ok(Self { inner: world })
     }
 
+    pub fn default_s6() -> Result<WasmWorld, JsValue> {
+        let world = World::new(ScenarioDef::s6_default()).map_err(|e| js_err(e.to_string()))?;
+        Ok(Self { inner: world })
+    }
+
+    pub fn apply_command_json(&mut self, cmd_json: &str) -> Result<String, JsValue> {
+        let cmd: Command = serde_json::from_str(cmd_json)
+            .map_err(|e| js_err(format!("command JSON parse error: {e}")))?;
+        let outcome = self.inner.apply_command(cmd);
+        serde_json::to_string(&outcome).map_err(|e| js_err(e.to_string()))
+    }
+
     pub fn start_manual_check(
         &mut self,
         worker_id: u32,
