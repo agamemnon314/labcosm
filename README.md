@@ -25,7 +25,7 @@ PD Lab World 受到 RimWorld 和 Factorio 的启发，将实验室中的人员�
 cargo run --release --locked -p sim-app --bin pd-world
 ```
 
-桌面客户端不需要浏览器或 HTTP 服务。Windows 可通过 `cargo build --release --locked -p sim-app --bin pd-world` 生成 `target/release/pd-world.exe`。仓库不跟踪编译后的可执行文件。
+桌面客户端不需要浏览器或 HTTP 服务。Windows 可通过 `cargo build --release --locked -p sim-app --bin pd-world` 生成 `target/release/pd-world.exe`；macOS 默认启用原生 Metal（wgpu）渲染，也可运行 `./scripts/package-macos-app.sh` 打包为可双击启动的 `target/release/bundle/PD Lab World.app`。仓库不跟踪编译后的可执行文件与应用包。
 
 新开局默认进入自治研发园区。在底部“工作”调整选工方式，在“任务”查看阻塞与指派人员；[操作与接口说明](docs/spec/worker-autonomy.md)包含三种模式及新命令。原集中派工场景仍可从场景菜单载入。
 

@@ -601,6 +601,38 @@ impl PdLabApp {
         }
         ctx.request_repaint();
     }
+
+    fn cycle_selected_worker(&mut self, ctx: &egui::Context, forward: bool) {
+        let view = self.world.view();
+        let workers = &view.workers;
+        if workers.is_empty() {
+            return;
+        }
+        let cur_idx = match &self.selected {
+            Some(SelectedEntity::Worker(id)) => workers.iter().position(|w| &w.id == id),
+            _ => None,
+        };
+        let next_idx = match (cur_idx, forward) {
+            (Some(i), true) => (i + 1) % workers.len(),
+            (Some(i), false) => (i + workers.len() - 1) % workers.len(),
+            (None, true) => 0,
+            (None, false) => workers.len() - 1,
+        };
+        let target = &workers[next_idx];
+        self.selected = Some(SelectedEntity::Worker(target.id.clone()));
+        self.hud.inspector_hidden_manual = false;
+        self.canvas.camera.focus_tile(ctx.screen_rect(), target.pos);
+    }
+}
+
+fn compute_zoom_factor(pinch_delta: f32, scroll_y: f32) -> Option<f32> {
+    if (pinch_delta - 1.0).abs() > 0.001 {
+        return Some(pinch_delta.clamp(0.75, 1.35));
+    }
+    if scroll_y.abs() > 0.1 {
+        return Some((scroll_y * 0.0025).clamp(-0.22, 0.22).exp());
+    }
+    None
 }
 
 impl eframe::App for PdLabApp {
@@ -648,6 +680,7 @@ impl eframe::App for PdLabApp {
         // Keyboard shortcuts
         let wants_kb = ctx.wants_keyboard_input();
         if !wants_kb {
+            let mut cycle_worker: Option<bool> = None;
             ctx.input(|i| {
                 if i.key_pressed(Key::Escape) {
                     if self.blueprint.active {
@@ -687,7 +720,7 @@ impl eframe::App for PdLabApp {
                 {
                     self.canvas.orientation = next_orientation(self.canvas.orientation);
                 }
-                if i.key_pressed(Key::Home) {
+                if i.key_pressed(Key::Home) || i.key_pressed(Key::H) {
                     let v = if self.blueprint.active {
                         self.blueprint
                             .preview_view
@@ -712,9 +745,16 @@ impl eframe::App for PdLabApp {
                         self.hud.speed_multiplier = 10;
                     } else if i.key_pressed(Key::Num4) {
                         self.hud.speed_multiplier = 30;
+                    } else if i.key_pressed(Key::OpenBracket) {
+                        cycle_worker = Some(false);
+                    } else if i.key_pressed(Key::CloseBracket) {
+                        cycle_worker = Some(true);
                     }
                 }
             });
+            if let Some(forward) = cycle_worker {
+                self.cycle_selected_worker(ctx, forward);
+            }
         }
 
         // Render Main Full-Bleed Canvas
@@ -761,10 +801,9 @@ impl eframe::App for PdLabApp {
                             self.canvas.hit_test(rect, ptr)
                         };
                     }
-                    let scroll = ctx.input(|i| i.raw_scroll_delta.y);
-                    if scroll.abs() > 0.1 {
-                        let factor = if scroll > 0.0 { 1.12 } else { 0.89 };
-                        let anchor = ctx.input(|i| i.pointer.hover_pos());
+                    let (pinch_delta, scroll_y, anchor) = ctx
+                        .input(|i| (i.zoom_delta(), i.raw_scroll_delta.y, i.pointer.hover_pos()));
+                    if let Some(factor) = compute_zoom_factor(pinch_delta, scroll_y) {
                         self.canvas.camera.zoom_by(rect, factor, anchor);
                     }
                 } else {
@@ -772,7 +811,9 @@ impl eframe::App for PdLabApp {
                     self.canvas.hover_entity = None;
                 }
 
-                if resp.secondary_clicked() {
+                let ctrl_secondary =
+                    cfg!(target_os = "macos") && resp.clicked() && ctx.input(|i| i.modifiers.ctrl);
+                if resp.secondary_clicked() || ctrl_secondary {
                     if self.blueprint.active {
                         self.canvas.active_tool = None;
                         self.canvas.drag_start_tile = None;
@@ -795,7 +836,8 @@ impl eframe::App for PdLabApp {
                             active_view.map.height,
                         );
                     }
-                    if (resp.clicked() || resp.drag_stopped_by(egui::PointerButton::Primary))
+                    if !ctrl_secondary
+                        && (resp.clicked() || resp.drag_stopped_by(egui::PointerButton::Primary))
                         && let Some(pos) = ctx.input(|i| i.pointer.interact_pos())
                     {
                         let tile = self.canvas.camera.screen_to_tile(
@@ -978,5 +1020,30 @@ impl eframe::App for PdLabApp {
 
         #[cfg(not(target_arch = "wasm32"))]
         self.process_smoke_capture(ctx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::compute_zoom_factor;
+
+    #[test]
+    fn zoom_factor_handles_pinch_and_smooth_trackpad_scroll() {
+        assert_eq!(compute_zoom_factor(1.0, 0.0), None);
+        assert_eq!(compute_zoom_factor(1.0, 0.05), None);
+
+        let pinch = compute_zoom_factor(1.08, 40.0).unwrap();
+        assert!((pinch - 1.08).abs() < 1e-6);
+        assert_eq!(compute_zoom_factor(2.5, 0.0), Some(1.35));
+        assert_eq!(compute_zoom_factor(0.3, 0.0), Some(0.75));
+
+        let small_trackpad = compute_zoom_factor(1.0, 4.0).unwrap();
+        assert!(small_trackpad > 1.0 && small_trackpad < 1.02);
+
+        let wheel_notch = compute_zoom_factor(1.0, 45.0).unwrap();
+        assert!(wheel_notch > 1.10 && wheel_notch < 1.14);
+
+        let neg_clamped = compute_zoom_factor(1.0, -500.0).unwrap();
+        assert!((neg_clamped - (-0.22_f32).exp()).abs() < 1e-6);
     }
 }
