@@ -83,6 +83,7 @@ cargo test --workspace --locked
 
 修改世界规则时应保持资源守恒、确定性及 native/WASM 一致性。建议在独立分支开发，通过 Pull Request 提交变更，并为新规则补充相应测试。
 
+- [机制与算法研究知识库](docs/research/README.md)：RimWorld 架构、游戏 AI 算法、Mod 与验证资料；基础机制开发遵循 [研究工作流](docs/research/workflow.md)。
 - [开发指南](docs/development.md)
 - [当前进度与范围](docs/status.md)
 - [架构及完整文档索引](docs/README.md)
