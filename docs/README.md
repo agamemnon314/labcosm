@@ -6,6 +6,11 @@
 - [当前进度与范围](status.md)：已实现能力及后续边界。
 - [已知限制](known-limitations.md)：尚未实现的模拟机制与平台限制。
 
+## 长期研究知识库
+
+- [机制与算法研究索引](research/README.md)：按主题查阅 RimWorld、游戏 AI 算法、Mod 与验证工具。
+- [研究工作流](research/workflow.md)：证据层级、研究笔记、实现和验收要求。
+
 ## 架构与规格
 
 - [ADR-0001：确定性内核与跨平台契约](adr/0001-architecture-and-determinism.md)（原始 v0.2 决策；客户端架构已演进）
