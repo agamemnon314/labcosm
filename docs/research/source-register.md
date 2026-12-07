@@ -2,6 +2,8 @@
 
 核实日期：2026-12-07。此表记录实际读到的资料及其支持范围；仓库依赖另见 [THIRD_PARTY.md](../../THIRD_PARTY.md)。
 
+通用研究资料和阅读路线另见 [机制与算法知识库](README.md)；新增文献线索不自动升级为已核实源码证据。
+
 ## 本轮源码基线
 
 本轮可完整读取、固定提交并独立核对的来源是 [josh-m/RW-Decompile](https://github.com/josh-m/RW-Decompile/tree/d5bbfd741a46452bbfbec3a38b11a122f766f057)，提交 **`d5bbfd741a46452bbfbec3a38b11a122f766f057`**，提交说明为 `1.0 Decompile`，日期为 2018-10-25。它是 **RimWorld 1.0** 的架构参考，不是先前提到的 1.7 源码。
