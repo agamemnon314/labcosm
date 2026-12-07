@@ -17,6 +17,10 @@ pub struct JobId(pub u64);
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct TaskId(pub u64);
 
+/// Monotonic, non-reusable station wait-request identifier for FIFO arbitration.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct RequestId(pub u64);
+
 /// Prototype identifier for a job definition (`JobDef`).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct JobDefId(pub String);
@@ -45,6 +49,12 @@ impl fmt::Display for TaskId {
     }
 }
 
+impl fmt::Display for RequestId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "R{}", self.0)
+    }
+}
+
 impl fmt::Display for JobDefId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
@@ -56,6 +66,7 @@ impl fmt::Display for JobDefId {
 pub struct UniqueIdsManager {
     pub next_job_id: u64,
     pub next_task_id: u64,
+    pub next_request_id: u64,
 }
 
 impl Default for UniqueIdsManager {
@@ -63,6 +74,7 @@ impl Default for UniqueIdsManager {
         Self {
             next_job_id: 1,
             next_task_id: 1,
+            next_request_id: 1,
         }
     }
 }
@@ -79,6 +91,13 @@ impl UniqueIdsManager {
     pub fn alloc_task_id(&mut self) -> TaskId {
         let id = TaskId(self.next_task_id);
         self.next_task_id = self.next_task_id.saturating_add(1);
+        id
+    }
+
+    #[must_use]
+    pub fn alloc_request_id(&mut self) -> RequestId {
+        let id = RequestId(self.next_request_id);
+        self.next_request_id = self.next_request_id.saturating_add(1);
         id
     }
 }

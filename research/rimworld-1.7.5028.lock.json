@@ -35,6 +35,32 @@
       "git_blob_sha1": "aa30bd3fa25126ceb2a26cd062229aff9717cac0"
     },
     {
+      "path": "RimWorld/JobGiver_Work.cs",
+      "stages": [
+        "S5"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.JobGiver_Work.TryIssueJobPackage"
+      ],
+      "bytes": 10825,
+      "lines": 357,
+      "sha256": "023df11f3406889374c344f52845686ff1878182a677965bf8424f14fda799f1",
+      "git_blob_sha1": "520c7f34d98b78536415b244854ca974e961c358"
+    },
+    {
+      "path": "RimWorld/WorkGiver_DoBill.cs",
+      "stages": [
+        "S5"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.WorkGiver_DoBill.JobOnThing"
+      ],
+      "bytes": 24742,
+      "lines": 730,
+      "sha256": "565f31bc8001e466ad90ac1db2fa2344bdd80ce9129a68d4d6930271b52cbd23",
+      "git_blob_sha1": "63d8aac6a4a5dc72f1cdce14bfbbbc6ccf65ad08"
+    },
+    {
       "path": "Verse.AI/GenPath.cs",
       "stages": [
         "S2"
@@ -129,7 +155,8 @@
       "stages": [
         "S1",
         "S3",
-        "S4"
+        "S4",
+        "S5"
       ],
       "symbols_reviewed": [
         "Pawn_JobTracker.CleanupCurrentJob",
@@ -178,6 +205,23 @@
       "lines": 40,
       "sha256": "47577cca8af338c01aea38ced4f8d81265b1a6119292310f65ca6fd9c25d8ead",
       "git_blob_sha1": "27afce66f837a4471deafadc359ca6d15928f4c8"
+    },
+    {
+      "path": "Verse.AI/ReservationManager.cs",
+      "stages": [
+        "S5"
+      ],
+      "symbols_reviewed": [
+        "Verse.AI.ReservationManager",
+        "Verse.AI.ReservationManager.CanReserve",
+        "Verse.AI.ReservationManager.Release",
+        "Verse.AI.ReservationManager.ReleaseClaimedBy",
+        "Verse.AI.ReservationManager.Reserve"
+      ],
+      "bytes": 22308,
+      "lines": 769,
+      "sha256": "61fddca3dabcd050a8265c537f42195d9d01f511e2afb3e8d5a925adaa757750",
+      "git_blob_sha1": "601a3b62c0fd4f6c29bddfbdf6fabbba3ac40750"
     },
     {
       "path": "Verse.AI/ThinkNode_Priority.cs",
@@ -279,12 +323,14 @@
       "path": "Verse/Pawn.cs",
       "stages": [
         "S1",
-        "S2"
+        "S2",
+        "S5"
       ],
       "symbols_reviewed": [
         "Pawn.ClearReservationsForJob",
         "Pawn.Tick",
         "Pawn.TickInterval",
+        "Pawn.VerifyReservations",
         "Verse.Pawn.Tick"
       ],
       "bytes": 126761,

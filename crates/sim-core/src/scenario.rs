@@ -1,5 +1,6 @@
 use crate::ids::{StationId, WorkerId};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::fmt;
 
 /// Schema version tag for S1 scenarios.
@@ -10,6 +11,8 @@ pub const SCENARIO_SCHEMA_S2: &str = "pd-world-s2-scenario-v1";
 pub const SCENARIO_SCHEMA_S3: &str = "pd-world-s3-scenario-v1";
 /// Schema version tag for S4 scenarios.
 pub const SCENARIO_SCHEMA_S4: &str = "pd-world-s4-scenario-v1";
+/// Schema version tag for S5 scenarios.
+pub const SCENARIO_SCHEMA_S5: &str = "pd-world-s5-scenario-v1";
 
 /// Integer grid cell inside the room.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -55,9 +58,11 @@ pub struct StationDef {
 pub struct InitialTaskDef {
     pub station_id: StationId,
     pub duration_ticks: Option<u64>,
+    #[serde(default)]
+    pub assigned_worker: Option<WorkerId>,
 }
 
-/// Declarative S1–S3 scenario configuration.
+/// Declarative S1–S5 scenario configuration.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScenarioDef {
     pub schema_version: String,
@@ -65,6 +70,8 @@ pub struct ScenarioDef {
     pub title: String,
     pub room: RoomRect,
     pub worker: WorkerDef,
+    #[serde(default)]
+    pub extra_workers: Vec<WorkerDef>,
     pub station: StationDef,
     #[serde(default)]
     pub obstacles: Vec<GridPos>,
@@ -99,6 +106,13 @@ pub enum ScenarioError {
         pos: GridPos,
     },
     S1ForbidsObstacles,
+    SchemaForbidsExtraWorkers,
+    DuplicateWorkerId {
+        worker_id: WorkerId,
+    },
+    UnknownAssignedWorker {
+        worker_id: WorkerId,
+    },
     WorkerNotAtInteractionSpot {
         worker_pos: GridPos,
         interaction_pos: GridPos,
@@ -154,6 +168,15 @@ impl fmt::Display for ScenarioError {
             Self::S1ForbidsObstacles => {
                 write!(f, "S1 schema scenarios must not define obstacles")
             }
+            Self::SchemaForbidsExtraWorkers => {
+                write!(f, "extra_workers requires S5+ scenario schema")
+            }
+            Self::DuplicateWorkerId { worker_id } => {
+                write!(f, "duplicate worker ID {worker_id}")
+            }
+            Self::UnknownAssignedWorker { worker_id } => {
+                write!(f, "initial task assigns unknown worker {worker_id}")
+            }
             Self::WorkerNotAtInteractionSpot {
                 worker_pos,
                 interaction_pos,
@@ -192,6 +215,7 @@ impl ScenarioDef {
                 name: "研究员陈澄".to_owned(),
                 pos: GridPos { x: 4, y: 3 },
             },
+            extra_workers: Vec::new(),
             station: StationDef {
                 id: StationId(1),
                 name: "设备检查台-01".to_owned(),
@@ -220,6 +244,7 @@ impl ScenarioDef {
                 name: "研究员陈澄".to_owned(),
                 pos: GridPos { x: 1, y: 1 },
             },
+            extra_workers: Vec::new(),
             station: StationDef {
                 id: StationId(1),
                 name: "设备检查台-01".to_owned(),
@@ -274,6 +299,7 @@ impl ScenarioDef {
                 name: "研究员陈澄".to_owned(),
                 pos: GridPos { x: 4, y: 3 },
             },
+            extra_workers: Vec::new(),
             station: StationDef {
                 id: StationId(1),
                 name: "设备检查台-01".to_owned(),
@@ -286,10 +312,12 @@ impl ScenarioDef {
                 InitialTaskDef {
                     station_id: StationId(1),
                     duration_ticks: Some(3),
+                    assigned_worker: None,
                 },
                 InitialTaskDef {
                     station_id: StationId(1),
                     duration_ticks: Some(5),
+                    assigned_worker: None,
                 },
             ],
         }
@@ -311,6 +339,7 @@ impl ScenarioDef {
                 name: "研究员陈澄".to_owned(),
                 pos: GridPos { x: 1, y: 1 },
             },
+            extra_workers: Vec::new(),
             station: StationDef {
                 id: StationId(1),
                 name: "设备检查台-01".to_owned(),
@@ -322,20 +351,110 @@ impl ScenarioDef {
             initial_tasks: vec![InitialTaskDef {
                 station_id: StationId(1),
                 duration_ticks: Some(5),
+                assigned_worker: None,
             }],
         }
     }
 
-    /// Validates all structural invariants of an S1–S4 scenario before initializing a world.
+    /// Canonical S5 contention scenario: 2 workers both ready at `(4,3)`, 4-tick requests -> `[0,4)` & `[4,8)`.
+    #[must_use]
+    pub fn s5_default() -> Self {
+        Self {
+            schema_version: SCENARIO_SCHEMA_S5.to_owned(),
+            id: "s5_two_workers_contention".to_owned(),
+            title: "S5：双人同位争用同一台设备（4t + 4t 互斥 -> [0,4)+[4,8)）".to_owned(),
+            room: RoomRect {
+                width: 8,
+                height: 6,
+            },
+            worker: WorkerDef {
+                id: WorkerId(1),
+                name: "研究员陈澄".to_owned(),
+                pos: GridPos { x: 4, y: 3 },
+            },
+            extra_workers: vec![WorkerDef {
+                id: WorkerId(2),
+                name: "研究员林岚".to_owned(),
+                pos: GridPos { x: 4, y: 3 },
+            }],
+            station: StationDef {
+                id: StationId(1),
+                name: "设备检查台-01".to_owned(),
+                footprint_pos: GridPos { x: 4, y: 2 },
+                interaction_pos: GridPos { x: 4, y: 3 },
+                default_check_duration_ticks: 4,
+            },
+            obstacles: Vec::new(),
+            initial_tasks: vec![
+                InitialTaskDef {
+                    station_id: StationId(1),
+                    duration_ticks: Some(4),
+                    assigned_worker: Some(WorkerId(1)),
+                },
+                InitialTaskDef {
+                    station_id: StationId(1),
+                    duration_ticks: Some(4),
+                    assigned_worker: Some(WorkerId(2)),
+                },
+            ],
+        }
+    }
+
+    /// Spatial S5 visual preset: W1 starts at `(1,1)` (3 walk + 4 check) and W2 waits at `(6,1)` (2 walk + 4 check).
+    #[must_use]
+    pub fn s5_walk_contention_default() -> Self {
+        Self {
+            schema_version: SCENARIO_SCHEMA_S5.to_owned(),
+            id: "s5_two_workers_walk_contention".to_owned(),
+            title: "S5：双人跨室出发前预约竞争（先约后走，无白跑）".to_owned(),
+            room: RoomRect {
+                width: 8,
+                height: 6,
+            },
+            worker: WorkerDef {
+                id: WorkerId(1),
+                name: "研究员陈澄".to_owned(),
+                pos: GridPos { x: 1, y: 1 },
+            },
+            extra_workers: vec![WorkerDef {
+                id: WorkerId(2),
+                name: "研究员林岚".to_owned(),
+                pos: GridPos { x: 6, y: 1 },
+            }],
+            station: StationDef {
+                id: StationId(1),
+                name: "设备检查台-01".to_owned(),
+                footprint_pos: GridPos { x: 4, y: 0 },
+                interaction_pos: GridPos { x: 4, y: 1 },
+                default_check_duration_ticks: 4,
+            },
+            obstacles: vec![GridPos { x: 2, y: 3 }, GridPos { x: 5, y: 3 }],
+            initial_tasks: vec![
+                InitialTaskDef {
+                    station_id: StationId(1),
+                    duration_ticks: Some(4),
+                    assigned_worker: Some(WorkerId(1)),
+                },
+                InitialTaskDef {
+                    station_id: StationId(1),
+                    duration_ticks: Some(4),
+                    assigned_worker: Some(WorkerId(2)),
+                },
+            ],
+        }
+    }
+
+    /// Validates all structural invariants of an S1–S5 scenario before initializing a world.
     pub fn validate(&self) -> Result<(), ScenarioError> {
         let is_s1 = self.schema_version == SCENARIO_SCHEMA_S1;
         let is_s2 = self.schema_version == SCENARIO_SCHEMA_S2;
         let is_s3 = self.schema_version == SCENARIO_SCHEMA_S3;
         let is_s4 = self.schema_version == SCENARIO_SCHEMA_S4;
-        if !is_s1 && !is_s2 && !is_s3 && !is_s4 {
+        let is_s5 = self.schema_version == SCENARIO_SCHEMA_S5;
+        if !is_s1 && !is_s2 && !is_s3 && !is_s4 && !is_s5 {
             return Err(ScenarioError::UnsupportedSchema {
                 found: self.schema_version.clone(),
-                expected: "pd-world-s1..s4-scenario-v1",
+                expected: "pd-world-s1..s5-scenario-v1",
             });
         }
         if self.room.width < 3 || self.room.height < 3 {
@@ -358,13 +477,6 @@ impl ScenarioDef {
                 room: self.room,
             });
         }
-        if !self.room.contains(self.worker.pos) {
-            return Err(ScenarioError::OutOfBounds {
-                label: "worker",
-                pos: self.worker.pos,
-                room: self.room,
-            });
-        }
         for &obs in &self.obstacles {
             if !self.room.contains(obs) {
                 return Err(ScenarioError::OutOfBounds {
@@ -379,23 +491,40 @@ impl ScenarioDef {
                 pos: self.station.footprint_pos,
             });
         }
-        if self.worker.pos == self.station.footprint_pos {
-            return Err(ScenarioError::WorkerOnStationFootprint {
-                pos: self.worker.pos,
-            });
-        }
         if self.obstacles.contains(&self.station.footprint_pos) {
             return Err(ScenarioError::EntityOnObstacle {
                 label: "station footprint",
                 pos: self.station.footprint_pos,
             });
         }
-        if self.obstacles.contains(&self.worker.pos) {
-            return Err(ScenarioError::EntityOnObstacle {
-                label: "worker",
-                pos: self.worker.pos,
-            });
+
+        if !self.extra_workers.is_empty() && !is_s5 {
+            return Err(ScenarioError::SchemaForbidsExtraWorkers);
         }
+
+        let mut worker_ids = HashSet::new();
+        for w in std::iter::once(&self.worker).chain(self.extra_workers.iter()) {
+            if !worker_ids.insert(w.id) {
+                return Err(ScenarioError::DuplicateWorkerId { worker_id: w.id });
+            }
+            if !self.room.contains(w.pos) {
+                return Err(ScenarioError::OutOfBounds {
+                    label: "worker",
+                    pos: w.pos,
+                    room: self.room,
+                });
+            }
+            if w.pos == self.station.footprint_pos {
+                return Err(ScenarioError::WorkerOnStationFootprint { pos: w.pos });
+            }
+            if self.obstacles.contains(&w.pos) {
+                return Err(ScenarioError::EntityOnObstacle {
+                    label: "worker",
+                    pos: w.pos,
+                });
+            }
+        }
+
         if is_s1 {
             if !self.obstacles.is_empty() {
                 return Err(ScenarioError::S1ForbidsObstacles);
@@ -417,6 +546,11 @@ impl ScenarioDef {
                 return Err(ScenarioError::UnknownTaskStation {
                     station_id: task.station_id,
                 });
+            }
+            if let Some(wid) = task.assigned_worker
+                && !worker_ids.contains(&wid)
+            {
+                return Err(ScenarioError::UnknownAssignedWorker { worker_id: wid });
             }
             let d = task
                 .duration_ticks

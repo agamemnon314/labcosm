@@ -1,0 +1,36 @@
+{
+  "schema_version": "pd-world-s5-scenario-v1",
+  "id": "s5_two_workers_walk_contention",
+  "title": "S5：双人跨室出发前预约竞争（先约后走，无白跑）",
+  "room": {
+    "width": 8,
+    "height": 6
+  },
+  "worker": {
+    "id": 1,
+    "name": "研究员陈澄",
+    "pos": { "x": 1, "y": 1 }
+  },
+  "extra_workers": [
+    {
+      "id": 2,
+      "name": "研究员林岚",
+      "pos": { "x": 6, "y": 1 }
+    }
+  ],
+  "station": {
+    "id": 1,
+    "name": "设备检查台-01",
+    "footprint_pos": { "x": 4, "y": 0 },
+    "interaction_pos": { "x": 4, "y": 1 },
+    "default_check_duration_ticks": 4
+  },
+  "obstacles": [
+    { "x": 2, "y": 3 },
+    { "x": 5, "y": 3 }
+  ],
+  "initial_tasks": [
+    { "station_id": 1, "duration_ticks": 4, "assigned_worker": 1 },
+    { "station_id": 1, "duration_ticks": 4, "assigned_worker": 2 }
+  ]
+}

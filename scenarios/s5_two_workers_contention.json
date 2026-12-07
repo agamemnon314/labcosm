@@ -1,0 +1,33 @@
+{
+  "schema_version": "pd-world-s5-scenario-v1",
+  "id": "s5_two_workers_contention",
+  "title": "S5：双人同位争用同一台设备（4t + 4t 互斥 -> [0,4)+[4,8)）",
+  "room": {
+    "width": 8,
+    "height": 6
+  },
+  "worker": {
+    "id": 1,
+    "name": "研究员陈澄",
+    "pos": { "x": 4, "y": 3 }
+  },
+  "extra_workers": [
+    {
+      "id": 2,
+      "name": "研究员林岚",
+      "pos": { "x": 4, "y": 3 }
+    }
+  ],
+  "station": {
+    "id": 1,
+    "name": "设备检查台-01",
+    "footprint_pos": { "x": 4, "y": 2 },
+    "interaction_pos": { "x": 4, "y": 3 },
+    "default_check_duration_ticks": 4
+  },
+  "obstacles": [],
+  "initial_tasks": [
+    { "station_id": 1, "duration_ticks": 4, "assigned_worker": 1 },
+    { "station_id": 1, "duration_ticks": 4, "assigned_worker": 2 }
+  ]
+}
