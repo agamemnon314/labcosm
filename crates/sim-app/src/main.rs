@@ -165,12 +165,17 @@ fn export_icon_png(path: &Path, size: u32) -> Result<(), String> {
 fn main() -> eframe::Result<()> {
     let mut args = std::env::args().skip(1);
     let mut smoke_dir: Option<PathBuf> = None;
+    let mut smoke_preset: Option<String> = None;
     let mut export_icon_path: Option<PathBuf> = None;
     while let Some(arg) = args.next() {
         if arg == "--smoke-screenshot"
             && let Some(dir) = args.next()
         {
             smoke_dir = Some(PathBuf::from(dir));
+        } else if arg == "--smoke-preset"
+            && let Some(preset) = args.next()
+        {
+            smoke_preset = Some(preset);
         } else if arg == "--export-icon"
             && let Some(path) = args.next()
         {
@@ -217,6 +222,6 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "PD Lab World",
         options,
-        Box::new(move |cc| Ok(Box::new(PdLabApp::new(cc, smoke_dir, None)))),
+        Box::new(move |cc| Ok(Box::new(PdLabApp::new(cc, smoke_dir, smoke_preset, None)))),
     )
 }

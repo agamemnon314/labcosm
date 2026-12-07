@@ -13,6 +13,7 @@
 - **S4（靶向取消与统一清场）**：支持待办、步行中或人工工作中按 `TaskId`/`JobId` 取消，统一经过 `cleanup_current_job(InterruptForced)` 释放占有，严格免疫旧任务过期取消误伤与旧任务复活。
 - **S5（双人争抢与出发前预约）**：引入多人员（`W1`/`W2`）、集中式 `ReservationManager` 出发前独占预占，以及 `WaitRequest` 请求 FIFO 公平仲裁（禁止刚完工人插队）。
 - **S6（人机时间线分离）**：引入设备自主过程 `AutonomousProcess`（`2t 人工启动 + 6t 自动运行`）；人员于 `t=2` 释放空闲、设备于 `[2,8)` 独立完成并释放、自动阶段拒绝中断（`AutonomousRunNotInterruptible`）。
+- **UI1（RimWorld 启发式空间 HUD、60-FPS 动画与纯程序化 2.5D 美术）**：在零第三方贴图版权风险且完全不改动 `sim-core` 确定性内核的前提下，以真实逆向 RimWorld `1.7.5028` 24 份渲染/UI 源码为基础，实装 `PawnTweener` 子刻度连续插值与弹簧平滑、`Rot4` 朝向与工作倾身、`Graphic_Linked` 4-bit 连通 2.5D 洁净室墙体/气闸门/三联试剂转盘与实时波形示波检查台、`Fleck` 微粒、顶部 `ColonistBar`、左下 `InspectPane + ITab`、矢量图标 `Gizmo` 方格阵列、交互平移缩放镜头与右下 `TimeControls`。
 - 尚未进入阶段：**`S7`（中途保存与重放）** 至 `S10`（双设备两道工序）及后续扩展积木。
 
 ## 快速启动与验证
@@ -56,7 +57,7 @@ python scripts/research/verify-rimworld-1.7-local.py
 | 路径 | 职责 |
 | --- | --- |
 | [crates/sim-core](crates/sim-core/) | 纯 Rust 确定性内核（时钟、`Job/JobDriver/Toil/PawnPather`、BFS 寻路、任务队列、取消、`ReservationManager`、自主设备过程） |
-| [crates/sim-app](crates/sim-app/) | 统一 `egui/eframe` 桌面 / WebGL2 客户端（内置 `S1–S6` 预设、双人渲染、青色自动进度、队列/日志检查器） |
+| [crates/sim-app](crates/sim-app/) | 统一 `egui/eframe` 桌面 / WebGL2 客户端（2.5D 洁净室程序化美术、`PawnTweener` 60-FPS 动画、`ColonistBar`/`InspectPane`/`Gizmo`/`TimeControls` 空间 HUD 与 `S1–S6` 预设） |
 | [crates/sim-cli](crates/sim-cli/) | 无界面场景校验与确定性推进 CLI（含 `--commands-json` 时序命令回归） |
 | [crates/sim-wasm](crates/sim-wasm/) | 无头 `WasmWorld` 绑定（支持 `apply_command_json` 与跨端摘要一致性校验） |
 | [web](web/) | 浏览器 WebGL2 宿主、`WorldClient` 与 Node/E2E 对齐测试 |

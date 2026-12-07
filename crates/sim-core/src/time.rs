@@ -93,4 +93,38 @@ impl TickManager {
         }
         ticks
     }
+
+    /// Read-only fractional progress `[0.0, 1.0)` toward the next discrete tick while unpaused.
+    /// Strictly for presentation-layer interpolation (`PawnTweener`); never affects simulation state.
+    #[must_use]
+    pub fn subtick_progress(&self) -> f32 {
+        if self.paused || !self.seconds_per_tick.is_finite() || self.seconds_per_tick <= 0.0 {
+            return 0.0;
+        }
+        ((self.real_time_accum_secs / self.seconds_per_tick) as f32).clamp(0.0, 1.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TickManager;
+
+    #[test]
+    fn subtick_progress_tracks_fractional_accum_without_side_effects() {
+        let mut clock = TickManager::new();
+        assert_eq!(clock.subtick_progress(), 0.0);
+
+        clock.set_paused(false);
+        assert_eq!(clock.consume_real_time(0.35, 1), 0);
+        assert!((clock.subtick_progress() - 0.35).abs() < 1e-6);
+
+        assert_eq!(clock.consume_real_time(0.40, 1), 0);
+        assert!((clock.subtick_progress() - 0.75).abs() < 1e-6);
+
+        assert_eq!(clock.consume_real_time(0.50, 1), 1);
+        assert!((clock.subtick_progress() - 0.25).abs() < 1e-6);
+
+        clock.set_paused(true);
+        assert_eq!(clock.subtick_progress(), 0.0);
+    }
 }

@@ -1,6 +1,10 @@
 pub mod app;
+pub mod art;
+pub mod camera;
+pub mod hud;
 pub mod platform;
 pub mod theme;
+pub mod tween;
 
 #[cfg(target_arch = "wasm32")]
 mod wasm_entry {

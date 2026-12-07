@@ -538,6 +538,12 @@ impl World {
         self.clock.set_paused(paused);
     }
 
+    /// Presentation-only sub-tick interpolation factor `[0.0, 1.0)` (`0.0` while paused).
+    #[must_use]
+    pub fn subtick_progress(&self) -> f32 {
+        self.clock.subtick_progress()
+    }
+
     /// Applies an external command atomically at `now_tick()`.
     /// Rejected commands never mutate world state.
     pub fn apply_command(&mut self, cmd: Command) -> CommandOutcome {
