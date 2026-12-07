@@ -1,4 +1,5 @@
 use crate::commands::{CommandLogFile, CommandLogRecord};
+use crate::dispatch::{WorkDirective, WorkSelectionMode};
 use crate::event::ScheduledEvent;
 use crate::hash::StateHash;
 use crate::ids::{
@@ -61,6 +62,16 @@ pub struct CanonicalWorldState {
     pub standing_policies: StandingPolicySet,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub pending_deliveries: BTreeMap<MaterialId, u8>,
+    #[serde(default, skip_serializing_if = "WorkSelectionMode::is_greedy")]
+    pub work_selection_mode: WorkSelectionMode,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub worker_work_modes: BTreeMap<WorkerId, WorkSelectionMode>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub work_directives: BTreeMap<WorkerId, WorkDirective>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub autonomy_cursor: Option<WorkerId>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub return_to_work_until: BTreeMap<WorkerId, SimTime>,
 }
 
 fn is_zero_u64(v: &u64) -> bool {

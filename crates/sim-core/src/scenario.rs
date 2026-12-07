@@ -1,3 +1,4 @@
+use crate::dispatch::WorkSelectionMode;
 use crate::hash::{StateHash, sha256_hex};
 use crate::ids::{MaterialId, RecipeId, StationId, ToolId, WorkerId};
 use crate::jobs::OrderPriority;
@@ -329,6 +330,10 @@ pub struct Scenario {
     pub standing_policies: StandingPolicySet,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub scheduled_incidents: Vec<ScheduledIncidentDef>,
+    #[serde(default, skip_serializing_if = "WorkSelectionMode::is_greedy")]
+    pub work_selection_mode: WorkSelectionMode,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub worker_work_modes: BTreeMap<WorkerId, WorkSelectionMode>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -536,6 +541,13 @@ impl Scenario {
                     "worker {} initial_schedule must have 24 slots, got {}",
                     w.id,
                     sched.len()
+                )));
+            }
+        }
+        for worker_id in self.worker_work_modes.keys() {
+            if !worker_ids.contains(worker_id) {
+                return Err(ScenarioError::new(format!(
+                    "work selection override references unknown worker {worker_id}"
                 )));
             }
         }

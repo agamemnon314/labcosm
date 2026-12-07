@@ -123,11 +123,11 @@ async function runAgent() {
     latestObs = await call({ op: "observe" });
 
     for (const [eid, affs] of Object.entries(latestObs.legal_actions.entity_affordances)) {
-      const nudgeAff = affs.find((a) => a.action_key === "nudge_worker" && a.allowed);
+      const nudgeAff = affs.find((a) => a.action_key === "request_worker_return" && a.allowed);
       if (nudgeAff) {
         const nudgeRes = await call({
           op: "act",
-          command: { kind: "nudge_worker", worker_id: eid }
+          command: { kind: "request_worker_return", worker_id: eid }
         });
         assert.equal(nudgeRes.outcome.accepted, true);
       }

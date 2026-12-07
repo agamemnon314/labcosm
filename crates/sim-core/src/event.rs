@@ -40,6 +40,10 @@ pub enum EventPayload {
     ScheduledIncident {
         index: usize,
     },
+    ReturnToWorkExpired {
+        worker_id: WorkerId,
+        until_ms: SimTime,
+    },
     CalendarTick,
     DispatchWakeup,
 }

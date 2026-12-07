@@ -10,6 +10,8 @@
 
 - [ADR-0001：确定性内核与跨平台契约](adr/0001-architecture-and-determinism.md)（原始 v0.2 决策；客户端架构已演进）
 - [ADR-0002：统一 Rust 客户端](adr/0002-unified-client.md)
+- [ADR-0003：任务发现、人员自治与管理指派](adr/0003-worker-autonomy-and-dispatch.md)
+- [工作方式与任务指派](spec/worker-autonomy.md)：游戏操作、场景设置与 Agent 命令。
 - [时间、命令、事件队列与重放语义](spec/time-and-command-semantics.md)（M0 基线）
 - [PD 业务范围、生命周期与验收规格](spec/scope-and-scenarios.md)（M0 基线）
 - [RimWorld 机制映射](research/rimworld-architecture-mapping.md)
@@ -18,7 +20,7 @@
 
 ## 验证
 
-- [验收矩阵与测试记录](verification.md)：T01–T27。
+- [验收矩阵与测试记录](verification.md)：T01–T27，以及人员自治、指派与跨端兼容测试。
 - [性能基准](benchmarks.md)：v0.2 历史性能数据，不代表当前版本重新实测结果。
 
 ## 历史资料

@@ -354,7 +354,10 @@ pub fn try_reserve_all(
                 let w = workers
                     .get(wid)
                     .ok_or_else(|| format!("unknown worker {wid}"))?;
-                if !w.active || w.assignment_id.is_some() {
+                // This layer checks physical exclusivity. Permission to take
+                // lab work belongs to the shared task-claim validator; paused
+                // workers can still eat, rest, and clock out.
+                if w.assignment_id.is_some() {
                     return Err(format!("worker {wid} unavailable"));
                 }
                 if reservations.worker_tokens.contains_key(wid) {

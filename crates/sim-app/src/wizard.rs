@@ -88,7 +88,7 @@ impl Default for SetupWizardState {
                 scenario_hash: None,
                 diagnostics: Vec::new(),
             },
-            active_source_id: "pd_campus_v3".to_string(),
+            active_source_id: "pd_campus_autonomous".to_string(),
             custom_scenarios: Vec::new(),
             selected_stage_idx: 0,
             selected_worker_idx: 0,

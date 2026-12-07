@@ -30,8 +30,46 @@ export type TileKind = "floor" | "wall" | "door" | "outdoor";
 
 export type StationAvailability = "standby" | "active" | "draining";
 export type OrderPriority = "low" | "normal" | "high" | "urgent";
+export type WorkSelectionMode = "greedy" | "autonomous" | "managed";
 export type CommandDomain = "policy" | "director" | "meta";
 export type AuthorityLevel = "agent_policy" | "director_god_mode";
+
+export type TaskId =
+  | { kind: "advance_order"; order_id: string; stage_index: number }
+  | { kind: "clean_station"; station_id: string; cycle: number };
+
+export type TaskStatus = "available" | "blocked" | "claimed" | "running";
+
+export type TaskBlockingReason =
+  | "missing_material"
+  | "no_active_station"
+  | "station_busy"
+  | "station_dirty"
+  | "station_faulted"
+  | "sample_unavailable"
+  | "cleaning_tool_unavailable"
+  | "no_available_worker"
+  | "unreachable"
+  | "awaiting_directive_worker";
+
+export interface TaskView {
+  id: TaskId;
+  label_zh: string;
+  category: WorkCategory;
+  priority: OrderPriority | null;
+  status: TaskStatus;
+  station_ids: string[];
+  available_station_ids: string[];
+  claimed_by: string | null;
+  directed_to: string | null;
+  blocking_reasons: TaskBlockingReason[];
+}
+
+export interface WorkDirective {
+  task_id: TaskId;
+  target_station_id: string | null;
+  issued_at_ms: number;
+}
 
 export interface ActionAffordance {
   action_key: string;
@@ -207,6 +245,8 @@ export interface ScenarioData {
   procurement_lead_time_ms?: number | null;
   standing_policies?: StandingPolicySet;
   scheduled_incidents?: ScheduledIncidentDef[];
+  work_selection_mode?: WorkSelectionMode;
+  worker_work_modes?: Record<string, WorkSelectionMode>;
 }
 
 export interface CommandLogRecord {
@@ -493,6 +533,11 @@ export interface WorldView {
   god_mode_tainted: boolean;
   standing_policies: StandingPolicySet;
   pending_deliveries: Record<string, number>;
+  work_selection_mode: WorkSelectionMode;
+  worker_work_modes: Record<string, WorkSelectionMode>;
+  tasks: TaskView[];
+  work_directives: Record<string, WorkDirective>;
+  return_to_work_until: Record<string, number>;
   scorecard: AgentScorecard;
   affordances: LegalActionSpace;
 }
@@ -545,6 +590,16 @@ export type SimCommand =
   | { kind: "set_order_priority"; order_id: string; priority: OrderPriority }
   | { kind: "set_worker_preference"; worker_id: string; category: WorkCategory; rank: number }
   | { kind: "set_worker_active"; worker_id: string; active: boolean }
+  | { kind: "set_work_selection_mode"; mode: WorkSelectionMode }
+  | { kind: "set_worker_work_mode"; worker_id: string; mode: WorkSelectionMode | null }
+  | {
+      kind: "assign_task";
+      worker_id: string;
+      task_id: TaskId;
+      target_station_id: string | null;
+    }
+  | { kind: "clear_worker_directive"; worker_id: string }
+  | { kind: "request_worker_return"; worker_id: string }
   | { kind: "set_station_active"; station_id: string; active: boolean }
   | { kind: "enable_standby_station"; station_id: string }
   | { kind: "set_tool_accepting"; tool_id: string; accepting: boolean }
