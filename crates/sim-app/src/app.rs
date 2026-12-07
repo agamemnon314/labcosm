@@ -13,11 +13,53 @@ use sim_core::{
 use std::path::PathBuf;
 
 const S1_DEFAULT_SCENARIO_JSON: &str = include_str!("../../../scenarios/s1_manual_check.json");
+const S2_WALK_SCENARIO_JSON: &str = include_str!("../../../scenarios/s2_walk_to_station.json");
+const S2_DETOUR_SCENARIO_JSON: &str = include_str!("../../../scenarios/s2_detour_obstacle.json");
+const S2_UNREACHABLE_SCENARIO_JSON: &str = include_str!("../../../scenarios/s2_unreachable.json");
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 enum SelectedTarget {
     Worker,
     Station,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum ScenarioPreset {
+    S2Walk,
+    S2Detour,
+    S2Unreachable,
+    S1Regression,
+}
+
+impl ScenarioPreset {
+    const ALL: [Self; 4] = [
+        Self::S2Walk,
+        Self::S2Detour,
+        Self::S2Unreachable,
+        Self::S1Regression,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::S2Walk => "S2 直线走向设备",
+            Self::S2Detour => "S2 绕障走向设备",
+            Self::S2Unreachable => "S2 操作位不可达",
+            Self::S1Regression => "S1 原地检查",
+        }
+    }
+
+    fn load_scenario(self) -> ScenarioDef {
+        match self {
+            Self::S2Walk => serde_json::from_str(S2_WALK_SCENARIO_JSON)
+                .unwrap_or_else(|_| ScenarioDef::s2_default()),
+            Self::S2Detour => serde_json::from_str(S2_DETOUR_SCENARIO_JSON)
+                .unwrap_or_else(|_| ScenarioDef::s2_detour_default()),
+            Self::S2Unreachable => serde_json::from_str(S2_UNREACHABLE_SCENARIO_JSON)
+                .unwrap_or_else(|_| ScenarioDef::s2_unreachable_default()),
+            Self::S1Regression => serde_json::from_str(S1_DEFAULT_SCENARIO_JSON)
+                .unwrap_or_else(|_| ScenarioDef::s1_default()),
+        }
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -29,6 +71,7 @@ struct SmokeRunner {
 }
 
 pub struct PdLabApp {
+    preset: ScenarioPreset,
     scenario: ScenarioDef,
     world: World,
     speed_multiplier: u32,
@@ -48,13 +91,18 @@ impl PdLabApp {
     ) -> Self {
         let mut app = Self::new_common(cc, font_bytes);
         if let Some(dir) = smoke_dir {
+            app.select_preset(ScenarioPreset::S2Detour);
             let _ = app.world.apply_command(Command::StartManualCheck {
                 worker_id: app.scenario.worker.id,
                 station_id: app.scenario.station.id,
                 duration_ticks: None,
             });
-            let _ = app.world.advance_to(SimTick(3));
+            let _ = app.world.advance_to(SimTick(2));
             app.world.set_paused(true);
+            app.notice = Some((
+                "绕障步行中（t=2，预计 t=5 抵达操作位，t=10 完成检查）".to_owned(),
+                false,
+            ));
             app.smoke = Some(SmokeRunner {
                 out_dir: dir,
                 frames: 0,
@@ -72,10 +120,11 @@ impl PdLabApp {
 
     fn new_common(cc: &eframe::CreationContext<'_>, font_bytes: Option<Vec<u8>>) -> Self {
         theme::configure_fonts_and_style(&cc.egui_ctx, font_bytes);
-        let scenario: ScenarioDef = serde_json::from_str(S1_DEFAULT_SCENARIO_JSON)
-            .unwrap_or_else(|_| ScenarioDef::s1_default());
-        let world = World::new(scenario.clone()).expect("valid S1 default scenario");
+        let preset = ScenarioPreset::S2Walk;
+        let scenario = preset.load_scenario();
+        let world = World::new(scenario.clone()).expect("valid default scenario");
         Self {
+            preset,
             scenario,
             world,
             speed_multiplier: 1,
@@ -85,6 +134,15 @@ impl PdLabApp {
             #[cfg(not(target_arch = "wasm32"))]
             smoke: None,
         }
+    }
+
+    fn select_preset(&mut self, preset: ScenarioPreset) {
+        let scenario = preset.load_scenario();
+        let world = World::new(scenario.clone()).expect("valid built-in preset scenario");
+        self.preset = preset;
+        self.scenario = scenario;
+        self.world = world;
+        self.notice = Some((format!("已载入预设：{}", self.scenario.title), false));
     }
 
     fn start_manual_check(&mut self, worker_id: WorkerId, station_id: StationId) {
@@ -113,7 +171,7 @@ impl PdLabApp {
     }
 
     fn reset_world(&mut self) {
-        self.world = World::new(self.scenario.clone()).expect("valid S1 scenario");
+        self.world = World::new(self.scenario.clone()).expect("valid scenario");
         self.notice = Some(("场景已重置到 t=0 初始状态（已暂停）".to_owned(), false));
     }
 }
@@ -153,7 +211,7 @@ impl eframe::App for PdLabApp {
             if let Some(img) = image
                 && !smoke.saved
             {
-                let out_path = smoke.out_dir.join("s1_native_exe.png");
+                let out_path = smoke.out_dir.join("s2_native_exe.png");
                 if save_png(&out_path, &img).is_ok() {
                     smoke.saved = true;
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -164,8 +222,8 @@ impl eframe::App for PdLabApp {
 
         let view = self.world.view();
 
-        // Top Header + Transport Toolbar
-        egui::TopBottomPanel::top("s1_topbar")
+        // Top Header + Transport Toolbar + Scenario Presets
+        egui::TopBottomPanel::top("s2_topbar")
             .frame(
                 egui::Frame::none()
                     .fill(SLATE_HEADER)
@@ -174,7 +232,7 @@ impl eframe::App for PdLabApp {
             )
             .show(ctx, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    theme::rw_chip(ui, "S1 微世界", AMBER_BRIGHT, AMBER_DARK_BG, AMBER);
+                    theme::rw_chip(ui, "S2 微世界", AMBER_BRIGHT, AMBER_DARK_BG, AMBER);
                     ui.label(
                         egui::RichText::new(&view.scenario_title)
                             .strong()
@@ -258,6 +316,16 @@ impl eframe::App for PdLabApp {
                     }
                 });
 
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(egui::RichText::new("实验预设:").color(TEXT_MUTED));
+                    for preset in ScenarioPreset::ALL {
+                        if theme::seg_button(ui, preset.label(), self.preset == preset).clicked() {
+                            self.select_preset(preset);
+                        }
+                    }
+                });
+
                 if let Some((msg, is_err)) = &self.notice {
                     ui.add_space(4.0);
                     let (fg, bg, border) = if *is_err {
@@ -270,9 +338,9 @@ impl eframe::App for PdLabApp {
             });
 
         // Right Inspector + Authoritative Core Logs
-        egui::SidePanel::right("s1_inspector")
+        egui::SidePanel::right("s2_inspector")
             .resizable(true)
-            .default_width(360.0)
+            .default_width(370.0)
             .min_width(300.0)
             .frame(
                 egui::Frame::none()
@@ -328,20 +396,24 @@ impl PdLabApp {
             Pos2::new(board_rect.left(), board_rect.top() - 18.0),
             egui::Align2::LEFT_BOTTOM,
             format!(
-                "固定实验间 {}×{} · 1 tick = 1s · 半开区间 [start, end)",
+                "固定实验间 {}×{} · 1 tick = 1s · 步行+检查 [0, W) + [W, W+D)",
                 view.room.width, view.room.height
             ),
             egui::FontId::proportional(13.0),
             TEXT_MUTED,
         );
 
+        let cell_rect = |gx: i32, gy: i32| -> Rect {
+            Rect::from_min_size(
+                Pos2::new(origin.x + gx as f32 * cell, origin.y + gy as f32 * cell),
+                Vec2::splat(cell),
+            )
+        };
+
         // Floor tiles
         for y in 0..view.room.height {
             for x in 0..view.room.width {
-                let r = Rect::from_min_size(
-                    Pos2::new(origin.x + x as f32 * cell, origin.y + y as f32 * cell),
-                    Vec2::splat(cell),
-                );
+                let r = cell_rect(x as i32, y as i32);
                 let checker = (x + y) % 2 == 0;
                 let fill = if checker {
                     Color32::from_rgb(203, 211, 219)
@@ -364,19 +436,30 @@ impl PdLabApp {
             }
         }
 
+        // Wall / obstacle cells (Impassable)
+        for obs in &view.obstacles {
+            let obs_rect = cell_rect(obs.x, obs.y).shrink(2.0);
+            painter.rect_filled(obs_rect, Rounding::same(3.0), Color32::from_rgb(51, 65, 85));
+            painter.rect_stroke(
+                obs_rect,
+                Rounding::same(3.0),
+                Stroke::new(2.0_f32, Color32::from_rgb(30, 41, 59)),
+            );
+            painter.text(
+                obs_rect.center(),
+                egui::Align2::CENTER_CENTER,
+                "墙体",
+                egui::FontId::proportional(11.0),
+                Color32::from_rgb(203, 213, 225),
+            );
+        }
+
         // Room perimeter walls
         painter.rect_stroke(
             board_rect.expand(2.0),
             2.0,
             Stroke::new(4.0_f32, Color32::from_rgb(71, 85, 105)),
         );
-
-        let cell_rect = |gx: i32, gy: i32| -> Rect {
-            Rect::from_min_size(
-                Pos2::new(origin.x + gx as f32 * cell, origin.y + gy as f32 * cell),
-                Vec2::splat(cell),
-            )
-        };
 
         // Interaction cell marker
         let inter_rect = cell_rect(
@@ -396,7 +479,18 @@ impl PdLabApp {
             Color32::from_rgb(30, 64, 175),
         );
 
-        // Station footprint box
+        // Planned path overlay while worker is walking
+        if view.worker.moving && !view.worker.path_remaining.is_empty() {
+            let mut prev = cell_rect(view.worker.pos.x, view.worker.pos.y).center();
+            for step in &view.worker.path_remaining {
+                let next = cell_rect(step.x, step.y).center();
+                painter.line_segment([prev, next], Stroke::new(3.0_f32, INFO_BLUE));
+                painter.circle_filled(next, 4.0_f32, INFO_BLUE);
+                prev = next;
+            }
+        }
+
+        // Station footprint box (Impassable)
         let station_rect = cell_rect(view.station.footprint_pos.x, view.station.footprint_pos.y)
             .shrink(cell * 0.10);
         let station_busy = view.station.occupied_by.is_some();
@@ -422,7 +516,10 @@ impl PdLabApp {
         // Equipment inner panel detail
         let inner = station_rect.shrink(cell * 0.14);
         painter.rect_filled(
-            Rect::from_min_size(inner.min, Vec2::new(inner.width(), inner.height() * 0.45)),
+            Rect::from_min_size(
+                Pos2::new(inner.min.x, inner.min.y + 12.0),
+                Vec2::new(inner.width(), (inner.height() - 14.0).max(10.0) * 0.45),
+            ),
             Rounding::same(3.0),
             if station_busy {
                 Color32::from_rgb(14, 116, 144)
@@ -431,15 +528,23 @@ impl PdLabApp {
             },
         );
         painter.text(
-            Pos2::new(station_rect.center().x, station_rect.top() - 4.0),
-            egui::Align2::CENTER_BOTTOM,
+            Pos2::new(station_rect.center().x, station_rect.top() + 4.0),
+            egui::Align2::CENTER_TOP,
             &view.station.name,
-            egui::FontId::proportional(11.5),
-            Color32::from_rgb(15, 23, 42),
+            egui::FontId::proportional(11.0),
+            TEXT_PRIMARY,
         );
 
-        // Progress bar sourced directly from WorldView
-        if view.worker.busy && view.worker.total_duration > 0 {
+        // Progress or reserved badge sourced directly from WorldView
+        if view.station.occupied_by.is_some() && view.worker.moving {
+            painter.text(
+                Pos2::new(station_rect.center().x, station_rect.bottom() - 6.0),
+                egui::Align2::CENTER_BOTTOM,
+                "已预约",
+                egui::FontId::proportional(10.5),
+                WARN_YELLOW,
+            );
+        } else if view.worker.busy && !view.worker.moving && view.worker.total_duration > 0 {
             let ratio = (view.worker.ticks_spent as f32 / view.worker.total_duration as f32)
                 .clamp(0.0, 1.0);
             let bar_bg = Rect::from_min_size(
@@ -468,7 +573,9 @@ impl PdLabApp {
         painter.circle_filled(
             worker_center,
             worker_radius,
-            if view.worker.busy {
+            if view.worker.moving {
+                INFO_BLUE
+            } else if view.worker.busy {
                 Color32::from_rgb(22, 163, 74)
             } else {
                 Color32::from_rgb(241, 245, 249)
@@ -538,21 +645,27 @@ impl PdLabApp {
                             .color(TEXT_PRIMARY),
                     );
                     ui.label(format!(
-                        "占地格: ({}, {})  |  操作位: ({}, {})",
+                        "占地格(不可穿): ({}, {})  |  操作位: ({}, {})",
                         view.station.footprint_pos.x,
                         view.station.footprint_pos.y,
                         view.station.interaction_pos.x,
                         view.station.interaction_pos.y
                     ));
                     ui.label(format!(
-                        "配置检查时长: {} ticks",
-                        view.station.default_check_duration_ticks
+                        "配置检查时长: {} ticks  |  房间障碍数: {}",
+                        view.station.default_check_duration_ticks,
+                        view.obstacles.len()
                     ));
                     match view.station.occupied_by {
                         Some(occ) => {
+                            let mode = if view.worker.moving {
+                                "在途预约"
+                            } else {
+                                "在位作业"
+                            };
                             ui.colored_label(
                                 WARN_YELLOW,
-                                format!("容量占用: 1/1 · {} / {}", occ.worker_id, occ.job_id),
+                                format!("容量占用 ({mode}): 1/1 · {} / {}", occ.worker_id, occ.job_id),
                             );
                         }
                         None => {
@@ -571,15 +684,26 @@ impl PdLabApp {
                         view.worker.pos.x, view.worker.pos.y
                     ));
                     if let Some(job_id) = view.worker.active_job_id {
-                        ui.colored_label(
-                            OK_GREEN,
-                            format!(
-                                "状态: 正在执行 {job_id} ({}/{} ticks, 剩余 {} ticks)",
-                                view.worker.ticks_spent,
-                                view.worker.total_duration,
-                                view.worker.ticks_remaining
-                            ),
-                        );
+                        if view.worker.moving {
+                            ui.colored_label(
+                                INFO_BLUE,
+                                format!(
+                                    "状态: 行走前往操作位 ({job_id}) · 剩余 {} 步（随后检查 {} ticks）",
+                                    view.worker.path_remaining.len(),
+                                    view.worker.ticks_remaining
+                                ),
+                            );
+                        } else {
+                            ui.colored_label(
+                                OK_GREEN,
+                                format!(
+                                    "状态: 正在执行 {job_id} ({}/{} ticks, 剩余 {} ticks)",
+                                    view.worker.ticks_spent,
+                                    view.worker.total_duration,
+                                    view.worker.ticks_remaining
+                                ),
+                            );
+                        }
                     } else {
                         ui.colored_label(TEXT_MUTED, "状态: 空闲（无当前 Job）");
                     }
@@ -602,13 +726,12 @@ impl PdLabApp {
                 for rec in view.completions.iter().rev().take(6) {
                     ui.label(
                         egui::RichText::new(format!(
-                            "{} | {} -> {} | t=[{}, {}) ({} ticks)",
+                            "{} | 步行 {} + 检查 {} | t=[{}, {})",
                             rec.job_id,
-                            rec.worker_id,
-                            rec.station_id,
+                            rec.walk_ticks,
+                            rec.duration_ticks,
                             rec.start_tick,
-                            rec.completed_tick,
-                            rec.duration_ticks
+                            rec.completed_tick
                         ))
                         .monospace()
                         .size(11.5),
@@ -627,7 +750,7 @@ impl PdLabApp {
             );
             ui.separator();
             egui::ScrollArea::vertical()
-                .max_height(280.0)
+                .max_height(260.0)
                 .show(ui, |ui| {
                     for entry in view.logs.iter().rev() {
                         ui.horizontal_wrapped(|ui| {

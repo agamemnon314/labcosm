@@ -1,0 +1,26 @@
+{
+  "schema_version": "pd-world-s2-scenario-v1",
+  "id": "s2_unreachable",
+  "title": "S2：操作位被围死不可达（拒绝且零泄漏占用）",
+  "room": {
+    "width": 8,
+    "height": 6
+  },
+  "worker": {
+    "id": 1,
+    "name": "研究员陈澄",
+    "pos": { "x": 1, "y": 1 }
+  },
+  "station": {
+    "id": 1,
+    "name": "设备检查台-01",
+    "footprint_pos": { "x": 4, "y": 0 },
+    "interaction_pos": { "x": 4, "y": 1 },
+    "default_check_duration_ticks": 5
+  },
+  "obstacles": [
+    { "x": 3, "y": 1 },
+    { "x": 5, "y": 1 },
+    { "x": 4, "y": 2 }
+  ]
+}

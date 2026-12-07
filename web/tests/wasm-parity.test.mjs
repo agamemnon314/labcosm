@@ -56,7 +56,6 @@ test("S1 parity: native sim-cli and sim-wasm match across t=4, t=5, t=20, and du
     assert.equal(wasmDigest, cliOut.state_digest);
   }
 
-  // Anti-hardcoding check: duration override 7 ticks matches CLI & WASM at t=6 and t=7
   for (const untilTick of [6, 7]) {
     const cliOut = runCli([
       "run",
@@ -79,4 +78,60 @@ test("S1 parity: native sim-cli and sim-wasm match across t=4, t=5, t=20, and du
     assert.equal(wasmView.completed_count, cliOut.completed_count);
     assert.equal(wasmDigest, cliOut.state_digest);
   }
+});
+
+test("S2 parity: straight walk (t=8), detour (t=10), and unreachable rejection match between sim-cli and sim-wasm", () => {
+  // 1. Straight 3-step walk -> arrives t=3, completes t=8
+  const walkPath = "scenarios/s2_walk_to_station.json";
+  const walkJson = fs.readFileSync(path.join(repoDir, walkPath), "utf8");
+  for (const untilTick of [2, 3, 7, 8]) {
+    const cliOut = runCli(["run", walkPath, "--start", "--until-tick", String(untilTick)]);
+    const world = new WasmWorld(walkJson);
+    world.start_manual_check(1, 1, null);
+    world.advance_to(untilTick);
+    const wasmView = JSON.parse(world.view_json());
+    const wasmDigest = world.state_digest();
+    world.free();
+
+    assert.equal(wasmView.now_tick, cliOut.now_tick);
+    assert.deepEqual(wasmView.worker.pos, cliOut.view.worker.pos);
+    assert.equal(wasmView.completed_count, untilTick === 8 ? 1 : 0);
+    assert.equal(wasmDigest, cliOut.state_digest);
+  }
+
+  // 2. Detour 5-step walk -> arrives t=5, completes t=10
+  const detourPath = "scenarios/s2_detour_obstacle.json";
+  const detourJson = fs.readFileSync(path.join(repoDir, detourPath), "utf8");
+  for (const untilTick of [3, 5, 9, 10]) {
+    const cliOut = runCli(["run", detourPath, "--start", "--until-tick", String(untilTick)]);
+    const world = new WasmWorld(detourJson);
+    world.start_manual_check(1, 1, null);
+    world.advance_to(untilTick);
+    const wasmView = JSON.parse(world.view_json());
+    const wasmDigest = world.state_digest();
+    world.free();
+
+    assert.equal(wasmView.now_tick, cliOut.now_tick);
+    assert.deepEqual(wasmView.worker.pos, cliOut.view.worker.pos);
+    assert.equal(wasmView.completed_count, untilTick === 10 ? 1 : 0);
+    assert.equal(wasmDigest, cliOut.state_digest);
+  }
+
+  // 3. Unreachable interaction cell -> Rejected with zero leaked occupancy
+  const unreachablePath = "scenarios/s2_unreachable.json";
+  const unreachableJson = fs.readFileSync(path.join(repoDir, unreachablePath), "utf8");
+  const cliUnreach = runCli(["run", unreachablePath, "--start", "--until-tick", "10"]);
+  const wasmWorld = new WasmWorld(unreachableJson);
+  const wasmOutcome = JSON.parse(wasmWorld.start_manual_check(1, 1, null));
+  wasmWorld.advance_to(10);
+  const wasmUnreachView = JSON.parse(wasmWorld.view_json());
+  const wasmUnreachDigest = wasmWorld.state_digest();
+  wasmWorld.free();
+
+  assert.equal(wasmOutcome.status, "rejected");
+  assert.equal(wasmOutcome.reason.code, "unreachable_interaction_pos");
+  assert.deepEqual(wasmOutcome, cliUnreach.start_outcome);
+  assert.equal(wasmUnreachView.station.occupied_by, null);
+  assert.equal(wasmUnreachView.completed_count, 0);
+  assert.equal(wasmUnreachDigest, cliUnreach.state_digest);
 });

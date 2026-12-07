@@ -18,6 +18,9 @@ export interface WorkerView {
   name: string;
   pos: GridPos;
   busy: boolean;
+  moving: boolean;
+  cur_toil_kind: string | null;
+  path_remaining: GridPos[];
   active_job_id: number | null;
   ticks_spent: number;
   ticks_remaining: number;
@@ -39,6 +42,7 @@ export interface CompletionRecord {
   station_id: number;
   start_tick: number;
   completed_tick: number;
+  walk_ticks: number;
   duration_ticks: number;
 }
 
@@ -52,6 +56,7 @@ export interface WorldView {
   scenario_id: string;
   scenario_title: string;
   room: RoomRect;
+  obstacles: GridPos[];
   now_tick: number;
   paused: boolean;
   worker: WorkerView;

@@ -41,6 +41,11 @@ impl WasmWorld {
         Ok(Self { inner: world })
     }
 
+    pub fn default_s2() -> Result<WasmWorld, JsValue> {
+        let world = World::new(ScenarioDef::s2_default()).map_err(|e| js_err(e.to_string()))?;
+        Ok(Self { inner: world })
+    }
+
     pub fn start_manual_check(
         &mut self,
         worker_id: u32,

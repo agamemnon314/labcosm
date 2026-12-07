@@ -20,6 +20,19 @@
   },
   "audited_decompiled_files": [
     {
+      "path": "Verse.AI/GenPath.cs",
+      "stages": [
+        "S2"
+      ],
+      "symbols_reviewed": [
+        "Verse.AI.GenPath.ResolvePathMode"
+      ],
+      "bytes": 1659,
+      "lines": 75,
+      "sha256": "0fce6d43a43fe06b86b28df3bf7ae05bf29ec076838ae9b68fc56955a67a24f9",
+      "git_blob_sha1": "7f09a717b88a7a48bc40c548cdb1adef3c1f80a3"
+    },
+    {
       "path": "Verse.AI/Job.cs",
       "stages": [
         "S1"
@@ -66,6 +79,19 @@
       "git_blob_sha1": "230b12eafcd555daebb06b1c530548c4c73e8786"
     },
     {
+      "path": "Verse.AI/PathEndMode.cs",
+      "stages": [
+        "S2"
+      ],
+      "symbols_reviewed": [
+        "Verse.AI.PathEndMode"
+      ],
+      "bytes": 122,
+      "lines": 10,
+      "sha256": "dfcb07fe604c421aa393825317ac6f95f792201c8e745c2446ab13feaca96786",
+      "git_blob_sha1": "98754362eb699ee5cbf349823bd95e23d67b6240"
+    },
+    {
       "path": "Verse.AI/Pawn_JobTracker.cs",
       "stages": [
         "S1"
@@ -82,6 +108,25 @@
       "lines": 1076,
       "sha256": "44168aa031a7f9802c334c129ef38abb59db47800989cd463b90c8ba5f9ce267",
       "git_blob_sha1": "92c0050bb98ed1a2feb869cb76b5935dd3044f1a"
+    },
+    {
+      "path": "Verse.AI/Pawn_PathFollower.cs",
+      "stages": [
+        "S2"
+      ],
+      "symbols_reviewed": [
+        "Verse.AI.Pawn_PathFollower.PatherArrived",
+        "Verse.AI.Pawn_PathFollower.PatherFailed",
+        "Verse.AI.Pawn_PathFollower.PatherTick",
+        "Verse.AI.Pawn_PathFollower.SetupMoveIntoNextCell",
+        "Verse.AI.Pawn_PathFollower.StartPath",
+        "Verse.AI.Pawn_PathFollower.StopDead",
+        "Verse.AI.Pawn_PathFollower.TryEnterNextPathCell"
+      ],
+      "bytes": 25470,
+      "lines": 970,
+      "sha256": "8d4b5cb0ad2503c0c37cc4d731f7f865bbfc9a9016513eab2493769b129e20a1",
+      "git_blob_sha1": "676bd941cd6ba5a30dfe1763c1caa04b570b7385"
     },
     {
       "path": "Verse.AI/Toil.cs",
@@ -124,6 +169,20 @@
       "git_blob_sha1": "7b16a5fcb771d89947e4d939675fe989fc4c394c"
     },
     {
+      "path": "Verse.AI/Toils_Goto.cs",
+      "stages": [
+        "S2"
+      ],
+      "symbols_reviewed": [
+        "Verse.AI.Toils_Goto.GotoCell",
+        "Verse.AI.Toils_Goto.GotoThing"
+      ],
+      "bytes": 3937,
+      "lines": 147,
+      "sha256": "e5e9692140fbb94603a20b76b36b0febad5081a534424c02717472625148731b",
+      "git_blob_sha1": "eb4efe278bbed51514f5a356cc66eaae09b94ee8"
+    },
+    {
       "path": "Verse/JobMaker.cs",
       "stages": [
         "S1"
@@ -140,12 +199,14 @@
     {
       "path": "Verse/Pawn.cs",
       "stages": [
-        "S1"
+        "S1",
+        "S2"
       ],
       "symbols_reviewed": [
         "Pawn.ClearReservationsForJob",
         "Pawn.Tick",
-        "Pawn.TickInterval"
+        "Pawn.TickInterval",
+        "Verse.Pawn.Tick"
       ],
       "bytes": 126761,
       "lines": 4758,
@@ -153,17 +214,45 @@
       "git_blob_sha1": "b9c555aa5d9a6eea97da629aec3f07da01083bce"
     },
     {
-      "path": "Verse/Thing.cs",
+      "path": "Verse/Reachability.cs",
       "stages": [
-        "S1"
+        "S2"
       ],
       "symbols_reviewed": [
-        "Thing.DoTick"
+        "Verse.Reachability.CanReach"
+      ],
+      "bytes": 15830,
+      "lines": 549,
+      "sha256": "ac762c1140417adb06c012e49720f20da948f041fcae6423096175c43b1f9f21",
+      "git_blob_sha1": "3621a43c808097cf84c37d0919f5f4e56d116be6"
+    },
+    {
+      "path": "Verse/Thing.cs",
+      "stages": [
+        "S1",
+        "S2"
+      ],
+      "symbols_reviewed": [
+        "Thing.DoTick",
+        "Verse.Thing.InteractionCell"
       ],
       "bytes": 57586,
       "lines": 2235,
       "sha256": "f1ef21de415fed5cb2c728e89b9ce4f468747de36a3139c42abe2cb2ba66c3d9",
       "git_blob_sha1": "65ca42b95b692a61a16d4e6828b0feba55906586"
+    },
+    {
+      "path": "Verse/ThingUtility.cs",
+      "stages": [
+        "S2"
+      ],
+      "symbols_reviewed": [
+        "Verse.ThingUtility.InteractionCellWhenAt"
+      ],
+      "bytes": 7696,
+      "lines": 255,
+      "sha256": "f56633baafb5d938a2fab6a96ddaf7927b959948fbdfa5a04a510df0e6e29a88",
+      "git_blob_sha1": "2e2befdfcbe8d37e238c890a1e7760a094f4b630"
     },
     {
       "path": "Verse/TickList.cs",
@@ -206,6 +295,19 @@
       "lines": 35,
       "sha256": "35fd7b16aa832b603d76e82dedd8a7635c667c741a41de380c8e13fc84c33f5a",
       "git_blob_sha1": "65e3882f04ccbe01ff609d9f040332a0fc0bd009"
+    },
+    {
+      "path": "Verse/Traversability.cs",
+      "stages": [
+        "S2"
+      ],
+      "symbols_reviewed": [
+        "Verse.Traversability"
+      ],
+      "bytes": 106,
+      "lines": 8,
+      "sha256": "ecae49009b454851f4741e83649d183a0ef2fea3bf40f28cd8c2d51ed3254e3f",
+      "git_blob_sha1": "886403772a28a7eb1e523fc64e031f6bf23e3b2a"
     }
   ],
   "audited_official_source_files": [
@@ -221,6 +323,21 @@
       "lines": 78,
       "sha256": "238b420fa010d80bdd8a370b9e7c80267145a318f68ee027e04c944228ef9f5e",
       "git_blob_sha1": "b4e299e1c86fb1ecd6c8da1dc0d8b706ee9eadd7"
+    },
+    {
+      "path": "Source/Verse/Defs/DefTypes/ThingDef.cs",
+      "stages": [
+        "S2"
+      ],
+      "symbols_reviewed": [
+        "Verse.ThingDef.hasInteractionCell",
+        "Verse.ThingDef.interactionCellOffset",
+        "Verse.ThingDef.passability"
+      ],
+      "bytes": 83707,
+      "lines": 2043,
+      "sha256": "93d5cbdece16bc8e367baa3dd71f2be83fec50f63e21239c1a10e009e659731b",
+      "git_blob_sha1": "e346e989ac3c4a166f2e68c3d19d0e4a4d1ad285"
     }
   ],
   "audited_xml_defs": [
@@ -249,6 +366,33 @@
       "lines": 576,
       "sha256": "0c2cc583de4ad306681c1dcd65763539461adedf33a5360fe716a36deddef2a1",
       "git_blob_sha1": "f96539cf8e208d62159624ecedb4902d8bc72cd0"
+    },
+    {
+      "path": "Data/Core/Defs/ThingDefs_Buildings/Buildings_Base.xml",
+      "stages": [
+        "S2"
+      ],
+      "symbols_reviewed": [
+        "ThingDef:BuildingBase"
+      ],
+      "bytes": 1199,
+      "lines": 33,
+      "sha256": "b16e3a7934febd9ffb7883f18392d524ba376c9657da4c788d1951552f86d142",
+      "git_blob_sha1": "848384a64a98e3aa2fcfffef29f545e4c4bd6801"
+    },
+    {
+      "path": "Data/Core/Defs/ThingDefs_Buildings/Buildings_Production.xml",
+      "stages": [
+        "S2"
+      ],
+      "symbols_reviewed": [
+        "ThingDef:BenchBase",
+        "ThingDef:SimpleResearchBench"
+      ],
+      "bytes": 69530,
+      "lines": 1867,
+      "sha256": "3221c30adc223498636ac7b6ca86ef9c50fce681b138be8f0919c6e652045a31",
+      "git_blob_sha1": "ed9895f633035c3b3a5e39f687c521ce4e49334b"
     }
   ]
 }

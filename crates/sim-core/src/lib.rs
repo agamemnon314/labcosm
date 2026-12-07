@@ -3,14 +3,20 @@
 pub mod ids;
 pub mod job;
 pub mod scenario;
+pub mod spatial;
 pub mod time;
 pub mod world;
 
 pub use ids::{JobDefId, JobId, StationId, UniqueIdsManager, WorkerId};
-pub use job::{JOB_DEF_MANUAL_CHECK, Job, JobCondition, JobDriver, Toil, ToilCompleteMode};
-pub use scenario::{
-    GridPos, RoomRect, SCENARIO_SCHEMA_S1, ScenarioDef, ScenarioError, StationDef, WorkerDef,
+pub use job::{
+    JOB_DEF_MANUAL_CHECK, Job, JobCondition, JobDriver, PawnPather, TOIL_GOTO_INTERACTION,
+    TOIL_MANUAL_CHECK, Toil, ToilCompleteMode,
 };
+pub use scenario::{
+    GridPos, RoomRect, SCENARIO_SCHEMA_S1, SCENARIO_SCHEMA_S2, ScenarioDef, ScenarioError,
+    StationDef, WorkerDef,
+};
+pub use spatial::find_shortest_path;
 pub use time::{MAX_SAFE_SIM_TICK, SimTick, TickManager};
 pub use world::{
     Command, CommandOutcome, CompletionRecord, RejectReason, SimError, SimLogEntry,

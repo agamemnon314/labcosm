@@ -1,6 +1,10 @@
 use crate::ids::{JobDefId, JobId, StationId, UniqueIdsManager, WorkerId};
-use crate::job::{JOB_DEF_MANUAL_CHECK, Job, JobCondition, JobDriver, Toil, ToilCompleteMode};
+use crate::job::{
+    JOB_DEF_MANUAL_CHECK, Job, JobCondition, JobDriver, PawnPather, TOIL_GOTO_INTERACTION,
+    TOIL_MANUAL_CHECK, Toil, ToilCompleteMode,
+};
 use crate::scenario::{GridPos, RoomRect, ScenarioDef, ScenarioError};
+use crate::spatial::find_shortest_path;
 use crate::time::{SimTick, TickManager};
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -18,6 +22,7 @@ pub struct WorkerState {
     pub id: WorkerId,
     pub name: String,
     pub pos: GridPos,
+    pub pather: PawnPather,
     pub cur_job: Option<Job>,
     pub cur_driver: Option<JobDriver>,
 }
@@ -41,6 +46,7 @@ pub struct CompletionRecord {
     pub station_id: StationId,
     pub start_tick: SimTick,
     pub completed_tick: SimTick,
+    pub walk_ticks: u64,
     pub duration_ticks: u64,
 }
 
@@ -76,7 +82,7 @@ pub enum RejectReason {
     InvalidDuration {
         duration_ticks: u64,
     },
-    WorkerNotAtInteractionPos {
+    UnreachableInteractionPos {
         worker_pos: GridPos,
         interaction_pos: GridPos,
     },
@@ -98,13 +104,13 @@ impl fmt::Display for RejectReason {
             Self::InvalidDuration { duration_ticks } => {
                 write!(f, "非法检查时长 {duration_ticks} tick（必须 >= 1）")
             }
-            Self::WorkerNotAtInteractionPos {
+            Self::UnreachableInteractionPos {
                 worker_pos,
                 interaction_pos,
             } => write!(
                 f,
-                "人员当前位置 ({},{}) 不在设备操作位 ({},{})",
-                worker_pos.x, worker_pos.y, interaction_pos.x, interaction_pos.y
+                "操作位 ({},{}) 从人员当前位置 ({},{}) 不可达",
+                interaction_pos.x, interaction_pos.y, worker_pos.x, worker_pos.y
             ),
             Self::WorkerBusy {
                 worker_id,
@@ -164,6 +170,9 @@ pub struct WorkerView {
     pub name: String,
     pub pos: GridPos,
     pub busy: bool,
+    pub moving: bool,
+    pub cur_toil_kind: Option<String>,
+    pub path_remaining: Vec<GridPos>,
     pub active_job_id: Option<JobId>,
     pub ticks_spent: u64,
     pub ticks_remaining: u64,
@@ -185,6 +194,7 @@ pub struct WorldView {
     pub scenario_id: String,
     pub scenario_title: String,
     pub room: RoomRect,
+    pub obstacles: Vec<GridPos>,
     pub now_tick: SimTick,
     pub paused: bool,
     pub worker: WorkerView,
@@ -194,12 +204,13 @@ pub struct WorldView {
     pub logs: Vec<SimLogEntry>,
 }
 
-/// Single authoritative S1 simulation world.
+/// Single authoritative S1/S2 simulation world.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct World {
     scenario_id: String,
     scenario_title: String,
     room: RoomRect,
+    obstacles: Vec<GridPos>,
     clock: TickManager,
     ids: UniqueIdsManager,
     worker: WorkerState,
@@ -209,19 +220,21 @@ pub struct World {
 }
 
 impl World {
-    /// Initializes an S1 [`World`] from a validated [`ScenarioDef`].
+    /// Initializes a [`World`] from a validated S1 or S2 [`ScenarioDef`].
     pub fn new(scenario: ScenarioDef) -> Result<Self, ScenarioError> {
         scenario.validate()?;
         Ok(Self {
             scenario_id: scenario.id,
             scenario_title: scenario.title,
             room: scenario.room,
+            obstacles: scenario.obstacles,
             clock: TickManager::new(),
             ids: UniqueIdsManager::default(),
             worker: WorkerState {
                 id: scenario.worker.id,
                 name: scenario.worker.name,
                 pos: scenario.worker.pos,
+                pather: PawnPather::idle(),
                 cur_job: None,
                 cur_driver: None,
             },
@@ -237,7 +250,7 @@ impl World {
             logs: vec![SimLogEntry {
                 tick: SimTick(0),
                 kind: "init".to_owned(),
-                message: "世界初始化完成（S1：单人设备检查就绪）".to_owned(),
+                message: "世界初始化完成（准备接受设备检查指令）".to_owned(),
             }],
         })
     }
@@ -268,6 +281,13 @@ impl World {
         }
     }
 
+    fn blocked_cells(&self) -> Vec<GridPos> {
+        let mut blocked = Vec::with_capacity(self.obstacles.len() + 1);
+        blocked.extend_from_slice(&self.obstacles);
+        blocked.push(self.station.footprint_pos);
+        blocked
+    }
+
     fn start_manual_check(
         &mut self,
         worker_id: WorkerId,
@@ -292,14 +312,6 @@ impl World {
                 },
             };
         }
-        if self.worker.pos != self.station.interaction_pos {
-            return CommandOutcome::Rejected {
-                reason: RejectReason::WorkerNotAtInteractionPos {
-                    worker_pos: self.worker.pos,
-                    interaction_pos: self.station.interaction_pos,
-                },
-            };
-        }
         if let Some(active) = &self.worker.cur_job {
             return CommandOutcome::Rejected {
                 reason: RejectReason::WorkerBusy {
@@ -317,35 +329,85 @@ impl World {
             };
         }
 
-        // Validation succeeded: atomically allocate Job, reserve station, and start JobDriver.
+        // Pre-job reachability gate (mirrors `Reachability.CanReach` before reservation/allocation).
+        let blocked = self.blocked_cells();
+        let Some(steps) = find_shortest_path(
+            self.room,
+            &blocked,
+            self.worker.pos,
+            self.station.interaction_pos,
+        ) else {
+            return CommandOutcome::Rejected {
+                reason: RejectReason::UnreachableInteractionPos {
+                    worker_pos: self.worker.pos,
+                    interaction_pos: self.station.interaction_pos,
+                },
+            };
+        };
+
+        // Validation succeeded: atomically allocate Job, reserve station, start Pather + JobDriver.
         let now = self.clock.ticks_game;
+        let walk_ticks = steps.len() as u64;
         let job_id = self.ids.alloc_job_id();
         let job = Job {
             id: job_id,
             def_id: JobDefId(JOB_DEF_MANUAL_CHECK.to_owned()),
             target_station: station_id,
+            walk_ticks,
             duration_ticks: duration,
             start_tick: now,
         };
-        let toil = Toil {
-            debug_name: "ManualStationCheck".to_owned(),
-            complete_mode: ToilCompleteMode::Delay,
-            default_duration: duration,
-            target_station: station_id,
-        };
-        let driver = JobDriver::start(&job, vec![toil]);
+        let toils = vec![
+            Toil {
+                debug_name: TOIL_GOTO_INTERACTION.to_owned(),
+                complete_mode: ToilCompleteMode::PatherArrival,
+                default_duration: walk_ticks,
+                target_station: station_id,
+            },
+            Toil {
+                debug_name: TOIL_MANUAL_CHECK.to_owned(),
+                complete_mode: ToilCompleteMode::Delay,
+                default_duration: duration,
+                target_station: station_id,
+            },
+        ];
+        let mut driver = JobDriver::start(&job, toils);
+        if steps.is_empty() {
+            // Mirrors `Toils_Goto.GotoCell` (`if (actor.Position == cell) curDriver.ReadyForNextToil()`).
+            self.worker.pather.stop_dead();
+            let _ = driver.advance_to_next_toil(now);
+        } else {
+            self.worker
+                .pather
+                .start_path(self.station.interaction_pos, steps);
+        }
+
         self.station.occupied_by = Some(StationOccupancy { worker_id, job_id });
         self.worker.cur_job = Some(job);
         self.worker.cur_driver = Some(driver);
 
-        let expected_end_tick = SimTick(now.0.saturating_add(duration));
+        let expected_end_tick = SimTick(now.0.saturating_add(walk_ticks).saturating_add(duration));
         self.logs.push(SimLogEntry {
             tick: now,
             kind: "job_start".to_owned(),
-            message: format!(
-                "{} 开始检查 {}（{}, 时长 {} tick，预计 t={} 完成）",
-                self.worker.name, self.station.name, job_id, duration, expected_end_tick
-            ),
+            message: if walk_ticks == 0 {
+                format!(
+                    "{} 就地开始检查 {}（{}, 时长 {} tick，预计 t={} 完成）",
+                    self.worker.name, self.station.name, job_id, duration, expected_end_tick
+                )
+            } else {
+                format!(
+                    "{} 接单前往 {} 操作位 ({},{})（{}, 步行 {} + 检查 {} ticks，预计 t={} 完成）",
+                    self.worker.name,
+                    self.station.name,
+                    self.station.interaction_pos.x,
+                    self.station.interaction_pos.y,
+                    job_id,
+                    walk_ticks,
+                    duration,
+                    expected_end_tick
+                )
+            },
         });
 
         CommandOutcome::Accepted {
@@ -355,14 +417,35 @@ impl World {
         }
     }
 
-    /// Executes exactly one deterministic simulation tick (`DoSingleTick` -> `DriverTick` -> `CleanupCurrentJob`).
+    /// Executes one deterministic simulation tick (`DoSingleTick` -> `PatherTick` -> `DriverTick` -> `Cleanup`).
     pub fn step_tick(&mut self) -> SimTick {
         let now = self.clock.increment_tick();
+
+        if self.worker.pather.pather_tick(&mut self.worker.pos) {
+            self.logs.push(SimLogEntry {
+                tick: now,
+                kind: "job_arrive".to_owned(),
+                message: format!(
+                    "{} 已到达 {} 操作位 ({},{})，开始检查",
+                    self.worker.name, self.station.name, self.worker.pos.x, self.worker.pos.y
+                ),
+            });
+            let arrival_cond = self
+                .worker
+                .cur_driver
+                .as_mut()
+                .and_then(|d| d.notify_pather_arrived(now));
+            if let Some(cond) = arrival_cond {
+                self.cleanup_current_job(cond, now);
+                return now;
+            }
+        }
+
         let end_condition = self
             .worker
             .cur_driver
             .as_mut()
-            .and_then(JobDriver::driver_tick);
+            .and_then(|d| d.driver_tick(now));
         if let Some(cond) = end_condition {
             self.cleanup_current_job(cond, now);
         }
@@ -393,6 +476,7 @@ impl World {
 
     /// Unified termination and cleanup path (mirrors `Pawn_JobTracker.CleanupCurrentJob`).
     fn cleanup_current_job(&mut self, condition: JobCondition, now: SimTick) {
+        self.worker.pather.stop_dead();
         let Some(job) = self.worker.cur_job.take() else {
             return;
         };
@@ -416,6 +500,7 @@ impl World {
                 station_id: job.target_station,
                 start_tick: job.start_tick,
                 completed_tick: now,
+                walk_ticks: job.walk_ticks,
                 duration_ticks: job.duration_ticks,
             });
             self.logs.push(SimLogEntry {
@@ -426,27 +511,54 @@ impl World {
                     self.worker.name, self.station.name, job.id, job.start_tick, now
                 ),
             });
+        } else {
+            self.logs.push(SimLogEntry {
+                tick: now,
+                kind: "job_abort".to_owned(),
+                message: format!(
+                    "{} 终止任务 {}（原因 {:?}），人员与设备已释放",
+                    self.worker.name, job.id, condition
+                ),
+            });
         }
     }
 
     /// Pure read-only view for UI, CLI, and WASM inspection (zero mutation).
     #[must_use]
     pub fn view(&self) -> WorldView {
-        let (active_job_id, ticks_spent, ticks_remaining, total_duration) =
+        let (active_job_id, cur_toil_kind, ticks_spent, ticks_remaining, total_duration) =
             match (&self.worker.cur_job, &self.worker.cur_driver) {
-                (Some(job), Some(driver)) if !driver.ended => (
-                    Some(job.id),
-                    driver.ticks_spent_this_toil,
-                    driver.ticks_left_this_toil,
-                    job.duration_ticks,
-                ),
-                _ => (None, 0, 0, 0),
+                (Some(job), Some(driver)) if !driver.ended => {
+                    let toil_opt = driver.cur_toil();
+                    let toil_name = toil_opt.map(|t| t.debug_name.clone());
+                    let is_delay =
+                        toil_opt.is_some_and(|t| t.complete_mode == ToilCompleteMode::Delay);
+                    if is_delay {
+                        (
+                            Some(job.id),
+                            toil_name,
+                            driver.ticks_spent_this_toil,
+                            driver.ticks_left_this_toil,
+                            job.duration_ticks,
+                        )
+                    } else {
+                        (
+                            Some(job.id),
+                            toil_name,
+                            0,
+                            job.duration_ticks,
+                            job.duration_ticks,
+                        )
+                    }
+                }
+                _ => (None, None, 0, 0, 0),
             };
 
         WorldView {
             scenario_id: self.scenario_id.clone(),
             scenario_title: self.scenario_title.clone(),
             room: self.room,
+            obstacles: self.obstacles.clone(),
             now_tick: self.clock.ticks_game,
             paused: self.clock.paused,
             worker: WorkerView {
@@ -454,6 +566,9 @@ impl World {
                 name: self.worker.name.clone(),
                 pos: self.worker.pos,
                 busy: active_job_id.is_some(),
+                moving: self.worker.pather.moving,
+                cur_toil_kind,
+                path_remaining: self.worker.pather.remaining_steps.iter().copied().collect(),
                 active_job_id,
                 ticks_spent,
                 ticks_remaining,

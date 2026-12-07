@@ -52,3 +52,46 @@ test("S1 WorldClient: completes 5-tick check once and frees worker/station", asy
 
   client.dispose();
 });
+
+test("S2 WorldClient: walks 3 steps to t=3, checks to t=8, and rejects unreachable with zero occupancy", async () => {
+  const { loadWasmKernel, WorldClient } = await import("../src/world-client.ts");
+
+  const wasmBytes = fs.readFileSync(path.join(webDir, "pkg", "sim_wasm_bg.wasm"));
+  const bindings = await loadWasmKernel("../pkg/sim_wasm.js", wasmBytes);
+  const s2Json = fs.readFileSync(
+    path.join(repoDir, "scenarios", "s2_walk_to_station.json"),
+    "utf8"
+  );
+
+  const client = new WorldClient(bindings, s2Json);
+  const start = client.startManualCheck(1, 1);
+  assert.equal(start.status, "accepted");
+  assert.equal(start.expected_end_tick, 8);
+  assert.equal(client.view.worker.moving, true);
+
+  client.advanceTo(3);
+  assert.deepEqual(client.view.worker.pos, { x: 4, y: 1 });
+  assert.equal(client.view.worker.moving, false);
+  assert.equal(client.view.worker.ticks_remaining, 5);
+  assert.equal(client.view.completed_count, 0);
+
+  client.advanceTo(7);
+  assert.equal(client.view.completed_count, 0);
+
+  client.advanceTo(8);
+  assert.equal(client.view.completed_count, 1);
+  assert.equal(client.view.completions[0].walk_ticks, 3);
+  assert.equal(client.view.station.occupied_by, null);
+  client.dispose();
+
+  const unreachJson = fs.readFileSync(
+    path.join(repoDir, "scenarios", "s2_unreachable.json"),
+    "utf8"
+  );
+  const uClient = new WorldClient(bindings, unreachJson);
+  const uRes = uClient.startManualCheck(1, 1);
+  assert.equal(uRes.status, "rejected");
+  assert.equal(uRes.reason.code, "unreachable_interaction_pos");
+  assert.equal(uClient.view.station.occupied_by, null);
+  uClient.dispose();
+});

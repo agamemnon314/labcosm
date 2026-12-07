@@ -3,8 +3,9 @@
 ## 开始开发
 
 - [开发指南](development.md)：工具链、桌面/WebGL2 构建、CLI、跨端与研究 Harness 命令。
-- [当前进度与范围](status.md)：当前阶段（S1）已实现能力与未进入阶段的明确边界。
+- [当前进度与范围](status.md)：当前阶段（S2）已实现能力与未进入阶段的明确边界。
 - [阶段设计卡：S1](stages/S1-single-manual-work.md)：单人设备旁 5-tick 人工检查的 E1 源码证据、最小真结构设计与手算验收。
+- [阶段设计卡：S2](stages/S2-walk-to-station.md)：空间格网、建筑占地 vs 操作位、`Goto` Toil、`PawnPather` 与不可达拒绝。
 
 ## 长期研究知识库（Reference Research Harness）
 
@@ -16,5 +17,5 @@
 
 ## 验证与历史归档
 
-- [验收矩阵与实测记录](verification.md)：S1 手算/反例、桌面 OpenGL 冒烟与浏览器 WebGL2 实测结果。
+- [验收矩阵与实测记录](verification.md)：S1 + S2 手算/反例、桌面 OpenGL 冒烟与浏览器 WebGL2 实测结果。
 - [历史工程归档](archive/README.md)：`legacy-v0.4` 标签（`ed6a30a`）之前的历史 ADR、规格与早期计划文档（仅追溯用）。

@@ -40,7 +40,7 @@ const addr = server.address();
 const baseUrl = `http://127.0.0.1:${addr.port}`;
 
 try {
-  // 1. Verify static bundle HTTP serving & MIME types (including WebGL2 sim-app + sim-wasm + scenario)
+  // 1. Verify static bundle HTTP serving & MIME types (including S1+S2 scenarios)
   const checks = [
     ["/", "text/html"],
     ["/src/main.js", "application/javascript"],
@@ -50,6 +50,9 @@ try {
     ["/pkg_app/sim_app.js", "application/javascript"],
     ["/pkg_app/sim_app_bg.wasm", "application/wasm"],
     ["/scenarios/s1_manual_check.json", "application/json"],
+    ["/scenarios/s2_walk_to_station.json", "application/json"],
+    ["/scenarios/s2_detour_obstacle.json", "application/json"],
+    ["/scenarios/s2_unreachable.json", "application/json"],
   ];
   if (fs.existsSync(path.join(distDir, "fonts", "cjk-ui.ttf"))) {
     checks.push(["/fonts/cjk-ui.ttf", "font/ttf"]);
@@ -62,14 +65,14 @@ try {
     assert.ok(ct.includes(expectedMime), `GET ${p} content-type ${ct} missing ${expectedMime}`);
   }
 
-  // 2. Verify offline self-containment & thin host invariant (no remote CDN URLs, no legacy <select> UI)
+  // 2. Verify offline self-containment & thin host invariant
   const html = fs.readFileSync(path.join(distDir, "index.html"), "utf8");
   assert.ok(!/https?:\/\//i.test(html), "dist/index.html must not contain remote URLs");
   assert.ok(!/<select[\s>]/i.test(html), "dist/index.html must not contain duplicate HTML <select> controls");
   const mainJs = fs.readFileSync(path.join(distDir, "src", "main.js"), "utf8");
   assert.ok(!/https?:\/\//i.test(mainJs), "dist/src/main.js must not contain remote URLs");
 
-  // 3. Execute S1 workflow via compiled dist/src/world-client.js + dist/pkg/sim_wasm.js
+  // 3. Execute S1 & S2 workflows via compiled dist/src/world-client.js + dist/pkg/sim_wasm.js
   const initMod = await import(new URL("../dist/pkg/sim_wasm.js", import.meta.url).href);
   const wasmBytes = fs.readFileSync(path.join(distDir, "pkg", "sim_wasm_bg.wasm"));
   await initMod.default({ module_or_path: wasmBytes });
@@ -77,30 +80,55 @@ try {
     new URL("../dist/src/world-client.js", import.meta.url).href
   );
 
+  // S1 regression
   const s1Json = fs.readFileSync(path.join(distDir, "scenarios", "s1_manual_check.json"), "utf8");
-  const client = new WorldClient({ WasmWorld: initMod.WasmWorld }, s1Json);
-  assert.equal(client.view.now_tick, 0);
-  assert.equal(client.view.completed_count, 0);
+  const s1Client = new WorldClient({ WasmWorld: initMod.WasmWorld }, s1Json);
+  assert.equal(s1Client.startManualCheck(1, 1).status, "accepted");
+  s1Client.advanceTo(4);
+  assert.equal(s1Client.view.completed_count, 0);
+  s1Client.advanceTo(5);
+  assert.equal(s1Client.view.completed_count, 1);
+  s1Client.dispose();
 
-  const startRes = client.startManualCheck(1, 1);
-  assert.equal(startRes.status, "accepted");
-  client.advanceTo(4);
-  assert.equal(client.view.completed_count, 0);
-  assert.equal(client.view.worker.ticks_remaining, 1);
+  // S2 detour walkthrough (5 steps + 5 ticks check => t=10)
+  const s2DetourJson = fs.readFileSync(
+    path.join(distDir, "scenarios", "s2_detour_obstacle.json"),
+    "utf8"
+  );
+  const s2Client = new WorldClient({ WasmWorld: initMod.WasmWorld }, s2DetourJson);
+  const s2Start = s2Client.startManualCheck(1, 1);
+  assert.equal(s2Start.status, "accepted");
+  assert.equal(s2Start.expected_end_tick, 10);
+  assert.equal(s2Client.view.worker.moving, true);
 
-  const dupRes = client.startManualCheck(1, 1);
-  assert.equal(dupRes.status, "rejected");
+  s2Client.advanceTo(5);
+  assert.deepEqual(s2Client.view.worker.pos, { x: 4, y: 1 });
+  assert.equal(s2Client.view.worker.moving, false);
+  assert.equal(s2Client.view.worker.ticks_remaining, 5);
+  assert.equal(s2Client.view.completed_count, 0);
 
-  client.advanceTo(5);
-  assert.equal(client.view.completed_count, 1);
-  assert.equal(client.view.worker.busy, false);
-  assert.equal(client.view.station.occupied_by, null);
+  s2Client.advanceTo(9);
+  assert.equal(s2Client.view.completed_count, 0);
 
-  client.advanceTo(20);
-  assert.equal(client.view.completed_count, 1);
+  s2Client.advanceTo(10);
+  assert.equal(s2Client.view.completed_count, 1);
+  assert.equal(s2Client.view.completions[0].walk_ticks, 5);
+  assert.equal(s2Client.view.station.occupied_by, null);
+  s2Client.dispose();
 
-  client.dispose();
-  console.log("[test:e2e] Static bundle MIME/offline check and S1 WASM E2E walkthrough PASSED.");
+  // S2 unreachable rejection
+  const s2UnreachJson = fs.readFileSync(
+    path.join(distDir, "scenarios", "s2_unreachable.json"),
+    "utf8"
+  );
+  const unreachClient = new WorldClient({ WasmWorld: initMod.WasmWorld }, s2UnreachJson);
+  const unreachRes = unreachClient.startManualCheck(1, 1);
+  assert.equal(unreachRes.status, "rejected");
+  assert.equal(unreachRes.reason.code, "unreachable_interaction_pos");
+  assert.equal(unreachClient.view.station.occupied_by, null);
+  unreachClient.dispose();
+
+  console.log("[test:e2e] Static bundle MIME/offline check and S1+S2 WASM E2E walkthrough PASSED.");
 } finally {
   server.close();
 }

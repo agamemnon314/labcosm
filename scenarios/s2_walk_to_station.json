@@ -1,0 +1,22 @@
+{
+  "schema_version": "pd-world-s2-scenario-v1",
+  "id": "s2_walk_to_station",
+  "title": "S2：直线走到设备操作位（3 步 + 5 tick 检查 -> t=8）",
+  "room": {
+    "width": 8,
+    "height": 6
+  },
+  "worker": {
+    "id": 1,
+    "name": "研究员陈澄",
+    "pos": { "x": 1, "y": 1 }
+  },
+  "station": {
+    "id": 1,
+    "name": "设备检查台-01",
+    "footprint_pos": { "x": 4, "y": 0 },
+    "interaction_pos": { "x": 4, "y": 1 },
+    "default_check_duration_ticks": 5
+  },
+  "obstacles": []
+}
