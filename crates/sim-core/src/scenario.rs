@@ -6,6 +6,8 @@ use std::fmt;
 pub const SCENARIO_SCHEMA_S1: &str = "pd-world-s1-scenario-v1";
 /// Schema version tag for S2 scenarios.
 pub const SCENARIO_SCHEMA_S2: &str = "pd-world-s2-scenario-v1";
+/// Schema version tag for S3 scenarios.
+pub const SCENARIO_SCHEMA_S3: &str = "pd-world-s3-scenario-v1";
 
 /// Integer grid cell inside the room.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -46,7 +48,14 @@ pub struct StationDef {
     pub default_check_duration_ticks: u64,
 }
 
-/// Declarative S1/S2 scenario configuration.
+/// Initial pending task pre-seeded into the world task board at t=0.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InitialTaskDef {
+    pub station_id: StationId,
+    pub duration_ticks: Option<u64>,
+}
+
+/// Declarative S1–S3 scenario configuration.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScenarioDef {
     pub schema_version: String,
@@ -57,6 +66,8 @@ pub struct ScenarioDef {
     pub station: StationDef,
     #[serde(default)]
     pub obstacles: Vec<GridPos>,
+    #[serde(default)]
+    pub initial_tasks: Vec<InitialTaskDef>,
 }
 
 /// Validation failure returned by [`ScenarioDef::validate`].
@@ -92,6 +103,9 @@ pub enum ScenarioError {
     },
     InvalidDuration {
         duration_ticks: u64,
+    },
+    UnknownTaskStation {
+        station_id: StationId,
     },
 }
 
@@ -147,10 +161,10 @@ impl fmt::Display for ScenarioError {
                 interaction_pos.x, interaction_pos.y, worker_pos.x, worker_pos.y
             ),
             Self::InvalidDuration { duration_ticks } => {
-                write!(
-                    f,
-                    "default_check_duration_ticks must be >= 1, got {duration_ticks}"
-                )
+                write!(f, "check duration_ticks must be >= 1, got {duration_ticks}")
+            }
+            Self::UnknownTaskStation { station_id } => {
+                write!(f, "initial task references unknown station {station_id}")
             }
         }
     }
@@ -184,6 +198,7 @@ impl ScenarioDef {
                 default_check_duration_ticks: 5,
             },
             obstacles: Vec::new(),
+            initial_tasks: Vec::new(),
         }
     }
 
@@ -211,6 +226,7 @@ impl ScenarioDef {
                 default_check_duration_ticks: 5,
             },
             obstacles: Vec::new(),
+            initial_tasks: Vec::new(),
         }
     }
 
@@ -218,26 +234,10 @@ impl ScenarioDef {
     #[must_use]
     pub fn s2_detour_default() -> Self {
         Self {
-            schema_version: SCENARIO_SCHEMA_S2.to_owned(),
             id: "s2_detour_obstacle".to_owned(),
             title: "S2：绕障碍走到设备操作位（5 步 + 5 tick 检查 -> t=10）".to_owned(),
-            room: RoomRect {
-                width: 8,
-                height: 6,
-            },
-            worker: WorkerDef {
-                id: WorkerId(1),
-                name: "研究员陈澄".to_owned(),
-                pos: GridPos { x: 1, y: 1 },
-            },
-            station: StationDef {
-                id: StationId(1),
-                name: "设备检查台-01".to_owned(),
-                footprint_pos: GridPos { x: 4, y: 0 },
-                interaction_pos: GridPos { x: 4, y: 1 },
-                default_check_duration_ticks: 5,
-            },
             obstacles: vec![GridPos { x: 2, y: 0 }, GridPos { x: 2, y: 1 }],
+            ..Self::s2_default()
         }
     }
 
@@ -245,9 +245,24 @@ impl ScenarioDef {
     #[must_use]
     pub fn s2_unreachable_default() -> Self {
         Self {
-            schema_version: SCENARIO_SCHEMA_S2.to_owned(),
             id: "s2_unreachable".to_owned(),
             title: "S2：操作位被围死不可达（拒绝且零泄漏占用）".to_owned(),
+            obstacles: vec![
+                GridPos { x: 3, y: 1 },
+                GridPos { x: 5, y: 1 },
+                GridPos { x: 4, y: 2 },
+            ],
+            ..Self::s2_default()
+        }
+    }
+
+    /// Canonical S3 sequential queue micro-world: 2 pending tasks `[3 ticks, 5 ticks]` at `[0,3) + [3,8)`.
+    #[must_use]
+    pub fn s3_default() -> Self {
+        Self {
+            schema_version: SCENARIO_SCHEMA_S3.to_owned(),
+            id: "s3_sequential_queue".to_owned(),
+            title: "S3：单人 FIFO 连续完成两项任务（3t + 5t -> t=8）".to_owned(),
             room: RoomRect {
                 width: 8,
                 height: 6,
@@ -255,31 +270,38 @@ impl ScenarioDef {
             worker: WorkerDef {
                 id: WorkerId(1),
                 name: "研究员陈澄".to_owned(),
-                pos: GridPos { x: 1, y: 1 },
+                pos: GridPos { x: 4, y: 3 },
             },
             station: StationDef {
                 id: StationId(1),
                 name: "设备检查台-01".to_owned(),
-                footprint_pos: GridPos { x: 4, y: 0 },
-                interaction_pos: GridPos { x: 4, y: 1 },
+                footprint_pos: GridPos { x: 4, y: 2 },
+                interaction_pos: GridPos { x: 4, y: 3 },
                 default_check_duration_ticks: 5,
             },
-            obstacles: vec![
-                GridPos { x: 3, y: 1 },
-                GridPos { x: 5, y: 1 },
-                GridPos { x: 4, y: 2 },
+            obstacles: Vec::new(),
+            initial_tasks: vec![
+                InitialTaskDef {
+                    station_id: StationId(1),
+                    duration_ticks: Some(3),
+                },
+                InitialTaskDef {
+                    station_id: StationId(1),
+                    duration_ticks: Some(5),
+                },
             ],
         }
     }
 
-    /// Validates all structural invariants of an S1/S2 scenario before initializing a world.
+    /// Validates all structural invariants of an S1–S3 scenario before initializing a world.
     pub fn validate(&self) -> Result<(), ScenarioError> {
         let is_s1 = self.schema_version == SCENARIO_SCHEMA_S1;
         let is_s2 = self.schema_version == SCENARIO_SCHEMA_S2;
-        if !is_s1 && !is_s2 {
+        let is_s3 = self.schema_version == SCENARIO_SCHEMA_S3;
+        if !is_s1 && !is_s2 && !is_s3 {
             return Err(ScenarioError::UnsupportedSchema {
                 found: self.schema_version.clone(),
-                expected: "pd-world-s1-scenario-v1 | pd-world-s2-scenario-v1",
+                expected: "pd-world-s1-scenario-v1 | pd-world-s2-scenario-v1 | pd-world-s3-scenario-v1",
             });
         }
         if self.room.width < 3 || self.room.height < 3 {
@@ -355,6 +377,19 @@ impl ScenarioDef {
             return Err(ScenarioError::InvalidDuration {
                 duration_ticks: self.station.default_check_duration_ticks,
             });
+        }
+        for task in &self.initial_tasks {
+            if task.station_id != self.station.id {
+                return Err(ScenarioError::UnknownTaskStation {
+                    station_id: task.station_id,
+                });
+            }
+            let d = task
+                .duration_ticks
+                .unwrap_or(self.station.default_check_duration_ticks);
+            if d == 0 {
+                return Err(ScenarioError::InvalidDuration { duration_ticks: 0 });
+            }
         }
         Ok(())
     }

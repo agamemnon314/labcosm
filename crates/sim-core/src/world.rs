@@ -1,4 +1,4 @@
-use crate::ids::{JobDefId, JobId, StationId, UniqueIdsManager, WorkerId};
+use crate::ids::{JobDefId, JobId, StationId, TaskId, UniqueIdsManager, WorkerId};
 use crate::job::{
     JOB_DEF_MANUAL_CHECK, Job, JobCondition, JobDriver, PawnPather, TOIL_GOTO_INTERACTION,
     TOIL_MANUAL_CHECK, Toil, ToilCompleteMode,
@@ -14,6 +14,40 @@ use std::fmt;
 pub struct StationOccupancy {
     pub worker_id: WorkerId,
     pub job_id: JobId,
+}
+
+/// Kind of task registered on the world task board (S3 introduces pending manual checks).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum TaskKind {
+    ManualCheck { duration_ticks: u64 },
+}
+
+/// Lifecycle state of a task on the world task board (mirrors pending Bill vs active Job split).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum TaskStatus {
+    Pending,
+    InProgress {
+        worker_id: WorkerId,
+        job_id: JobId,
+        started_tick: SimTick,
+    },
+    Completed {
+        worker_id: WorkerId,
+        job_id: JobId,
+        completed_tick: SimTick,
+    },
+}
+
+/// Authoritative persistent task record independent of any worker's active `Job`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskRecord {
+    pub id: TaskId,
+    pub station_id: StationId,
+    pub kind: TaskKind,
+    pub status: TaskStatus,
+    pub created_tick: SimTick,
 }
 
 /// Authoritative runtime state for the worker.
@@ -42,6 +76,7 @@ pub struct StationState {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CompletionRecord {
     pub job_id: JobId,
+    pub task_id: Option<TaskId>,
     pub worker_id: WorkerId,
     pub station_id: StationId,
     pub start_tick: SimTick,
@@ -64,6 +99,10 @@ pub struct SimLogEntry {
 pub enum Command {
     StartManualCheck {
         worker_id: WorkerId,
+        station_id: StationId,
+        duration_ticks: Option<u64>,
+    },
+    EnqueueManualCheck {
         station_id: StationId,
         duration_ticks: Option<u64>,
     },
@@ -137,6 +176,10 @@ pub enum CommandOutcome {
         start_tick: SimTick,
         expected_end_tick: SimTick,
     },
+    TaskEnqueued {
+        task_id: TaskId,
+        started_job_id: Option<JobId>,
+    },
     Rejected {
         reason: RejectReason,
     },
@@ -199,12 +242,13 @@ pub struct WorldView {
     pub paused: bool,
     pub worker: WorkerView,
     pub station: StationView,
+    pub tasks: Vec<TaskRecord>,
     pub completed_count: u64,
     pub completions: Vec<CompletionRecord>,
     pub logs: Vec<SimLogEntry>,
 }
 
-/// Single authoritative S1/S2 simulation world.
+/// Single authoritative S1–S3 simulation world.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct World {
     scenario_id: String,
@@ -215,15 +259,17 @@ pub struct World {
     ids: UniqueIdsManager,
     worker: WorkerState,
     station: StationState,
+    tasks: Vec<TaskRecord>,
     completions: Vec<CompletionRecord>,
     logs: Vec<SimLogEntry>,
 }
 
 impl World {
-    /// Initializes a [`World`] from a validated S1 or S2 [`ScenarioDef`].
+    /// Initializes a [`World`] from a validated S1–S3 [`ScenarioDef`].
     pub fn new(scenario: ScenarioDef) -> Result<Self, ScenarioError> {
         scenario.validate()?;
-        Ok(Self {
+        let initial_tasks = scenario.initial_tasks;
+        let mut world = Self {
             scenario_id: scenario.id,
             scenario_title: scenario.title,
             room: scenario.room,
@@ -246,13 +292,32 @@ impl World {
                 default_check_duration_ticks: scenario.station.default_check_duration_ticks,
                 occupied_by: None,
             },
+            tasks: Vec::new(),
             completions: Vec::new(),
             logs: vec![SimLogEntry {
                 tick: SimTick(0),
                 kind: "init".to_owned(),
                 message: "世界初始化完成（准备接受设备检查指令）".to_owned(),
             }],
-        })
+        };
+
+        for t in initial_tasks {
+            let duration = t
+                .duration_ticks
+                .unwrap_or(world.station.default_check_duration_ticks);
+            let task_id = world.ids.alloc_task_id();
+            world.tasks.push(TaskRecord {
+                id: task_id,
+                station_id: t.station_id,
+                kind: TaskKind::ManualCheck {
+                    duration_ticks: duration,
+                },
+                status: TaskStatus::Pending,
+                created_tick: SimTick(0),
+            });
+        }
+        world.dispatch_pending_tasks(SimTick(0));
+        Ok(world)
     }
 
     #[must_use]
@@ -278,6 +343,10 @@ impl World {
                 station_id,
                 duration_ticks,
             } => self.start_manual_check(worker_id, station_id, duration_ticks),
+            Command::EnqueueManualCheck {
+                station_id,
+                duration_ticks,
+            } => self.enqueue_manual_check(station_id, duration_ticks),
         }
     }
 
@@ -286,6 +355,52 @@ impl World {
         blocked.extend_from_slice(&self.obstacles);
         blocked.push(self.station.footprint_pos);
         blocked
+    }
+
+    fn enqueue_manual_check(
+        &mut self,
+        station_id: StationId,
+        duration_ticks: Option<u64>,
+    ) -> CommandOutcome {
+        if station_id != self.station.id {
+            return CommandOutcome::Rejected {
+                reason: RejectReason::UnknownStation { station_id },
+            };
+        }
+        let duration = duration_ticks.unwrap_or(self.station.default_check_duration_ticks);
+        if duration == 0 {
+            return CommandOutcome::Rejected {
+                reason: RejectReason::InvalidDuration {
+                    duration_ticks: duration,
+                },
+            };
+        }
+
+        let now = self.clock.ticks_game;
+        let task_id = self.ids.alloc_task_id();
+        self.tasks.push(TaskRecord {
+            id: task_id,
+            station_id,
+            kind: TaskKind::ManualCheck {
+                duration_ticks: duration,
+            },
+            status: TaskStatus::Pending,
+            created_tick: now,
+        });
+        self.logs.push(SimLogEntry {
+            tick: now,
+            kind: "task_enqueued".to_owned(),
+            message: format!(
+                "新增待办 {}（检查 {}，时长 {} ticks）",
+                task_id, self.station.name, duration
+            ),
+        });
+
+        let started_job_id = self.dispatch_pending_tasks(now);
+        CommandOutcome::TaskEnqueued {
+            task_id,
+            started_job_id,
+        }
     }
 
     fn start_manual_check(
@@ -345,13 +460,30 @@ impl World {
             };
         };
 
-        // Validation succeeded: atomically allocate Job, reserve station, start Pather + JobDriver.
         let now = self.clock.ticks_game;
+        let (job_id, expected_end_tick) = self.launch_manual_job(None, duration, steps, now);
+        CommandOutcome::Accepted {
+            job_id,
+            start_tick: now,
+            expected_end_tick,
+        }
+    }
+
+    fn launch_manual_job(
+        &mut self,
+        task_id: Option<TaskId>,
+        duration: u64,
+        steps: Vec<GridPos>,
+        now: SimTick,
+    ) -> (JobId, SimTick) {
+        let worker_id = self.worker.id;
+        let station_id = self.station.id;
         let walk_ticks = steps.len() as u64;
         let job_id = self.ids.alloc_job_id();
         let job = Job {
             id: job_id,
             def_id: JobDefId(JOB_DEF_MANUAL_CHECK.to_owned()),
+            task_id,
             target_station: station_id,
             walk_ticks,
             duration_ticks: duration,
@@ -387,17 +519,18 @@ impl World {
         self.worker.cur_driver = Some(driver);
 
         let expected_end_tick = SimTick(now.0.saturating_add(walk_ticks).saturating_add(duration));
+        let task_prefix = task_id.map_or_else(String::new, |tid| format!("[{tid}] "));
         self.logs.push(SimLogEntry {
             tick: now,
             kind: "job_start".to_owned(),
             message: if walk_ticks == 0 {
                 format!(
-                    "{} 就地开始检查 {}（{}, 时长 {} tick，预计 t={} 完成）",
+                    "{task_prefix}{} 就地开始检查 {}（{}, 时长 {} tick，预计 t={} 完成）",
                     self.worker.name, self.station.name, job_id, duration, expected_end_tick
                 )
             } else {
                 format!(
-                    "{} 接单前往 {} 操作位 ({},{})（{}, 步行 {} + 检查 {} ticks，预计 t={} 完成）",
+                    "{task_prefix}{} 接单前往 {} 操作位 ({},{})（{}, 步行 {} + 检查 {} ticks，预计 t={} 完成）",
                     self.worker.name,
                     self.station.name,
                     self.station.interaction_pos.x,
@@ -409,15 +542,39 @@ impl World {
                 )
             },
         });
-
-        CommandOutcome::Accepted {
-            job_id,
-            start_tick: now,
-            expected_end_tick,
-        }
+        (job_id, expected_end_tick)
     }
 
-    /// Executes one deterministic simulation tick (`DoSingleTick` -> `PatherTick` -> `DriverTick` -> `Cleanup`).
+    /// Idle worker FIFO scan across pending tasks on the board (mirrors `ThinkNode_Priority` + `BillStack.FirstShouldDoNow`,
+    /// omitting RimWorld's 1-tick cosmetic `Wait_MaintainPosture` transition for contiguous `[start, end)` handoff).
+    fn dispatch_pending_tasks(&mut self, now: SimTick) -> Option<JobId> {
+        if self.worker.cur_job.is_some() || self.station.occupied_by.is_some() {
+            return None;
+        }
+        let blocked = self.blocked_cells();
+        let next_idx = self.tasks.iter().position(|t| {
+            matches!(t.status, TaskStatus::Pending) && t.station_id == self.station.id
+        })?;
+
+        let steps = find_shortest_path(
+            self.room,
+            &blocked,
+            self.worker.pos,
+            self.station.interaction_pos,
+        )?;
+
+        let task_id = self.tasks[next_idx].id;
+        let TaskKind::ManualCheck { duration_ticks } = self.tasks[next_idx].kind;
+        let (job_id, _) = self.launch_manual_job(Some(task_id), duration_ticks, steps, now);
+        self.tasks[next_idx].status = TaskStatus::InProgress {
+            worker_id: self.worker.id,
+            job_id,
+            started_tick: now,
+        };
+        Some(job_id)
+    }
+
+    /// Executes one deterministic simulation tick (`DoSingleTick` -> `PatherTick` -> `DriverTick` -> `Cleanup` -> `DispatchNext`).
     pub fn step_tick(&mut self) -> SimTick {
         let now = self.clock.increment_tick();
 
@@ -437,6 +594,7 @@ impl World {
                 .and_then(|d| d.notify_pather_arrived(now));
             if let Some(cond) = arrival_cond {
                 self.cleanup_current_job(cond, now);
+                self.dispatch_pending_tasks(now);
                 return now;
             }
         }
@@ -448,6 +606,7 @@ impl World {
             .and_then(|d| d.driver_tick(now));
         if let Some(cond) = end_condition {
             self.cleanup_current_job(cond, now);
+            self.dispatch_pending_tasks(now);
         }
         now
     }
@@ -494,8 +653,18 @@ impl World {
         }
 
         if condition == JobCondition::Succeeded {
+            if let Some(task_id) = job.task_id
+                && let Some(task) = self.tasks.iter_mut().find(|t| t.id == task_id)
+            {
+                task.status = TaskStatus::Completed {
+                    worker_id: self.worker.id,
+                    job_id: job.id,
+                    completed_tick: now,
+                };
+            }
             self.completions.push(CompletionRecord {
                 job_id: job.id,
+                task_id: job.task_id,
                 worker_id: self.worker.id,
                 station_id: job.target_station,
                 start_tick: job.start_tick,
@@ -582,6 +751,7 @@ impl World {
                 default_check_duration_ticks: self.station.default_check_duration_ticks,
                 occupied_by: self.station.occupied_by,
             },
+            tasks: self.tasks.clone(),
             completed_count: self.completions.len() as u64,
             completions: self.completions.clone(),
             logs: self.logs.clone(),

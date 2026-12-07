@@ -167,6 +167,7 @@ impl PdLabApp {
             CommandOutcome::Rejected { reason } => {
                 self.notice = Some((format!("命令被拒绝：{reason}"), true));
             }
+            _ => {}
         }
     }
 

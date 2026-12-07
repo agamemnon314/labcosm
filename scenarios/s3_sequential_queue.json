@@ -1,0 +1,26 @@
+{
+  "schema_version": "pd-world-s3-scenario-v1",
+  "id": "s3_sequential_queue",
+  "title": "S3：单人 FIFO 连续完成两项任务（3t + 5t -> t=8）",
+  "room": {
+    "width": 8,
+    "height": 6
+  },
+  "worker": {
+    "id": 1,
+    "name": "研究员陈澄",
+    "pos": { "x": 4, "y": 3 }
+  },
+  "station": {
+    "id": 1,
+    "name": "设备检查台-01",
+    "footprint_pos": { "x": 4, "y": 2 },
+    "interaction_pos": { "x": 4, "y": 3 },
+    "default_check_duration_ticks": 5
+  },
+  "obstacles": [],
+  "initial_tasks": [
+    { "station_id": 1, "duration_ticks": 3 },
+    { "station_id": 1, "duration_ticks": 5 }
+  ]
+}

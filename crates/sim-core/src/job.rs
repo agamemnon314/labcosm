@@ -1,10 +1,10 @@
-use crate::ids::{JobDefId, JobId, StationId};
+use crate::ids::{JobDefId, JobId, StationId, TaskId};
 use crate::scenario::GridPos;
 use crate::time::SimTick;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
-/// Canonical JobDef ID for S1/S2 manual station inspection.
+/// Canonical JobDef ID for S1/S2/S3 manual station inspection.
 pub const JOB_DEF_MANUAL_CHECK: &str = "ManualStationCheck";
 /// Debug/inspector name for the approach toil (`Toils_Goto.GotoCell`).
 pub const TOIL_GOTO_INTERACTION: &str = "goto_interaction";
@@ -40,6 +40,7 @@ pub struct Toil {
 pub struct Job {
     pub id: JobId,
     pub def_id: JobDefId,
+    pub task_id: Option<TaskId>,
     pub target_station: StationId,
     pub walk_ticks: u64,
     pub duration_ticks: u64,

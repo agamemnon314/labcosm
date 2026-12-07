@@ -20,6 +20,21 @@
   },
   "audited_decompiled_files": [
     {
+      "path": "RimWorld/BillStack.cs",
+      "stages": [
+        "S3"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.BillStack",
+        "RimWorld.BillStack.AnyShouldDoNow",
+        "RimWorld.BillStack.FirstShouldDoNow"
+      ],
+      "bytes": 3580,
+      "lines": 174,
+      "sha256": "71db9fb2a6fd36b318739a53cfa1a6c4bd9c0f4651232cf05f7efb6f5775b753",
+      "git_blob_sha1": "aa30bd3fa25126ceb2a26cd062229aff9717cac0"
+    },
+    {
       "path": "Verse.AI/GenPath.cs",
       "stages": [
         "S2"
@@ -79,6 +94,21 @@
       "git_blob_sha1": "230b12eafcd555daebb06b1c530548c4c73e8786"
     },
     {
+      "path": "Verse.AI/JobQueue.cs",
+      "stages": [
+        "S3"
+      ],
+      "symbols_reviewed": [
+        "Verse.AI.JobQueue",
+        "Verse.AI.JobQueue.Dequeue",
+        "Verse.AI.JobQueue.EnqueueLast"
+      ],
+      "bytes": 3490,
+      "lines": 174,
+      "sha256": "87494c2b672fd013cc95044eb1e79a93e7595022a01ebc8d7224106c8df3fe94",
+      "git_blob_sha1": "19eb0f57723ca9d91a720483ffbabfbe963d9e11"
+    },
+    {
       "path": "Verse.AI/PathEndMode.cs",
       "stages": [
         "S2"
@@ -94,7 +124,8 @@
     {
       "path": "Verse.AI/Pawn_JobTracker.cs",
       "stages": [
-        "S1"
+        "S1",
+        "S3"
       ],
       "symbols_reviewed": [
         "Pawn_JobTracker.CleanupCurrentJob",
@@ -102,7 +133,8 @@
         "Pawn_JobTracker.EndCurrentJob",
         "Pawn_JobTracker.JobTrackerTick",
         "Pawn_JobTracker.JobTrackerTickInterval",
-        "Pawn_JobTracker.StartJob"
+        "Pawn_JobTracker.StartJob",
+        "Pawn_JobTracker.TryFindAndStartJob"
       ],
       "bytes": 32032,
       "lines": 1076,
@@ -127,6 +159,46 @@
       "lines": 970,
       "sha256": "8d4b5cb0ad2503c0c37cc4d731f7f865bbfc9a9016513eab2493769b129e20a1",
       "git_blob_sha1": "676bd941cd6ba5a30dfe1763c1caa04b570b7385"
+    },
+    {
+      "path": "Verse.AI/QueuedJob.cs",
+      "stages": [
+        "S3"
+      ],
+      "symbols_reviewed": [
+        "Verse.AI.QueuedJob",
+        "Verse.AI.QueuedJob.Cleanup"
+      ],
+      "bytes": 619,
+      "lines": 40,
+      "sha256": "47577cca8af338c01aea38ced4f8d81265b1a6119292310f65ca6fd9c25d8ead",
+      "git_blob_sha1": "27afce66f837a4471deafadc359ca6d15928f4c8"
+    },
+    {
+      "path": "Verse.AI/ThinkNode_Priority.cs",
+      "stages": [
+        "S3"
+      ],
+      "symbols_reviewed": [
+        "Verse.AI.ThinkNode_Priority.TryIssueJobPackage"
+      ],
+      "bytes": 609,
+      "lines": 28,
+      "sha256": "068bcb87e5f9e484c14e74f26b53a1744a16e720ea7b7b16300e439807706ad0",
+      "git_blob_sha1": "e43331545ac2786bdf5d72aa7b449ae4a5a1267c"
+    },
+    {
+      "path": "Verse.AI/ThinkNode_QueuedJob.cs",
+      "stages": [
+        "S3"
+      ],
+      "symbols_reviewed": [
+        "Verse.AI.ThinkNode_QueuedJob.TryIssueJobPackage"
+      ],
+      "bytes": 1234,
+      "lines": 40,
+      "sha256": "26adb9a1f5a4a3696ea91c4a9bed84bd81809721a2a1bac02f01788b31341d0a",
+      "git_blob_sha1": "0e4304fe86275df05cb4b97a6a89ba2e6a917028"
     },
     {
       "path": "Verse.AI/Toil.cs",
