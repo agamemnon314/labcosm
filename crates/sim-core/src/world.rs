@@ -16,7 +16,7 @@ pub struct StationOccupancy {
     pub job_id: JobId,
 }
 
-/// Kind of task registered on the world task board (S3 introduces pending manual checks).
+/// Kind of task registered on the world task board.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TaskKind {
@@ -37,6 +37,9 @@ pub enum TaskStatus {
         worker_id: WorkerId,
         job_id: JobId,
         completed_tick: SimTick,
+    },
+    Cancelled {
+        cancelled_tick: SimTick,
     },
 }
 
@@ -85,6 +88,17 @@ pub struct CompletionRecord {
     pub duration_ticks: u64,
 }
 
+/// Historical cancellation record emitted once per cleanly aborted task/job.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CancellationRecord {
+    pub task_id: Option<TaskId>,
+    pub job_id: Option<JobId>,
+    pub worker_id: Option<WorkerId>,
+    pub station_id: StationId,
+    pub cancelled_tick: SimTick,
+    pub was_moving: bool,
+}
+
 /// Traceable simulation log entry recording key lifecycle transitions.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SimLogEntry {
@@ -105,6 +119,12 @@ pub enum Command {
     EnqueueManualCheck {
         station_id: StationId,
         duration_ticks: Option<u64>,
+    },
+    CancelTask {
+        task_id: TaskId,
+    },
+    CancelJob {
+        job_id: JobId,
     },
 }
 
@@ -132,6 +152,18 @@ pub enum RejectReason {
     StationOccupied {
         station_id: StationId,
         occupied_by: StationOccupancy,
+    },
+    UnknownTask {
+        task_id: TaskId,
+    },
+    TaskAlreadyCompleted {
+        task_id: TaskId,
+    },
+    TaskAlreadyCancelled {
+        task_id: TaskId,
+    },
+    JobNotActive {
+        job_id: JobId,
     },
 }
 
@@ -163,6 +195,16 @@ impl fmt::Display for RejectReason {
                 "设备 {station_id} 已被 {}/{} 占用",
                 occupied_by.worker_id, occupied_by.job_id
             ),
+            Self::UnknownTask { task_id } => write!(f, "不存在任务 {task_id}"),
+            Self::TaskAlreadyCompleted { task_id } => {
+                write!(f, "任务 {task_id} 已完成，不能取消或回滚")
+            }
+            Self::TaskAlreadyCancelled { task_id } => {
+                write!(f, "任务 {task_id} 已取消，不能重复取消")
+            }
+            Self::JobNotActive { job_id } => {
+                write!(f, "作业 {job_id} 当前未在执行中，不能取消")
+            }
         }
     }
 }
@@ -179,6 +221,11 @@ pub enum CommandOutcome {
     TaskEnqueued {
         task_id: TaskId,
         started_job_id: Option<JobId>,
+    },
+    Cancelled {
+        task_id: Option<TaskId>,
+        job_id: Option<JobId>,
+        cancelled_tick: SimTick,
     },
     Rejected {
         reason: RejectReason,
@@ -245,10 +292,12 @@ pub struct WorldView {
     pub tasks: Vec<TaskRecord>,
     pub completed_count: u64,
     pub completions: Vec<CompletionRecord>,
+    pub cancelled_count: u64,
+    pub cancellations: Vec<CancellationRecord>,
     pub logs: Vec<SimLogEntry>,
 }
 
-/// Single authoritative S1–S3 simulation world.
+/// Single authoritative S1–S4 simulation world.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct World {
     scenario_id: String,
@@ -261,11 +310,12 @@ pub struct World {
     station: StationState,
     tasks: Vec<TaskRecord>,
     completions: Vec<CompletionRecord>,
+    cancellations: Vec<CancellationRecord>,
     logs: Vec<SimLogEntry>,
 }
 
 impl World {
-    /// Initializes a [`World`] from a validated S1–S3 [`ScenarioDef`].
+    /// Initializes a [`World`] from a validated S1–S4 [`ScenarioDef`].
     pub fn new(scenario: ScenarioDef) -> Result<Self, ScenarioError> {
         scenario.validate()?;
         let initial_tasks = scenario.initial_tasks;
@@ -294,6 +344,7 @@ impl World {
             },
             tasks: Vec::new(),
             completions: Vec::new(),
+            cancellations: Vec::new(),
             logs: vec![SimLogEntry {
                 tick: SimTick(0),
                 kind: "init".to_owned(),
@@ -347,6 +398,8 @@ impl World {
                 station_id,
                 duration_ticks,
             } => self.enqueue_manual_check(station_id, duration_ticks),
+            Command::CancelTask { task_id } => self.cancel_task(task_id),
+            Command::CancelJob { job_id } => self.cancel_job(job_id),
         }
     }
 
@@ -355,6 +408,85 @@ impl World {
         blocked.extend_from_slice(&self.obstacles);
         blocked.push(self.station.footprint_pos);
         blocked
+    }
+
+    fn cancel_task(&mut self, task_id: TaskId) -> CommandOutcome {
+        let now = self.clock.ticks_game;
+        let Some(idx) = self.tasks.iter().position(|t| t.id == task_id) else {
+            return CommandOutcome::Rejected {
+                reason: RejectReason::UnknownTask { task_id },
+            };
+        };
+
+        let station_id = self.tasks[idx].station_id;
+        match self.tasks[idx].status.clone() {
+            TaskStatus::Completed { .. } => CommandOutcome::Rejected {
+                reason: RejectReason::TaskAlreadyCompleted { task_id },
+            },
+            TaskStatus::Cancelled { .. } => CommandOutcome::Rejected {
+                reason: RejectReason::TaskAlreadyCancelled { task_id },
+            },
+            TaskStatus::Pending => {
+                self.tasks[idx].status = TaskStatus::Cancelled {
+                    cancelled_tick: now,
+                };
+                self.cancellations.push(CancellationRecord {
+                    task_id: Some(task_id),
+                    job_id: None,
+                    worker_id: None,
+                    station_id,
+                    cancelled_tick: now,
+                    was_moving: false,
+                });
+                self.logs.push(SimLogEntry {
+                    tick: now,
+                    kind: "task_cancelled".to_owned(),
+                    message: format!("待办任务 {task_id} 已取消（未占用设备）"),
+                });
+                CommandOutcome::Cancelled {
+                    task_id: Some(task_id),
+                    job_id: None,
+                    cancelled_tick: now,
+                }
+            }
+            TaskStatus::InProgress { job_id, .. } => {
+                // Identity guard (mirrors `Pawn_JobTracker.EndCurrentOrQueuedJob` `curJob == job`).
+                if !self.worker.cur_job.as_ref().is_some_and(|j| j.id == job_id) {
+                    return CommandOutcome::Rejected {
+                        reason: RejectReason::JobNotActive { job_id },
+                    };
+                }
+                self.cleanup_current_job(JobCondition::InterruptForced, now);
+                self.dispatch_pending_tasks(now);
+                CommandOutcome::Cancelled {
+                    task_id: Some(task_id),
+                    job_id: Some(job_id),
+                    cancelled_tick: now,
+                }
+            }
+        }
+    }
+
+    fn cancel_job(&mut self, job_id: JobId) -> CommandOutcome {
+        let now = self.clock.ticks_game;
+        let Some(active) = &self.worker.cur_job else {
+            return CommandOutcome::Rejected {
+                reason: RejectReason::JobNotActive { job_id },
+            };
+        };
+        if active.id != job_id {
+            return CommandOutcome::Rejected {
+                reason: RejectReason::JobNotActive { job_id },
+            };
+        }
+        let task_id = active.task_id;
+        self.cleanup_current_job(JobCondition::InterruptForced, now);
+        self.dispatch_pending_tasks(now);
+        CommandOutcome::Cancelled {
+            task_id,
+            job_id: Some(job_id),
+            cancelled_tick: now,
+        }
     }
 
     fn enqueue_manual_check(
@@ -444,7 +576,6 @@ impl World {
             };
         }
 
-        // Pre-job reachability gate (mirrors `Reachability.CanReach` before reservation/allocation).
         let blocked = self.blocked_cells();
         let Some(steps) = find_shortest_path(
             self.room,
@@ -505,7 +636,6 @@ impl World {
         ];
         let mut driver = JobDriver::start(&job, toils);
         if steps.is_empty() {
-            // Mirrors `Toils_Goto.GotoCell` (`if (actor.Position == cell) curDriver.ReadyForNextToil()`).
             self.worker.pather.stop_dead();
             let _ = driver.advance_to_next_toil(now);
         } else {
@@ -545,8 +675,6 @@ impl World {
         (job_id, expected_end_tick)
     }
 
-    /// Idle worker FIFO scan across pending tasks on the board (mirrors `ThinkNode_Priority` + `BillStack.FirstShouldDoNow`,
-    /// omitting RimWorld's 1-tick cosmetic `Wait_MaintainPosture` transition for contiguous `[start, end)` handoff).
     fn dispatch_pending_tasks(&mut self, now: SimTick) -> Option<JobId> {
         if self.worker.cur_job.is_some() || self.station.occupied_by.is_some() {
             return None;
@@ -635,6 +763,7 @@ impl World {
 
     /// Unified termination and cleanup path (mirrors `Pawn_JobTracker.CleanupCurrentJob`).
     fn cleanup_current_job(&mut self, condition: JobCondition, now: SimTick) {
+        let was_moving = self.worker.pather.moving;
         self.worker.pather.stop_dead();
         let Some(job) = self.worker.cur_job.take() else {
             return;
@@ -681,11 +810,26 @@ impl World {
                 ),
             });
         } else {
+            if let Some(task_id) = job.task_id
+                && let Some(task) = self.tasks.iter_mut().find(|t| t.id == task_id)
+            {
+                task.status = TaskStatus::Cancelled {
+                    cancelled_tick: now,
+                };
+            }
+            self.cancellations.push(CancellationRecord {
+                task_id: job.task_id,
+                job_id: Some(job.id),
+                worker_id: Some(self.worker.id),
+                station_id: job.target_station,
+                cancelled_tick: now,
+                was_moving,
+            });
             self.logs.push(SimLogEntry {
                 tick: now,
-                kind: "job_abort".to_owned(),
+                kind: "job_cancelled".to_owned(),
                 message: format!(
-                    "{} 终止任务 {}（原因 {:?}），人员与设备已释放",
+                    "{} 取消任务 {}（原因 {:?}），已释放人员与设备",
                     self.worker.name, job.id, condition
                 ),
             });
@@ -754,6 +898,8 @@ impl World {
             tasks: self.tasks.clone(),
             completed_count: self.completions.len() as u64,
             completions: self.completions.clone(),
+            cancelled_count: self.cancellations.len() as u64,
+            cancellations: self.cancellations.clone(),
             logs: self.logs.clone(),
         }
     }

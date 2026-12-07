@@ -14,12 +14,12 @@ pub use job::{
 };
 pub use scenario::{
     GridPos, InitialTaskDef, RoomRect, SCENARIO_SCHEMA_S1, SCENARIO_SCHEMA_S2, SCENARIO_SCHEMA_S3,
-    ScenarioDef, ScenarioError, StationDef, WorkerDef,
+    SCENARIO_SCHEMA_S4, ScenarioDef, ScenarioError, StationDef, WorkerDef,
 };
 pub use spatial::find_shortest_path;
 pub use time::{MAX_SAFE_SIM_TICK, SimTick, TickManager};
 pub use world::{
-    Command, CommandOutcome, CompletionRecord, RejectReason, SimError, SimLogEntry,
-    StationOccupancy, StationState, StationView, TaskKind, TaskRecord, TaskStatus, WorkerState,
-    WorkerView, World, WorldView,
+    CancellationRecord, Command, CommandOutcome, CompletionRecord, RejectReason, SimError,
+    SimLogEntry, StationOccupancy, StationState, StationView, TaskKind, TaskRecord, TaskStatus,
+    WorkerState, WorkerView, World, WorldView,
 };

@@ -8,6 +8,8 @@ pub const SCENARIO_SCHEMA_S1: &str = "pd-world-s1-scenario-v1";
 pub const SCENARIO_SCHEMA_S2: &str = "pd-world-s2-scenario-v1";
 /// Schema version tag for S3 scenarios.
 pub const SCENARIO_SCHEMA_S3: &str = "pd-world-s3-scenario-v1";
+/// Schema version tag for S4 scenarios.
+pub const SCENARIO_SCHEMA_S4: &str = "pd-world-s4-scenario-v1";
 
 /// Integer grid cell inside the room.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -293,15 +295,47 @@ impl ScenarioDef {
         }
     }
 
-    /// Validates all structural invariants of an S1–S3 scenario before initializing a world.
+    /// Canonical S4 cancel-and-replace scenario: worker at `(1,1)` walking to `(4,1)` for a 5-tick check.
+    #[must_use]
+    pub fn s4_default() -> Self {
+        Self {
+            schema_version: SCENARIO_SCHEMA_S4.to_owned(),
+            id: "s4_cancel_and_replace".to_owned(),
+            title: "S4：步行途中或检查中取消并接替新任务".to_owned(),
+            room: RoomRect {
+                width: 8,
+                height: 6,
+            },
+            worker: WorkerDef {
+                id: WorkerId(1),
+                name: "研究员陈澄".to_owned(),
+                pos: GridPos { x: 1, y: 1 },
+            },
+            station: StationDef {
+                id: StationId(1),
+                name: "设备检查台-01".to_owned(),
+                footprint_pos: GridPos { x: 4, y: 0 },
+                interaction_pos: GridPos { x: 4, y: 1 },
+                default_check_duration_ticks: 5,
+            },
+            obstacles: Vec::new(),
+            initial_tasks: vec![InitialTaskDef {
+                station_id: StationId(1),
+                duration_ticks: Some(5),
+            }],
+        }
+    }
+
+    /// Validates all structural invariants of an S1–S4 scenario before initializing a world.
     pub fn validate(&self) -> Result<(), ScenarioError> {
         let is_s1 = self.schema_version == SCENARIO_SCHEMA_S1;
         let is_s2 = self.schema_version == SCENARIO_SCHEMA_S2;
         let is_s3 = self.schema_version == SCENARIO_SCHEMA_S3;
-        if !is_s1 && !is_s2 && !is_s3 {
+        let is_s4 = self.schema_version == SCENARIO_SCHEMA_S4;
+        if !is_s1 && !is_s2 && !is_s3 && !is_s4 {
             return Err(ScenarioError::UnsupportedSchema {
                 found: self.schema_version.clone(),
-                expected: "pd-world-s1-scenario-v1 | pd-world-s2-scenario-v1 | pd-world-s3-scenario-v1",
+                expected: "pd-world-s1..s4-scenario-v1",
             });
         }
         if self.room.width < 3 || self.room.height < 3 {

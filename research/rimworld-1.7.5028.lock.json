@@ -64,10 +64,12 @@
     {
       "path": "Verse.AI/JobCondition.cs",
       "stages": [
-        "S1"
+        "S1",
+        "S4"
       ],
       "symbols_reviewed": [
-        "JobCondition"
+        "JobCondition",
+        "Verse.AI.JobCondition"
       ],
       "bytes": 275,
       "lines": 17,
@@ -77,7 +79,8 @@
     {
       "path": "Verse.AI/JobDriver.cs",
       "stages": [
-        "S1"
+        "S1",
+        "S4"
       ],
       "symbols_reviewed": [
         "JobDriver.Cleanup",
@@ -125,12 +128,14 @@
       "path": "Verse.AI/Pawn_JobTracker.cs",
       "stages": [
         "S1",
-        "S3"
+        "S3",
+        "S4"
       ],
       "symbols_reviewed": [
         "Pawn_JobTracker.CleanupCurrentJob",
         "Pawn_JobTracker.ClearDriver",
         "Pawn_JobTracker.EndCurrentJob",
+        "Pawn_JobTracker.EndCurrentOrQueuedJob",
         "Pawn_JobTracker.JobTrackerTick",
         "Pawn_JobTracker.JobTrackerTickInterval",
         "Pawn_JobTracker.StartJob",
@@ -203,10 +208,12 @@
     {
       "path": "Verse.AI/Toil.cs",
       "stages": [
-        "S1"
+        "S1",
+        "S4"
       ],
       "symbols_reviewed": [
         "Toil",
+        "Toil.AddFinishAction",
         "Toil.Cleanup"
       ],
       "bytes": 2952,

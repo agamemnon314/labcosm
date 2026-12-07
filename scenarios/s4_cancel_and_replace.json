@@ -1,0 +1,25 @@
+{
+  "schema_version": "pd-world-s4-scenario-v1",
+  "id": "s4_cancel_and_replace",
+  "title": "S4：步行途中或检查中取消并接替新任务",
+  "room": {
+    "width": 8,
+    "height": 6
+  },
+  "worker": {
+    "id": 1,
+    "name": "研究员陈澄",
+    "pos": { "x": 1, "y": 1 }
+  },
+  "station": {
+    "id": 1,
+    "name": "设备检查台-01",
+    "footprint_pos": { "x": 4, "y": 0 },
+    "interaction_pos": { "x": 4, "y": 1 },
+    "default_check_duration_ticks": 5
+  },
+  "obstacles": [],
+  "initial_tasks": [
+    { "station_id": 1, "duration_ticks": 5 }
+  ]
+}

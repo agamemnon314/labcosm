@@ -17,6 +17,7 @@ pub enum JobCondition {
     Succeeded,
     Incompletable,
     ErroredPather,
+    InterruptForced,
 }
 
 /// Completion trigger for a [`Toil`] (mirrors `Verse.AI.ToilCompleteMode`).
