@@ -3,7 +3,7 @@ use crate::ids::{JobId, StationId, TaskId, WorkerId};
 use crate::job::{Job, JobCondition, JobKind, TOIL_AUTONOMOUS_SETUP};
 use crate::scenario::GridPos;
 use crate::station::AutonomousProcess;
-use crate::task::TaskKind;
+use crate::task::TaskNode;
 use crate::time::SimTick;
 use crate::world::CommandOutcome;
 
@@ -47,16 +47,23 @@ pub(super) fn on_end(
 
     if let Some(task_id) = job.task_id
         && let Some(t_idx) = world.tasks.index_of(task_id)
-        && let TaskKind::AutonomousSelfCheck {
-            setup_ticks,
-            auto_ticks,
-        } = world.tasks.get(t_idx).kind
+        && let TaskNode::Atomic { spec, .. } = world.tasks.get(t_idx)
+        && spec.time.auto_ticks > 0
     {
-        let st_idx = world
-            .station_idx(job.target_station)
-            .expect("valid target station");
+        let setup_ticks = spec.time.work_ticks;
+        let auto_ticks = spec.time.auto_ticks;
+        let station_id = job.target_station.expect("AutonomousSetup has station");
+        let st_idx = world.station_idx(station_id).expect("valid target station");
         let st_name = world.stations[st_idx].name.clone();
-        world.tasks.mark_autonomous(t_idx, worker_id, job.id, now);
+        let expected_end = SimTick(now.0.saturating_add(auto_ticks));
+        world.tasks.mark_autonomous(
+            t_idx,
+            worker_id,
+            job.id,
+            Some(station_id),
+            now,
+            expected_end,
+        );
         world.stations[st_idx].autonomous_process = Some(AutonomousProcess {
             task_id,
             started_by: worker_id,
@@ -69,13 +76,13 @@ pub(super) fn on_end(
             ticks_remaining: auto_ticks,
             total_auto_ticks: auto_ticks,
             sample_id: None,
+            holding_end_gate: false,
         });
         world.logs.record(
             now,
             "auto_start",
             format!(
-                "[{task_id}] {worker_name}({worker_id}) 已完成启动并释放；{st_name} 进入独立自动运行（{auto_ticks} ticks，预计 t={} 完工）",
-                SimTick(now.0.saturating_add(auto_ticks))
+                "[{task_id}] {worker_name}({worker_id}) 已完成启动并释放；{st_name} 进入独立自动运行（{auto_ticks} ticks，预计 t={expected_end} 完工）"
             ),
         );
     }
@@ -83,11 +90,19 @@ pub(super) fn on_end(
 
 pub(super) fn cancel_in_progress(
     world: &mut World,
+    t_idx: usize,
     w_idx: usize,
     task_id: TaskId,
     job_id: JobId,
     now: SimTick,
 ) -> CommandOutcome {
+    if world.workers[w_idx].total_carried_reagents() > 0 {
+        super::safe_return::launch(world, t_idx, w_idx, now);
+        return CommandOutcome::CancelRequested {
+            task_id,
+            current_tick: now,
+        };
+    }
     world.cleanup_current_job(w_idx, JobCondition::InterruptForced, now);
     world.arbitrate_work(now);
     CommandOutcome::Cancelled {

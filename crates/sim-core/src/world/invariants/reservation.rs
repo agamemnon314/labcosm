@@ -1,7 +1,6 @@
 use super::super::World;
 use crate::ids::{StationId, TaskId, WorkerId};
 use crate::material::Inventory;
-use crate::task::TaskStatus;
 use std::collections::HashSet;
 
 impl World {
@@ -30,24 +29,27 @@ impl World {
                     w.id, job.id, self.ids.next_job_id
                 ));
             }
-            if !seen_stations.contains(&job.target_station) {
+            let Some(st_id) = job.target_station else {
+                continue;
+            };
+            if !seen_stations.contains(&st_id) {
                 return Err(format!(
-                    "worker {} job {} targets unknown station {}",
-                    w.id, job.id, job.target_station
+                    "worker {} job {} targets unknown station {st_id}",
+                    w.id, job.id
                 ));
             }
             let carrying_sample = Inventory::carried_sample_of(&self.samples, w.id).is_some();
             if job.kind.requires_station_reservation(carrying_sample) {
-                let Some(res) = self.reservations.reserved_by(job.target_station) else {
+                let Some(res) = self.reservations.reserved_by(st_id) else {
                     return Err(format!(
-                        "worker {} job {} missing reservation on station {}",
-                        w.id, job.id, job.target_station
+                        "worker {} job {} missing reservation on station {st_id}",
+                        w.id, job.id
                     ));
                 };
                 if res.claimant != w.id || res.job_id != job.id {
                     return Err(format!(
-                        "worker {} job {} reservation mismatch on station {}",
-                        w.id, job.id, job.target_station
+                        "worker {} job {} reservation mismatch on station {st_id}",
+                        w.id, job.id
                     ));
                 }
             }
@@ -91,20 +93,17 @@ impl World {
                     res.station_id, res.claimant
                 ));
             };
-            if job.id != res.job_id || job.target_station != res.station_id {
+            if job.id != res.job_id || job.target_station != Some(res.station_id) {
                 return Err(format!(
-                    "reservation on station {} ({}, {}) mismatches worker active job ({}, {})",
+                    "reservation on station {} ({}, {}) mismatches worker active job ({:?}, {})",
                     res.station_id, res.claimant, res.job_id, job.target_station, job.id
                 ));
             }
             if let Some(tid) = res.task_id {
-                let Some(t) = self.tasks.find(tid) else {
+                let Some(node) = self.tasks.find_node(tid) else {
                     return Err(format!("reservation references unknown task {tid}"));
                 };
-                if matches!(
-                    t.status,
-                    TaskStatus::Completed { .. } | TaskStatus::Cancelled { .. }
-                ) {
+                if node.is_terminal() {
                     return Err(format!("reservation references terminal task {tid}"));
                 }
             }

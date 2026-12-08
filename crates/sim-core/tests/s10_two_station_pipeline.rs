@@ -304,11 +304,13 @@ fn deadlock_regression_scenario() -> ScenarioDef {
             id: WorkerId(1),
             name: "W1".to_owned(),
             pos: GridPos { x: 4, y: 2 },
+            skills: Default::default(),
         },
         extra_workers: vec![WorkerDef {
             id: WorkerId(2),
             name: "W2".to_owned(),
             pos: GridPos { x: 6, y: 2 },
+            skills: Default::default(),
         }],
         station: StationDef {
             id: StationId(1),
@@ -332,6 +334,8 @@ fn deadlock_regression_scenario() -> ScenarioDef {
         storage_slots: vec![slot(1, 1), slot(2, 2)],
         samples: vec![sample(1), sample(2)],
         reagent: None,
+        reagents: Vec::new(),
+        task_graph: None,
         initial_tasks: vec![
             // T1: SMP1 on S1 -> followup S2 (W1 leaves S1 at t~5 while S1 runs)
             InitialTaskDef {

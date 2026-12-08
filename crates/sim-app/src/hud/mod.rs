@@ -3,6 +3,7 @@ mod gizmo_bar;
 mod inspect_pane;
 mod itab;
 mod presets;
+mod task_graph_ui;
 mod time_controls;
 mod top_bar;
 mod widgets;
@@ -213,7 +214,10 @@ fn render_itab_strip(ui: &mut egui::Ui, view: &WorldView, open_tab: &mut Option<
             .filter(|t| {
                 !matches!(
                     t.status,
-                    TaskStatus::Completed { .. } | TaskStatus::Cancelled { .. }
+                    TaskStatus::Completed { .. }
+                        | TaskStatus::Cancelled { .. }
+                        | TaskStatus::Expired { .. }
+                        | TaskStatus::Skipped
                 )
             })
             .count();

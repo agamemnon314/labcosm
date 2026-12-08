@@ -6,7 +6,7 @@ use crate::job::{
 };
 use crate::material::Inventory;
 use crate::record::{CancellationRecord, CompletionRecord};
-use crate::task::{CancelStage, TaskKind};
+use crate::task::{CancelStage, TaskNode};
 use crate::time::SimTick;
 use crate::world::CommandOutcome;
 
@@ -43,7 +43,7 @@ pub(super) fn launch(
             debug_name: TOIL_GOTO_INTERACTION.to_owned(),
             complete_mode: ToilCompleteMode::PatherArrival,
             default_duration: 0,
-            target_station: station_id,
+            target_station: Some(station_id),
             target_pos: Some(st_inter),
             action: ToilAction::None,
         },
@@ -51,7 +51,7 @@ pub(super) fn launch(
             debug_name: TOIL_UNLOAD_SAMPLE.to_owned(),
             complete_mode: ToilCompleteMode::Delay,
             default_duration: unload_ticks,
-            target_station: station_id,
+            target_station: Some(station_id),
             target_pos: Some(st_inter),
             action: ToilAction::UnloadSampleFromOutput {
                 sample_id,
@@ -62,7 +62,7 @@ pub(super) fn launch(
             debug_name: TOIL_GOTO_HOME_SLOT.to_owned(),
             complete_mode: ToilCompleteMode::PatherArrival,
             default_duration: 0,
-            target_station: station_id,
+            target_station: Some(station_id),
             target_pos: Some(home_pos),
             action: ToilAction::None,
         },
@@ -70,7 +70,7 @@ pub(super) fn launch(
             debug_name: TOIL_PLACE_SAMPLE.to_owned(),
             complete_mode: ToilCompleteMode::Instant,
             default_duration: 0,
-            target_station: station_id,
+            target_station: Some(station_id),
             target_pos: Some(home_pos),
             action: ToilAction::PlaceSampleHome {
                 sample_id,
@@ -83,13 +83,14 @@ pub(super) fn launch(
         id: job_id,
         kind: JobKind::SampleUnloadReturn,
         task_id: Some(task_id),
-        target_station: station_id,
+        target_station: Some(station_id),
         walk_ticks: 0,
         duration_ticks: unload_ticks,
         start_tick: now,
         sample_id: Some(sample_id),
         reagent_reserved: 0,
         reagent_cost: 0,
+        reserved_reagents: Vec::new(),
     };
     let driver = JobDriver::start(&job, toils);
     world.workers[w_idx].cur_job = Some(job);
@@ -104,6 +105,7 @@ pub(super) fn launch(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn on_end(
     world: &mut World,
     worker_id: WorkerId,
@@ -111,6 +113,7 @@ pub(super) fn on_end(
     job: Job,
     condition: JobCondition,
     was_moving: bool,
+    end_penalty_milli: i64,
     now: SimTick,
 ) {
     if condition != JobCondition::Succeeded {
@@ -121,10 +124,15 @@ pub(super) fn on_end(
     if let Some(task_id) = job.task_id
         && let Some(t_idx) = world.tasks.index_of(task_id)
     {
-        let cancel_req = world.tasks.get(t_idx).cancel_requested;
+        let cancel_req = match world.tasks.get(t_idx) {
+            TaskNode::Atomic {
+                cancel_requested, ..
+            } => *cancel_requested,
+            TaskNode::Composite { .. } => false,
+        };
         if let Some(smp_id) = job.sample_id {
             let completed = if !cancel_req {
-                Some(job.target_station)
+                job.target_station
             } else {
                 None
             };
@@ -146,16 +154,16 @@ pub(super) fn on_end(
                 format!("[{task_id}] {worker_name}({worker_id}) 已完成样品归位收尾并取消任务"),
             );
         } else {
-            let (auto_ticks, setup_ticks) = match world.tasks.get(t_idx).kind {
-                TaskKind::SampleProcess {
-                    load_ticks,
-                    auto_ticks,
-                    ..
-                } => (auto_ticks, load_ticks),
-                _ => (0, job.duration_ticks),
+            let (setup_ticks, auto_ticks, started) = match world.tasks.get(t_idx) {
+                TaskNode::Atomic {
+                    spec, created_tick, ..
+                } => (spec.time.work_ticks, spec.time.auto_ticks, *created_tick),
+                TaskNode::Composite { .. } => (job.duration_ticks, 0, job.start_tick),
             };
-            let started = world.tasks.get(t_idx).created_tick;
-            world.tasks.mark_completed(t_idx, worker_id, job.id, now);
+            world.commit_task_produces(Some(task_id), now);
+            world
+                .tasks
+                .mark_completed(t_idx, worker_id, job.id, end_penalty_milli, now);
             world.completions.push(CompletionRecord {
                 job_id: job.id,
                 task_id: Some(task_id),

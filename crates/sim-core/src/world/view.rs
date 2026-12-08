@@ -1,12 +1,13 @@
-use crate::ids::{JobId, SampleId, StationId, WorkerId};
-use crate::material::{ReagentLedgerView, SampleView, StorageSlotView};
+use crate::ids::{JobId, ReagentId, SampleId, SkillMask, StationId, WorkerId};
+use crate::material::{ReagentLedgerView, SampleView, StorageSlotView, TypedReagentLedgerView};
 use crate::record::{CancellationRecord, CompletionRecord, SimLogEntry};
 use crate::reservation::{StationReservation, WaitRequest};
 use crate::scenario::{GridPos, RoomRect};
 use crate::station::{AutonomousProcess, StationOccupancy};
-use crate::task::{TaskBlockInfo, TaskRecord};
+use crate::task::{TaskBlockInfo, TaskCostBreakdown, TaskGraphView, TaskRecord};
 use crate::time::SimTick;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// Read-only UI/headless projection of [`crate::World`] state (`view()` has zero side effects).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -14,6 +15,7 @@ pub struct WorkerView {
     pub id: WorkerId,
     pub name: String,
     pub pos: GridPos,
+    pub skills: SkillMask,
     pub busy: bool,
     pub moving: bool,
     pub cur_toil_kind: Option<String>,
@@ -24,6 +26,7 @@ pub struct WorkerView {
     pub total_duration: u64,
     pub carried_sample: Option<SampleId>,
     pub carried_reagent: u32,
+    pub carried_reagents: BTreeMap<ReagentId, u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,7 +59,10 @@ pub struct WorldView {
     pub storage_slots: Vec<StorageSlotView>,
     pub samples: Vec<SampleView>,
     pub reagent: Option<ReagentLedgerView>,
+    pub reagent_catalog: Vec<TypedReagentLedgerView>,
     pub tasks: Vec<TaskRecord>,
+    pub task_graph: TaskGraphView,
+    pub cost_summary: TaskCostBreakdown,
     pub task_blocks: Vec<TaskBlockInfo>,
     pub wait_queue: Vec<WaitRequest>,
     pub reservations: Vec<StationReservation>,
@@ -80,7 +86,11 @@ impl World {
             match (&w.cur_job, &w.cur_driver) {
                 (Some(job), Some(driver)) if !driver.ended => {
                     let toil_opt = driver.cur_toil();
-                    let toil_name = toil_opt.map(|t| t.debug_name.clone());
+                    let toil_name = if driver.holding_end_gate {
+                        Some("hold_end_gate".to_owned())
+                    } else {
+                        toil_opt.map(|t| t.debug_name.clone())
+                    };
                     let is_delay =
                         toil_opt.is_some_and(|t| t.complete_mode == ToilCompleteMode::Delay);
                     if is_delay {
@@ -107,6 +117,7 @@ impl World {
             id: w.id,
             name: w.name.clone(),
             pos: w.pos,
+            skills: w.skills,
             busy: active_job_id.is_some(),
             moving: w.pather.moving,
             cur_toil_kind,
@@ -116,7 +127,8 @@ impl World {
             ticks_remaining,
             total_duration,
             carried_sample: Inventory::carried_sample_of(&self.samples, w.id),
-            carried_reagent: w.carried_reagent,
+            carried_reagent: w.carried_reagent_amount(ReagentId(1)),
+            carried_reagents: w.carried_reagents.clone(),
         }
     }
 
@@ -194,18 +206,10 @@ impl World {
             })
             .collect();
 
-        let reagent = self.reagent.as_ref().map(|r| ReagentLedgerView {
-            name: r.name.clone(),
-            stock_pos: r.stock_pos,
-            interaction_pos: r.interaction_pos,
-            total_received: r.total_received,
-            in_stock: r.in_stock,
-            reserved_in_stock: r.reserved_in_stock,
-            reservable: r.reservable(),
-            carried_unconsumed: r.carried_unconsumed,
-            total_consumed: r.total_consumed,
-        });
+        let (reagent, reagent_catalog) = self.project_reagents();
 
+        let task_graph = self.tasks.project_graph_view();
+        let cost_summary = task_graph.cost_breakdown.clone();
         let task_blocks = self.compute_task_blocks();
 
         WorldView {
@@ -222,7 +226,10 @@ impl World {
             storage_slots,
             samples,
             reagent,
-            tasks: self.tasks.to_vec(),
+            reagent_catalog,
+            tasks: self.tasks.project_legacy_records(),
+            task_graph,
+            cost_summary,
             task_blocks,
             wait_queue: self.wait_queue.to_vec(),
             reservations: self.reservations.all().to_vec(),
@@ -234,7 +241,39 @@ impl World {
         }
     }
 
-    /// Deterministic auxiliary FNV-1a 64-bit hex digest of the canonical `WorldView` JSON.
+    fn project_reagents(&self) -> (Option<ReagentLedgerView>, Vec<TypedReagentLedgerView>) {
+        let reagent = self.reagents.get(&ReagentId(1)).map(|r| ReagentLedgerView {
+            name: r.name.clone(),
+            stock_pos: r.stock_pos,
+            interaction_pos: r.interaction_pos,
+            total_received: r.total_received,
+            in_stock: r.in_stock,
+            reserved_in_stock: r.reserved_in_stock,
+            reservable: r.reservable(),
+            carried_unconsumed: r.carried_unconsumed,
+            total_consumed: r.total_consumed,
+        });
+        let reagent_catalog = self
+            .reagents
+            .values()
+            .map(|r| TypedReagentLedgerView {
+                id: r.id,
+                name: r.name.clone(),
+                stock_pos: r.stock_pos,
+                interaction_pos: r.interaction_pos,
+                total_received: r.total_received,
+                total_produced: r.total_produced,
+                in_stock: r.in_stock,
+                reserved_in_stock: r.reserved_in_stock,
+                reservable: r.reservable(),
+                carried_unconsumed: r.carried_unconsumed,
+                total_consumed: r.total_consumed,
+                unit_cost_milli: r.unit_cost_milli,
+            })
+            .collect();
+        (reagent, reagent_catalog)
+    }
+
     #[must_use]
     pub fn state_digest(&self) -> String {
         let bytes = serde_json::to_vec(&self.view()).unwrap_or_default();

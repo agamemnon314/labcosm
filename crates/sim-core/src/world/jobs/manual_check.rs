@@ -28,6 +28,7 @@ pub(super) fn launch(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn on_end(
     world: &mut World,
     worker_id: WorkerId,
@@ -35,6 +36,7 @@ pub(super) fn on_end(
     job: Job,
     condition: JobCondition,
     was_moving: bool,
+    end_penalty_milli: i64,
     now: SimTick,
 ) {
     if condition != JobCondition::Succeeded {
@@ -45,18 +47,20 @@ pub(super) fn on_end(
     if let Some(task_id) = job.task_id
         && let Some(t_idx) = world.tasks.index_of(task_id)
     {
-        world.tasks.mark_completed(t_idx, worker_id, job.id, now);
+        world.commit_task_produces(Some(task_id), now);
+        world
+            .tasks
+            .mark_completed(t_idx, worker_id, job.id, end_penalty_milli, now);
     }
-    let st_name = world.stations[world
-        .station_idx(job.target_station)
-        .expect("valid station")]
-    .name
-    .clone();
+    let station_id = job.target_station.expect("ManualCheck requires station");
+    let st_name = world.stations[world.station_idx(station_id).expect("valid station")]
+        .name
+        .clone();
     world.completions.push(CompletionRecord {
         job_id: job.id,
         task_id: job.task_id,
         worker_id,
-        station_id: job.target_station,
+        station_id: Some(station_id),
         start_tick: job.start_tick,
         completed_tick: now,
         walk_ticks: job.walk_ticks,
@@ -75,11 +79,19 @@ pub(super) fn on_end(
 
 pub(super) fn cancel_in_progress(
     world: &mut World,
+    t_idx: usize,
     w_idx: usize,
     task_id: TaskId,
     job_id: JobId,
     now: SimTick,
 ) -> CommandOutcome {
+    if world.workers[w_idx].total_carried_reagents() > 0 {
+        super::safe_return::launch(world, t_idx, w_idx, now);
+        return CommandOutcome::CancelRequested {
+            task_id,
+            current_tick: now,
+        };
+    }
     world.cleanup_current_job(w_idx, JobCondition::InterruptForced, now);
     world.arbitrate_work(now);
     CommandOutcome::Cancelled {

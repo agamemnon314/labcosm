@@ -14,6 +14,8 @@ pub struct JobDriver {
     pub start_tick: SimTick,
     /// Tick at which the current toil became active; prevents same-tick arrival + delay overlap.
     pub toil_started_tick: SimTick,
+    #[serde(default)]
+    pub holding_end_gate: bool,
     pub ended: bool,
 }
 
@@ -31,6 +33,7 @@ impl JobDriver {
             ticks_spent_this_toil: 0,
             start_tick: job.start_tick,
             toil_started_tick: job.start_tick,
+            holding_end_gate: false,
             ended: false,
         }
     }
@@ -80,7 +83,7 @@ impl JobDriver {
         &mut self,
         now: SimTick,
     ) -> Option<(Option<ToilAction>, Option<JobCondition>)> {
-        if self.ended {
+        if self.ended || self.holding_end_gate {
             return None;
         }
         let Some(idx) = self.cur_toil_index else {

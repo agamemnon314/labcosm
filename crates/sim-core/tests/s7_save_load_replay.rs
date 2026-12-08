@@ -1,5 +1,5 @@
 use sim_core::{
-    Command, RecordedCommand, SNAPSHOT_SCHEMA_V2, ScenarioDef, SimTick, SnapshotError, TaskStatus,
+    Command, RecordedCommand, SNAPSHOT_SCHEMA_V3, ScenarioDef, SimTick, SnapshotError, TaskStatus,
     WorkerId, World, WorldSnapshot,
 };
 
@@ -101,7 +101,7 @@ fn s7_04_corrupt_or_wrong_schema_snapshot_rejected_without_mutating_running_worl
     assert!(matches!(
         err_schema,
         SnapshotError::UnsupportedSchema {
-            expected: SNAPSHOT_SCHEMA_V2,
+            expected: SNAPSHOT_SCHEMA_V3,
             ..
         }
     ));
@@ -249,11 +249,11 @@ fn s7_06_tampered_valid_json_snapshots_violating_physical_invariants_are_rejecte
     // 7. Reagent conservation broken (total_received tampered) & reserved_in_stock > in_stock
     {
         let mut v: serde_json::Value = serde_json::from_str(&live_snapshot_json).unwrap();
-        v["world"]["reagent"]["total_received"] = serde_json::json!(99);
+        v["world"]["reagents"]["1"]["total_received"] = serde_json::json!(99);
         assert_rejected(v, "reagent conservation mismatch");
 
         let mut v2: serde_json::Value = serde_json::from_str(&live_snapshot_json).unwrap();
-        v2["world"]["reagent"]["reserved_in_stock"] = serde_json::json!(99);
+        v2["world"]["reagents"]["1"]["reserved_in_stock"] = serde_json::json!(99);
         assert_rejected(v2, "reagent reserved_in_stock > in_stock");
     }
 }

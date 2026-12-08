@@ -1,5 +1,5 @@
 use super::World;
-use crate::ids::{TaskId, WorkerId};
+use crate::ids::{StationId, TaskId, WorkerId};
 use crate::job::{
     Job, JobCondition, JobDriver, JobKind, TOIL_GOTO_HOME_SLOT, TOIL_GOTO_REAGENT,
     TOIL_PLACE_SAMPLE, TOIL_RETURN_REAGENT, Toil, ToilAction, ToilCompleteMode,
@@ -13,7 +13,7 @@ use crate::world::{CommandOutcome, RejectReason};
 fn build_safe_return_toils(
     world: &World,
     w_idx: usize,
-    station_id: crate::ids::StationId,
+    target_station: Option<StationId>,
     carried_sample: Option<crate::ids::SampleId>,
 ) -> Vec<Toil> {
     let mut toils = Vec::new();
@@ -27,7 +27,7 @@ fn build_safe_return_toils(
             debug_name: TOIL_GOTO_HOME_SLOT.to_owned(),
             complete_mode: ToilCompleteMode::PatherArrival,
             default_duration: 0,
-            target_station: station_id,
+            target_station,
             target_pos: Some(home_pos),
             action: ToilAction::None,
         });
@@ -35,7 +35,7 @@ fn build_safe_return_toils(
             debug_name: TOIL_PLACE_SAMPLE.to_owned(),
             complete_mode: ToilCompleteMode::Instant,
             default_duration: 0,
-            target_station: station_id,
+            target_station,
             target_pos: Some(home_pos),
             action: ToilAction::PlaceSampleHome {
                 sample_id: smp_id,
@@ -43,36 +43,36 @@ fn build_safe_return_toils(
             },
         });
     }
-    let carried_reag = world.workers[w_idx].carried_reagent;
-    if carried_reag > 0
-        && let Some(reag) = &world.reagent
-    {
-        let r_pos = reag.interaction_pos;
-        toils.push(Toil {
-            debug_name: TOIL_GOTO_REAGENT.to_owned(),
-            complete_mode: ToilCompleteMode::PatherArrival,
-            default_duration: 0,
-            target_station: station_id,
-            target_pos: Some(r_pos),
-            action: ToilAction::None,
-        });
-        toils.push(Toil {
-            debug_name: TOIL_RETURN_REAGENT.to_owned(),
-            complete_mode: ToilCompleteMode::Instant,
-            default_duration: 0,
-            target_station: station_id,
-            target_pos: Some(r_pos),
-            action: ToilAction::ReturnReagent {
-                amount: carried_reag,
-            },
-        });
+    for (&reagent_id, &amount) in &world.workers[w_idx].carried_reagents {
+        if amount == 0 {
+            continue;
+        }
+        if let Some(reag) = world.reagents.get(&reagent_id) {
+            let r_pos = reag.interaction_pos;
+            toils.push(Toil {
+                debug_name: TOIL_GOTO_REAGENT.to_owned(),
+                complete_mode: ToilCompleteMode::PatherArrival,
+                default_duration: 0,
+                target_station,
+                target_pos: Some(r_pos),
+                action: ToilAction::None,
+            });
+            toils.push(Toil {
+                debug_name: TOIL_RETURN_REAGENT.to_owned(),
+                complete_mode: ToilCompleteMode::Instant,
+                default_duration: 0,
+                target_station,
+                target_pos: Some(r_pos),
+                action: ToilAction::ReturnReagent { reagent_id, amount },
+            });
+        }
     }
     toils
 }
 
 pub(super) fn launch(world: &mut World, t_idx: usize, w_idx: usize, now: SimTick) {
-    let task_id = world.tasks.get(t_idx).id;
-    let station_id = world.tasks.get(t_idx).station_id;
+    let task_id = world.tasks.get(t_idx).id();
+    let station_id = world.tasks.get(t_idx).effective_station();
     let worker_id = world.workers[w_idx].id;
 
     if let Some(old_job) = world.workers[w_idx].cur_job.take() {
@@ -81,14 +81,8 @@ pub(super) fn launch(world: &mut World, t_idx: usize, w_idx: usize, now: SimTick
             driver.ended = true;
         }
         world.workers[w_idx].cur_driver = None;
-        // Release station reservation immediately since sample wasn't loaded yet!
         world.reservations.release_claimed_by(worker_id, old_job.id);
-        if old_job.reagent_reserved > 0
-            && let Some(reag) = world.reagent.as_mut()
-        {
-            reag.try_release_reservation(old_job.reagent_reserved)
-                .expect("valid reagent reservation on safe return");
-        }
+        world.release_job_reagent_reservations(&old_job);
     }
 
     world
@@ -114,6 +108,7 @@ pub(super) fn launch(world: &mut World, t_idx: usize, w_idx: usize, now: SimTick
         sample_id: carried_sample,
         reagent_reserved: 0,
         reagent_cost: 0,
+        reserved_reagents: Vec::new(),
     };
     let driver = JobDriver::start(&job, toils);
     world.workers[w_idx].cur_job = Some(job);

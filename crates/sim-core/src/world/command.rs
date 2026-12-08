@@ -1,7 +1,8 @@
-use crate::ids::{JobId, RequestId, SampleId, StationId, TaskId, WorkerId};
+use crate::ids::{JobId, ReagentId, RequestId, SampleId, StationId, TaskId, WorkerId};
 use crate::material::FollowupStep;
 use crate::scenario::GridPos;
 use crate::station::StationOccupancy;
+use crate::task::TaskGraphDef;
 use crate::time::SimTick;
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -46,6 +47,13 @@ pub enum Command {
     },
     RestockReagent {
         amount: u32,
+    },
+    RestockTypedReagent {
+        reagent_id: ReagentId,
+        amount: u32,
+    },
+    EnqueueTaskGraph {
+        graph: TaskGraphDef,
     },
     RequestTask {
         worker_id: WorkerId,
@@ -136,6 +144,15 @@ pub enum RejectReason {
     JobNotActive {
         job_id: JobId,
     },
+    UnknownReagent {
+        reagent_id: ReagentId,
+    },
+    InvalidTaskGraph {
+        reason: String,
+    },
+    StationReservationRequired {
+        task_id: TaskId,
+    },
 }
 
 impl fmt::Display for RejectReason {
@@ -210,6 +227,15 @@ impl fmt::Display for RejectReason {
             Self::JobNotActive { job_id } => {
                 write!(f, "作业 {job_id} 当前未在执行中，不能取消")
             }
+            Self::UnknownReagent { reagent_id } => {
+                write!(f, "不存在试剂品类 {reagent_id}")
+            }
+            Self::InvalidTaskGraph { reason } => {
+                write!(f, "任务图校验失败：{reason}")
+            }
+            Self::StationReservationRequired { task_id } => {
+                write!(f, "任务 {task_id} 未绑定工位，无需工位预约申请")
+            }
         }
     }
 }
@@ -247,6 +273,10 @@ pub enum CommandOutcome {
         amount: u32,
         in_stock: u32,
         reservable: u32,
+    },
+    TaskGraphEnqueued {
+        task_ids: Vec<TaskId>,
+        started_jobs: Vec<(TaskId, JobId)>,
     },
     Rejected {
         reason: RejectReason,
@@ -334,6 +364,10 @@ impl World {
                 followup,
             ),
             Command::RestockReagent { amount } => self.restock_reagent(amount),
+            Command::RestockTypedReagent { reagent_id, amount } => {
+                self.restock_typed_reagent(reagent_id, amount)
+            }
+            Command::EnqueueTaskGraph { graph } => self.enqueue_task_graph(graph),
             Command::RequestTask { worker_id, task_id } => self.request_task(worker_id, task_id),
             Command::CancelWaitRequest { request_id } => self.cancel_wait_request(request_id),
             Command::CancelTask { task_id } => self.cancel_task(task_id),

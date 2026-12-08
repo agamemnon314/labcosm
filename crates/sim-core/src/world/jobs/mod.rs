@@ -1,11 +1,13 @@
 mod autonomous_setup;
 mod manual_check;
+mod reagents;
 mod safe_return;
 mod sample_load;
 mod sample_unload;
+pub(in crate::world) mod unbound_work;
 
 use super::{CommandOutcome, World};
-use crate::ids::{JobId, SampleId, StationId, TaskId, WorkerId};
+use crate::ids::{JobId, ReagentId, SampleId, StationId, TaskId, WorkerId};
 use crate::job::{
     Job, JobCondition, JobDriver, JobKind, TOIL_GOTO_INTERACTION, Toil, ToilAction,
     ToilCompleteMode,
@@ -98,32 +100,57 @@ impl World {
         steps: Vec<GridPos>,
         now: SimTick,
     ) -> (JobId, SimTick) {
+        let (consumes, _) = self.task_consumes_and_produces(task_id);
         let st_idx = self.station_idx(station_id).expect("valid station");
         let st_name = self.stations[st_idx].name.clone();
         let st_inter = self.stations[st_idx].interaction_pos;
+        if !consumes.is_empty() {
+            return self.launch_station_reagent_delay_job(
+                w_idx,
+                station_id,
+                &st_name,
+                st_inter,
+                task_id,
+                kind,
+                work_toil_name,
+                work_ticks,
+                extra_auto,
+                &consumes,
+                now,
+            );
+        }
+
         let worker_id = self.workers[w_idx].id;
         let worker_name = self.workers[w_idx].name.clone();
-        let walk_ticks = steps.len() as u64;
         let job_id = self.ids.alloc_job_id();
+        let reserved = self
+            .reservations
+            .reserve(station_id, worker_id, job_id, task_id, now);
+        debug_assert!(
+            reserved,
+            "launch_station_delay_job called while station reserved"
+        );
 
+        let walk_ticks = steps.len() as u64;
         let job = Job {
             id: job_id,
             kind,
             task_id,
-            target_station: station_id,
+            target_station: Some(station_id),
             walk_ticks,
             duration_ticks: work_ticks,
             start_tick: now,
             sample_id: None,
             reagent_reserved: 0,
             reagent_cost: 0,
+            reserved_reagents: Vec::new(),
         };
         let toils = vec![
             Toil {
                 debug_name: TOIL_GOTO_INTERACTION.to_owned(),
                 complete_mode: ToilCompleteMode::PatherArrival,
                 default_duration: walk_ticks,
-                target_station: station_id,
+                target_station: Some(station_id),
                 target_pos: Some(st_inter),
                 action: ToilAction::None,
             },
@@ -131,7 +158,7 @@ impl World {
                 debug_name: work_toil_name.to_owned(),
                 complete_mode: ToilCompleteMode::Delay,
                 default_duration: work_ticks,
-                target_station: station_id,
+                target_station: Some(station_id),
                 target_pos: Some(st_inter),
                 action: ToilAction::None,
             },
@@ -143,15 +170,6 @@ impl World {
         } else {
             self.workers[w_idx].pather.start_path(st_inter, steps);
         }
-
-        let reserved = self
-            .reservations
-            .reserve(station_id, worker_id, job_id, task_id, now);
-        debug_assert!(
-            reserved,
-            "launch_station_delay_job called while station reserved"
-        );
-
         self.workers[w_idx].cur_job = Some(job);
         self.workers[w_idx].cur_driver = Some(driver);
 
@@ -184,12 +202,20 @@ impl World {
         (job_id, expected_end_tick)
     }
 
-    /// Two-layer cleanup (`Verse.AI.Pawn_JobTracker.CleanupCurrentJob` + per-job `JobDriver.Cleanup`):
-    /// generic teardown first (no job-kind branching), then exhaustive `JobKind` handler.
     pub(in crate::world) fn cleanup_current_job(
         &mut self,
         w_idx: usize,
         condition: JobCondition,
+        now: SimTick,
+    ) {
+        self.cleanup_current_job_with_penalty(w_idx, condition, 0, now);
+    }
+
+    pub(in crate::world) fn cleanup_current_job_with_penalty(
+        &mut self,
+        w_idx: usize,
+        condition: JobCondition,
+        end_penalty_milli: i64,
         now: SimTick,
     ) {
         let was_moving = self.workers[w_idx].pather.moving;
@@ -202,6 +228,7 @@ impl World {
         };
         if let Some(driver) = self.workers[w_idx].cur_driver.as_mut() {
             driver.ended = true;
+            driver.holding_end_gate = false;
         }
         self.workers[w_idx].cur_driver = None;
         self.reservations.release_claimed_by(worker_id, job.id);
@@ -215,6 +242,19 @@ impl World {
                     job,
                     condition,
                     was_moving,
+                    end_penalty_milli,
+                    now,
+                );
+            }
+            JobKind::UnboundWork => {
+                unbound_work::on_end(
+                    self,
+                    worker_id,
+                    &worker_name,
+                    job,
+                    condition,
+                    was_moving,
+                    end_penalty_milli,
                     now,
                 );
             }
@@ -248,6 +288,7 @@ impl World {
                     job,
                     condition,
                     was_moving,
+                    end_penalty_milli,
                     now,
                 );
             }
@@ -265,6 +306,24 @@ impl World {
         }
     }
 
+    pub(super) fn release_job_reagent_reservations(&mut self, job: &Job) {
+        if !job.reserved_reagents.is_empty() {
+            for item in &job.reserved_reagents {
+                if item.amount > 0
+                    && let Some(reag) = self.reagents.get_mut(&item.reagent_id)
+                {
+                    reag.try_release_reservation(item.amount)
+                        .expect("valid typed reagent reservation on release");
+                }
+            }
+        } else if job.reagent_reserved > 0
+            && let Some(reag) = self.reagents.get_mut(&ReagentId(1))
+        {
+            reag.try_release_reservation(job.reagent_reserved)
+                .expect("valid legacy reagent reservation on release");
+        }
+    }
+
     pub(super) fn abort_job_before_pickup(
         &mut self,
         worker_id: WorkerId,
@@ -274,12 +333,7 @@ impl World {
         was_moving: bool,
         now: SimTick,
     ) {
-        if job.reagent_reserved > 0
-            && let Some(reag) = self.reagent.as_mut()
-        {
-            reag.try_release_reservation(job.reagent_reserved)
-                .expect("valid reagent reservation on job abort");
-        }
+        self.release_job_reagent_reservations(job);
         if let Some(smp_id) = job.sample_id {
             Inventory::clear_owner_matching_task(&mut self.samples, smp_id, job.task_id);
         }
@@ -322,10 +376,13 @@ impl World {
         };
         match kind {
             JobKind::ManualCheck => {
-                manual_check::cancel_in_progress(self, w_idx, task_id, job_id, now)
+                manual_check::cancel_in_progress(self, t_idx, w_idx, task_id, job_id, now)
+            }
+            JobKind::UnboundWork => {
+                unbound_work::cancel_in_progress(self, t_idx, w_idx, task_id, job_id, now)
             }
             JobKind::AutonomousSetup => {
-                autonomous_setup::cancel_in_progress(self, w_idx, task_id, job_id, now)
+                autonomous_setup::cancel_in_progress(self, t_idx, w_idx, task_id, job_id, now)
             }
             JobKind::SampleLoad => {
                 sample_load::cancel_in_progress(self, t_idx, w_idx, worker_id, task_id, job_id, now)

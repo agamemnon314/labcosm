@@ -2,9 +2,9 @@ mod inventory;
 mod ledger;
 
 pub(crate) use inventory::Inventory;
-pub use ledger::{ReagentLedger, ReagentSupplyDef};
+pub use ledger::{ReagentLedger, ReagentSupplyDef, TypedReagentSupplyDef};
 
-use crate::ids::{SampleId, StationId, StorageSlotId, TaskId, WorkerId};
+use crate::ids::{ReagentId, SampleId, StationId, StorageSlotId, TaskId, WorkerId};
 use crate::scenario::GridPos;
 use serde::{Deserialize, Serialize};
 
@@ -101,4 +101,21 @@ pub struct ReagentLedgerView {
     pub reservable: u32,
     pub carried_unconsumed: u32,
     pub total_consumed: u32,
+}
+
+/// Read-only typed reagent catalog entry in [`crate::WorldView`] (`S11.1+`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TypedReagentLedgerView {
+    pub id: ReagentId,
+    pub name: String,
+    pub stock_pos: GridPos,
+    pub interaction_pos: GridPos,
+    pub total_received: u32,
+    pub total_produced: u32,
+    pub in_stock: u32,
+    pub reserved_in_stock: u32,
+    pub reservable: u32,
+    pub carried_unconsumed: u32,
+    pub total_consumed: u32,
+    pub unit_cost_milli: i64,
 }

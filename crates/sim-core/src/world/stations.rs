@@ -3,7 +3,11 @@ use crate::ids::{SampleId, StationId};
 use crate::material::Inventory;
 use crate::record::CompletionRecord;
 use crate::station::AutonomousProcess;
-use crate::task::{CancelStage, TaskKind, TaskRecord, TaskStatus};
+use crate::task::precedence::{GateOutcome, eval_end_gates};
+use crate::task::{
+    CancelStage, PrecedenceEdge, PrecedenceKind, SampleFlowSpec, TaskKind, TaskNode, WindowPolicy,
+    lower_legacy_runtime_task,
+};
 use crate::time::SimTick;
 
 impl World {
@@ -21,7 +25,7 @@ impl World {
             let Some(proc) = self.stations[st_idx].autonomous_process.as_mut() else {
                 continue;
             };
-            if now <= proc.auto_start_tick {
+            if proc.holding_end_gate || now <= proc.auto_start_tick {
                 continue;
             }
             proc.ticks_remaining = proc.ticks_remaining.saturating_sub(1);
@@ -30,18 +34,55 @@ impl World {
                 continue;
             }
 
-            let done = self.stations[st_idx]
-                .autonomous_process
-                .take()
-                .expect("autonomous_process checked Some");
-            let st_name = self.stations[st_idx].name.clone();
-
-            if let Some(sample_id) = done.sample_id {
-                self.finish_autonomous_sample_run(station_id, &st_name, sample_id, done, now);
-            } else {
-                self.finish_autonomous_self_check(station_id, &st_name, done, now);
+            let task_id = proc.task_id;
+            let sample_id = proc.sample_id;
+            if let Some(smp_id) = sample_id {
+                let done = self.stations[st_idx]
+                    .autonomous_process
+                    .take()
+                    .expect("autonomous_process checked Some");
+                let st_name = self.stations[st_idx].name.clone();
+                self.finish_autonomous_sample_run(station_id, &st_name, smp_id, done, now);
+                freed = true;
+                continue;
             }
-            freed = true;
+
+            match eval_end_gates(&self.tasks, task_id, now) {
+                GateOutcome::Open { soft_penalty_milli } => {
+                    let done = self.stations[st_idx]
+                        .autonomous_process
+                        .take()
+                        .expect("autonomous_process checked Some");
+                    let st_name = self.stations[st_idx].name.clone();
+                    self.finish_autonomous_self_check(
+                        station_id,
+                        &st_name,
+                        done,
+                        soft_penalty_milli,
+                        now,
+                    );
+                    freed = true;
+                }
+                GateOutcome::Wait(_) => {
+                    proc.holding_end_gate = true;
+                    if let Some(ti) = self.tasks.index_of(task_id) {
+                        self.tasks
+                            .mark_holding_end_gate(ti, Some(station_id), None, None, now);
+                    }
+                    self.logs.record(
+                        now,
+                        "holding_end_gate",
+                        format!("[{task_id}] {station_id} 运行达终点，等待 EE/SE 终点门控"),
+                    );
+                }
+                GateOutcome::HardExpired { predecessor, kind } => {
+                    let _ = self.stations[st_idx].autonomous_process.take();
+                    if let Some(ti) = self.tasks.index_of(task_id) {
+                        self.tasks.mark_expired(ti, predecessor, kind, now);
+                    }
+                    freed = true;
+                }
+            }
         }
         freed
     }
@@ -57,35 +98,45 @@ impl World {
         Inventory::move_to_station_output(&mut self.samples, sample_id, station_id);
 
         let t_idx = self.tasks.index_of(done.task_id);
-        let followup_opt = t_idx.and_then(|ti| match &self.tasks.get(ti).kind {
-            TaskKind::SampleProcess { followup, .. } => followup.clone(),
-            _ => None,
-        });
-        let cancel_req = t_idx.is_some_and(|ti| self.tasks.get(ti).cancel_requested);
+        let (followup_opt, cancel_req) =
+            t_idx.map_or((None, false), |ti| match self.tasks.get(ti) {
+                TaskNode::Atomic {
+                    spec,
+                    cancel_requested,
+                    ..
+                } => (
+                    match &spec.material.sample_flow {
+                        SampleFlowSpec::Single { followup, .. } => followup.clone(),
+                        SampleFlowSpec::None => None,
+                    },
+                    *cancel_requested,
+                ),
+                TaskNode::Composite { .. } => (None, false),
+            });
 
         if !cancel_req && let Some(next_step) = followup_opt {
+            self.commit_task_produces(Some(done.task_id), now);
             if let Some(ti) = t_idx {
                 self.tasks
-                    .mark_completed(ti, done.started_by, done.setup_job_id, now);
+                    .mark_completed(ti, done.started_by, done.setup_job_id, 0, now);
             }
             Inventory::clear_owner(&mut self.samples, sample_id, Some(station_id));
             self.completions.push(CompletionRecord {
                 job_id: done.setup_job_id,
                 task_id: Some(done.task_id),
                 worker_id: done.started_by,
-                station_id,
+                station_id: Some(station_id),
                 start_tick: done.task_start_tick,
                 completed_tick: now,
                 walk_ticks: done.walk_ticks,
                 duration_ticks: done.setup_ticks,
                 auto_ticks: done.total_auto_ticks,
             });
-            // Step A completion unlocks exactly one downstream Step B task!
             let next_task_id = self.ids.alloc_task_id();
-            self.tasks.push(TaskRecord {
-                id: next_task_id,
-                station_id: next_step.station_id,
-                kind: TaskKind::SampleProcess {
+            self.tasks.push_node(lower_legacy_runtime_task(
+                next_task_id,
+                next_step.station_id,
+                TaskKind::SampleProcess {
                     sample_id,
                     load_ticks: next_step.load_ticks,
                     auto_ticks: next_step.auto_ticks,
@@ -94,12 +145,18 @@ impl World {
                     source_station: Some(station_id),
                     followup: None,
                 },
-                assigned_worker: None,
-                auto_claim: true,
-                status: TaskStatus::Pending,
-                created_tick: now,
-                cancel_requested: false,
-                parent_task_id: Some(done.task_id),
+                None,
+                true,
+                now,
+                Some(done.task_id),
+            ));
+            self.tasks.push_edge(PrecedenceEdge {
+                from: done.task_id,
+                to: next_task_id,
+                kind: PrecedenceKind::EndToStart,
+                min_lag: 0,
+                max_lag: None,
+                window_policy: WindowPolicy::HardExpire,
             });
             self.logs.record(
                 now,
@@ -131,22 +188,29 @@ impl World {
         }
     }
 
-    fn finish_autonomous_self_check(
+    pub(in crate::world) fn finish_autonomous_self_check(
         &mut self,
         station_id: StationId,
         st_name: &str,
         done: AutonomousProcess,
+        end_penalty_milli: i64,
         now: SimTick,
     ) {
+        self.commit_task_produces(Some(done.task_id), now);
         if let Some(ti) = self.tasks.index_of(done.task_id) {
-            self.tasks
-                .mark_completed(ti, done.started_by, done.setup_job_id, now);
+            self.tasks.mark_completed(
+                ti,
+                done.started_by,
+                done.setup_job_id,
+                end_penalty_milli,
+                now,
+            );
         }
         self.completions.push(CompletionRecord {
             job_id: done.setup_job_id,
             task_id: Some(done.task_id),
             worker_id: done.started_by,
-            station_id,
+            station_id: Some(station_id),
             start_tick: done.task_start_tick,
             completed_tick: now,
             walk_ticks: done.walk_ticks,

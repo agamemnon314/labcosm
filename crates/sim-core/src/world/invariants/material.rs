@@ -1,7 +1,6 @@
 use super::super::World;
 use crate::ids::{SampleId, StationId, StorageSlotId, TaskId, WorkerId};
 use crate::material::{SampleLocation, SampleState};
-use crate::task::TaskStatus;
 use std::collections::{HashMap, HashSet};
 
 struct MaterialCounters {
@@ -43,16 +42,13 @@ impl World {
 
     fn validate_sample_owner(&self, smp: &SampleState) -> Result<(), String> {
         if let Some(tid) = smp.owner_task {
-            let Some(t) = self.tasks.find(tid) else {
+            let Some(node) = self.tasks.find_node(tid) else {
                 return Err(format!(
                     "sample {} owner_task {} does not exist",
                     smp.id, tid
                 ));
             };
-            if matches!(
-                t.status,
-                TaskStatus::Completed { .. } | TaskStatus::Cancelled { .. }
-            ) {
+            if node.is_terminal() {
                 return Err(format!(
                     "sample {} owner_task {} is already terminal",
                     smp.id, tid
@@ -157,16 +153,25 @@ impl World {
     }
 
     fn validate_reagent_conservation(&self) -> Result<(), String> {
-        if let Some(reag) = &self.reagent {
+        for w in &self.workers {
+            for (&rid, &amt) in &w.carried_reagents {
+                if amt > 0 && !self.reagents.contains_key(&rid) {
+                    return Err(format!("worker {} carries unknown reagent {rid}", w.id));
+                }
+            }
+        }
+        for (&reagent_id, reag) in &self.reagents {
             reag.check_conservation()?;
             let total_worker_reagent = self
                 .workers
                 .iter()
-                .try_fold(0u32, |acc, w| acc.checked_add(w.carried_reagent))
+                .try_fold(0u32, |acc, w| {
+                    acc.checked_add(w.carried_reagent_amount(reagent_id))
+                })
                 .ok_or_else(|| "worker carried reagent sum overflow".to_owned())?;
             if total_worker_reagent != reag.carried_unconsumed {
                 return Err(format!(
-                    "worker carried reagent sum {} != ledger carried_unconsumed {}",
+                    "worker carried reagent {reagent_id} sum {} != ledger carried_unconsumed {}",
                     total_worker_reagent, reag.carried_unconsumed
                 ));
             }

@@ -3,7 +3,7 @@ use super::ValidatedEntityIds;
 use crate::GridPos;
 use crate::ids::{StationId, StorageSlotId, TaskId, WorkerId};
 use crate::material::Inventory;
-use crate::task::TaskStatus;
+use crate::task::{TaskNode, TaskStatus};
 use crate::time::MAX_SAFE_SIM_TICK;
 use std::collections::HashSet;
 
@@ -105,59 +105,99 @@ impl World {
         seen_stations: &HashSet<StationId>,
     ) -> Result<HashSet<TaskId>, String> {
         let mut seen_tasks = HashSet::new();
-        for t in self.tasks.iter() {
-            if !seen_tasks.insert(t.id) {
-                return Err(format!("duplicate task id {}", t.id));
+        for n in self.tasks.iter_nodes() {
+            let tid = n.id();
+            if !seen_tasks.insert(tid) {
+                return Err(format!("duplicate task id {tid}"));
             }
-            if t.id.0 >= self.ids.next_task_id {
+            if tid.0 >= self.ids.next_task_id {
                 return Err(format!(
-                    "task {} exceeds next_task_id {}",
-                    t.id, self.ids.next_task_id
+                    "task {tid} exceeds next_task_id {}",
+                    self.ids.next_task_id
                 ));
             }
-            if !seen_stations.contains(&t.station_id) {
-                return Err(format!(
-                    "task {} references unknown station {}",
-                    t.id, t.station_id
-                ));
+            if let Some(sid) = n.effective_station()
+                && !seen_stations.contains(&sid)
+            {
+                return Err(format!("task {tid} references unknown station {sid}"));
             }
-            self.validate_task_status_links(t)?;
+            if let TaskNode::Atomic { status, .. } = n {
+                self.validate_task_status_links(tid, n.effective_station(), status)?;
+            }
         }
+        self.tasks.validate_stn().map_err(|e| e.to_string())?;
         Ok(seen_tasks)
     }
 
-    fn validate_task_status_links(&self, t: &crate::task::TaskRecord) -> Result<(), String> {
-        match &t.status {
+    fn validate_task_status_links(
+        &self,
+        task_id: TaskId,
+        bound_station: Option<StationId>,
+        status: &TaskStatus,
+    ) -> Result<(), String> {
+        match status {
             TaskStatus::InProgress {
                 worker_id, job_id, ..
             } => {
                 let Some(wi) = self.worker_idx(*worker_id) else {
                     return Err(format!(
-                        "task {} in progress by unknown worker {}",
-                        t.id, worker_id
+                        "task {task_id} in progress by unknown worker {worker_id}"
                     ));
                 };
                 if self.workers[wi].cur_job.as_ref().map(|j| j.id) != Some(*job_id) {
                     return Err(format!(
-                        "task {} in progress job {} not active on worker {}",
-                        t.id, job_id, worker_id
+                        "task {task_id} in progress job {job_id} not active on worker {worker_id}"
                     ));
                 }
             }
             TaskStatus::AutonomousRunning { .. } => {
-                let Some(si) = self.station_idx(t.station_id) else {
-                    return Err(format!("task {} unknown station {}", t.id, t.station_id));
-                };
-                if self.stations[si]
-                    .autonomous_process
-                    .as_ref()
-                    .map(|p| p.task_id)
-                    != Some(t.id)
-                {
+                if let Some(sid) = bound_station {
+                    let Some(si) = self.station_idx(sid) else {
+                        return Err(format!("task {task_id} unknown station {sid}"));
+                    };
+                    if self.stations[si]
+                        .autonomous_process
+                        .as_ref()
+                        .map(|p| p.task_id)
+                        != Some(task_id)
+                    {
+                        return Err(format!(
+                            "task {task_id} AutonomousRunning without matching station {sid} process"
+                        ));
+                    }
+                } else if !self.unattended_unbound.iter().any(|r| r.task_id == task_id) {
                     return Err(format!(
-                        "task {} AutonomousRunning without matching station {} process",
-                        t.id, t.station_id
+                        "task {task_id} unbound AutonomousRunning without timer"
                     ));
+                }
+            }
+            TaskStatus::HoldingForEndGate {
+                station_id,
+                worker_id,
+                job_id,
+                ..
+            } => {
+                if let (Some(wid), Some(jid)) = (worker_id, job_id) {
+                    let Some(wi) = self.worker_idx(*wid) else {
+                        return Err(format!("holding task {task_id} unknown worker {wid}"));
+                    };
+                    if self.workers[wi].cur_job.as_ref().map(|j| j.id) != Some(*jid) {
+                        return Err(format!("holding task {task_id} missing job {jid} on {wid}"));
+                    }
+                } else if let Some(sid) = station_id {
+                    let Some(si) = self.station_idx(*sid) else {
+                        return Err(format!("holding task {task_id} unknown station {sid}"));
+                    };
+                    if self.stations[si]
+                        .autonomous_process
+                        .as_ref()
+                        .map(|p| p.task_id)
+                        != Some(task_id)
+                    {
+                        return Err(format!(
+                            "holding task {task_id} missing autonomous on {sid}"
+                        ));
+                    }
                 }
             }
             TaskStatus::AwaitingUnload {
@@ -167,14 +207,12 @@ impl World {
             } => {
                 if self.station_idx(*station_id).is_none() {
                     return Err(format!(
-                        "task {} awaiting unload on unknown station {}",
-                        t.id, station_id
+                        "task {task_id} awaiting unload on unknown station {station_id}"
                     ));
                 }
                 if Inventory::output_sample_of(&self.samples, *station_id) != Some(*sample_id) {
                     return Err(format!(
-                        "task {} awaiting unload sample {} missing from station {} output",
-                        t.id, sample_id, station_id
+                        "task {task_id} awaiting unload sample {sample_id} missing from station {station_id} output"
                     ));
                 }
             }

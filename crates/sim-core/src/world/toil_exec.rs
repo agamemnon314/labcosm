@@ -1,4 +1,5 @@
 use super::World;
+use crate::ids::ReagentId;
 use crate::job::{JobCondition, ToilAction, ToilCompleteMode};
 use crate::material::Inventory;
 use crate::time::SimTick;
@@ -14,12 +15,13 @@ impl World {
         let worker_id = self.workers[w_idx].id;
         match action {
             ToilAction::None => {}
-            ToilAction::PickupReagent { amount } => {
+            ToilAction::PickupReagent { reagent_id, amount } => {
                 let mut job = self.workers[w_idx].cur_job.take();
-                Inventory::pickup_reagent(
-                    self.reagent.as_mut(),
+                Inventory::pickup_reagent_for(
+                    self.reagents.get_mut(&reagent_id),
                     &mut self.workers[w_idx],
                     job.as_mut(),
+                    reagent_id,
                     amount,
                 );
                 self.workers[w_idx].cur_job = job;
@@ -29,12 +31,25 @@ impl World {
                     format!("{worker_id} 已领取 {amount} 份试剂进入随身携行量"),
                 );
             }
-            ToilAction::ReturnReagent { amount } => {
-                Inventory::return_reagent(self.reagent.as_mut(), &mut self.workers[w_idx], amount);
+            ToilAction::ReturnReagent { reagent_id, amount } => {
+                Inventory::return_reagent_for(
+                    self.reagents.get_mut(&reagent_id),
+                    &mut self.workers[w_idx],
+                    reagent_id,
+                    amount,
+                );
                 self.logs.record(
                     now,
                     "return_reagent",
                     format!("{worker_id} 已安全退回 {amount} 份未投料试剂至库存"),
+                );
+            }
+            ToilAction::ConsumeReagent { reagent_id, amount } => {
+                self.commit_reagent_consumption(w_idx, reagent_id, amount);
+                self.logs.record(
+                    now,
+                    "reagent_consumed",
+                    format!("{worker_id} 投料消耗 {amount} 份 {reagent_id}"),
                 );
             }
             ToilAction::PickupSample {
@@ -57,15 +72,12 @@ impl World {
             ToilAction::LoadSampleAndStart {
                 sample_id,
                 station_id,
+                reagent_id,
                 consume_reagent,
             } => {
                 Inventory::load_into_station(&mut self.samples, sample_id, station_id);
                 if consume_reagent > 0 {
-                    Inventory::consume_reagent(
-                        self.reagent.as_mut(),
-                        &mut self.workers[w_idx],
-                        consume_reagent,
-                    );
+                    self.commit_reagent_consumption(w_idx, reagent_id, consume_reagent);
                     self.logs.record(
                         now,
                         "reagent_consumed",
@@ -78,7 +90,6 @@ impl World {
                 station_id,
             } => {
                 Inventory::unload_from_output(&mut self.samples, sample_id, station_id, worker_id);
-                // Release station reservation IMMEDIATELY upon picking sample off the station output!
                 if let Some(job_id) = self.workers[w_idx].cur_job.as_ref().map(|j| j.id) {
                     self.reservations.release_claimed_by(worker_id, job_id);
                 }
@@ -94,6 +105,24 @@ impl World {
             }
         }
         station_freed
+    }
+
+    fn commit_reagent_consumption(&mut self, w_idx: usize, reagent_id: ReagentId, amount: u32) {
+        let task_id = self.workers[w_idx].cur_job.as_ref().and_then(|j| j.task_id);
+        let unit_cost = self
+            .reagents
+            .get(&reagent_id)
+            .map_or(0, |r| r.unit_cost_milli);
+        Inventory::consume_reagent_for(
+            self.reagents.get_mut(&reagent_id),
+            &mut self.workers[w_idx],
+            reagent_id,
+            amount,
+        );
+        if let Some(tid) = task_id {
+            self.tasks
+                .record_material_cost(tid, i64::from(amount).saturating_mul(unit_cost));
+        }
     }
 
     pub(in crate::world) fn settle_instant_and_zero_walk_toils(
@@ -129,10 +158,11 @@ impl World {
                 }
                 ToilCompleteMode::PatherArrival => {
                     let dest = toil.target_pos.unwrap_or_else(|| {
-                        self.stations[self
-                            .station_idx(toil.target_station)
-                            .expect("valid station")]
-                        .interaction_pos
+                        let st_id = toil
+                            .target_station
+                            .expect("PatherArrival without target_pos requires station");
+                        self.stations[self.station_idx(st_id).expect("valid station")]
+                            .interaction_pos
                     });
                     let pos = self.workers[w_idx].pos;
                     if pos == dest {

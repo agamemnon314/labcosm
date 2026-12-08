@@ -2,7 +2,7 @@ use super::super::World;
 use crate::ids::{JobId, SampleId, StationId, TaskId, WorkerId};
 use crate::material::Inventory;
 use crate::scenario::GridPos;
-use crate::task::{TaskKind, TaskStatus};
+use crate::task::{SampleFlowSpec, TaskNode, TaskStatus};
 use crate::time::SimTick;
 
 type UnloadCandidate = (usize, TaskId, StationId, SampleId, u64);
@@ -38,38 +38,55 @@ impl World {
                 .cur_job
                 .as_ref()
                 .map_or(JobId(0), |j| j.id);
-            if !self.tasks.get(t_idx).cancel_requested && job_id.0 != 0 {
-                self.tasks.mark_in_progress(t_idx, w_id, job_id, now);
+            let is_cancelling = match self.tasks.get(t_idx) {
+                TaskNode::Atomic {
+                    cancel_requested, ..
+                } => *cancel_requested,
+                TaskNode::Composite { .. } => false,
+            };
+            if !is_cancelling && job_id.0 != 0 {
+                self.tasks
+                    .mark_in_progress(t_idx, w_id, job_id, Some(st_id), 0, now);
             }
         }
     }
 
     fn collect_awaiting_unload_candidates(&self) -> Vec<UnloadCandidate> {
         self.tasks
-            .iter()
+            .iter_nodes()
             .enumerate()
-            .filter_map(|(idx, t)| {
-                let TaskKind::SampleProcess {
-                    sample_id,
-                    unload_ticks,
-                    source_station,
+            .filter_map(|(idx, node)| {
+                let TaskNode::Atomic {
+                    id,
+                    spec,
+                    status,
+                    cancel_requested,
                     ..
-                } = t.kind
+                } = node
                 else {
                     return None;
                 };
+                let SampleFlowSpec::Single {
+                    sample_id,
+                    source_station,
+                    ..
+                } = spec.material.sample_flow
+                else {
+                    return None;
+                };
+                let bound_st = node.effective_station()?;
                 if self
                     .workers
                     .iter()
-                    .any(|w| w.cur_job.as_ref().and_then(|j| j.task_id) == Some(t.id))
+                    .any(|w| w.cur_job.as_ref().and_then(|j| j.task_id) == Some(*id))
                 {
                     return None;
                 }
-                let unload_st_id = if matches!(t.status, TaskStatus::AwaitingUnload { .. }) {
-                    t.station_id
-                } else if t.cancel_requested && matches!(t.status, TaskStatus::Cancelling { .. }) {
-                    if Inventory::output_sample_of(&self.samples, t.station_id) == Some(sample_id) {
-                        t.station_id
+                let unload_st_id = if matches!(status, TaskStatus::AwaitingUnload { .. }) {
+                    bound_st
+                } else if *cancel_requested && matches!(status, TaskStatus::Cancelling { .. }) {
+                    if Inventory::output_sample_of(&self.samples, bound_st) == Some(sample_id) {
+                        bound_st
                     } else if let Some(src) = source_station
                         && Inventory::output_sample_of(&self.samples, src) == Some(sample_id)
                     {
@@ -83,7 +100,7 @@ impl World {
                 if Inventory::output_sample_of(&self.samples, unload_st_id) == Some(sample_id)
                     && !self.reservations.is_reserved(unload_st_id)
                 {
-                    Some((idx, t.id, unload_st_id, sample_id, unload_ticks))
+                    Some((idx, *id, unload_st_id, sample_id, spec.time.unload_ticks))
                 } else {
                     None
                 }
@@ -99,8 +116,6 @@ impl World {
             .filter(|(_, w)| w.cur_job.is_none())
             .filter_map(|(w_idx, w)| {
                 let wait_req = self.wait_queue.iter().find(|r| r.worker_id == w.id);
-                // Allow drafting a waiting worker only when their waited station is blocked/busy
-                // (otherwise grant_station_requests would have already served them).
                 if let Some(req) = wait_req
                     && !self.station_is_busy(req.station_id)
                 {

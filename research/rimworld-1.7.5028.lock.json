@@ -22,9 +22,11 @@
     {
       "path": "RimWorld/BillStack.cs",
       "stages": [
+        "S11.1",
         "S3"
       ],
       "symbols_reviewed": [
+        "FirstShouldDoNow",
         "RimWorld.BillStack",
         "RimWorld.BillStack.AnyShouldDoNow",
         "RimWorld.BillStack.FirstShouldDoNow"
@@ -38,6 +40,7 @@
       "path": "RimWorld/Bill_Autonomous.cs",
       "stages": [
         "S10",
+        "S11.1",
         "S6",
         "S7",
         "S8"
@@ -58,6 +61,22 @@
       "lines": 172,
       "sha256": "28d9cc78acd0628830d0b0508ec8246873dbec3f4f52e317ea8775437b676d72",
       "git_blob_sha1": "fd6e675b888cf4d13ed006ba3dd516b4e4bc9313"
+    },
+    {
+      "path": "RimWorld/Bill_Production.cs",
+      "stages": [
+        "S11.1"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.Bill_Production",
+        "RimWorld.Bill_Production.Notify_IterationCompleted",
+        "RimWorld.Bill_Production.ShouldDoNow",
+        "ShouldDoNow"
+      ],
+      "bytes": 12395,
+      "lines": 468,
+      "sha256": "4f054a0eb07386e3807288737fecafb9fb0a31684d332e8c8669e559dc734bb6",
+      "git_blob_sha1": "52aa67745700721e5631d255b3b534b4885e96d4"
     },
     {
       "path": "RimWorld/Building_WorkTableAutonomous.cs",
@@ -1274,6 +1293,36 @@
       "caller": "ThingOwner add/transfer/remove callers",
       "failure_path": "If item.holdingOwner != this, Remove refuses to clobber foreign owner",
       "pd_design_decision": "Enforce single-writer rule via scripts/check-architecture.py: SampleState.location/owner_task/reagent writes restricted to material/inventory.rs; TaskStatus to task/board.rs"
+    },
+    {
+      "stage": "S11.1",
+      "kind": "decompiled",
+      "file": "RimWorld/BillStack.cs",
+      "method": "FirstShouldDoNow",
+      "lines": [
+        29,
+        42
+      ],
+      "sha256": "71db9fb2a6fd36b318739a53cfa1a6c4bd9c0f4651232cf05f7efb6f5775b753",
+      "observed_behavior": "Linearly scans per-station flat bills list and returns first bill where ShouldDoNow() is true; no cross-station precedence edges, composite spans, or time-lag bounds",
+      "caller": "RimWorld.WorkGiver_DoBill.JobOnThing",
+      "failure_path": "Returns null if no local bill passes ShouldDoNow",
+      "pd_design_decision": "Explicit domain extension: replace flat TaskBoard list with hierarchical TaskGraph supporting CompositeTask spans, AtomicTask 5D specs, and 4-class GPR ES/SS/EE/SE STN edges"
+    },
+    {
+      "stage": "S11.1",
+      "kind": "decompiled",
+      "file": "RimWorld/Bill_Production.cs",
+      "method": "ShouldDoNow",
+      "lines": [
+        207,
+        243
+      ],
+      "sha256": "4f054a0eb07386e3807288737fecafb9fb0a31684d332e8c8669e559dc734bb6",
+      "observed_behavior": "Evaluates single-bill readiness only from suspended flag and repeat/target count; lacks release/due ticks, skill masks, attention quota, and 64-bit integer cost ledger",
+      "caller": "RimWorld.BillStack.FirstShouldDoNow",
+      "failure_path": "Returns false when suspended or count target satisfied",
+      "pd_design_decision": "Explicit domain extension: model each AtomicTask with 5D Facility/Personnel/Material/Time/Cost contracts evaluated deterministically via integer STN gates"
     },
     {
       "stage": "S3",

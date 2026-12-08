@@ -1,14 +1,16 @@
-use crate::ids::{SampleId, StationId, StorageSlotId};
+use crate::ids::{ReagentId, SampleId, StationId, StorageSlotId};
 use crate::scenario::GridPos;
 use serde::{Deserialize, Serialize};
 
 /// Debug/inspector names for atomic Toils.
 pub const TOIL_GOTO_INTERACTION: &str = "goto_interaction";
 pub const TOIL_MANUAL_CHECK: &str = "manual_check";
+pub const TOIL_UNBOUND_WORK: &str = "unbound_work";
 pub const TOIL_AUTONOMOUS_SETUP: &str = "autonomous_setup";
 pub const TOIL_GOTO_REAGENT: &str = "goto_reagent_stock";
 pub const TOIL_PICKUP_REAGENT: &str = "pickup_reagent";
 pub const TOIL_RETURN_REAGENT: &str = "return_reagent";
+pub const TOIL_CONSUME_REAGENT: &str = "consume_reagent";
 pub const TOIL_GOTO_SAMPLE: &str = "goto_sample";
 pub const TOIL_PICKUP_SAMPLE: &str = "pickup_sample";
 pub const TOIL_LOAD_SAMPLE: &str = "load_sample";
@@ -31,9 +33,17 @@ pub enum ToilAction {
     #[default]
     None,
     PickupReagent {
+        #[serde(default)]
+        reagent_id: ReagentId,
         amount: u32,
     },
     ReturnReagent {
+        #[serde(default)]
+        reagent_id: ReagentId,
+        amount: u32,
+    },
+    ConsumeReagent {
+        reagent_id: ReagentId,
         amount: u32,
     },
     PickupSample {
@@ -43,6 +53,8 @@ pub enum ToilAction {
     LoadSampleAndStart {
         sample_id: SampleId,
         station_id: StationId,
+        #[serde(default)]
+        reagent_id: ReagentId,
         consume_reagent: u32,
     },
     UnloadSampleFromOutput {
@@ -55,13 +67,13 @@ pub enum ToilAction {
     },
 }
 
-/// One atomic action step inside a [`JobDriver`] (mirrors `Verse.AI.Toil`).
+/// One atomic action step inside a [`super::JobDriver`] (mirrors `Verse.AI.Toil`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Toil {
     pub debug_name: String,
     pub complete_mode: ToilCompleteMode,
     pub default_duration: u64,
-    pub target_station: StationId,
+    pub target_station: Option<StationId>,
     #[serde(default)]
     pub target_pos: Option<GridPos>,
     #[serde(default)]

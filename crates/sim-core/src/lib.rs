@@ -16,32 +16,41 @@ pub mod worker;
 pub mod world;
 
 pub use ids::{
-    JobId, RequestId, SampleId, StationId, StorageSlotId, TaskId, UniqueIdsManager, WorkerId,
+    FamilyId, JobId, ReagentId, RequestId, SampleId, SkillMask, StationId, StorageSlotId, TaskId,
+    UniqueIdsManager, WorkerId,
 };
 pub use job::{
-    Job, JobCondition, JobDriver, PawnPather, TOIL_AUTONOMOUS_SETUP, TOIL_GOTO_HOME_SLOT,
-    TOIL_GOTO_INTERACTION, TOIL_GOTO_REAGENT, TOIL_GOTO_SAMPLE, TOIL_LOAD_SAMPLE,
-    TOIL_MANUAL_CHECK, TOIL_PICKUP_REAGENT, TOIL_PICKUP_SAMPLE, TOIL_PLACE_SAMPLE,
-    TOIL_RETURN_REAGENT, TOIL_UNLOAD_SAMPLE, Toil, ToilAction, ToilCompleteMode,
+    Job, JobCondition, JobDriver, PawnPather, TOIL_AUTONOMOUS_SETUP, TOIL_CONSUME_REAGENT,
+    TOIL_GOTO_HOME_SLOT, TOIL_GOTO_INTERACTION, TOIL_GOTO_REAGENT, TOIL_GOTO_SAMPLE,
+    TOIL_LOAD_SAMPLE, TOIL_MANUAL_CHECK, TOIL_PICKUP_REAGENT, TOIL_PICKUP_SAMPLE,
+    TOIL_PLACE_SAMPLE, TOIL_RETURN_REAGENT, TOIL_UNBOUND_WORK, TOIL_UNLOAD_SAMPLE, Toil,
+    ToilAction, ToilCompleteMode,
 };
 pub use material::{
     FollowupStep, ReagentLedger, ReagentLedgerView, ReagentSupplyDef, SampleDef, SampleLocation,
     SampleState, SampleView, StorageSlotDef, StorageSlotState, StorageSlotView,
+    TypedReagentLedgerView, TypedReagentSupplyDef,
 };
 pub use record::{CancellationRecord, CompletionRecord, SimLogEntry};
 pub use reservation::{ReservationManager, StationReservation, WaitRequest};
 pub use scenario::{
     GridPos, InitialTaskDef, RoomRect, SCENARIO_SCHEMA_S1, SCENARIO_SCHEMA_S2, SCENARIO_SCHEMA_S3,
     SCENARIO_SCHEMA_S4, SCENARIO_SCHEMA_S5, SCENARIO_SCHEMA_S6, SCENARIO_SCHEMA_S7,
-    SCENARIO_SCHEMA_S8, SCENARIO_SCHEMA_S9, SCENARIO_SCHEMA_S10, ScenarioDef, ScenarioError,
-    StationDef, WorkerDef,
+    SCENARIO_SCHEMA_S8, SCENARIO_SCHEMA_S9, SCENARIO_SCHEMA_S10, SCENARIO_SCHEMA_S11, ScenarioDef,
+    ScenarioError, StationDef, WorkerDef,
 };
 pub use snapshot::{
-    RecordedCommand, ReplayError, SNAPSHOT_SCHEMA_V2, SnapshotError, WorldSnapshot,
+    RecordedCommand, ReplayError, SNAPSHOT_SCHEMA_V3, SnapshotError, WorldSnapshot,
 };
 pub use spatial::{IMPASSABLE_COST, NavigationGrid, SearchWorkspace, find_shortest_path};
 pub use station::{AutonomousProcess, StationOccupancy, StationState};
-pub use task::{TaskBlockInfo, TaskBlockReason, TaskKind, TaskRecord, TaskStatus};
+pub use task::{
+    AtomicTaskSpec, CancelStage, CompositeStatus, CompositeTaskView, CostSpec, Endpoint,
+    FacilitySpec, FacilityTarget, InterruptPolicy, MaterialSpec, PersonnelSpec, PrecedenceEdge,
+    PrecedenceEdgeView, PrecedenceKind, ReagentAmount, SampleFlowSpec, StationHoldPolicy, StnError,
+    TaskBlockInfo, TaskBlockReason, TaskCostBreakdown, TaskGraphDef, TaskGraphView, TaskKind,
+    TaskNode, TaskNodeDef, TaskNodeView, TaskRecord, TaskStatus, TimeSpec, WindowPolicy,
+};
 pub use time::{MAX_SAFE_SIM_TICK, SimTick, TickManager};
 pub use worker::WorkerState;
 pub use world::{

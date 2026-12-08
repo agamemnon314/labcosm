@@ -1,7 +1,7 @@
 use super::{
     SCENARIO_SCHEMA_S1, SCENARIO_SCHEMA_S2, SCENARIO_SCHEMA_S3, SCENARIO_SCHEMA_S4,
     SCENARIO_SCHEMA_S5, SCENARIO_SCHEMA_S6, SCENARIO_SCHEMA_S7, SCENARIO_SCHEMA_S8,
-    SCENARIO_SCHEMA_S9, SCENARIO_SCHEMA_S10, ScenarioDef, ScenarioError,
+    SCENARIO_SCHEMA_S9, SCENARIO_SCHEMA_S10, SCENARIO_SCHEMA_S11, ScenarioDef, ScenarioError,
 };
 use crate::GridPos;
 use crate::ids::{SampleId, StationId, StorageSlotId, WorkerId};
@@ -16,16 +16,24 @@ impl ScenarioDef {
         self.validate_extra_worker_schema()?;
         let slot_ids = self.validate_storage_slots(&station_footprints)?;
         self.validate_reagent(&station_footprints)?;
+        let reagent_ids = self.validate_reagent_catalog(&station_footprints)?;
         let sample_ids = self.validate_samples(&slot_ids)?;
         let worker_ids = self.validate_workers(&station_footprints)?;
         if is_s1 {
             self.validate_s1_rules()?;
         }
-        self.validate_initial_tasks(&station_ids, &worker_ids, &sample_ids)
+        self.validate_initial_tasks(&station_ids, &worker_ids, &sample_ids)?;
+        self.validate_task_graph(
+            &station_ids,
+            &station_footprints,
+            &worker_ids,
+            &sample_ids,
+            &reagent_ids,
+        )
     }
 
     fn validate_schema_and_room(&self) -> Result<(), ScenarioError> {
-        const KNOWN_SCHEMAS: [&str; 10] = [
+        const KNOWN_SCHEMAS: [&str; 11] = [
             SCENARIO_SCHEMA_S1,
             SCENARIO_SCHEMA_S2,
             SCENARIO_SCHEMA_S3,
@@ -36,6 +44,7 @@ impl ScenarioDef {
             SCENARIO_SCHEMA_S8,
             SCENARIO_SCHEMA_S9,
             SCENARIO_SCHEMA_S10,
+            SCENARIO_SCHEMA_S11,
         ];
         if !KNOWN_SCHEMAS.contains(&self.schema_version.as_str()) {
             return Err(ScenarioError::UnsupportedSchema {
@@ -62,13 +71,14 @@ impl ScenarioDef {
     }
 
     fn validate_extra_worker_schema(&self) -> Result<(), ScenarioError> {
-        const MULTI_WORKER_SCHEMAS: [&str; 6] = [
+        const MULTI_WORKER_SCHEMAS: [&str; 7] = [
             SCENARIO_SCHEMA_S5,
             SCENARIO_SCHEMA_S6,
             SCENARIO_SCHEMA_S7,
             SCENARIO_SCHEMA_S8,
             SCENARIO_SCHEMA_S9,
             SCENARIO_SCHEMA_S10,
+            SCENARIO_SCHEMA_S11,
         ];
         if !self.extra_workers.is_empty()
             && !MULTI_WORKER_SCHEMAS.contains(&self.schema_version.as_str())

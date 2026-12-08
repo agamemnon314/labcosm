@@ -64,10 +64,13 @@ fn task_status_style(t: &TaskRecord) -> (&'static str, egui::Color32, bool) {
             true,
         ),
         TaskStatus::AutonomousRunning { .. } => ("自动运行", AUTO_CYAN, !t.cancel_requested),
+        TaskStatus::HoldingForEndGate { .. } => ("终点保持", WARN_YELLOW, !t.cancel_requested),
         TaskStatus::AwaitingUnload { .. } => ("待卸载", AUTO_CYAN, !t.cancel_requested),
         TaskStatus::Cancelling { .. } => ("安全归位", WARN_YELLOW, false),
         TaskStatus::Completed { .. } => ("已完成", INFO_BLUE, false),
         TaskStatus::Cancelled { .. } => ("已取消", DANGER_RED, false),
+        TaskStatus::Expired { .. } => ("已超时", DANGER_RED, false),
+        TaskStatus::Skipped => ("已跳过", TEXT_MUTED, false),
     }
 }
 
@@ -124,24 +127,7 @@ fn render_bills_extras(ui: &mut egui::Ui, view: &WorldView) {
                 .color(DANGER_RED),
         );
         for blk in &view.task_blocks {
-            let reason_str = match blk.reason {
-                TaskBlockReason::MissingReagent {
-                    required,
-                    reservable,
-                } => format!("缺料：需 {required} / 可约 {reservable}"),
-                TaskBlockReason::DownstreamStationBusy { station_id } => {
-                    format!("下游 {station_id} 忙占用，等待转移")
-                }
-                TaskBlockReason::StationOutputBlocked {
-                    station_id,
-                    blocking_sample,
-                } => format!("{station_id} 输出位被 {blocking_sample} 滞留阻塞"),
-                TaskBlockReason::StationBusy { station_id } => format!("{station_id} 正在执行中"),
-                TaskBlockReason::SampleUnavailable { sample_id } => {
-                    format!("样本 {sample_id} 尚在占用或移动中")
-                }
-                TaskBlockReason::Unreachable => "目标交互格不可达".to_owned(),
-            };
+            let reason_str = format_task_block_reason(&blk.reason);
             ui.colored_label(WARN_YELLOW, format!("· {} -> {reason_str}", blk.task_id));
         }
     }
@@ -182,6 +168,61 @@ fn render_bills_extras(ui: &mut egui::Ui, view: &WorldView) {
             ),
         );
     }
+    render_bills_extras_tail(ui, view);
+}
+
+fn format_task_block_reason(reason: &TaskBlockReason) -> String {
+    match reason {
+        TaskBlockReason::MissingReagent {
+            required,
+            reservable,
+        } => format!("缺料：需 {required} / 可约 {reservable}"),
+        TaskBlockReason::MissingTypedReagent {
+            reagent_id,
+            required,
+            reservable,
+        } => format!("缺{reagent_id}：需 {required} / 可约 {reservable}"),
+        TaskBlockReason::DownstreamStationBusy { station_id } => {
+            format!("下游 {station_id} 忙占用，等待转移")
+        }
+        TaskBlockReason::StationOutputBlocked {
+            station_id,
+            blocking_sample,
+        } => format!("{station_id} 输出位被 {blocking_sample} 滞留阻塞"),
+        TaskBlockReason::StationBusy { station_id } => format!("{station_id} 正在执行中"),
+        TaskBlockReason::SampleUnavailable { sample_id } => {
+            format!("样本 {sample_id} 尚在占用或移动中")
+        }
+        TaskBlockReason::BeforeReleaseTick { release_tick } => {
+            format!("未到释放时间 t={release_tick}")
+        }
+        TaskBlockReason::WaitingPrecedence {
+            predecessor,
+            kind,
+            earliest_tick,
+        } => match earliest_tick {
+            Some(t) => format!("等待前置 {predecessor} ({}) 至 t={t}", kind.short_code()),
+            None => format!("等待前置 {predecessor} ({})", kind.short_code()),
+        },
+        TaskBlockReason::HoldingEndGate {
+            predecessor,
+            kind,
+            earliest_tick,
+        } => match earliest_tick {
+            Some(t) => format!(
+                "终点保持等待 {predecessor} ({}) 至 t={t}",
+                kind.short_code()
+            ),
+            None => format!("终点保持等待 {predecessor} ({})", kind.short_code()),
+        },
+        TaskBlockReason::NoQualifiedWorker { required_skills } => {
+            format!("无人具备资质 {required_skills}")
+        }
+        TaskBlockReason::Unreachable => "目标交互格不可达".to_owned(),
+    }
+}
+
+fn render_bills_extras_tail(ui: &mut egui::Ui, view: &WorldView) {
     if !view.wait_queue.is_empty() {
         ui.separator();
         for req in &view.wait_queue {
@@ -194,6 +235,7 @@ fn render_bills_extras(ui: &mut egui::Ui, view: &WorldView) {
             );
         }
     }
+    super::task_graph_ui::render_task_graph_summary(ui, view);
 }
 
 fn render_history_tab(ui: &mut egui::Ui, view: &WorldView) {

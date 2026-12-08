@@ -25,6 +25,8 @@ pub struct AutonomousProcess {
     pub total_auto_ticks: u64,
     #[serde(default)]
     pub sample_id: Option<SampleId>,
+    #[serde(default)]
+    pub holding_end_gate: bool,
 }
 
 /// Authoritative runtime state for one station.

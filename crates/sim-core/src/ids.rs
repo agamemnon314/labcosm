@@ -17,6 +17,55 @@ pub struct SampleId(pub u32);
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct StorageSlotId(pub u32);
 
+/// Stable reagent catalog identifier (`S11.1+`; `ReagentId(1)` is the legacy default reagent).
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct ReagentId(pub u32);
+
+impl Default for ReagentId {
+    fn default() -> Self {
+        Self(1)
+    }
+}
+
+/// Process / equipment compatibility family identifier (`S11.1+` metadata, used for `p-batch`/`s-batch` in `S11.2`).
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct FamilyId(pub u32);
+
+/// Bitmask of operator qualifications required by an atomic task or held by a worker (`S11.1+`).
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct SkillMask(pub u32);
+
+impl SkillMask {
+    pub const NONE: Self = Self(0);
+    pub const UPSTREAM: Self = Self(1 << 0);
+    pub const PURIFICATION: Self = Self(1 << 1);
+    pub const ANALYTICAL: Self = Self(1 << 2);
+    pub const DOCUMENTATION: Self = Self(1 << 3);
+    pub const ENGINEERING: Self = Self(1 << 4);
+    pub const ALL: Self = Self(0xFFFF_FFFF);
+
+    #[must_use]
+    pub const fn all() -> Self {
+        Self::ALL
+    }
+
+    #[must_use]
+    pub const fn with(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    #[must_use]
+    pub const fn satisfies(self, required: Self) -> bool {
+        (self.0 & required.0) == required.0
+    }
+}
+
+impl Default for SkillMask {
+    fn default() -> Self {
+        Self::ALL
+    }
+}
+
 /// Monotonic, non-reusable job identifier (mirrors `Job.loadID` from `UniqueIDsManager`).
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct JobId(pub u64);
@@ -50,6 +99,24 @@ impl fmt::Display for SampleId {
 impl fmt::Display for StorageSlotId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "SLOT{}", self.0)
+    }
+}
+
+impl fmt::Display for ReagentId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "RG{}", self.0)
+    }
+}
+
+impl fmt::Display for FamilyId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "FAM{}", self.0)
+    }
+}
+
+impl fmt::Display for SkillMask {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "SKILL({:#x})", self.0)
     }
 }
 

@@ -191,14 +191,17 @@ fn s9_04_cancel_after_load_does_not_refund_consumed_reagent() {
 #[test]
 fn s9_05_reagent_ledger_checked_arithmetic_rejects_overflow_and_conserves_every_tick() {
     let mut ledger = ReagentLedger {
+        id: Default::default(),
         name: "Buffer".to_owned(),
         stock_pos: GridPos { x: 0, y: 0 },
         interaction_pos: GridPos { x: 0, y: 1 },
         total_received: u32::MAX,
+        total_produced: 0,
         in_stock: u32::MAX,
         reserved_in_stock: 0,
         carried_unconsumed: 1,
         total_consumed: 0,
+        unit_cost_milli: 0,
     };
     assert!(
         ledger.check_conservation().is_err(),

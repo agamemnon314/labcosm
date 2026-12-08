@@ -1,9 +1,14 @@
+mod presets_s11;
 mod presets_s1_s5;
 mod presets_s6_s10;
 mod validate;
+mod validate_graph;
 
-use crate::ids::{SampleId, StationId, StorageSlotId, WorkerId};
-use crate::material::{FollowupStep, ReagentSupplyDef, SampleDef, StorageSlotDef};
+use crate::ids::{ReagentId, SampleId, SkillMask, StationId, StorageSlotId, WorkerId};
+use crate::material::{
+    FollowupStep, ReagentSupplyDef, SampleDef, StorageSlotDef, TypedReagentSupplyDef,
+};
+use crate::task::TaskGraphDef;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -27,6 +32,8 @@ pub const SCENARIO_SCHEMA_S8: &str = "pd-world-s8-scenario-v1";
 pub const SCENARIO_SCHEMA_S9: &str = "pd-world-s9-scenario-v1";
 /// Schema version tag for S10 scenarios.
 pub const SCENARIO_SCHEMA_S10: &str = "pd-world-s10-scenario-v1";
+/// Schema version tag for S11 scenarios (`TaskGraph` + 4-class GPR + 5D specs).
+pub const SCENARIO_SCHEMA_S11: &str = "pd-world-s11-scenario-v1";
 
 fn default_auto_setup_ticks() -> u64 {
     2
@@ -63,6 +70,8 @@ pub struct WorkerDef {
     pub id: WorkerId,
     pub name: String,
     pub pos: GridPos,
+    #[serde(default = "SkillMask::all")]
+    pub skills: SkillMask,
 }
 
 /// Initial single-capacity station placement and configurable check durations.
@@ -106,7 +115,7 @@ impl Default for StationId {
     }
 }
 
-/// Declarative S1–S10 scenario configuration.
+/// Declarative S1–S11 scenario configuration.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScenarioDef {
     pub schema_version: String,
@@ -128,7 +137,11 @@ pub struct ScenarioDef {
     #[serde(default)]
     pub reagent: Option<ReagentSupplyDef>,
     #[serde(default)]
+    pub reagents: Vec<TypedReagentSupplyDef>,
+    #[serde(default)]
     pub initial_tasks: Vec<InitialTaskDef>,
+    #[serde(default)]
+    pub task_graph: Option<TaskGraphDef>,
 }
 
 /// Validation failure returned by [`ScenarioDef::validate`].
@@ -190,6 +203,15 @@ pub enum ScenarioError {
     },
     UnknownTaskSample {
         sample_id: SampleId,
+    },
+    DuplicateReagentId {
+        reagent_id: ReagentId,
+    },
+    UnknownTaskReagent {
+        reagent_id: ReagentId,
+    },
+    InvalidTaskGraph {
+        reason: String,
     },
 }
 
@@ -276,6 +298,15 @@ impl fmt::Display for ScenarioError {
             }
             Self::UnknownTaskSample { sample_id } => {
                 write!(f, "initial task references unknown sample {sample_id}")
+            }
+            Self::DuplicateReagentId { reagent_id } => {
+                write!(f, "duplicate reagent ID {reagent_id}")
+            }
+            Self::UnknownTaskReagent { reagent_id } => {
+                write!(f, "task graph references unknown reagent {reagent_id}")
+            }
+            Self::InvalidTaskGraph { reason } => {
+                write!(f, "invalid task_graph: {reason}")
             }
         }
     }

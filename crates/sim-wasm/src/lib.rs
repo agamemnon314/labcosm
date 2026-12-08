@@ -79,6 +79,12 @@ impl WasmWorld {
         Ok(Self { inner: world })
     }
 
+    pub fn default_s11_1() -> Result<WasmWorld, JsValue> {
+        let world = World::new(ScenarioDef::s11_1_task_graph_gpr_default())
+            .map_err(|e| js_err(e.to_string()))?;
+        Ok(Self { inner: world })
+    }
+
     pub fn load_snapshot_json(snapshot_json: &str) -> Result<WasmWorld, JsValue> {
         let world = World::load_snapshot_json(snapshot_json).map_err(|e| js_err(e.to_string()))?;
         Ok(Self { inner: world })

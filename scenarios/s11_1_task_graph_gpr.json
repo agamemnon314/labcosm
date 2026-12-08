@@ -1,0 +1,358 @@
+{
+  "schema_version": "pd-world-s11-scenario-v1",
+  "id": "s11_1_task_graph_gpr",
+  "title": "S11.1：层次 TaskGraph、ES/SS/EE/SE 时序与 5D 资源成本",
+  "room": { "width": 10, "height": 7 },
+  "worker": {
+    "id": 1,
+    "name": "上游配液陈澄",
+    "pos": { "x": 1, "y": 4 },
+    "skills": 3
+  },
+  "extra_workers": [
+    {
+      "id": 2,
+      "name": "纯化报告林岚",
+      "pos": { "x": 5, "y": 4 },
+      "skills": 10
+    }
+  ],
+  "station": {
+    "id": 1,
+    "name": "配液混合台-01",
+    "footprint_pos": { "x": 2, "y": 1 },
+    "interaction_pos": { "x": 2, "y": 2 },
+    "default_check_duration_ticks": 2,
+    "default_auto_setup_ticks": 1,
+    "default_auto_run_ticks": 2
+  },
+  "extra_stations": [
+    {
+      "id": 2,
+      "name": "AKTA 层析系统",
+      "footprint_pos": { "x": 5, "y": 1 },
+      "interaction_pos": { "x": 5, "y": 2 },
+      "default_check_duration_ticks": 2,
+      "default_auto_setup_ticks": 1,
+      "default_auto_run_ticks": 4
+    },
+    {
+      "id": 3,
+      "name": "伴随温控冷水机",
+      "footprint_pos": { "x": 7, "y": 1 },
+      "interaction_pos": { "x": 7, "y": 2 },
+      "default_check_duration_ticks": 2,
+      "default_auto_setup_ticks": 1,
+      "default_auto_run_ticks": 2
+    }
+  ],
+  "obstacles": [],
+  "storage_slots": [
+    {
+      "id": 1,
+      "name": "1号样本架",
+      "pos": { "x": 4, "y": 5 },
+      "interaction_pos": { "x": 4, "y": 4 }
+    }
+  ],
+  "samples": [
+    {
+      "id": 1,
+      "name": "收获液样本-01",
+      "home_slot": 1
+    }
+  ],
+  "reagents": [
+    {
+      "id": 1,
+      "name": "缓冲盐原料",
+      "stock_pos": { "x": 1, "y": 2 },
+      "interaction_pos": { "x": 1, "y": 3 },
+      "initial_stock": 4,
+      "unit_cost_milli": 500
+    },
+    {
+      "id": 2,
+      "name": "平衡 PBS 缓冲液",
+      "stock_pos": { "x": 3, "y": 2 },
+      "interaction_pos": { "x": 3, "y": 3 },
+      "initial_stock": 0,
+      "unit_cost_milli": 0
+    }
+  ],
+  "task_graph": {
+    "nodes": [
+      {
+        "node_kind": "composite",
+        "id": 100,
+        "name": "mAb 纯化开发包",
+        "parent_id": null,
+        "children": [101, 5],
+        "optional": false
+      },
+      {
+        "node_kind": "composite",
+        "id": 101,
+        "name": "层析实操子阶段",
+        "parent_id": 100,
+        "children": [1, 2, 3, 4],
+        "optional": false
+      },
+      {
+        "node_kind": "atomic",
+        "id": 1,
+        "name": "配制 PBS 缓冲液",
+        "parent_id": 101,
+        "optional": false,
+        "assigned_worker": null,
+        "auto_claim": true,
+        "spec": {
+          "facility": {
+            "target": { "kind": "station", "station_id": 1 },
+            "hold_policy": "release_on_end",
+            "family_id": null
+          },
+          "personnel": {
+            "worker_count": 1,
+            "required_skills": 1,
+            "attention_permille": 1000
+          },
+          "material": {
+            "consumes": [{ "reagent_id": 1, "amount": 2 }],
+            "produces": [{ "reagent_id": 2, "amount": 2 }],
+            "sample_flow": { "kind": "none" }
+          },
+          "time": {
+            "work_ticks": 2,
+            "auto_ticks": 0,
+            "unload_ticks": 0,
+            "release_tick": 0,
+            "due_tick": null,
+            "interrupt_policy": "non_preemptive"
+          },
+          "cost": {
+            "fixed_cost_milli": 1000,
+            "facility_rate_milli_per_tick": 100,
+            "labor_rate_milli_per_tick": 50,
+            "tardiness_penalty_milli_per_tick": 0
+          }
+        }
+      },
+      {
+        "node_kind": "atomic",
+        "id": 2,
+        "name": "Setup AKTA 装柱平衡",
+        "parent_id": 101,
+        "optional": false,
+        "assigned_worker": null,
+        "auto_claim": true,
+        "spec": {
+          "facility": {
+            "target": { "kind": "station", "station_id": 2 },
+            "hold_policy": "release_on_end",
+            "family_id": null
+          },
+          "personnel": {
+            "worker_count": 1,
+            "required_skills": 2,
+            "attention_permille": 1000
+          },
+          "material": {
+            "consumes": [{ "reagent_id": 2, "amount": 1 }],
+            "produces": [],
+            "sample_flow": { "kind": "none" }
+          },
+          "time": {
+            "work_ticks": 2,
+            "auto_ticks": 0,
+            "unload_ticks": 0,
+            "release_tick": 0,
+            "due_tick": null,
+            "interrupt_policy": "non_preemptive"
+          },
+          "cost": {
+            "fixed_cost_milli": 1500,
+            "facility_rate_milli_per_tick": 200,
+            "labor_rate_milli_per_tick": 50,
+            "tardiness_penalty_milli_per_tick": 0
+          }
+        }
+      },
+      {
+        "node_kind": "atomic",
+        "id": 3,
+        "name": "AKTA 上样洗脱 SMP1",
+        "parent_id": 101,
+        "optional": false,
+        "assigned_worker": null,
+        "auto_claim": true,
+        "spec": {
+          "facility": {
+            "target": { "kind": "station", "station_id": 2 },
+            "hold_policy": "hold_until_output_cleared",
+            "family_id": null
+          },
+          "personnel": {
+            "worker_count": 1,
+            "required_skills": 2,
+            "attention_permille": 1000
+          },
+          "material": {
+            "consumes": [{ "reagent_id": 2, "amount": 1 }],
+            "produces": [],
+            "sample_flow": {
+              "kind": "single",
+              "sample_id": 1,
+              "source_station": null,
+              "followup": null
+            }
+          },
+          "time": {
+            "work_ticks": 1,
+            "auto_ticks": 4,
+            "unload_ticks": 1,
+            "release_tick": 0,
+            "due_tick": null,
+            "interrupt_policy": "non_preemptive"
+          },
+          "cost": {
+            "fixed_cost_milli": 2000,
+            "facility_rate_milli_per_tick": 300,
+            "labor_rate_milli_per_tick": 50,
+            "tardiness_penalty_milli_per_tick": 0
+          }
+        }
+      },
+      {
+        "node_kind": "atomic",
+        "id": 4,
+        "name": "冷水机伴随温控",
+        "parent_id": 101,
+        "optional": false,
+        "assigned_worker": null,
+        "auto_claim": true,
+        "spec": {
+          "facility": {
+            "target": { "kind": "station", "station_id": 3 },
+            "hold_policy": "release_on_end",
+            "family_id": null
+          },
+          "personnel": {
+            "worker_count": 0,
+            "required_skills": 0,
+            "attention_permille": 0
+          },
+          "material": {
+            "consumes": [],
+            "produces": [],
+            "sample_flow": { "kind": "none" }
+          },
+          "time": {
+            "work_ticks": 0,
+            "auto_ticks": 2,
+            "unload_ticks": 0,
+            "release_tick": 0,
+            "due_tick": null,
+            "interrupt_policy": "non_preemptive"
+          },
+          "cost": {
+            "fixed_cost_milli": 200,
+            "facility_rate_milli_per_tick": 50,
+            "labor_rate_milli_per_tick": 0,
+            "tardiness_penalty_milli_per_tick": 0
+          }
+        }
+      },
+      {
+        "node_kind": "atomic",
+        "id": 5,
+        "name": "撰写纯化实验报告",
+        "parent_id": 100,
+        "optional": false,
+        "assigned_worker": null,
+        "auto_claim": true,
+        "spec": {
+          "facility": {
+            "target": { "kind": "unbound", "work_pos": { "x": 8, "y": 5 } },
+            "hold_policy": "release_on_end",
+            "family_id": null
+          },
+          "personnel": {
+            "worker_count": 1,
+            "required_skills": 8,
+            "attention_permille": 1000
+          },
+          "material": {
+            "consumes": [],
+            "produces": [],
+            "sample_flow": { "kind": "none" }
+          },
+          "time": {
+            "work_ticks": 3,
+            "auto_ticks": 0,
+            "unload_ticks": 0,
+            "release_tick": 0,
+            "due_tick": null,
+            "interrupt_policy": "preempt_resume"
+          },
+          "cost": {
+            "fixed_cost_milli": 500,
+            "facility_rate_milli_per_tick": 0,
+            "labor_rate_milli_per_tick": 80,
+            "tardiness_penalty_milli_per_tick": 0
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": 1,
+        "to": 2,
+        "kind": "end_to_start",
+        "min_lag": 0,
+        "max_lag": null,
+        "window_policy": { "policy": "hard_expire" }
+      },
+      {
+        "from": 2,
+        "to": 3,
+        "kind": "end_to_start",
+        "min_lag": 0,
+        "max_lag": 25,
+        "window_policy": { "policy": "hard_expire" }
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "kind": "start_to_end",
+        "min_lag": 0,
+        "max_lag": 80,
+        "window_policy": { "policy": "hard_expire" }
+      },
+      {
+        "from": 3,
+        "to": 4,
+        "kind": "start_to_start",
+        "min_lag": 0,
+        "max_lag": 4,
+        "window_policy": { "policy": "hard_expire" }
+      },
+      {
+        "from": 3,
+        "to": 4,
+        "kind": "end_to_end",
+        "min_lag": 0,
+        "max_lag": null,
+        "window_policy": { "policy": "hard_expire" }
+      },
+      {
+        "from": 101,
+        "to": 5,
+        "kind": "end_to_start",
+        "min_lag": 0,
+        "max_lag": null,
+        "window_policy": { "policy": "hard_expire" }
+      }
+    ]
+  }
+}

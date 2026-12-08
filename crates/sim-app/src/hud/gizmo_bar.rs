@@ -45,6 +45,7 @@ pub(super) fn render_gizmo_bar(
             TaskStatus::Pending
                 | TaskStatus::InProgress { .. }
                 | TaskStatus::AutonomousRunning { .. }
+                | TaskStatus::HoldingForEndGate { .. }
                 | TaskStatus::AwaitingUnload { .. }
         ) && !t.cancel_requested
     }) || view.workers.iter().any(|w| w.active_job_id.is_some());

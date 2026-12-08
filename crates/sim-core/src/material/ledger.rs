@@ -1,7 +1,12 @@
+use crate::ids::ReagentId;
 use crate::scenario::GridPos;
 use serde::{Deserialize, Serialize};
 
-/// Declarative reagent stock point (`S9+`).
+fn default_reagent_id() -> ReagentId {
+    ReagentId(1)
+}
+
+/// Declarative legacy reagent stock point (`S9–S10`, defaults to `ReagentId(1)`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReagentSupplyDef {
     pub name: String,
@@ -10,33 +15,71 @@ pub struct ReagentSupplyDef {
     pub initial_stock: u32,
 }
 
-/// Double-entry consumable ledger (`S9+`):
-/// `total_received == in_stock + carried_unconsumed + total_consumed`,
+/// Declarative typed reagent catalog entry (`S11.1+`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TypedReagentSupplyDef {
+    pub id: ReagentId,
+    pub name: String,
+    pub stock_pos: GridPos,
+    pub interaction_pos: GridPos,
+    pub initial_stock: u32,
+    #[serde(default)]
+    pub unit_cost_milli: i64,
+}
+
+/// Double-entry consumable & producible reagent ledger (`S9+` / `S11.1+`):
+/// `total_received + total_produced == in_stock + carried_unconsumed + total_consumed`,
 /// `reservable == in_stock - reserved_in_stock`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReagentLedger {
+    #[serde(default = "default_reagent_id")]
+    pub id: ReagentId,
     pub name: String,
     pub stock_pos: GridPos,
     pub interaction_pos: GridPos,
     pub total_received: u32,
+    #[serde(default)]
+    pub total_produced: u32,
     pub in_stock: u32,
     pub reserved_in_stock: u32,
     pub carried_unconsumed: u32,
     pub total_consumed: u32,
+    #[serde(default)]
+    pub unit_cost_milli: i64,
 }
 
 impl ReagentLedger {
     #[must_use]
     pub fn from_def(def: &ReagentSupplyDef) -> Self {
         Self {
+            id: ReagentId(1),
             name: def.name.clone(),
             stock_pos: def.stock_pos,
             interaction_pos: def.interaction_pos,
             total_received: def.initial_stock,
+            total_produced: 0,
             in_stock: def.initial_stock,
             reserved_in_stock: 0,
             carried_unconsumed: 0,
             total_consumed: 0,
+            unit_cost_milli: 0,
+        }
+    }
+
+    #[must_use]
+    pub fn from_typed_def(def: &TypedReagentSupplyDef) -> Self {
+        Self {
+            id: def.id,
+            name: def.name.clone(),
+            stock_pos: def.stock_pos,
+            interaction_pos: def.interaction_pos,
+            total_received: def.initial_stock,
+            total_produced: 0,
+            in_stock: def.initial_stock,
+            reserved_in_stock: 0,
+            carried_unconsumed: 0,
+            total_consumed: 0,
+            unit_cost_milli: def.unit_cost_milli,
         }
     }
 
@@ -50,8 +93,8 @@ impl ReagentLedger {
             .checked_sub(self.reserved_in_stock)
             .ok_or_else(|| {
                 format!(
-                    "reagent reserved {} exceeds in_stock {}",
-                    self.reserved_in_stock, self.in_stock
+                    "reagent {} reserved {} exceeds in_stock {}",
+                    self.id, self.reserved_in_stock, self.in_stock
                 )
             })
     }
@@ -73,11 +116,29 @@ impl ReagentLedger {
         Ok(())
     }
 
+    pub fn try_produce(&mut self, amount: u32) -> Result<(), String> {
+        if amount == 0 {
+            return Ok(());
+        }
+        let next_produced = self
+            .total_produced
+            .checked_add(amount)
+            .ok_or_else(|| "reagent total_produced overflow on produce".to_owned())?;
+        let next_stock = self
+            .in_stock
+            .checked_add(amount)
+            .ok_or_else(|| "reagent in_stock overflow on produce".to_owned())?;
+        self.total_produced = next_produced;
+        self.in_stock = next_stock;
+        Ok(())
+    }
+
     pub fn try_reserve(&mut self, amount: u32) -> Result<(), String> {
         let avail = self.try_reservable()?;
         if avail < amount {
             return Err(format!(
-                "insufficient reservable reagent: required {amount}, reservable {avail}"
+                "insufficient reservable reagent {}: required {amount}, reservable {avail}",
+                self.id
             ));
         }
         let next_reserved = self
@@ -91,8 +152,8 @@ impl ReagentLedger {
     pub fn try_release_reservation(&mut self, amount: u32) -> Result<(), String> {
         let next_reserved = self.reserved_in_stock.checked_sub(amount).ok_or_else(|| {
             format!(
-                "cannot release {amount} reserved reagent from {}",
-                self.reserved_in_stock
+                "cannot release {amount} reserved reagent {} from {}",
+                self.id, self.reserved_in_stock
             )
         })?;
         self.reserved_in_stock = next_reserved;
@@ -102,14 +163,14 @@ impl ReagentLedger {
     pub fn try_pickup_reserved(&mut self, amount: u32) -> Result<(), String> {
         let next_reserved = self.reserved_in_stock.checked_sub(amount).ok_or_else(|| {
             format!(
-                "cannot pickup {amount} reserved reagent from {}",
-                self.reserved_in_stock
+                "cannot pickup {amount} reserved reagent {} from {}",
+                self.id, self.reserved_in_stock
             )
         })?;
         let next_stock = self.in_stock.checked_sub(amount).ok_or_else(|| {
             format!(
-                "cannot pickup {amount} reagent from in_stock {}",
-                self.in_stock
+                "cannot pickup {amount} reagent {} from in_stock {}",
+                self.id, self.in_stock
             )
         })?;
         let next_carried = self
@@ -125,8 +186,8 @@ impl ReagentLedger {
     pub fn try_return_carried(&mut self, amount: u32) -> Result<(), String> {
         let next_carried = self.carried_unconsumed.checked_sub(amount).ok_or_else(|| {
             format!(
-                "cannot return {amount} carried reagent from {}",
-                self.carried_unconsumed
+                "cannot return {amount} carried reagent {} from {}",
+                self.id, self.carried_unconsumed
             )
         })?;
         let next_stock = self
@@ -141,8 +202,8 @@ impl ReagentLedger {
     pub fn try_consume_carried(&mut self, amount: u32) -> Result<(), String> {
         let next_carried = self.carried_unconsumed.checked_sub(amount).ok_or_else(|| {
             format!(
-                "cannot consume {amount} carried reagent from {}",
-                self.carried_unconsumed
+                "cannot consume {amount} carried reagent {} from {}",
+                self.id, self.carried_unconsumed
             )
         })?;
         let next_consumed = self
@@ -154,27 +215,57 @@ impl ReagentLedger {
         Ok(())
     }
 
+    pub fn try_consume_direct(&mut self, amount: u32) -> Result<(), String> {
+        let avail = self.try_reservable()?;
+        if avail < amount {
+            return Err(format!(
+                "insufficient reservable reagent {}: required {amount}, reservable {avail}",
+                self.id
+            ));
+        }
+        let next_stock = self
+            .in_stock
+            .checked_sub(amount)
+            .ok_or_else(|| "reagent in_stock underflow on direct consume".to_owned())?;
+        let next_consumed = self
+            .total_consumed
+            .checked_add(amount)
+            .ok_or_else(|| "reagent total_consumed overflow on direct consume".to_owned())?;
+        self.in_stock = next_stock;
+        self.total_consumed = next_consumed;
+        Ok(())
+    }
+
     pub fn check_conservation(&self) -> Result<(), String> {
+        let supply = self
+            .total_received
+            .checked_add(self.total_produced)
+            .ok_or_else(|| "reagent supply overflow".to_owned())?;
         let accounted = self
             .in_stock
             .checked_add(self.carried_unconsumed)
             .and_then(|v| v.checked_add(self.total_consumed))
             .ok_or_else(|| {
                 format!(
-                    "reagent conservation overflow: stock {} + carried {} + consumed {}",
-                    self.in_stock, self.carried_unconsumed, self.total_consumed
+                    "reagent {} conservation overflow: stock {} + carried {} + consumed {}",
+                    self.id, self.in_stock, self.carried_unconsumed, self.total_consumed
                 )
             })?;
-        if accounted != self.total_received {
+        if accounted != supply {
             return Err(format!(
-                "reagent conservation violated: received {} != stock {} + carried {} + consumed {}",
-                self.total_received, self.in_stock, self.carried_unconsumed, self.total_consumed
+                "reagent {} conservation violated: received {} + produced {} != stock {} + carried {} + consumed {}",
+                self.id,
+                self.total_received,
+                self.total_produced,
+                self.in_stock,
+                self.carried_unconsumed,
+                self.total_consumed
             ));
         }
         if self.reserved_in_stock > self.in_stock {
             return Err(format!(
-                "reagent reserved {} exceeds in_stock {}",
-                self.reserved_in_stock, self.in_stock
+                "reagent {} reserved {} exceeds in_stock {}",
+                self.id, self.reserved_in_stock, self.in_stock
             ));
         }
         Ok(())

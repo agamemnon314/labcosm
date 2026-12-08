@@ -215,11 +215,13 @@ fn s5_05_unreachable_worker_cannot_claim_or_leak_partial_reservation_while_reach
             id: WorkerId(1),
             name: "研究员陈澄".to_owned(),
             pos: GridPos { x: 1, y: 1 },
+            skills: Default::default(),
         },
         extra_workers: vec![WorkerDef {
             id: WorkerId(2),
             name: "研究员林岚".to_owned(),
             pos: GridPos { x: 6, y: 1 },
+            skills: Default::default(),
         }],
         station: StationDef {
             id: StationId(1),
@@ -245,6 +247,8 @@ fn s5_05_unreachable_worker_cannot_claim_or_leak_partial_reservation_while_reach
         storage_slots: vec![],
         samples: vec![],
         reagent: None,
+        reagents: vec![],
+        task_graph: None,
     };
 
     let mut world = World::new(scenario).unwrap();

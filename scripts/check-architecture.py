@@ -4,7 +4,7 @@
 Rules enforced:
   R1: Max 600 lines per Rust source file under crates/ (excluding target/).
   R2: Single-writer rules in crates/sim-core/src (outside comments/strings):
-      - `.status =` / `.cancel_requested =` only in crates/sim-core/src/task/board.rs
+      - `.status =` / `.cancel_requested =` / `.accrued_cost` writes only in `crates/sim-core/src/task/graph.rs`
       - `.location =` / `.owner_task =` / `.carried_reagent =` only in crates/sim-core/src/material/inventory.rs
       - `logs.push(` only in crates/sim-core/src/record.rs
       - `JobKind::` only in crates/sim-core/src/job/ and crates/sim-core/src/world/jobs/
@@ -29,9 +29,12 @@ SIM_CORE_SUBMODULES = (
 
 RE_STATUS_WRITE = re.compile(r"\.status\s*=[^=]")
 RE_CANCEL_REQ_WRITE = re.compile(r"\.cancel_requested\s*=[^=]")
+RE_ACCRUED_COST_WRITE = re.compile(r"\.accrued_cost(?:\.[a-z_]+)?\s*(?:=[^=]|\+=)")
 RE_LOCATION_WRITE = re.compile(r"\.location\s*=[^=]")
 RE_OWNER_TASK_WRITE = re.compile(r"\.owner_task\s*=[^=]")
-RE_CARRIED_REAGENT_WRITE = re.compile(r"\.carried_reagent\s*=[^=]")
+RE_CARRIED_REAGENT_WRITE = re.compile(
+    r"\.carried_reagents?(?:\.(?:insert|remove|clear|entry|get_mut|retain)\(|\s*=[^=])"
+)
 RE_LOGS_PUSH = re.compile(r"\blogs\.push\(")
 RE_JOB_KIND = re.compile(r"\bJobKind::")
 RE_CRATE_WORLD = re.compile(r"\bcrate::world\b")
@@ -156,11 +159,13 @@ def check_r2_single_writer(
         return
 
     for lineno, line in enumerate(code_lines, start=1):
-        if rel != "crates/sim-core/src/task/board.rs":
+        if rel != "crates/sim-core/src/task/graph.rs":
             if RE_STATUS_WRITE.search(line):
-                violations.append(("R2", rel, lineno, "direct `.status =` write outside task/board.rs"))
+                violations.append(("R2", rel, lineno, "direct `.status =` write outside task/graph.rs"))
             if RE_CANCEL_REQ_WRITE.search(line):
-                violations.append(("R2", rel, lineno, "direct `.cancel_requested =` write outside task/board.rs"))
+                violations.append(("R2", rel, lineno, "direct `.cancel_requested =` write outside task/graph.rs"))
+            if RE_ACCRUED_COST_WRITE.search(line):
+                violations.append(("R2", rel, lineno, "direct `.accrued_cost` write outside task/graph.rs"))
 
         if rel != "crates/sim-core/src/material/inventory.rs":
             if RE_LOCATION_WRITE.search(line):

@@ -1,7 +1,7 @@
 use super::super::World;
-use crate::ids::{StationId, TaskId, WorkerId};
+use crate::ids::{SkillMask, StationId, TaskId, WorkerId};
 use crate::reservation::WaitRequest;
-use crate::task::{TaskKind, TaskStatus};
+use crate::task::{FacilityTarget, SampleFlowSpec, TaskNode, TaskStatus};
 use crate::time::SimTick;
 use std::collections::HashSet;
 
@@ -24,18 +24,22 @@ impl World {
         let mut added = false;
         for (worker_id, w_idx) in worker_order {
             let worker_pos = self.workers[w_idx].pos;
-            if let Some((task_id, station_id)) =
-                self.find_claimable_task(worker_id, worker_pos, &targeted_tasks, false)
-            {
+            let worker_skills = self.workers[w_idx].skills;
+            if let Some((task_id, station_id)) = self.find_claimable_station_task(
+                worker_id,
+                worker_pos,
+                worker_skills,
+                &targeted_tasks,
+                false,
+                now,
+            ) {
                 targeted_tasks.insert(task_id);
                 self.submit_wait_request(worker_id, task_id, station_id, now);
                 added = true;
             }
         }
-        // Phase 2 (anti-deadlock): if an idle worker is stalled waiting on a busy station
-        // while another station is FREE and has an immediately claimable Pending task,
-        // release the stalled WaitRequest and switch to the ready task so downstream/parallel
-        // stations never starve when all workers are parked in wait_queue.
+
+        // Phase 2 (anti-deadlock): release stalled wait requests when another station is free and ready.
         let mut stalled_workers: Vec<(WorkerId, usize)> = self
             .workers
             .iter()
@@ -53,9 +57,15 @@ impl World {
 
         for (worker_id, w_idx) in stalled_workers {
             let worker_pos = self.workers[w_idx].pos;
-            if let Some((task_id, station_id)) =
-                self.find_claimable_task(worker_id, worker_pos, &targeted_tasks, true)
-            {
+            let worker_skills = self.workers[w_idx].skills;
+            if let Some((task_id, station_id)) = self.find_claimable_station_task(
+                worker_id,
+                worker_pos,
+                worker_skills,
+                &targeted_tasks,
+                true,
+                now,
+            ) {
                 self.wait_queue.remove_by_worker(worker_id);
                 targeted_tasks.insert(task_id);
                 self.submit_wait_request(worker_id, task_id, station_id, now);
@@ -65,51 +75,49 @@ impl World {
         added
     }
 
-    fn find_claimable_task(
+    fn find_claimable_station_task(
         &self,
         worker_id: WorkerId,
         worker_pos: crate::GridPos,
+        worker_skills: SkillMask,
         targeted_tasks: &HashSet<TaskId>,
         skip_busy_stations: bool,
+        now: SimTick,
     ) -> Option<(TaskId, StationId)> {
-        for t in self.tasks.iter() {
-            if !matches!(t.status, TaskStatus::Pending)
-                || !t.auto_claim
-                || targeted_tasks.contains(&t.id)
-                || (t.assigned_worker.is_some() && t.assigned_worker != Some(worker_id))
-                || (skip_busy_stations && self.station_is_busy(t.station_id))
+        for node in self.tasks.iter_nodes() {
+            let TaskNode::Atomic {
+                id,
+                spec,
+                legacy_kind,
+                assigned_worker,
+                auto_claim,
+                status,
+                ..
+            } = node
+            else {
+                continue;
+            };
+            if matches!(spec.facility.target, FacilityTarget::Unbound { .. })
+                || !matches!(status, TaskStatus::Pending)
+                || !*auto_claim
+                || spec.personnel.worker_count == 0
+                || targeted_tasks.contains(id)
+                || (assigned_worker.is_some() && *assigned_worker != Some(worker_id))
             {
                 continue;
             }
-            match &t.kind {
-                TaskKind::SampleProcess {
-                    sample_id,
-                    reagent_cost,
-                    source_station,
-                    ..
-                } => {
-                    if self
-                        .can_claim_sample_task(
-                            worker_pos,
-                            t.station_id,
-                            *sample_id,
-                            *reagent_cost,
-                            *source_station,
-                        )
-                        .is_ok()
-                    {
-                        return Some((t.id, t.station_id));
-                    }
-                }
-                TaskKind::ManualCheck { .. } | TaskKind::AutonomousSelfCheck { .. } => {
-                    let Some(st_idx) = self.station_idx(t.station_id) else {
-                        continue;
-                    };
-                    let st_inter = self.stations[st_idx].interaction_pos;
-                    if self.nav.can_reach(worker_pos, st_inter) {
-                        return Some((t.id, t.station_id));
-                    }
-                }
+            let allow_busy_station =
+                matches!(spec.material.sample_flow, SampleFlowSpec::None) && !skip_busy_stations;
+            if let Ok((Some(station_id), _)) = self.check_task_preconditions(
+                worker_pos,
+                worker_skills,
+                allow_busy_station,
+                *id,
+                spec,
+                legacy_kind.as_ref(),
+                now,
+            ) {
+                return Some((*id, station_id));
             }
         }
         None

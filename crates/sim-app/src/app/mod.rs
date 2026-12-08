@@ -166,6 +166,22 @@ impl PdLabApp {
                 format!("已补给试剂 +{amount}（库存 {in_stock} / 可预约 {reservable}）"),
                 false,
             ),
+            CommandOutcome::TaskGraphEnqueued {
+                task_ids,
+                started_jobs,
+            } => {
+                if unpause_on_accept {
+                    self.world.set_paused(false);
+                }
+                (
+                    format!(
+                        "已提交任务图（{} 个节点，立即启动 {} 个作业）",
+                        task_ids.len(),
+                        started_jobs.len()
+                    ),
+                    false,
+                )
+            }
             CommandOutcome::Rejected { reason } => (format!("命令被拒绝：{reason}"), true),
         };
         self.visuals.push_toast(toast.0, toast.1, now_secs, false);
@@ -178,6 +194,7 @@ impl PdLabApp {
                     t.status,
                     TaskStatus::InProgress { .. }
                         | TaskStatus::AutonomousRunning { .. }
+                        | TaskStatus::HoldingForEndGate { .. }
                         | TaskStatus::AwaitingUnload { .. }
                 )
         }) {
@@ -187,7 +204,7 @@ impl PdLabApp {
         if let Some(t) = view
             .tasks
             .iter()
-            .find(|t| matches!(t.status, TaskStatus::Pending))
+            .find(|t| !t.cancel_requested && matches!(t.status, TaskStatus::Pending))
         {
             self.run_command(Command::CancelTask { task_id: t.id }, false, now_secs);
             return;

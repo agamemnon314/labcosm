@@ -8,7 +8,7 @@ pub struct CompletionRecord {
     pub job_id: JobId,
     pub task_id: Option<TaskId>,
     pub worker_id: WorkerId,
-    pub station_id: StationId,
+    pub station_id: Option<StationId>,
     pub start_tick: SimTick,
     pub completed_tick: SimTick,
     pub walk_ticks: u64,
@@ -23,7 +23,7 @@ pub struct CancellationRecord {
     pub task_id: Option<TaskId>,
     pub job_id: Option<JobId>,
     pub worker_id: Option<WorkerId>,
-    pub station_id: StationId,
+    pub station_id: Option<StationId>,
     pub cancelled_tick: SimTick,
     pub was_moving: bool,
 }

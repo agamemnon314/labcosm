@@ -1,5 +1,5 @@
 use super::{ReagentLedger, SampleLocation, SampleState};
-use crate::ids::{SampleId, StationId, StorageSlotId, TaskId, WorkerId};
+use crate::ids::{ReagentId, SampleId, StationId, StorageSlotId, TaskId, WorkerId};
 use crate::job::Job;
 use crate::worker::WorkerState;
 
@@ -129,52 +129,84 @@ impl Inventory {
         }
     }
 
-    pub(crate) fn pickup_reagent(
+    pub(crate) fn pickup_reagent_for(
         ledger: Option<&mut ReagentLedger>,
         worker: &mut WorkerState,
         job: Option<&mut Job>,
+        reagent_id: ReagentId,
         amount: u32,
     ) {
+        if amount == 0 {
+            return;
+        }
         if let Some(reag) = ledger {
             reag.try_pickup_reserved(amount)
                 .expect("valid reagent reservation for pickup");
         }
         if let Some(j) = job {
-            j.reagent_reserved = j
-                .reagent_reserved
-                .checked_sub(amount)
-                .expect("job reagent_reserved >= pickup amount");
+            if let Some(entry) = j
+                .reserved_reagents
+                .iter_mut()
+                .find(|r| r.reagent_id == reagent_id)
+            {
+                entry.amount = entry
+                    .amount
+                    .checked_sub(amount)
+                    .expect("job typed reagent_reserved >= pickup amount");
+            }
+            if reagent_id == ReagentId(1) {
+                j.reagent_reserved = j.reagent_reserved.saturating_sub(amount);
+            }
         }
-        worker.carried_reagent = worker
-            .carried_reagent
+        let next = worker
+            .carried_reagent_amount(reagent_id)
             .checked_add(amount)
-            .expect("worker carried_reagent overflow");
+            .expect("worker carried_reagents overflow");
+        worker.carried_reagents.insert(reagent_id, next);
     }
 
-    pub(crate) fn return_reagent(
+    pub(crate) fn return_reagent_for(
         ledger: Option<&mut ReagentLedger>,
         worker: &mut WorkerState,
+        reagent_id: ReagentId,
         amount: u32,
     ) {
-        worker.carried_reagent = worker
-            .carried_reagent
+        if amount == 0 {
+            return;
+        }
+        let cur = worker.carried_reagent_amount(reagent_id);
+        let rem = cur
             .checked_sub(amount)
-            .expect("worker carried_reagent >= return amount");
+            .expect("worker carried_reagents >= return amount");
+        if rem == 0 {
+            worker.carried_reagents.remove(&reagent_id);
+        } else {
+            worker.carried_reagents.insert(reagent_id, rem);
+        }
         if let Some(reag) = ledger {
             reag.try_return_carried(amount)
                 .expect("valid carried reagent return");
         }
     }
 
-    pub(crate) fn consume_reagent(
+    pub(crate) fn consume_reagent_for(
         ledger: Option<&mut ReagentLedger>,
         worker: &mut WorkerState,
+        reagent_id: ReagentId,
         amount: u32,
     ) {
-        worker.carried_reagent = worker
-            .carried_reagent
+        if amount == 0 {
+            return;
+        }
+        let cur = worker.carried_reagent_amount(reagent_id);
+        let rem = cur
             .checked_sub(amount)
-            .expect("worker carried_reagent >= consume_reagent");
+            .expect("worker carried_reagents >= consume amount");
+        if rem == 0 {
+            worker.carried_reagents.remove(&reagent_id);
+        } else {
+            worker.carried_reagents.insert(reagent_id, rem);
+        }
         if let Some(reag) = ledger {
             reag.try_consume_carried(amount)
                 .expect("valid carried reagent consume");

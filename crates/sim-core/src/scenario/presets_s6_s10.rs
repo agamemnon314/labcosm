@@ -2,7 +2,7 @@ use super::{
     GridPos, InitialTaskDef, RoomRect, SCENARIO_SCHEMA_S6, SCENARIO_SCHEMA_S7, SCENARIO_SCHEMA_S8,
     SCENARIO_SCHEMA_S9, SCENARIO_SCHEMA_S10, ScenarioDef, StationDef, WorkerDef,
 };
-use crate::ids::{SampleId, StationId, StorageSlotId, WorkerId};
+use crate::ids::{SampleId, SkillMask, StationId, StorageSlotId, WorkerId};
 use crate::material::{FollowupStep, ReagentSupplyDef, SampleDef, StorageSlotDef};
 
 impl ScenarioDef {
@@ -21,6 +21,7 @@ impl ScenarioDef {
                 id: WorkerId(1),
                 name: "研究员陈澄".to_owned(),
                 pos: GridPos { x: 4, y: 3 },
+                skills: SkillMask::ALL,
             },
             extra_workers: Vec::new(),
             station: StationDef {
@@ -37,6 +38,7 @@ impl ScenarioDef {
             storage_slots: Vec::new(),
             samples: Vec::new(),
             reagent: None,
+            reagents: Vec::new(),
             initial_tasks: vec![InitialTaskDef {
                 station_id: StationId(1),
                 duration_ticks: Some(2),
@@ -45,6 +47,7 @@ impl ScenarioDef {
                 auto_ticks: Some(6),
                 ..Default::default()
             }],
+            task_graph: None,
         }
     }
 
@@ -63,11 +66,13 @@ impl ScenarioDef {
                 id: WorkerId(1),
                 name: "研究员陈澄".to_owned(),
                 pos: GridPos { x: 1, y: 1 },
+                skills: SkillMask::ALL,
             },
             extra_workers: vec![WorkerDef {
                 id: WorkerId(2),
                 name: "研究员林岚".to_owned(),
                 pos: GridPos { x: 6, y: 1 },
+                skills: SkillMask::ALL,
             }],
             station: StationDef {
                 id: StationId(1),
@@ -83,6 +88,7 @@ impl ScenarioDef {
             storage_slots: Vec::new(),
             samples: Vec::new(),
             reagent: None,
+            reagents: Vec::new(),
             initial_tasks: vec![
                 InitialTaskDef {
                     station_id: StationId(1),
@@ -99,6 +105,7 @@ impl ScenarioDef {
                     ..Default::default()
                 },
             ],
+            task_graph: None,
         }
     }
 
@@ -118,6 +125,7 @@ impl ScenarioDef {
                 id: WorkerId(1),
                 name: "研究员陈澄".to_owned(),
                 pos: GridPos { x: 1, y: 3 },
+                skills: SkillMask::ALL,
             },
             extra_workers: Vec::new(),
             station: StationDef {
@@ -158,6 +166,7 @@ impl ScenarioDef {
                 },
             ],
             reagent: None,
+            reagents: Vec::new(),
             initial_tasks: vec![InitialTaskDef {
                 station_id: StationId(1),
                 duration_ticks: Some(2),
@@ -169,6 +178,7 @@ impl ScenarioDef {
                 reagent_cost: 0,
                 followup: None,
             }],
+            task_graph: None,
         }
     }
 }
@@ -227,11 +237,13 @@ impl ScenarioDef {
                 id: WorkerId(1),
                 name: "研究员陈澄".to_owned(),
                 pos: GridPos { x: 1, y: 4 },
+                skills: SkillMask::ALL,
             },
             extra_workers: vec![WorkerDef {
                 id: WorkerId(2),
                 name: "研究员林岚".to_owned(),
                 pos: GridPos { x: 2, y: 4 },
+                skills: SkillMask::ALL,
             }],
             station: StationDef {
                 id: StationId(1),
@@ -260,11 +272,13 @@ impl ScenarioDef {
                 interaction_pos: GridPos { x: 1, y: 4 },
                 initial_stock: 2,
             }),
+            reagents: Vec::new(),
             initial_tasks: vec![
                 sample_task(1, 3, 1, 1, None),
                 sample_task(1, 3, 2, 1, None),
                 sample_task(1, 3, 3, 1, None),
             ],
+            task_graph: None,
         }
     }
 
@@ -290,11 +304,13 @@ impl ScenarioDef {
                 id: WorkerId(1),
                 name: "研究员陈澄".to_owned(),
                 pos: GridPos { x: 1, y: 3 },
+                skills: SkillMask::ALL,
             },
             extra_workers: vec![WorkerDef {
                 id: WorkerId(2),
                 name: "研究员林岚".to_owned(),
                 pos: GridPos { x: 6, y: 2 },
+                skills: SkillMask::ALL,
             }],
             station: StationDef {
                 id: StationId(1),
@@ -324,10 +340,12 @@ impl ScenarioDef {
                 sample_def(2, "血清样本-02", 2),
             ],
             reagent: None,
+            reagents: Vec::new(),
             initial_tasks: vec![
                 sample_task(1, 2, 1, 0, Some(s2_followup())),
                 sample_task(1, 2, 2, 0, Some(s2_followup())),
             ],
+            task_graph: None,
         }
     }
 

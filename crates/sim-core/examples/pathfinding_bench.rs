@@ -119,6 +119,7 @@ fn build_serpentine_maze(
                 id: WorkerId(i + 1),
                 name: format!("W{}", i + 1),
                 pos: GridPos { x: wx, y: wy },
+                skills: Default::default(),
             }
         })
         .collect();
@@ -169,7 +170,9 @@ fn build_serpentine_maze(
         storage_slots,
         samples,
         reagent,
+        reagents: Vec::new(),
         initial_tasks,
+        task_graph: None,
     }
 }
 

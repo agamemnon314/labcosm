@@ -1,9 +1,9 @@
 use super::{CommandOutcome, RejectReason, World};
-use crate::ids::{RequestId, SampleId, StationId, TaskId, WorkerId};
+use crate::ids::{ReagentId, RequestId, SampleId, StationId, TaskId, WorkerId};
 use crate::material::{FollowupStep, Inventory};
 use crate::reservation::WaitRequest;
 use crate::station::StationOccupancy;
-use crate::task::{TaskKind, TaskRecord, TaskStatus};
+use crate::task::{TaskKind, TaskNode, TaskStatus, lower_legacy_runtime_task};
 
 impl World {
     pub(in crate::world) fn enqueue_assigned_manual_check(
@@ -37,19 +37,17 @@ impl World {
         let now = self.clock.ticks_game;
         let task_id = self.ids.alloc_task_id();
         let st_name = self.stations[st_idx].name.clone();
-        self.tasks.push(TaskRecord {
-            id: task_id,
+        self.tasks.push_node(lower_legacy_runtime_task(
+            task_id,
             station_id,
-            kind: TaskKind::ManualCheck {
+            TaskKind::ManualCheck {
                 duration_ticks: duration,
             },
             assigned_worker,
-            auto_claim: auto_dispatch,
-            status: TaskStatus::Pending,
-            created_tick: now,
-            cancel_requested: false,
-            parent_task_id: None,
-        });
+            auto_dispatch,
+            now,
+            None,
+        ));
         let assign_tag = assigned_worker.map_or_else(String::new, |w| format!(" · 指派 {w}"));
         self.logs.record(
             now,
@@ -109,20 +107,18 @@ impl World {
 
         let now = self.clock.ticks_game;
         let task_id = self.ids.alloc_task_id();
-        self.tasks.push(TaskRecord {
-            id: task_id,
+        self.tasks.push_node(lower_legacy_runtime_task(
+            task_id,
             station_id,
-            kind: TaskKind::AutonomousSelfCheck {
+            TaskKind::AutonomousSelfCheck {
                 setup_ticks: setup,
                 auto_ticks: auto,
             },
             assigned_worker,
-            auto_claim: true,
-            status: TaskStatus::Pending,
-            created_tick: now,
-            cancel_requested: false,
-            parent_task_id: None,
-        });
+            true,
+            now,
+            None,
+        ));
         self.logs.record(
             now,
             "task_enqueued",
@@ -162,7 +158,7 @@ impl World {
                 reason: RejectReason::UnknownSample { sample_id },
             };
         }
-        if reagent_cost > 0 && self.reagent.is_none() {
+        if reagent_cost > 0 && !self.reagents.contains_key(&ReagentId(1)) {
             return CommandOutcome::Rejected {
                 reason: RejectReason::NoReagentLedger,
             };
@@ -199,10 +195,10 @@ impl World {
 
         let now = self.clock.ticks_game;
         let task_id = self.ids.alloc_task_id();
-        self.tasks.push(TaskRecord {
-            id: task_id,
+        self.tasks.push_node(lower_legacy_runtime_task(
+            task_id,
             station_id,
-            kind: TaskKind::SampleProcess {
+            TaskKind::SampleProcess {
                 sample_id,
                 load_ticks: load,
                 auto_ticks: auto,
@@ -212,12 +208,10 @@ impl World {
                 followup,
             },
             assigned_worker,
-            auto_claim: true,
-            status: TaskStatus::Pending,
-            created_tick: now,
-            cancel_requested: false,
-            parent_task_id: None,
-        });
+            true,
+            now,
+            None,
+        ));
         let reag_desc = if reagent_cost > 0 {
             format!(" · 耗试剂 {reagent_cost}")
         } else {
@@ -246,7 +240,7 @@ impl World {
                 reason: RejectReason::InvalidAmount { amount },
             };
         }
-        let Some(reag) = self.reagent.as_mut() else {
+        let Some(reag) = self.reagents.get_mut(&ReagentId(1)) else {
             return CommandOutcome::Rejected {
                 reason: RejectReason::NoReagentLedger,
             };
@@ -305,12 +299,19 @@ impl World {
                 reason: RejectReason::UnknownTask { task_id },
             };
         };
-        if !matches!(self.tasks.get(t_idx).status, TaskStatus::Pending) {
-            return CommandOutcome::Rejected {
-                reason: RejectReason::TaskNotPending { task_id },
-            };
-        }
-        if let Some(assigned) = self.tasks.get(t_idx).assigned_worker
+        let (assigned_worker, station_opt) = match self.tasks.get(t_idx) {
+            TaskNode::Atomic {
+                assigned_worker,
+                status: TaskStatus::Pending,
+                ..
+            } => (*assigned_worker, self.tasks.get(t_idx).effective_station()),
+            _ => {
+                return CommandOutcome::Rejected {
+                    reason: RejectReason::TaskNotPending { task_id },
+                };
+            }
+        };
+        if let Some(assigned) = assigned_worker
             && assigned != worker_id
         {
             return CommandOutcome::Rejected {
@@ -321,7 +322,11 @@ impl World {
             };
         }
 
-        let station_id = self.tasks.get(t_idx).station_id;
+        let Some(station_id) = station_opt else {
+            return CommandOutcome::Rejected {
+                reason: RejectReason::StationReservationRequired { task_id },
+            };
+        };
         let Some(st_idx) = self.station_idx(station_id) else {
             return CommandOutcome::Rejected {
                 reason: RejectReason::UnknownStation { station_id },

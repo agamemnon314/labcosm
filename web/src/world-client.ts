@@ -80,6 +80,8 @@ export interface WorkerView {
   total_duration: number;
   carried_sample?: number | null;
   carried_reagent?: number;
+  skills?: number;
+  carried_reagents?: Record<string, number>;
 }
 
 export interface StationView {
@@ -139,7 +141,7 @@ export interface CompletionRecord {
   job_id: number;
   task_id: number | null;
   worker_id: number;
-  station_id: number;
+  station_id: number | null;
   start_tick: number;
   completed_tick: number;
   walk_ticks: number;
@@ -151,7 +153,7 @@ export interface CancellationRecord {
   task_id: number | null;
   job_id: number | null;
   worker_id: number | null;
-  station_id: number;
+  station_id: number | null;
   cancelled_tick: number;
   was_moving: boolean;
 }
@@ -176,6 +178,9 @@ export interface WorldView {
   storage_slots?: StorageSlotView[];
   samples?: SampleView[];
   reagent?: ReagentLedgerView | null;
+  reagent_catalog?: Array<Record<string, unknown>>;
+  task_graph?: Record<string, unknown>;
+  cost_summary?: Record<string, unknown>;
   task_blocks?: TaskBlockInfo[];
   tasks: TaskRecord[];
   wait_queue: WaitRequest[];
@@ -224,6 +229,11 @@ export type CommandOutcome =
       amount: number;
       in_stock: number;
       reservable: number;
+    }
+  | {
+      status: "task_graph_enqueued";
+      task_ids: number[];
+      started_jobs: Array<[number, number]>;
     }
   | {
       status: "rejected";

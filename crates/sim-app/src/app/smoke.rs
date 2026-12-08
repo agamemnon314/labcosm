@@ -25,6 +25,15 @@ struct SmokePresetSpec {
 
 fn spec_for_mode(mode: &str) -> SmokePresetSpec {
     match mode {
+        "s11_1" => SmokePresetSpec {
+            preset: ScenarioPreset::S11TaskGraph,
+            advance_ticks: 18,
+            enqueue_manual_first: false,
+            select_worker_1: false,
+            open_tab: Some(InspectTab::Bills),
+            toast: "S11.1 层次 TaskGraph（t=18：RG2 现场配制产耗、冷水机 EE 终点保持中）",
+            file_name: "s11_1_native_exe.png",
+        },
         "s10_maze" => SmokePresetSpec {
             preset: ScenarioPreset::S10ComplexDetour,
             advance_ticks: 18,

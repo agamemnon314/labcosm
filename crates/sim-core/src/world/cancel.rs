@@ -3,18 +3,21 @@ use crate::ids::{JobId, SampleId, StationId, TaskId};
 use crate::job::JobCondition;
 use crate::material::Inventory;
 use crate::record::CancellationRecord;
-use crate::task::{CancelStage, TaskKind, TaskStatus};
+use crate::task::{CancelStage, SampleFlowSpec, TaskNode, TaskStatus};
 
 impl World {
     pub(in crate::world) fn stranded_upstream_output(
         &self,
         t_idx: usize,
     ) -> Option<(StationId, SampleId)> {
-        let TaskKind::SampleProcess {
+        let TaskNode::Atomic { spec, .. } = self.tasks.get(t_idx) else {
+            return None;
+        };
+        let SampleFlowSpec::Single {
             sample_id,
             source_station: Some(src_sid),
             ..
-        } = self.tasks.get(t_idx).kind
+        } = spec.material.sample_flow
         else {
             return None;
         };
@@ -34,28 +37,61 @@ impl World {
             };
         };
 
-        let station_id = self.tasks.get(idx).station_id;
-        let is_sample_task = matches!(self.tasks.get(idx).kind, TaskKind::SampleProcess { .. });
-        if self.tasks.get(idx).cancel_requested
-            || matches!(self.tasks.get(idx).status, TaskStatus::Cancelling { .. })
-        {
+        let TaskNode::Atomic {
+            spec,
+            status,
+            cancel_requested,
+            ..
+        } = self.tasks.get(idx)
+        else {
+            return CommandOutcome::Rejected {
+                reason: RejectReason::InvalidTaskGraph {
+                    reason: format!("composite task {task_id} must be cancelled via child leaves"),
+                },
+            };
+        };
+        let station_opt = self.tasks.get(idx).effective_station();
+        let is_sample_task = !matches!(spec.material.sample_flow, SampleFlowSpec::None);
+        if *cancel_requested || matches!(status, TaskStatus::Cancelling { .. }) {
             return CommandOutcome::Rejected {
                 reason: RejectReason::TaskAlreadyCancelling { task_id },
             };
         }
 
-        match self.tasks.get(idx).status.clone() {
+        match status.clone() {
             TaskStatus::Completed { .. } => CommandOutcome::Rejected {
                 reason: RejectReason::TaskAlreadyCompleted { task_id },
             },
-            TaskStatus::Cancelled { .. } => CommandOutcome::Rejected {
-                reason: RejectReason::TaskAlreadyCancelled { task_id },
-            },
+            TaskStatus::Cancelled { .. } | TaskStatus::Expired { .. } | TaskStatus::Skipped => {
+                CommandOutcome::Rejected {
+                    reason: RejectReason::TaskAlreadyCancelled { task_id },
+                }
+            }
             TaskStatus::Cancelling { .. } => CommandOutcome::Rejected {
                 reason: RejectReason::TaskAlreadyCancelling { task_id },
             },
-            TaskStatus::AutonomousRunning { .. } => {
-                self.cancel_autonomous_running(idx, task_id, station_id, is_sample_task, now)
+            TaskStatus::AutonomousRunning { .. } => self.cancel_autonomous_running(
+                idx,
+                task_id,
+                station_opt.unwrap_or(StationId(0)),
+                is_sample_task,
+                now,
+            ),
+            TaskStatus::HoldingForEndGate {
+                worker_id: Some(wid),
+                job_id: Some(jid),
+                ..
+            } => {
+                if let Some(w_idx) = self.worker_idx(wid) {
+                    self.cancel_in_progress_job(idx, w_idx, wid, task_id, jid, now)
+                } else {
+                    CommandOutcome::Rejected {
+                        reason: RejectReason::JobNotActive { job_id: jid },
+                    }
+                }
+            }
+            TaskStatus::HoldingForEndGate { station_id, .. } => {
+                self.cancel_holding_end_gate(idx, task_id, station_id, now)
             }
             TaskStatus::AwaitingUnload { .. } => {
                 self.tasks
@@ -71,7 +107,7 @@ impl World {
                     current_tick: now,
                 }
             }
-            TaskStatus::Pending => self.cancel_pending_task(idx, task_id, station_id, now),
+            TaskStatus::Pending => self.cancel_pending_task(idx, task_id, station_opt, now),
             TaskStatus::InProgress {
                 worker_id, job_id, ..
             } => {
@@ -115,7 +151,6 @@ impl World {
                 },
             };
         }
-        // S8/S9 safe-return cancellation during non-interruptible device run
         self.tasks
             .request_cancel(idx, CancelStage::WaitingAutoFinishForRecovery);
         self.logs.record(
@@ -131,11 +166,42 @@ impl World {
         }
     }
 
+    fn cancel_holding_end_gate(
+        &mut self,
+        idx: usize,
+        task_id: TaskId,
+        station_id: Option<StationId>,
+        now: crate::time::SimTick,
+    ) -> CommandOutcome {
+        if let Some(sid) = station_id
+            && let Some(st_idx) = self.station_idx(sid)
+        {
+            let _ = self.stations[st_idx].autonomous_process.take();
+        } else {
+            self.unattended_unbound.retain(|r| r.task_id != task_id);
+        }
+        self.tasks.mark_cancelled(idx, now);
+        self.cancellations.push(CancellationRecord {
+            task_id: Some(task_id),
+            job_id: None,
+            worker_id: None,
+            station_id,
+            cancelled_tick: now,
+            was_moving: false,
+        });
+        self.arbitrate_work(now);
+        CommandOutcome::Cancelled {
+            task_id: Some(task_id),
+            job_id: None,
+            cancelled_tick: now,
+        }
+    }
+
     fn cancel_pending_task(
         &mut self,
         idx: usize,
         task_id: TaskId,
-        station_id: StationId,
+        station_id: Option<StationId>,
         now: crate::time::SimTick,
     ) -> CommandOutcome {
         self.wait_queue.remove_by_task(task_id);
@@ -190,10 +256,8 @@ impl World {
             };
         };
         if let Some(task_id) = self.workers[w_idx].cur_job.as_ref().and_then(|j| j.task_id)
-            && self
-                .tasks
-                .iter()
-                .any(|t| t.id == task_id && matches!(t.kind, TaskKind::SampleProcess { .. }))
+            && let Some(TaskNode::Atomic { spec, .. }) = self.tasks.find_node(task_id)
+            && !matches!(spec.material.sample_flow, SampleFlowSpec::None)
         {
             return self.cancel_task(task_id);
         }
