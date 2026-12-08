@@ -1,6 +1,6 @@
 use super::{CommandOutcome, RejectReason, World};
 use crate::ids::{RequestId, SampleId, StationId, TaskId, WorkerId};
-use crate::material::FollowupStep;
+use crate::material::{FollowupStep, Inventory};
 use crate::reservation::WaitRequest;
 use crate::station::StationOccupancy;
 use crate::task::{TaskKind, TaskRecord, TaskStatus};
@@ -437,7 +437,7 @@ impl World {
                 },
             };
         }
-        if let Some(smp_id) = self.stations[st_idx].output_sample {
+        if let Some(smp_id) = Inventory::output_sample_of(&self.samples, station_id) {
             return CommandOutcome::Rejected {
                 reason: RejectReason::StationOutputOccupied {
                     station_id,

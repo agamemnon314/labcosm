@@ -69,13 +69,13 @@ pub struct WorldView {
 
 use super::World;
 use crate::job::ToilCompleteMode;
-use crate::material::SampleLocation;
+use crate::material::{Inventory, SampleLocation};
 use crate::snapshot::RecordedCommand;
 use crate::station::StationState;
 use crate::worker::WorkerState;
 
 impl World {
-    pub(in crate::world) fn project_worker(w: &WorkerState) -> WorkerView {
+    pub(in crate::world) fn project_worker(&self, w: &WorkerState) -> WorkerView {
         let (active_job_id, cur_toil_kind, ticks_spent, ticks_remaining, total_duration) =
             match (&w.cur_job, &w.cur_driver) {
                 (Some(job), Some(driver)) if !driver.ended => {
@@ -115,7 +115,7 @@ impl World {
             ticks_spent,
             ticks_remaining,
             total_duration,
-            carried_sample: w.carried_sample,
+            carried_sample: Inventory::carried_sample_of(&self.samples, w.id),
             carried_reagent: w.carried_reagent,
         }
     }
@@ -129,7 +129,8 @@ impl World {
                 job_id: r.job_id,
             });
         let autonomous = st.autonomous_process.clone();
-        let is_busy = occupied_by.is_some() || autonomous.is_some() || st.output_sample.is_some();
+        let output_sample = Inventory::output_sample_of(&self.samples, st.id);
+        let is_busy = occupied_by.is_some() || autonomous.is_some() || output_sample.is_some();
         StationView {
             id: st.id,
             name: st.name.clone(),
@@ -140,7 +141,7 @@ impl World {
             default_auto_run_ticks: st.default_auto_run_ticks,
             occupied_by,
             autonomous,
-            output_sample: st.output_sample,
+            output_sample,
             is_busy,
         }
     }
@@ -148,7 +149,11 @@ impl World {
     /// Pure read-only view for UI, CLI, and WASM inspection (zero mutation).
     #[must_use]
     pub fn view(&self) -> WorldView {
-        let worker_views: Vec<WorkerView> = self.workers.iter().map(Self::project_worker).collect();
+        let worker_views: Vec<WorkerView> = self
+            .workers
+            .iter()
+            .map(|w| self.project_worker(w))
+            .collect();
         let primary_worker = worker_views[0].clone();
         let station_views: Vec<StationView> = self
             .stations

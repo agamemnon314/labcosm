@@ -4,6 +4,7 @@ use crate::job::{
     Job, JobCondition, JobDriver, JobKind, TOIL_GOTO_HOME_SLOT, TOIL_GOTO_REAGENT,
     TOIL_PLACE_SAMPLE, TOIL_RETURN_REAGENT, Toil, ToilAction, ToilCompleteMode,
 };
+use crate::material::Inventory;
 use crate::record::CancellationRecord;
 use crate::task::CancelStage;
 use crate::time::SimTick;
@@ -34,17 +35,14 @@ pub(super) fn launch(world: &mut World, t_idx: usize, w_idx: usize, now: SimTick
         .tasks
         .request_cancel(t_idx, CancelStage::ReturningCarriedMaterials);
 
+    let carried_sample = Inventory::carried_sample_of(&world.samples, worker_id);
     let has_stranded_upstream = world.stranded_upstream_output(t_idx).is_some();
-    if world.workers[w_idx].carried_sample.is_none() && !has_stranded_upstream {
-        for smp in &mut world.samples {
-            if smp.owner_task == Some(task_id) {
-                smp.owner_task = None;
-            }
-        }
+    if carried_sample.is_none() && !has_stranded_upstream {
+        Inventory::clear_owner_for_task(&mut world.samples, task_id);
     }
 
     let mut toils = Vec::new();
-    if let Some(smp_id) = world.workers[w_idx].carried_sample
+    if let Some(smp_id) = carried_sample
         && let Some(s_idx) = world.sample_idx(smp_id)
     {
         let home_slot = world.samples[s_idx].home_slot;
@@ -105,7 +103,7 @@ pub(super) fn launch(world: &mut World, t_idx: usize, w_idx: usize, now: SimTick
         walk_ticks: 0,
         duration_ticks: 0,
         start_tick: now,
-        sample_id: world.workers[w_idx].carried_sample,
+        sample_id: carried_sample,
         reagent_reserved: 0,
         reagent_cost: 0,
     };
@@ -141,9 +139,7 @@ pub(super) fn on_end(
         && let Some(t_idx) = world.tasks.index_of(task_id)
     {
         if let Some((src_sid, sample_id)) = world.stranded_upstream_output(t_idx) {
-            if let Some(s_idx) = world.sample_idx(sample_id) {
-                world.samples[s_idx].owner_task = Some(task_id);
-            }
+            Inventory::bind_owner(&mut world.samples, sample_id, task_id);
             world
                 .tasks
                 .request_cancel(t_idx, CancelStage::SafeUnloadStrandedUpstream);
@@ -156,16 +152,10 @@ pub(super) fn on_end(
             );
             return;
         }
-        if let Some(smp_id) = job.sample_id
-            && let Some(s_idx) = world.sample_idx(smp_id)
-        {
-            world.samples[s_idx].owner_task = None;
+        if let Some(smp_id) = job.sample_id {
+            Inventory::clear_owner(&mut world.samples, smp_id, None);
         } else {
-            for smp in &mut world.samples {
-                if smp.owner_task == Some(task_id) {
-                    smp.owner_task = None;
-                }
-            }
+            Inventory::clear_owner_for_task(&mut world.samples, task_id);
         }
         world.tasks.mark_cancelled(t_idx, now);
         world.cancellations.push(CancellationRecord {

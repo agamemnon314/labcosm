@@ -1,5 +1,6 @@
 use super::super::World;
 use crate::ids::{JobId, SampleId, StationId, TaskId, WorkerId};
+use crate::material::Inventory;
 use crate::scenario::GridPos;
 use crate::task::{TaskKind, TaskStatus};
 use crate::time::SimTick;
@@ -30,15 +31,10 @@ impl World {
                 let unload_st_id = if matches!(t.status, TaskStatus::AwaitingUnload { .. }) {
                     t.station_id
                 } else if t.cancel_requested && matches!(t.status, TaskStatus::Cancelling { .. }) {
-                    if self
-                        .station_idx(t.station_id)
-                        .is_some_and(|si| self.stations[si].output_sample == Some(sample_id))
-                    {
+                    if Inventory::output_sample_of(&self.samples, t.station_id) == Some(sample_id) {
                         t.station_id
                     } else if let Some(src) = source_station
-                        && self
-                            .station_idx(src)
-                            .is_some_and(|si| self.stations[si].output_sample == Some(sample_id))
+                        && Inventory::output_sample_of(&self.samples, src) == Some(sample_id)
                     {
                         src
                     } else {
@@ -47,9 +43,7 @@ impl World {
                 } else {
                     return None;
                 };
-                if self
-                    .station_idx(unload_st_id)
-                    .is_some_and(|si| self.stations[si].output_sample == Some(sample_id))
+                if Inventory::output_sample_of(&self.samples, unload_st_id) == Some(sample_id)
                     && !self.reservations.is_reserved(unload_st_id)
                 {
                     Some((idx, t.id, unload_st_id, sample_id, unload_ticks))

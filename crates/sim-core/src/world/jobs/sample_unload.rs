@@ -4,6 +4,7 @@ use crate::job::{
     Job, JobCondition, JobDriver, JobKind, TOIL_GOTO_HOME_SLOT, TOIL_GOTO_INTERACTION,
     TOIL_PLACE_SAMPLE, TOIL_UNLOAD_SAMPLE, Toil, ToilAction, ToilCompleteMode,
 };
+use crate::material::Inventory;
 use crate::record::{CancellationRecord, CompletionRecord};
 use crate::task::{CancelStage, TaskKind};
 use crate::time::SimTick;
@@ -121,15 +122,13 @@ pub(super) fn on_end(
         && let Some(t_idx) = world.tasks.index_of(task_id)
     {
         let cancel_req = world.tasks.get(t_idx).cancel_requested;
-        if let Some(smp_id) = job.sample_id
-            && let Some(s_idx) = world.sample_idx(smp_id)
-        {
-            world.samples[s_idx].owner_task = None;
-            if !cancel_req {
-                world.samples[s_idx]
-                    .completed_stations
-                    .push(job.target_station);
-            }
+        if let Some(smp_id) = job.sample_id {
+            let completed = if !cancel_req {
+                Some(job.target_station)
+            } else {
+                None
+            };
+            Inventory::clear_owner(&mut world.samples, smp_id, completed);
         }
         if cancel_req {
             world.tasks.mark_cancelled(t_idx, now);

@@ -1,6 +1,6 @@
 use super::World;
 use crate::ids::StationId;
-use crate::material::SampleLocation;
+use crate::material::Inventory;
 use crate::record::CompletionRecord;
 use crate::task::{CancelStage, TaskKind, TaskRecord, TaskStatus};
 use crate::time::SimTick;
@@ -36,10 +36,7 @@ impl World {
             let st_name = self.stations[st_idx].name.clone();
 
             if let Some(sample_id) = done.sample_id {
-                self.stations[st_idx].output_sample = Some(sample_id);
-                if let Some(s_idx) = self.sample_idx(sample_id) {
-                    self.samples[s_idx].location = SampleLocation::StationOutput { station_id };
-                }
+                Inventory::move_to_station_output(&mut self.samples, sample_id, station_id);
 
                 let t_idx = self.tasks.index_of(done.task_id);
                 let followup_opt = t_idx.and_then(|ti| match &self.tasks.get(ti).kind {
@@ -53,10 +50,7 @@ impl World {
                         self.tasks
                             .mark_completed(ti, done.started_by, done.setup_job_id, now);
                     }
-                    if let Some(s_idx) = self.sample_idx(sample_id) {
-                        self.samples[s_idx].completed_stations.push(station_id);
-                        self.samples[s_idx].owner_task = None;
-                    }
+                    Inventory::clear_owner(&mut self.samples, sample_id, Some(station_id));
                     self.completions.push(CompletionRecord {
                         job_id: done.setup_job_id,
                         task_id: Some(done.task_id),

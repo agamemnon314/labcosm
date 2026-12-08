@@ -1,6 +1,6 @@
 use super::World;
 use crate::job::{JobCondition, ToilAction, ToilCompleteMode};
-use crate::material::SampleLocation;
+use crate::material::Inventory;
 use crate::time::SimTick;
 
 impl World {
@@ -15,20 +15,14 @@ impl World {
         match action {
             ToilAction::None => {}
             ToilAction::PickupReagent { amount } => {
-                if let Some(reag) = self.reagent.as_mut() {
-                    reag.try_pickup_reserved(amount)
-                        .expect("valid reagent reservation for pickup");
-                }
-                if let Some(job) = self.workers[w_idx].cur_job.as_mut() {
-                    job.reagent_reserved = job
-                        .reagent_reserved
-                        .checked_sub(amount)
-                        .expect("job reagent_reserved >= pickup amount");
-                }
-                self.workers[w_idx].carried_reagent = self.workers[w_idx]
-                    .carried_reagent
-                    .checked_add(amount)
-                    .expect("worker carried_reagent overflow");
+                let mut job = self.workers[w_idx].cur_job.take();
+                Inventory::pickup_reagent(
+                    self.reagent.as_mut(),
+                    &mut self.workers[w_idx],
+                    job.as_mut(),
+                    amount,
+                );
+                self.workers[w_idx].cur_job = job;
                 self.logs.record(
                     now,
                     "pickup_reagent",
@@ -36,14 +30,7 @@ impl World {
                 );
             }
             ToilAction::ReturnReagent { amount } => {
-                self.workers[w_idx].carried_reagent = self.workers[w_idx]
-                    .carried_reagent
-                    .checked_sub(amount)
-                    .expect("worker carried_reagent >= return amount");
-                if let Some(reag) = self.reagent.as_mut() {
-                    reag.try_return_carried(amount)
-                        .expect("valid carried reagent return");
-                }
+                Inventory::return_reagent(self.reagent.as_mut(), &mut self.workers[w_idx], amount);
                 self.logs.record(
                     now,
                     "return_reagent",
@@ -54,15 +41,11 @@ impl World {
                 sample_id,
                 from_station_output,
             } => {
-                if let Some(s_idx) = self.sample_idx(sample_id) {
-                    self.samples[s_idx].location = SampleLocation::CarriedBy { worker_id };
-                }
-                self.workers[w_idx].carried_sample = Some(sample_id);
-                if let Some(src_sid) = from_station_output
-                    && let Some(src_idx) = self.station_idx(src_sid)
-                    && self.stations[src_idx].output_sample == Some(sample_id)
-                {
-                    self.stations[src_idx].output_sample = None;
+                let cleared_station = from_station_output.filter(|&src_sid| {
+                    Inventory::output_sample_of(&self.samples, src_sid) == Some(sample_id)
+                });
+                Inventory::pickup_sample(&mut self.samples, sample_id, worker_id);
+                if let Some(src_sid) = cleared_station {
                     station_freed = true;
                     self.logs.record(
                         now,
@@ -76,19 +59,13 @@ impl World {
                 station_id,
                 consume_reagent,
             } => {
-                self.workers[w_idx].carried_sample = None;
-                if let Some(s_idx) = self.sample_idx(sample_id) {
-                    self.samples[s_idx].location = SampleLocation::InsideStation { station_id };
-                }
+                Inventory::load_into_station(&mut self.samples, sample_id, station_id);
                 if consume_reagent > 0 {
-                    self.workers[w_idx].carried_reagent = self.workers[w_idx]
-                        .carried_reagent
-                        .checked_sub(consume_reagent)
-                        .expect("worker carried_reagent >= consume_reagent");
-                    if let Some(reag) = self.reagent.as_mut() {
-                        reag.try_consume_carried(consume_reagent)
-                            .expect("valid carried reagent consume");
-                    }
+                    Inventory::consume_reagent(
+                        self.reagent.as_mut(),
+                        &mut self.workers[w_idx],
+                        consume_reagent,
+                    );
                     self.logs.record(
                         now,
                         "reagent_consumed",
@@ -100,15 +77,7 @@ impl World {
                 sample_id,
                 station_id,
             } => {
-                if let Some(st_idx) = self.station_idx(station_id)
-                    && self.stations[st_idx].output_sample == Some(sample_id)
-                {
-                    self.stations[st_idx].output_sample = None;
-                }
-                if let Some(s_idx) = self.sample_idx(sample_id) {
-                    self.samples[s_idx].location = SampleLocation::CarriedBy { worker_id };
-                }
-                self.workers[w_idx].carried_sample = Some(sample_id);
+                Inventory::unload_from_output(&mut self.samples, sample_id, station_id, worker_id);
                 // Release station reservation IMMEDIATELY upon picking sample off the station output!
                 if let Some(job_id) = self.workers[w_idx].cur_job.as_ref().map(|j| j.id) {
                     self.reservations.release_claimed_by(worker_id, job_id);
@@ -121,10 +90,7 @@ impl World {
                 );
             }
             ToilAction::PlaceSampleHome { sample_id, slot_id } => {
-                self.workers[w_idx].carried_sample = None;
-                if let Some(s_idx) = self.sample_idx(sample_id) {
-                    self.samples[s_idx].location = SampleLocation::StorageSlot { slot_id };
-                }
+                Inventory::place_sample_home(&mut self.samples, sample_id, slot_id);
             }
         }
         station_freed

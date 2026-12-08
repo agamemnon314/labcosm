@@ -38,6 +38,4 @@ pub struct StationState {
     pub default_auto_setup_ticks: u64,
     pub default_auto_run_ticks: u64,
     pub autonomous_process: Option<AutonomousProcess>,
-    #[serde(default)]
-    pub output_sample: Option<SampleId>,
 }

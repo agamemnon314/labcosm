@@ -1,5 +1,6 @@
 use super::super::World;
 use super::ValidatedEntityIds;
+use crate::material::Inventory;
 use crate::task::TaskStatus;
 use crate::time::MAX_SAFE_SIM_TICK;
 use std::collections::HashSet;
@@ -122,13 +123,13 @@ impl World {
                     sample_id,
                     ..
                 } => {
-                    let Some(si) = self.station_idx(*station_id) else {
+                    if self.station_idx(*station_id).is_none() {
                         return Err(format!(
                             "task {} awaiting unload on unknown station {}",
                             t.id, station_id
                         ));
-                    };
-                    if self.stations[si].output_sample != Some(*sample_id) {
+                    }
+                    if Inventory::output_sample_of(&self.samples, *station_id) != Some(*sample_id) {
                         return Err(format!(
                             "task {} awaiting unload sample {} missing from station {} output",
                             t.id, sample_id, station_id

@@ -1,4 +1,4 @@
-use crate::ids::{SampleId, WorkerId};
+use crate::ids::WorkerId;
 use crate::job::{Job, JobDriver, PawnPather};
 use crate::scenario::GridPos;
 use serde::{Deserialize, Serialize};
@@ -12,8 +12,6 @@ pub struct WorkerState {
     pub pather: PawnPather,
     pub cur_job: Option<Job>,
     pub cur_driver: Option<JobDriver>,
-    #[serde(default)]
-    pub carried_sample: Option<SampleId>,
     #[serde(default)]
     pub carried_reagent: u32,
 }

@@ -1,6 +1,7 @@
 use super::{CommandOutcome, RejectReason, World};
 use crate::ids::{JobId, SampleId, StationId, TaskId};
 use crate::job::JobCondition;
+use crate::material::Inventory;
 use crate::record::CancellationRecord;
 use crate::task::{CancelStage, TaskKind, TaskStatus};
 
@@ -17,8 +18,8 @@ impl World {
         else {
             return None;
         };
-        let si = self.station_idx(src_sid)?;
-        if self.stations[si].output_sample == Some(sample_id) {
+        let _ = self.station_idx(src_sid)?;
+        if Inventory::output_sample_of(&self.samples, src_sid) == Some(sample_id) {
             Some((src_sid, sample_id))
         } else {
             None
@@ -97,9 +98,7 @@ impl World {
             TaskStatus::Pending => {
                 self.wait_queue.remove_by_task(task_id);
                 if let Some((src_sid, sample_id)) = self.stranded_upstream_output(idx) {
-                    if let Some(s_idx) = self.sample_idx(sample_id) {
-                        self.samples[s_idx].owner_task = Some(task_id);
-                    }
+                    Inventory::bind_owner(&mut self.samples, sample_id, task_id);
                     self.tasks
                         .request_cancel(idx, CancelStage::SafeUnloadStrandedUpstream);
                     self.logs.record(

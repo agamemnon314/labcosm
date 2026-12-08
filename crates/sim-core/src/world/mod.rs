@@ -14,7 +14,7 @@ pub use view::{StationView, WorkerView, WorldView};
 
 use crate::ids::{SampleId, StationId, StorageSlotId, UniqueIdsManager, WorkerId};
 use crate::job::PawnPather;
-use crate::material::{ReagentLedger, SampleLocation, SampleState, StorageSlotState};
+use crate::material::{Inventory, ReagentLedger, SampleLocation, SampleState, StorageSlotState};
 use crate::record::{CancellationRecord, CompletionRecord, EventLog};
 use crate::reservation::{ReservationManager, WaitQueue};
 use crate::scenario::{GridPos, RoomRect, ScenarioDef, ScenarioError};
@@ -85,7 +85,6 @@ impl World {
             pather: PawnPather::idle(),
             cur_job: None,
             cur_driver: None,
-            carried_sample: None,
             carried_reagent: 0,
         });
         for extra in scenario.extra_workers {
@@ -96,7 +95,6 @@ impl World {
                 pather: PawnPather::idle(),
                 cur_job: None,
                 cur_driver: None,
-                carried_sample: None,
                 carried_reagent: 0,
             });
         }
@@ -111,7 +109,6 @@ impl World {
             default_auto_setup_ticks: scenario.station.default_auto_setup_ticks,
             default_auto_run_ticks: scenario.station.default_auto_run_ticks,
             autonomous_process: None,
-            output_sample: None,
         });
         for extra_st in scenario.extra_stations {
             stations.push(StationState {
@@ -123,7 +120,6 @@ impl World {
                 default_auto_setup_ticks: extra_st.default_auto_setup_ticks,
                 default_auto_run_ticks: extra_st.default_auto_run_ticks,
                 autonomous_process: None,
-                output_sample: None,
             });
         }
 
@@ -276,10 +272,10 @@ impl World {
 
     pub(in crate::world) fn station_is_busy(&self, station_id: StationId) -> bool {
         self.reservations.is_reserved(station_id)
-            || self.station_idx(station_id).is_some_and(|i| {
-                let st = &self.stations[i];
-                st.autonomous_process.is_some() || st.output_sample.is_some()
-            })
+            || Inventory::output_sample_of(&self.samples, station_id).is_some()
+            || self
+                .station_idx(station_id)
+                .is_some_and(|i| self.stations[i].autonomous_process.is_some())
     }
 
     pub(in crate::world) fn rebuild_nav_grid(&mut self) {

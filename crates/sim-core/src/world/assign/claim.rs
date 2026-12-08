@@ -1,6 +1,6 @@
 use super::super::World;
 use crate::ids::{SampleId, StationId};
-use crate::material::{ReagentLedger, SampleLocation};
+use crate::material::{Inventory, ReagentLedger, SampleLocation};
 use crate::scenario::GridPos;
 use crate::task::{TaskBlockInfo, TaskBlockReason, TaskKind, TaskStatus};
 
@@ -15,8 +15,7 @@ impl World {
     ) -> Result<(), TaskBlockReason> {
         if self.station_is_busy(station_id) {
             if source_station.is_none()
-                && let Some(st_idx) = self.station_idx(station_id)
-                && let Some(blocking_smp) = self.stations[st_idx].output_sample
+                && let Some(blocking_smp) = Inventory::output_sample_of(&self.samples, station_id)
             {
                 return Err(TaskBlockReason::StationOutputBlocked {
                     station_id,
@@ -111,8 +110,8 @@ impl World {
                 }
                 TaskKind::ManualCheck { .. } | TaskKind::AutonomousSelfCheck { .. } => {
                     if self.station_is_busy(t.station_id) {
-                        if let Some(st_idx) = self.station_idx(t.station_id)
-                            && let Some(blocking_smp) = self.stations[st_idx].output_sample
+                        if let Some(blocking_smp) =
+                            Inventory::output_sample_of(&self.samples, t.station_id)
                         {
                             out.push(TaskBlockInfo {
                                 task_id: t.id,

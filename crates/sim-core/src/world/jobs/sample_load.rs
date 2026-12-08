@@ -5,6 +5,7 @@ use crate::job::{
     TOIL_GOTO_SAMPLE, TOIL_LOAD_SAMPLE, TOIL_PICKUP_REAGENT, TOIL_PICKUP_SAMPLE, Toil, ToilAction,
     ToilCompleteMode,
 };
+use crate::material::Inventory;
 use crate::station::AutonomousProcess;
 use crate::task::{CancelStage, TaskKind};
 use crate::time::SimTick;
@@ -32,9 +33,7 @@ pub(super) fn launch(
         .sample_pickup_pos(sample_id)
         .expect("verified sample pickup pos");
 
-    if let Some(s_idx) = world.sample_idx(sample_id) {
-        world.samples[s_idx].owner_task = Some(task_id);
-    }
+    Inventory::bind_owner(&mut world.samples, sample_id, task_id);
     if reagent_cost > 0
         && let Some(reag) = world.reagent.as_mut()
     {
@@ -205,8 +204,8 @@ pub(super) fn cancel_in_progress(
     job_id: JobId,
     now: SimTick,
 ) -> CommandOutcome {
-    let carrying_any =
-        world.workers[w_idx].carried_sample.is_some() || world.workers[w_idx].carried_reagent > 0;
+    let carrying_any = Inventory::carried_sample_of(&world.samples, worker_id).is_some()
+        || world.workers[w_idx].carried_reagent > 0;
     if carrying_any {
         super::safe_return::launch(world, t_idx, w_idx, now);
         return CommandOutcome::CancelRequested {
@@ -229,9 +228,7 @@ pub(super) fn cancel_in_progress(
                     .expect("valid reagent reservation on pre-pickup cancel");
             }
         }
-        if let Some(s_idx) = world.sample_idx(sample_id) {
-            world.samples[s_idx].owner_task = Some(task_id);
-        }
+        Inventory::bind_owner(&mut world.samples, sample_id, task_id);
         world
             .tasks
             .request_cancel(t_idx, CancelStage::SafeUnloadStrandedUpstream);

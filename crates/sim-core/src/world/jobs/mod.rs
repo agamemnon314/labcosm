@@ -10,6 +10,7 @@ use crate::job::{
     Job, JobCondition, JobDriver, JobKind, TOIL_GOTO_INTERACTION, Toil, ToilAction,
     ToilCompleteMode,
 };
+use crate::material::Inventory;
 use crate::record::CancellationRecord;
 use crate::scenario::GridPos;
 use crate::task::TaskKind;
@@ -279,11 +280,8 @@ impl World {
             reag.try_release_reservation(job.reagent_reserved)
                 .expect("valid reagent reservation on job abort");
         }
-        if let Some(smp_id) = job.sample_id
-            && let Some(s_idx) = self.sample_idx(smp_id)
-            && self.samples[s_idx].owner_task == job.task_id
-        {
-            self.samples[s_idx].owner_task = None;
+        if let Some(smp_id) = job.sample_id {
+            Inventory::clear_owner_matching_task(&mut self.samples, smp_id, job.task_id);
         }
         if let Some(task_id) = job.task_id
             && let Some(t_idx) = self.tasks.index_of(task_id)

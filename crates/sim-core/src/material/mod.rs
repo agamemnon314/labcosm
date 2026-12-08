@@ -1,5 +1,7 @@
+mod inventory;
 mod ledger;
 
+pub(crate) use inventory::Inventory;
 pub use ledger::{ReagentLedger, ReagentSupplyDef};
 
 use crate::ids::{SampleId, StationId, StorageSlotId, TaskId, WorkerId};

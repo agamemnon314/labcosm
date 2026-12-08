@@ -1,5 +1,6 @@
 use super::super::World;
 use crate::ids::{StationId, TaskId, WorkerId};
+use crate::material::Inventory;
 use crate::task::TaskStatus;
 use std::collections::HashSet;
 
@@ -24,9 +25,8 @@ impl World {
                         w.id, job.id, job.target_station
                     ));
                 }
-                let needs_reservation = job
-                    .kind
-                    .requires_station_reservation(w.carried_sample.is_some());
+                let carrying_sample = Inventory::carried_sample_of(&self.samples, w.id).is_some();
+                let needs_reservation = job.kind.requires_station_reservation(carrying_sample);
                 if needs_reservation {
                     let Some(res) = self.reservations.reserved_by(job.target_station) else {
                         return Err(format!(

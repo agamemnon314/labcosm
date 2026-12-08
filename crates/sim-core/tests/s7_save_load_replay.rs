@@ -225,11 +225,25 @@ fn s7_06_tampered_valid_json_snapshots_violating_physical_invariants_are_rejecte
         assert_rejected(v, "sample InsideStation without autonomous_process");
     }
 
-    // 6. Reverse mismatch: worker.carried_sample set while sample claims StorageSlot
+    // 6. Physically impossible CarriedBy locations: two samples on same worker, and unknown worker
     {
         let mut v: serde_json::Value = serde_json::from_str(&live_snapshot_json).unwrap();
-        v["world"]["workers"][0]["carried_sample"] = serde_json::json!(2);
-        assert_rejected(v, "worker carried_sample reverse mismatch");
+        v["world"]["samples"][1]["location"] = serde_json::json!({
+            "kind": "carried_by",
+            "worker_id": 1
+        });
+        v["world"]["samples"][2]["location"] = serde_json::json!({
+            "kind": "carried_by",
+            "worker_id": 1
+        });
+        assert_rejected(v, "two samples carried by same worker");
+
+        let mut v_unknown: serde_json::Value = serde_json::from_str(&live_snapshot_json).unwrap();
+        v_unknown["world"]["samples"][1]["location"] = serde_json::json!({
+            "kind": "carried_by",
+            "worker_id": 999
+        });
+        assert_rejected(v_unknown, "sample carried by unknown worker");
     }
 
     // 7. Reagent conservation broken (total_received tampered) & reserved_in_stock > in_stock
