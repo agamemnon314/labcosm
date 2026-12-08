@@ -8,6 +8,7 @@ mod enqueue;
 mod enqueue_graph;
 mod invariants;
 mod jobs;
+mod mind_exec;
 mod persistence;
 mod stations;
 mod toil_exec;
@@ -104,6 +105,8 @@ fn build_workers(
             name: w.name,
             pos: w.pos,
             skills: w.skills,
+            tray_capacity: w.tray_capacity.max(1),
+            supervising: Vec::new(),
             pather: PawnPather::idle(),
             cur_job: None,
             cur_driver: None,
@@ -264,6 +267,12 @@ impl World {
 
     pub(in crate::world) fn slot_idx(&self, slot_id: StorageSlotId) -> Option<usize> {
         self.storage_slots.iter().position(|s| s.id == slot_id)
+    }
+
+    pub(in crate::world) fn release_task_supervision(&mut self, task_id: TaskId) {
+        for w in &mut self.workers {
+            w.release_supervision(task_id);
+        }
     }
 
     pub(in crate::world) fn station_is_busy(&self, station_id: StationId) -> bool {

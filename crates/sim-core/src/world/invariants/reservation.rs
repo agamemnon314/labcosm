@@ -10,7 +10,7 @@ impl World {
         seen_workers: &HashSet<WorkerId>,
         seen_tasks: &HashSet<TaskId>,
     ) -> Result<(), String> {
-        self.validate_worker_job_reservations(seen_stations)?;
+        self.validate_worker_job_reservations(seen_stations, seen_tasks)?;
         self.validate_station_reservation_table(seen_stations)?;
         self.validate_wait_requests(seen_stations, seen_workers, seen_tasks)
     }
@@ -18,6 +18,7 @@ impl World {
     fn validate_worker_job_reservations(
         &self,
         seen_stations: &HashSet<StationId>,
+        seen_tasks: &HashSet<TaskId>,
     ) -> Result<(), String> {
         for w in &self.workers {
             let Some(job) = &w.cur_job else {
@@ -28,6 +29,20 @@ impl World {
                     "worker {} active job {} exceeds next_job_id {}",
                     w.id, job.id, self.ids.next_job_id
                 ));
+            }
+            if job.lease.attention_permille > 1000 {
+                return Err(format!(
+                    "worker {} job {} lease attention {} exceeds 1000‰",
+                    w.id, job.id, job.lease.attention_permille
+                ));
+            }
+            for tid in &job.lease.tasks {
+                if !seen_tasks.contains(tid) {
+                    return Err(format!(
+                        "worker {} job {} lease references unknown task {tid}",
+                        w.id, job.id
+                    ));
+                }
             }
             let Some(st_id) = job.target_station else {
                 continue;

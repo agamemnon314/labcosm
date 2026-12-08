@@ -10,7 +10,7 @@ pub(in crate::world) mod unbound_work;
 use super::{CommandOutcome, World};
 use crate::ids::{JobId, ReagentId, SampleId, StationId, TaskId, WorkerId};
 use crate::job::{
-    Job, JobCondition, JobDriver, JobKind, TOIL_GOTO_INTERACTION, Toil, ToilAction,
+    Job, JobCondition, JobDriver, JobKind, JobLease, TOIL_GOTO_INTERACTION, Toil, ToilAction,
     ToilCompleteMode,
 };
 use crate::material::Inventory;
@@ -134,6 +134,7 @@ impl World {
         );
 
         let walk_ticks = steps.len() as u64;
+        let attention_permille = self.task_attention_permille(task_id);
         let job = Job {
             id: job_id,
             kind,
@@ -147,6 +148,13 @@ impl World {
             reagent_cost: 0,
             reserved_reagents: Vec::new(),
             batch_tasks: Vec::new(),
+            lease: JobLease {
+                tasks: task_id.into_iter().collect(),
+                station: Some(station_id),
+                samples: Vec::new(),
+                reserved_reagents: Vec::new(),
+                attention_permille,
+            },
         };
         let toils = vec![
             Toil {
@@ -182,6 +190,37 @@ impl World {
                 .saturating_add(work_ticks)
                 .saturating_add(extra_auto),
         );
+        self.record_station_delay_start_log(
+            now,
+            task_id,
+            worker_id,
+            &worker_name,
+            &st_name,
+            st_inter,
+            job_id,
+            walk_ticks,
+            work_ticks,
+            extra_auto,
+            expected_end_tick,
+        );
+        (job_id, expected_end_tick)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn record_station_delay_start_log(
+        &mut self,
+        now: SimTick,
+        task_id: Option<TaskId>,
+        worker_id: WorkerId,
+        worker_name: &str,
+        st_name: &str,
+        st_inter: GridPos,
+        job_id: JobId,
+        walk_ticks: u64,
+        work_ticks: u64,
+        extra_auto: u64,
+        expected_end_tick: SimTick,
+    ) {
         let task_prefix = task_id.map_or_else(String::new, |tid| format!("[{tid}] "));
         let phase_desc = if extra_auto > 0 {
             format!("启动 {work_ticks} + 自动 {extra_auto}")
@@ -202,7 +241,16 @@ impl World {
                 )
             },
         );
-        (job_id, expected_end_tick)
+    }
+
+    pub(in crate::world) fn task_attention_permille(&self, task_id: Option<TaskId>) -> u16 {
+        if let Some(tid) = task_id
+            && let Some(crate::task::TaskNode::Atomic { spec, .. }) = self.tasks.find_node(tid)
+        {
+            spec.personnel.attention_permille.min(1000)
+        } else {
+            1000
+        }
     }
 
     fn resolve_effective_work_ticks(
@@ -212,14 +260,19 @@ impl World {
         base_ticks: u64,
     ) -> u64 {
         if let Some(tid) = task_id
-            && let Some(crate::task::TaskNode::Atomic { spec, .. }) = self.tasks.find_node(tid)
+            && let Some(crate::task::TaskNode::Atomic {
+                spec,
+                work_progress_ticks,
+                ..
+            }) = self.tasks.find_node(tid)
         {
-            crate::task::BatchController::effective_setup_work_ticks(
+            let eff = crate::task::BatchController::effective_setup_work_ticks(
                 &self.stations[st_idx].batch_spec,
                 &self.stations[st_idx].machine_state,
                 spec,
             )
-            .max(base_ticks)
+            .max(base_ticks);
+            eff.saturating_sub(*work_progress_ticks).max(1)
         } else {
             base_ticks
         }
@@ -370,6 +423,12 @@ impl World {
         self.release_job_reagent_reservations(job);
         if let Some(smp_id) = job.sample_id {
             Inventory::clear_owner_matching_task(&mut self.samples, smp_id, job.task_id);
+        }
+        if condition == JobCondition::Preempted {
+            for &tid in &job.lease.tasks {
+                Inventory::clear_owner_for_task(&mut self.samples, tid);
+            }
+            return;
         }
         if let Some(task_id) = job.task_id
             && let Some(t_idx) = self.tasks.index_of(task_id)

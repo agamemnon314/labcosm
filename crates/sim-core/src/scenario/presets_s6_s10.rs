@@ -22,6 +22,7 @@ impl ScenarioDef {
                 name: "研究员陈澄".to_owned(),
                 pos: GridPos { x: 4, y: 3 },
                 skills: SkillMask::ALL,
+                ..WorkerDef::default()
             },
             extra_workers: Vec::new(),
             station: StationDef {
@@ -68,12 +69,14 @@ impl ScenarioDef {
                 name: "研究员陈澄".to_owned(),
                 pos: GridPos { x: 1, y: 1 },
                 skills: SkillMask::ALL,
+                ..WorkerDef::default()
             },
             extra_workers: vec![WorkerDef {
                 id: WorkerId(2),
                 name: "研究员林岚".to_owned(),
                 pos: GridPos { x: 6, y: 1 },
                 skills: SkillMask::ALL,
+                ..WorkerDef::default()
             }],
             station: StationDef {
                 id: StationId(1),
@@ -128,6 +131,7 @@ impl ScenarioDef {
                 name: "研究员陈澄".to_owned(),
                 pos: GridPos { x: 1, y: 3 },
                 skills: SkillMask::ALL,
+                ..WorkerDef::default()
             },
             extra_workers: Vec::new(),
             station: StationDef {
@@ -241,12 +245,14 @@ impl ScenarioDef {
                 name: "研究员陈澄".to_owned(),
                 pos: GridPos { x: 1, y: 4 },
                 skills: SkillMask::ALL,
+                ..WorkerDef::default()
             },
             extra_workers: vec![WorkerDef {
                 id: WorkerId(2),
                 name: "研究员林岚".to_owned(),
                 pos: GridPos { x: 2, y: 4 },
                 skills: SkillMask::ALL,
+                ..WorkerDef::default()
             }],
             station: StationDef {
                 id: StationId(1),
@@ -309,12 +315,14 @@ impl ScenarioDef {
                 name: "研究员陈澄".to_owned(),
                 pos: GridPos { x: 1, y: 3 },
                 skills: SkillMask::ALL,
+                ..WorkerDef::default()
             },
             extra_workers: vec![WorkerDef {
                 id: WorkerId(2),
                 name: "研究员林岚".to_owned(),
                 pos: GridPos { x: 6, y: 2 },
                 skills: SkillMask::ALL,
+                ..WorkerDef::default()
             }],
             station: StationDef {
                 id: StationId(1),

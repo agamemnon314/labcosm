@@ -162,6 +162,7 @@ fn s6_05_second_worker_waits_through_autonomous_phase_and_starts_at_t8() {
         name: "研究员林岚".to_owned(),
         pos: GridPos { x: 4, y: 3 },
         skills: Default::default(),
+        ..WorkerDef::default()
     }];
     s.initial_tasks.push(sim_core::InitialTaskDef {
         station_id: StationId(1),

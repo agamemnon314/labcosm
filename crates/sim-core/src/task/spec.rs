@@ -198,6 +198,8 @@ pub struct CostSpec {
     pub labor_rate_milli_per_tick: i64,
     #[serde(default)]
     pub tardiness_penalty_milli_per_tick: i64,
+    #[serde(default)]
+    pub priority: i32,
 }
 
 /// Deterministic accrued cost breakdown per node and rolled up to ancestors/world (`R2` in `task/graph.rs`).

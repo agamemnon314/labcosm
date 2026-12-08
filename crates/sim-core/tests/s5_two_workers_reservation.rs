@@ -216,12 +216,14 @@ fn s5_05_unreachable_worker_cannot_claim_or_leak_partial_reservation_while_reach
             name: "研究员陈澄".to_owned(),
             pos: GridPos { x: 1, y: 1 },
             skills: Default::default(),
+            ..WorkerDef::default()
         },
         extra_workers: vec![WorkerDef {
             id: WorkerId(2),
             name: "研究员林岚".to_owned(),
             pos: GridPos { x: 6, y: 1 },
             skills: Default::default(),
+            ..WorkerDef::default()
         }],
         station: StationDef {
             id: StationId(1),

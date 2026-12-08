@@ -218,6 +218,12 @@ fn format_task_block_reason(reason: &TaskBlockReason) -> String {
         TaskBlockReason::NoQualifiedWorker { required_skills } => {
             format!("无人具备资质 {required_skills}")
         }
+        TaskBlockReason::WorkerAttentionExceeded {
+            required_permille,
+            available_permille,
+        } => {
+            format!("注意力配额不足：需 {required_permille}‰ / 余 {available_permille}‰")
+        }
         TaskBlockReason::WaitingBatchFormation {
             station_id,
             ready_units,

@@ -38,6 +38,8 @@ pub enum TaskNodeView {
         status: super::TaskStatus,
         started_tick: Option<SimTick>,
         completed_tick: Option<SimTick>,
+        #[serde(default)]
+        work_progress_ticks: u64,
         release_tick: SimTick,
         due_tick: Option<SimTick>,
         accrued_cost: TaskCostBreakdown,
@@ -104,6 +106,7 @@ impl TaskGraph {
                     status,
                     started_tick,
                     completed_tick,
+                    work_progress_ticks,
                     accrued_cost,
                     ..
                 } => TaskNodeView::Atomic {
@@ -114,6 +117,7 @@ impl TaskGraph {
                     status: status.clone(),
                     started_tick: *started_tick,
                     completed_tick: *completed_tick,
+                    work_progress_ticks: *work_progress_ticks,
                     release_tick: spec.time.release_tick,
                     due_tick: spec.time.due_tick,
                     accrued_cost: accrued_cost.clone(),

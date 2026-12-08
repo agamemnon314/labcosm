@@ -77,6 +77,7 @@ impl World {
                 }
                 GateOutcome::HardExpired { predecessor, kind } => {
                     let _ = self.stations[st_idx].autonomous_process.take();
+                    self.release_task_supervision(task_id);
                     if let Some(ti) = self.tasks.index_of(task_id) {
                         self.tasks.mark_expired(ti, predecessor, kind, now);
                     }
@@ -96,6 +97,7 @@ impl World {
         now: SimTick,
     ) {
         Inventory::move_to_station_output(&mut self.samples, sample_id, station_id);
+        self.release_task_supervision(done.task_id);
 
         let t_idx = self.tasks.index_of(done.task_id);
         let (followup_opt, cancel_req, family_id) =
@@ -131,6 +133,7 @@ impl World {
             self.has_pending_downstream_sample_consumer(station_id, sample_id);
         if !cancel_req && (followup_opt.is_some() || has_graph_downstream) {
             self.commit_task_produces(Some(done.task_id), now);
+            self.release_task_supervision(done.task_id);
             if let Some(ti) = t_idx {
                 self.tasks
                     .mark_completed(ti, done.started_by, done.setup_job_id, 0, now);
@@ -228,6 +231,7 @@ impl World {
         now: SimTick,
     ) {
         self.commit_task_produces(Some(done.task_id), now);
+        self.release_task_supervision(done.task_id);
         if let Some(ti) = self.tasks.index_of(done.task_id) {
             if let TaskNode::Atomic { spec, .. } = self.tasks.get(ti)
                 && let Some(st_idx) = self.station_idx(station_id)

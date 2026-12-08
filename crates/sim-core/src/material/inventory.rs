@@ -19,6 +19,20 @@ impl Inventory {
     }
 
     #[must_use]
+    pub(crate) fn carried_samples_of(
+        samples: &[SampleState],
+        worker_id: WorkerId,
+    ) -> Vec<SampleId> {
+        samples
+            .iter()
+            .filter_map(|s| match s.location {
+                SampleLocation::CarriedBy { worker_id: wid } if wid == worker_id => Some(s.id),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[must_use]
     pub(crate) fn output_sample_of(
         samples: &[SampleState],
         station_id: StationId,

@@ -52,6 +52,7 @@ pub(super) fn on_end(
     {
         let setup_ticks = spec.time.work_ticks;
         let auto_ticks = spec.time.auto_ticks;
+        let att_permille = spec.personnel.attention_permille;
         let station_id = job.target_station.expect("AutonomousSetup has station");
         let st_idx = world.station_idx(station_id).expect("valid target station");
         let st_name = world.stations[st_idx].name.clone();
@@ -64,6 +65,12 @@ pub(super) fn on_end(
             now,
             expected_end,
         );
+        if att_permille > 0
+            && att_permille < 1000
+            && let Some(wi) = world.worker_idx(worker_id)
+        {
+            world.workers[wi].supervising.push((task_id, att_permille));
+        }
         world.stations[st_idx].autonomous_process = Some(AutonomousProcess {
             task_id,
             started_by: worker_id,

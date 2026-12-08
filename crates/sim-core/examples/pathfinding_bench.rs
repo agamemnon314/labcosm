@@ -121,6 +121,7 @@ fn build_serpentine_maze(
                 name: format!("W{}", i + 1),
                 pos: GridPos { x: wx, y: wy },
                 skills: Default::default(),
+                ..WorkerDef::default()
             }
         })
         .collect();

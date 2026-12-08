@@ -90,6 +90,7 @@ fn s11_2_centrifuge_node(id: u64, sample_id: u32, auto_ticks: u64) -> TaskNodeDe
                 facility_rate_milli_per_tick: 120,
                 labor_rate_milli_per_tick: 50,
                 tardiness_penalty_milli_per_tick: 0,
+                priority: 0,
             },
         }),
     }
@@ -136,6 +137,7 @@ fn s11_2_hplc_node(id: u64, sample_id: u32) -> TaskNodeDef {
                 facility_rate_milli_per_tick: 150,
                 labor_rate_milli_per_tick: 60,
                 tardiness_penalty_milli_per_tick: 0,
+                priority: 0,
             },
         }),
     }
@@ -174,6 +176,7 @@ fn s11_2_cip_node() -> TaskNodeDef {
                 facility_rate_milli_per_tick: 80,
                 labor_rate_milli_per_tick: 40,
                 tardiness_penalty_milli_per_tick: 0,
+                priority: 0,
             },
         }),
     }
@@ -250,12 +253,14 @@ impl ScenarioDef {
                 name: "下游研究员陈澄".to_owned(),
                 pos: GridPos { x: 1, y: 2 },
                 skills: SkillMask::ALL,
+                ..WorkerDef::default()
             },
             extra_workers: vec![WorkerDef {
                 id: WorkerId(2),
                 name: "分析员林岚".to_owned(),
                 pos: GridPos { x: 7, y: 4 },
                 skills: SkillMask::ALL,
+                ..WorkerDef::default()
             }],
             station,
             extra_stations,

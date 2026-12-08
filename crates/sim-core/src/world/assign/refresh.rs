@@ -25,10 +25,12 @@ impl World {
         for (worker_id, w_idx) in worker_order {
             let worker_pos = self.workers[w_idx].pos;
             let worker_skills = self.workers[w_idx].skills;
+            let worker_avail_att = self.workers[w_idx].available_attention_permille();
             if let Some((task_id, station_id)) = self.find_claimable_station_task(
                 worker_id,
                 worker_pos,
                 worker_skills,
+                worker_avail_att,
                 &targeted_tasks,
                 false,
                 now,
@@ -58,10 +60,12 @@ impl World {
         for (worker_id, w_idx) in stalled_workers {
             let worker_pos = self.workers[w_idx].pos;
             let worker_skills = self.workers[w_idx].skills;
+            let worker_avail_att = self.workers[w_idx].available_attention_permille();
             if let Some((task_id, station_id)) = self.find_claimable_station_task(
                 worker_id,
                 worker_pos,
                 worker_skills,
+                worker_avail_att,
                 &targeted_tasks,
                 true,
                 now,
@@ -75,25 +79,27 @@ impl World {
         added
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn find_claimable_station_task(
         &self,
         worker_id: WorkerId,
         worker_pos: crate::GridPos,
         worker_skills: SkillMask,
+        worker_avail_att: u16,
         targeted_tasks: &HashSet<TaskId>,
         skip_busy_stations: bool,
         now: SimTick,
     ) -> Option<(TaskId, StationId)> {
-        for node in self.tasks.iter_nodes() {
-            let TaskNode::Atomic {
-                id,
+        let mut best: Option<(i64, TaskId, StationId)> = None;
+        for &id in self.tasks.ready_set() {
+            let Some(TaskNode::Atomic {
                 spec,
                 legacy_kind,
                 assigned_worker,
                 auto_claim,
                 status,
                 ..
-            } = node
+            }) = self.tasks.find_node(id)
             else {
                 continue;
             };
@@ -101,7 +107,7 @@ impl World {
                 || !matches!(status, TaskStatus::Pending)
                 || !*auto_claim
                 || spec.personnel.worker_count == 0
-                || targeted_tasks.contains(id)
+                || targeted_tasks.contains(&id)
                 || (assigned_worker.is_some() && *assigned_worker != Some(worker_id))
                 || (spec.facility.role == crate::task::FacilityRole::Process
                     && spec
@@ -115,16 +121,22 @@ impl World {
             if let Ok((Some(station_id), _)) = self.check_task_preconditions(
                 worker_pos,
                 worker_skills,
+                worker_avail_att,
                 allow_busy_station,
-                *id,
+                id,
                 spec,
                 legacy_kind.as_ref(),
                 now,
             ) {
-                return Some((*id, station_id));
+                let util = self.task_utility(id, 1, now);
+                if best.is_none_or(|(bu, btid, _)| {
+                    (util, std::cmp::Reverse(id)) > (bu, std::cmp::Reverse(btid))
+                }) {
+                    best = Some((util, id, station_id));
+                }
             }
         }
-        None
+        best.map(|(_, tid, sid)| (tid, sid))
     }
 
     fn submit_wait_request(

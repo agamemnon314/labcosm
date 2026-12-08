@@ -56,9 +56,11 @@ impl World {
             let has_sample = !matches!(spec_clone.material.sample_flow, SampleFlowSpec::None);
             let worker_pos = self.workers[w_idx].pos;
             let worker_skills = self.workers[w_idx].skills;
+            let worker_avail_att = self.workers[w_idx].available_attention_permille();
             let Ok((resolved_station, soft_penalty)) = self.check_task_preconditions(
                 worker_pos,
                 worker_skills,
+                worker_avail_att,
                 false,
                 req.task_id,
                 &spec_clone,

@@ -112,12 +112,14 @@ fn build_serial_test_world(avail: AvailabilityMode) -> World {
             name: "W1".to_owned(),
             pos: GridPos { x: 3, y: 2 },
             skills: SkillMask::ALL,
+            ..WorkerDef::default()
         },
         WorkerDef {
             id: WorkerId(2),
             name: "W2".to_owned(),
             pos: GridPos { x: 5, y: 2 },
             skills: SkillMask::ALL,
+            ..WorkerDef::default()
         },
     ];
     let stations = vec![
@@ -279,6 +281,7 @@ fn s11_2_04_max_cycles_cip_and_cross_family_changeover() {
         name: "W1".to_owned(),
         pos: GridPos { x: 3, y: 2 },
         skills: SkillMask::ALL,
+        ..WorkerDef::default()
     };
     let station = StationDef {
         id: StationId(1),

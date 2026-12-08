@@ -113,6 +113,7 @@ fn s11_2_01_pbatch_mbs_tw_partial_timeout_and_midrun_lock_and_sync_completion() 
         name: "W1".to_owned(),
         pos: GridPos { x: 3, y: 2 },
         skills: SkillMask::ALL,
+        ..WorkerDef::default()
     };
     let station = StationDef {
         id: StationId(1),
@@ -344,6 +345,7 @@ fn s11_2_02_incompatible_families_never_mix_in_pbatch() {
         name: "W1".to_owned(),
         pos: GridPos { x: 3, y: 2 },
         skills: SkillMask::ALL,
+        ..WorkerDef::default()
     };
     let station = StationDef {
         id: StationId(1),

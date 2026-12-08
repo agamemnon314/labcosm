@@ -129,6 +129,22 @@ fn render_station_batch_states(ui: &mut egui::Ui, view: &WorldView) {
         return;
     }
     ui.separator();
+    for w in &view.workers {
+        if w.tray_capacity > 1 || !w.carried_samples.is_empty() || w.active_attention_permille > 0 {
+            ui.label(
+                egui::RichText::new(format!(
+                    "· {} {}：托盘 {}/{} · 注意力 {}‰",
+                    w.id,
+                    w.name,
+                    w.carried_samples.len(),
+                    w.tray_capacity,
+                    w.active_attention_permille
+                ))
+                .size(10.5)
+                .color(AUTO_CYAN),
+            );
+        }
+    }
     for st in interesting {
         let state_str = match &st.machine_state {
             MachineState::CleanReady => "CleanReady".to_owned(),

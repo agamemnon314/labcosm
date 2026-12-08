@@ -13,8 +13,11 @@ use crate::time::SimTick;
 impl World {
     pub(in crate::world) fn arbitrate_work(&mut self, now: SimTick) -> Vec<(TaskId, JobId)> {
         self.sweep_expired_pending_tasks(now);
+        self.tasks.refresh_ready_set(now);
         let mut granted = self.grant_station_requests(now);
         self.dispatch_awaiting_unloads(now);
+        self.preempt_for_urgent_work(now);
+        self.tasks.refresh_ready_set(now);
         granted.extend(self.dispatch_batch_stations(now));
         self.dispatch_unattended_tasks(now);
         let added = self.refresh_worker_requests(now);
@@ -97,6 +100,7 @@ impl World {
         let Ok((resolved_station, _)) = self.check_task_preconditions(
             probe_pos,
             SkillMask::NONE,
+            1000,
             false,
             task_id,
             &spec,
@@ -170,36 +174,46 @@ impl World {
 
     fn dispatch_unbound_tasks(&mut self, now: SimTick) -> Vec<(TaskId, JobId)> {
         let mut launched = Vec::new();
-        let candidates: Vec<(usize, TaskId)> = self
+        let mut candidates: Vec<(i64, TaskId, usize)> = self
             .tasks
-            .iter_nodes()
-            .enumerate()
-            .filter_map(|(idx, node)| match node {
-                TaskNode::Atomic {
-                    id,
-                    spec,
-                    auto_claim: true,
-                    status: TaskStatus::Pending,
-                    ..
-                } if spec.personnel.worker_count > 0
-                    && matches!(spec.facility.target, FacilityTarget::Unbound { .. }) =>
-                {
-                    Some((idx, *id))
+            .ready_set()
+            .iter()
+            .filter_map(|&id| {
+                let idx = self.tasks.index_of(id)?;
+                match self.tasks.get(idx) {
+                    TaskNode::Atomic {
+                        spec,
+                        auto_claim: true,
+                        status: TaskStatus::Pending,
+                        ..
+                    } if spec.personnel.worker_count > 0
+                        && matches!(spec.facility.target, FacilityTarget::Unbound { .. }) =>
+                    {
+                        Some((self.task_utility(id, 1, now), id, idx))
+                    }
+                    _ => None,
                 }
-                _ => None,
             })
             .collect();
+        candidates.sort_by_key(|(util, tid, _)| (std::cmp::Reverse(*util), *tid));
 
-        for (t_idx, task_id) in candidates {
-            let (spec, legacy_kind, assigned_worker) = match self.tasks.get(t_idx) {
-                TaskNode::Atomic {
-                    spec,
-                    legacy_kind,
-                    assigned_worker,
-                    ..
-                } => (spec.clone(), legacy_kind.clone(), *assigned_worker),
-                TaskNode::Composite { .. } => continue,
-            };
+        for (_, task_id, t_idx) in candidates {
+            let (spec, legacy_kind, assigned_worker, work_progress_ticks) =
+                match self.tasks.get(t_idx) {
+                    TaskNode::Atomic {
+                        spec,
+                        legacy_kind,
+                        assigned_worker,
+                        work_progress_ticks,
+                        ..
+                    } => (
+                        spec.clone(),
+                        legacy_kind.clone(),
+                        *assigned_worker,
+                        *work_progress_ticks,
+                    ),
+                    TaskNode::Composite { .. } => continue,
+                };
             let work_pos = match spec.facility.target {
                 FacilityTarget::Unbound { work_pos } => work_pos,
                 _ => continue,
@@ -217,12 +231,17 @@ impl World {
             if drafted {
                 self.wait_queue.remove_by_worker(w_id);
             }
+            let remaining_ticks = spec
+                .time
+                .work_ticks
+                .saturating_sub(work_progress_ticks)
+                .max(1);
             let (job_id, _) = super::jobs::unbound_work::launch(
                 self,
                 w_idx,
                 task_id,
                 work_pos,
-                spec.time.work_ticks.max(1),
+                remaining_ticks,
                 now,
             );
             self.tasks
@@ -261,6 +280,7 @@ impl World {
             let Ok((_, soft_penalty)) = self.check_task_preconditions(
                 w.pos,
                 w.skills,
+                w.available_attention_permille(),
                 false,
                 task_id,
                 spec,

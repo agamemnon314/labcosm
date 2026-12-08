@@ -196,6 +196,8 @@ pub enum TaskNode {
         #[serde(default)]
         estimated_end_tick: Option<SimTick>,
         #[serde(default)]
+        work_progress_ticks: u64,
+        #[serde(default)]
         cancel_requested: bool,
         #[serde(default)]
         legacy_parent_task_id: Option<TaskId>,
@@ -297,6 +299,10 @@ pub enum TaskBlockReason {
     },
     NoQualifiedWorker {
         required_skills: SkillMask,
+    },
+    WorkerAttentionExceeded {
+        required_permille: u16,
+        available_permille: u16,
     },
     WaitingBatchFormation {
         station_id: StationId,

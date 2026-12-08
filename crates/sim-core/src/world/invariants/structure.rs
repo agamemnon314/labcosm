@@ -106,6 +106,24 @@ impl World {
             if footprints.contains(&w.pos) || self.obstacles.contains(&w.pos) {
                 return Err(format!("worker {} stands on impassable cell", w.id));
             }
+            if w.tray_capacity == 0 {
+                return Err(format!("worker {} tray_capacity must be >= 1", w.id));
+            }
+            if w.active_attention_permille() > 1000 {
+                return Err(format!(
+                    "worker {} active attention {} exceeds 1000‰",
+                    w.id,
+                    w.active_attention_permille()
+                ));
+            }
+            for (tid, _) in &w.supervising {
+                let Some(node) = self.tasks.find_node(*tid) else {
+                    return Err(format!("worker {} supervises unknown task {tid}", w.id));
+                };
+                if node.is_terminal() {
+                    return Err(format!("worker {} supervises terminal task {tid}", w.id));
+                }
+            }
             if w.cur_job.is_some() != w.cur_driver.is_some() {
                 return Err(format!("worker {} job/driver state mismatch", w.id));
             }

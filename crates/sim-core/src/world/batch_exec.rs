@@ -263,24 +263,46 @@ impl World {
             if self.station_is_busy(sid) {
                 continue;
             }
-            let families = self.pending_families_for_station(sid);
-            for fam in families {
-                let st_idx = self.station_idx(sid).expect("valid station");
-                if BatchController::check_machine_compatibility(
-                    sid,
-                    &self.stations[st_idx].machine_state,
-                    FacilityRole::Process,
-                    fam,
-                )
-                .is_err()
-                {
-                    continue;
-                }
-                let plan = self.evaluate_batch_cohort(sid, fam, now);
-                if !plan.is_ready_to_launch {
-                    continue;
-                }
-                let Some((drafted, w_idx, w_id)) = self.pick_batch_worker(&plan) else {
+            let mut scored_families: Vec<(i64, Option<FamilyId>, BatchCohortPlan)> = self
+                .pending_families_for_station(sid)
+                .into_iter()
+                .filter_map(|fam| {
+                    let st_idx = self.station_idx(sid).expect("valid station");
+                    BatchController::check_machine_compatibility(
+                        sid,
+                        &self.stations[st_idx].machine_state,
+                        FacilityRole::Process,
+                        fam,
+                    )
+                    .ok()?;
+                    let plan = self.evaluate_batch_cohort(sid, fam, now);
+                    if !plan.is_ready_to_launch {
+                        return None;
+                    }
+                    let count = plan.member_tasks.len();
+                    let util = plan
+                        .member_tasks
+                        .iter()
+                        .map(|&tid| self.task_utility(tid, count, now))
+                        .max()
+                        .unwrap_or(0);
+                    Some((util, fam, plan))
+                })
+                .collect();
+            scored_families.sort_by_key(|(u, fam, _)| (std::cmp::Reverse(*u), *fam));
+            for (_, _, plan) in scored_families {
+                let req_att = plan
+                    .member_tasks
+                    .first()
+                    .and_then(|&tid| self.tasks.find_node(tid))
+                    .and_then(|n| match n {
+                        TaskNode::Atomic { spec, .. } => {
+                            Some(spec.personnel.attention_permille.min(1000))
+                        }
+                        TaskNode::Composite { .. } => None,
+                    })
+                    .unwrap_or(1000);
+                let Some((drafted, w_idx, w_id)) = self.pick_batch_worker(&plan, req_att) else {
                     continue;
                 };
                 if drafted {
@@ -324,12 +346,19 @@ impl World {
         seen
     }
 
-    fn pick_batch_worker(&mut self, plan: &BatchCohortPlan) -> Option<(bool, usize, WorkerId)> {
+    fn pick_batch_worker(
+        &mut self,
+        plan: &BatchCohortPlan,
+        req_attention: u16,
+    ) -> Option<(bool, usize, WorkerId)> {
         let st_inter = self.stations[self.station_idx(plan.station_id)?].interaction_pos;
         let mut eligible: Vec<(bool, u64, WorkerId, usize)> = Vec::new();
         for w_idx in 0..self.workers.len() {
             let w = &self.workers[w_idx];
-            if w.cur_job.is_some() || !w.skills.satisfies(plan.required_skills) {
+            if w.cur_job.is_some()
+                || !w.skills.satisfies(plan.required_skills)
+                || w.available_attention_permille() < req_attention
+            {
                 continue;
             }
             if let Some(aw) = plan.assigned_worker

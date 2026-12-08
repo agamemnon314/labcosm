@@ -169,6 +169,7 @@ fn s2_03_station_footprint_is_impassable_forcing_4_step_detour_completing_at_t9(
             name: "研究员陈澄".to_owned(),
             pos: GridPos { x: 1, y: 1 },
             skills: Default::default(),
+            ..WorkerDef::default()
         },
         station: StationDef {
             id: StationId(1),

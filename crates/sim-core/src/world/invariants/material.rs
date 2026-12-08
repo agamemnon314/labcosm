@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 struct MaterialCounters {
     slot_occupants: HashMap<StorageSlotId, SampleId>,
-    carried_by_worker: HashMap<WorkerId, SampleId>,
+    carried_by_worker: HashMap<WorkerId, Vec<SampleId>>,
     output_at_station: HashMap<StationId, Vec<SampleId>>,
 }
 
@@ -78,16 +78,19 @@ impl World {
                 }
             }
             SampleLocation::CarriedBy { worker_id } => {
-                if self.worker_idx(worker_id).is_none() {
+                let Some(wi) = self.worker_idx(worker_id) else {
                     return Err(format!(
                         "sample {} carried by unknown worker {}",
                         smp.id, worker_id
                     ));
-                }
-                if let Some(prev) = counters.carried_by_worker.insert(worker_id, smp.id) {
+                };
+                let cap = self.workers[wi].tray_capacity.max(1) as usize;
+                let entry = counters.carried_by_worker.entry(worker_id).or_default();
+                entry.push(smp.id);
+                if entry.len() > cap {
                     return Err(format!(
-                        "worker {worker_id} carries multiple samples: {prev} and {}",
-                        smp.id
+                        "worker {worker_id} carries {} samples exceeding tray_capacity {cap}",
+                        entry.len()
                     ));
                 }
             }

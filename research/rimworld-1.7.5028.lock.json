@@ -367,9 +367,11 @@
     {
       "path": "Verse.AI/JobDriver_DoBill.cs",
       "stages": [
+        "S11.3",
         "S6"
       ],
       "symbols_reviewed": [
+        "JumpToCollectNextIntoHandsForBill",
         "Verse.AI.JobDriver_DoBill.MakeNewToils"
       ],
       "bytes": 8207,
@@ -423,6 +425,7 @@
       "stages": [
         "S1",
         "S10.3",
+        "S11.3",
         "S3",
         "S4",
         "S5",
@@ -440,6 +443,7 @@
         "Pawn_JobTracker.JobTrackerTickInterval",
         "Pawn_JobTracker.StartJob",
         "Pawn_JobTracker.TryFindAndStartJob",
+        "SuspendCurrentJob",
         "TickManager",
         "Verse.AI.Pawn_JobTracker.CleanupCurrentJob",
         "Verse.AI.Pawn_JobTracker.EndCurrentJob"
@@ -1356,6 +1360,36 @@
       "caller": "Bill_Autonomous.BillTick (126..137)",
       "failure_path": "Cannot hold multi-sample parallel batch or stream individual serial cycles cleanly.",
       "pd_design_decision": "Introduce StationBatchSpec and ActiveBatchRun supporting Single, ParallelBatch, and SerialBatch with ItemAvailability vs BatchAvailability."
+    },
+    {
+      "stage": "S11.3",
+      "kind": "decompiled",
+      "file": "Verse.AI/JobDriver_DoBill.cs",
+      "method": "JumpToCollectNextIntoHandsForBill",
+      "lines": [
+        168,
+        211
+      ],
+      "sha256": "1a773a650da7a1ed82da5d7acaf77c243d33e40c7f279a17c6159132aad34131",
+      "observed_behavior": "Loops targetQueueB to pick additional items into carryTracker only when HeldThing.CanStackWith(targetB.Thing) and stack room remains",
+      "caller": "JobDriver_DoBill.MakeNewToils -> CollectIngredientsToils",
+      "failure_path": "Returns Succeeded on targetQueueB exhaustion or falls back to station haul when non-stackable",
+      "pd_design_decision": "PD World generalizes single-stack carry into WorkerState.tray_capacity (CarryTray) and compiles chunked multi-sample pickup sweeps plus full-tray cleanroom SafeReturn"
+    },
+    {
+      "stage": "S11.3",
+      "kind": "decompiled",
+      "file": "Verse.AI/Pawn_JobTracker.cs",
+      "method": "SuspendCurrentJob",
+      "lines": [
+        402,
+        417
+      ],
+      "sha256": "44168aa031a7f9802c334c129ef38abb59db47800989cd463b90c8ba5f9ce267",
+      "observed_behavior": "Suspends curJob by calling CleanupCurrentJob(InterruptForced, false, false, false) and jobQueue.EnqueueFirst(curJob) with releaseReservations=false",
+      "caller": "Pawn_JobTracker.StartJob",
+      "failure_path": "Drops reservations if releaseReservations=true or curJob was already ending",
+      "pd_design_decision": "PD World InterruptPolicy::PreemptResume saves completed Delay ticks in TaskNode::Atomic.work_progress_ticks on TaskGraph and releases JobLease cleanly via JobCondition::Preempted without CancellationRecord"
     },
     {
       "stage": "S3",

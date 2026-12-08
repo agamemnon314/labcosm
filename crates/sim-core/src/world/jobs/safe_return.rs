@@ -1,9 +1,7 @@
 use super::World;
-use crate::ids::{StationId, TaskId, WorkerId};
-use crate::job::{
-    Job, JobCondition, JobDriver, JobKind, TOIL_GOTO_HOME_SLOT, TOIL_GOTO_REAGENT,
-    TOIL_PLACE_SAMPLE, TOIL_RETURN_REAGENT, Toil, ToilAction, ToilCompleteMode,
-};
+use crate::ids::{SampleId, StationId, TaskId, WorkerId};
+use crate::job::compiler::compile_safe_return_toils;
+use crate::job::{Job, JobCondition, JobDriver, JobKind, JobLease, Toil};
 use crate::material::Inventory;
 use crate::record::CancellationRecord;
 use crate::task::CancelStage;
@@ -14,60 +12,29 @@ fn build_safe_return_toils(
     world: &World,
     w_idx: usize,
     target_station: Option<StationId>,
-    carried_sample: Option<crate::ids::SampleId>,
+    carried_samples: &[SampleId],
 ) -> Vec<Toil> {
-    let mut toils = Vec::new();
-    if let Some(smp_id) = carried_sample
-        && let Some(s_idx) = world.sample_idx(smp_id)
-        && let Some(sl_idx) = world.slot_idx(world.samples[s_idx].home_slot)
-    {
-        let home_slot = world.samples[s_idx].home_slot;
-        let home_pos = world.storage_slots[sl_idx].interaction_pos;
-        toils.push(Toil {
-            debug_name: TOIL_GOTO_HOME_SLOT.to_owned(),
-            complete_mode: ToilCompleteMode::PatherArrival,
-            default_duration: 0,
-            target_station,
-            target_pos: Some(home_pos),
-            action: ToilAction::None,
-        });
-        toils.push(Toil {
-            debug_name: TOIL_PLACE_SAMPLE.to_owned(),
-            complete_mode: ToilCompleteMode::Instant,
-            default_duration: 0,
-            target_station,
-            target_pos: Some(home_pos),
-            action: ToilAction::PlaceSampleHome {
-                sample_id: smp_id,
-                slot_id: home_slot,
-            },
-        });
+    let mut sample_legs = Vec::new();
+    for &smp_id in carried_samples {
+        if let Some(s_idx) = world.sample_idx(smp_id)
+            && let Some(sl_idx) = world.slot_idx(world.samples[s_idx].home_slot)
+        {
+            sample_legs.push((
+                smp_id,
+                world.samples[s_idx].home_slot,
+                world.storage_slots[sl_idx].interaction_pos,
+            ));
+        }
     }
+    let mut reagent_legs = Vec::new();
     for (&reagent_id, &amount) in &world.workers[w_idx].carried_reagents {
-        if amount == 0 {
-            continue;
-        }
-        if let Some(reag) = world.reagents.get(&reagent_id) {
-            let r_pos = reag.interaction_pos;
-            toils.push(Toil {
-                debug_name: TOIL_GOTO_REAGENT.to_owned(),
-                complete_mode: ToilCompleteMode::PatherArrival,
-                default_duration: 0,
-                target_station,
-                target_pos: Some(r_pos),
-                action: ToilAction::None,
-            });
-            toils.push(Toil {
-                debug_name: TOIL_RETURN_REAGENT.to_owned(),
-                complete_mode: ToilCompleteMode::Instant,
-                default_duration: 0,
-                target_station,
-                target_pos: Some(r_pos),
-                action: ToilAction::ReturnReagent { reagent_id, amount },
-            });
+        if amount > 0
+            && let Some(reag) = world.reagents.get(&reagent_id)
+        {
+            reagent_legs.push((reagent_id, amount, reag.interaction_pos));
         }
     }
-    toils
+    compile_safe_return_toils(target_station, &sample_legs, &reagent_legs)
 }
 
 pub(super) fn launch(world: &mut World, t_idx: usize, w_idx: usize, now: SimTick) {
@@ -111,14 +78,20 @@ pub(super) fn launch_for_tasks(
             .request_cancel(t_idx, CancelStage::ReturningCarriedMaterials);
     }
 
-    let carried_sample = Inventory::carried_sample_of(&world.samples, worker_id);
+    let carried_samples = Inventory::carried_samples_of(&world.samples, worker_id);
+    let carried_sample = carried_samples.first().copied();
     let has_stranded_upstream = world.stranded_upstream_output(t_idx).is_some();
-    if carried_sample.is_none() && !has_stranded_upstream && !already_awaiting_unload {
+    if carried_samples.is_empty() && !has_stranded_upstream && !already_awaiting_unload {
         Inventory::clear_owner_for_task(&mut world.samples, task_id);
     }
 
-    let toils = build_safe_return_toils(world, w_idx, station_id, carried_sample);
+    let toils = build_safe_return_toils(world, w_idx, station_id, &carried_samples);
     let job_id = world.ids.alloc_job_id();
+    let lease_tasks = if batch_tasks.is_empty() {
+        vec![task_id]
+    } else {
+        batch_tasks.clone()
+    };
     let job = Job {
         id: job_id,
         kind: JobKind::SafeReturn,
@@ -132,6 +105,13 @@ pub(super) fn launch_for_tasks(
         reagent_cost: 0,
         reserved_reagents: Vec::new(),
         batch_tasks,
+        lease: JobLease {
+            tasks: lease_tasks,
+            station: station_id,
+            samples: carried_samples,
+            reserved_reagents: Vec::new(),
+            attention_permille: 0,
+        },
     };
     let driver = JobDriver::start(&job, toils);
     world.workers[w_idx].cur_job = Some(job);
@@ -200,13 +180,8 @@ pub(super) fn on_end(
             );
             continue;
         }
-        if job.sample_id.is_some()
-            && let Some(smp_id) = job.sample_id
-            && world
-                .sample_idx(smp_id)
-                .is_some_and(|si| world.samples[si].owner_task == Some(task_id))
-        {
-            Inventory::clear_owner(&mut world.samples, smp_id, None);
+        for &smp_id in &job.lease.samples {
+            Inventory::clear_owner_matching_task(&mut world.samples, smp_id, Some(task_id));
         }
         Inventory::clear_owner_for_task(&mut world.samples, task_id);
         world.tasks.mark_cancelled(t_idx, now);

@@ -230,6 +230,12 @@ impl ScenarioDef {
             if !worker_ids.insert(w.id) {
                 return Err(ScenarioError::DuplicateWorkerId { worker_id: w.id });
             }
+            if w.tray_capacity == 0 {
+                return Err(ScenarioError::InvalidTrayCapacity {
+                    worker_id: w.id,
+                    tray_capacity: 0,
+                });
+            }
             if !self.room.contains(w.pos) {
                 return Err(ScenarioError::OutOfBounds {
                     label: "worker",

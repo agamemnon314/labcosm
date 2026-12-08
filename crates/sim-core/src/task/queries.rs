@@ -161,6 +161,11 @@ impl TaskGraph {
     }
 
     #[must_use]
+    pub(crate) fn ready_set(&self) -> &std::collections::BTreeSet<TaskId> {
+        &self.ready_set
+    }
+
+    #[must_use]
     pub(crate) fn is_last_unfinished_child(&self, parent_id: TaskId, child_id: TaskId) -> bool {
         let Some(TaskNode::Composite { children, .. }) = self.find_node(parent_id) else {
             return false;

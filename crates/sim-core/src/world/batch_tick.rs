@@ -166,6 +166,7 @@ impl World {
                 || self.has_pending_downstream_sample_consumer(station_id, smp_id);
             if !cancel_req && has_downstream {
                 self.commit_task_produces(Some(member.task_id), now);
+                self.release_task_supervision(member.task_id);
                 if let Some(ti) = t_idx {
                     self.tasks
                         .mark_completed(ti, batch.started_by, batch.setup_job_id, 0, now);
@@ -197,6 +198,7 @@ impl World {
             _ => 0,
         };
         self.commit_task_produces(Some(member.task_id), now);
+        self.release_task_supervision(member.task_id);
         if let Some(ti) = self.tasks.index_of(member.task_id) {
             self.tasks
                 .mark_completed(ti, batch.started_by, batch.setup_job_id, soft, now);

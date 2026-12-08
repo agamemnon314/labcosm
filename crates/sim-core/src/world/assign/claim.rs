@@ -15,6 +15,7 @@ impl World {
         &self,
         worker_pos: GridPos,
         worker_skills: SkillMask,
+        worker_avail_attention: u16,
         allow_busy_station: bool,
         task_id: TaskId,
         spec: &AtomicTaskSpec,
@@ -48,6 +49,13 @@ impl World {
         {
             return Err(TaskBlockReason::NoQualifiedWorker {
                 required_skills: spec.personnel.required_skills,
+            });
+        }
+        let req_attention = spec.personnel.attention_permille.min(1000);
+        if spec.personnel.worker_count > 0 && worker_avail_attention < req_attention {
+            return Err(TaskBlockReason::WorkerAttentionExceeded {
+                required_permille: req_attention,
+                available_permille: worker_avail_attention,
             });
         }
 
@@ -265,13 +273,19 @@ impl World {
                         .or_else(|| {
                             self.workers
                                 .iter()
-                                .position(|w| w.skills.satisfies(spec.personnel.required_skills))
+                                .enumerate()
+                                .filter(|(_, w)| w.skills.satisfies(spec.personnel.required_skills))
+                                .max_by_key(|(idx, w)| {
+                                    (w.available_attention_permille(), std::cmp::Reverse(*idx))
+                                })
+                                .map(|(idx, _)| idx)
                         })
                         .unwrap_or(0);
                     let w = &self.workers[probe];
                     if let Err(reason) = self.check_task_preconditions(
                         w.pos,
                         w.skills,
+                        w.available_attention_permille(),
                         false,
                         *id,
                         spec,

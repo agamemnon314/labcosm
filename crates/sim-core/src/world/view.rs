@@ -12,6 +12,10 @@ use crate::time::SimTick;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+fn default_tray_capacity() -> u32 {
+    1
+}
+
 /// Read-only UI/headless projection of [`crate::World`] state (`view()` has zero side effects).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkerView {
@@ -19,6 +23,8 @@ pub struct WorkerView {
     pub name: String,
     pub pos: GridPos,
     pub skills: SkillMask,
+    #[serde(default = "default_tray_capacity")]
+    pub tray_capacity: u32,
     pub busy: bool,
     pub moving: bool,
     pub cur_toil_kind: Option<String>,
@@ -28,6 +34,10 @@ pub struct WorkerView {
     pub ticks_remaining: u64,
     pub total_duration: u64,
     pub carried_sample: Option<SampleId>,
+    #[serde(default)]
+    pub carried_samples: Vec<SampleId>,
+    #[serde(default)]
+    pub active_attention_permille: u16,
     pub carried_reagent: u32,
     pub carried_reagents: BTreeMap<ReagentId, u32>,
 }
@@ -124,11 +134,13 @@ impl World {
                 }
                 _ => (None, None, 0, 0, 0),
             };
+        let carried_samples = Inventory::carried_samples_of(&self.samples, w.id);
         WorkerView {
             id: w.id,
             name: w.name.clone(),
             pos: w.pos,
             skills: w.skills,
+            tray_capacity: w.tray_capacity.max(1),
             busy: active_job_id.is_some(),
             moving: w.pather.moving,
             cur_toil_kind,
@@ -137,7 +149,9 @@ impl World {
             ticks_spent,
             ticks_remaining,
             total_duration,
-            carried_sample: Inventory::carried_sample_of(&self.samples, w.id),
+            carried_sample: carried_samples.first().copied(),
+            carried_samples,
+            active_attention_permille: w.active_attention_permille(),
             carried_reagent: w.carried_reagent_amount(ReagentId(1)),
             carried_reagents: w.carried_reagents.clone(),
         }

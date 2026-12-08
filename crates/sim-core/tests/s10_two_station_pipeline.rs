@@ -305,12 +305,14 @@ fn deadlock_regression_scenario() -> ScenarioDef {
             name: "W1".to_owned(),
             pos: GridPos { x: 4, y: 2 },
             skills: Default::default(),
+            ..WorkerDef::default()
         },
         extra_workers: vec![WorkerDef {
             id: WorkerId(2),
             name: "W2".to_owned(),
             pos: GridPos { x: 6, y: 2 },
             skills: Default::default(),
+            ..WorkerDef::default()
         }],
         station: StationDef {
             id: StationId(1),

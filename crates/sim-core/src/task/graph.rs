@@ -1,9 +1,11 @@
-use super::precedence::{PrecedenceEdge, PrecedenceKind, StnError, validate_graph_stn};
-use super::{CancelStage, TaskNode, TaskStatus};
+use super::precedence::{
+    GateOutcome, PrecedenceEdge, PrecedenceKind, StnError, eval_start_gates, validate_graph_stn,
+};
+use super::{CancelStage, FacilityTarget, TaskNode, TaskStatus};
 use crate::ids::{JobId, SampleId, StationId, TaskId, WorkerId};
 use crate::time::SimTick;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 /// Single authoritative writer for all task graph nodes, hierarchy rollups, and accrued costs (`R2`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -11,11 +13,17 @@ pub(crate) struct TaskGraph {
     pub(super) nodes: Vec<TaskNode>,
     #[serde(default)]
     pub(super) edges: Vec<PrecedenceEdge>,
+    #[serde(default)]
+    pub(super) ready_set: BTreeSet<TaskId>,
 }
 
 impl TaskGraph {
     pub(crate) fn from_validated(nodes: Vec<TaskNode>, edges: Vec<PrecedenceEdge>) -> Self {
-        Self { nodes, edges }
+        Self {
+            nodes,
+            edges,
+            ready_set: BTreeSet::new(),
+        }
     }
 
     pub(crate) fn push_node(&mut self, node: TaskNode) {
@@ -45,6 +53,60 @@ impl TaskGraph {
         validate_graph_stn(&self.nodes, &self.edges)
     }
 
+    pub(crate) fn refresh_ready_set(&mut self, now: SimTick) {
+        let mut ready = BTreeSet::new();
+        for node in &self.nodes {
+            let TaskNode::Atomic {
+                id,
+                spec,
+                auto_claim: true,
+                status: TaskStatus::Pending,
+                ..
+            } = node
+            else {
+                continue;
+            };
+            if now >= spec.time.release_tick
+                && matches!(eval_start_gates(self, *id, now), GateOutcome::Open { .. })
+            {
+                ready.insert(*id);
+            }
+        }
+        self.ready_set = ready;
+    }
+
+    pub(crate) fn suspend_for_preemption(&mut self, idx: usize, delta_work_ticks: u64) {
+        let tid = match &mut self.nodes[idx] {
+            TaskNode::Atomic {
+                id,
+                spec,
+                bound_station,
+                status,
+                estimated_end_tick,
+                work_progress_ticks,
+                ..
+            } => {
+                debug_assert!(
+                    matches!(status, TaskStatus::InProgress { .. }),
+                    "suspend_for_preemption requires InProgress status, got {:?}",
+                    status
+                );
+                *work_progress_ticks = work_progress_ticks
+                    .saturating_add(delta_work_ticks)
+                    .min(spec.time.work_ticks);
+                *bound_station = match spec.facility.target {
+                    FacilityTarget::Station { station_id } => Some(station_id),
+                    _ => None,
+                };
+                *estimated_end_tick = None;
+                *status = TaskStatus::Pending;
+                *id
+            }
+            TaskNode::Composite { .. } => unreachable!("composite cannot be preempted"),
+        };
+        self.ready_set.insert(tid);
+    }
+
     pub(crate) fn mark_in_progress(
         &mut self,
         idx: usize,
@@ -54,14 +116,16 @@ impl TaskGraph {
         start_penalty_milli: i64,
         started_tick: SimTick,
     ) {
-        let parent_id = match &mut self.nodes[idx] {
+        let (tid, parent_id) = match &mut self.nodes[idx] {
             TaskNode::Atomic {
+                id,
                 parent_id,
                 spec,
                 bound_station: bs,
                 status,
                 started_tick: st_tick,
                 estimated_end_tick,
+                work_progress_ticks,
                 accrued_cost,
                 ..
             } => {
@@ -86,19 +150,25 @@ impl TaskGraph {
                     *bs = bound_station;
                 }
                 if matches!(status, TaskStatus::Pending) {
-                    *estimated_end_tick = Some(SimTick(
-                        started_tick.0.saturating_add(spec.nominal_min_duration()),
-                    ));
+                    let remaining_min = spec
+                        .time
+                        .work_ticks
+                        .saturating_sub(*work_progress_ticks)
+                        .saturating_add(spec.time.auto_ticks)
+                        .max(1);
+                    *estimated_end_tick =
+                        Some(SimTick(started_tick.0.saturating_add(remaining_min)));
                 }
                 *status = TaskStatus::InProgress {
                     worker_id,
                     job_id,
                     started_tick,
                 };
-                *parent_id
+                (*id, *parent_id)
             }
             TaskNode::Composite { .. } => unreachable!("composite cannot be InProgress"),
         };
+        self.ready_set.remove(&tid);
         if let Some(pid) = parent_id {
             self.rollup_ancestors(pid, started_tick);
         }
@@ -113,8 +183,9 @@ impl TaskGraph {
         auto_started_tick: SimTick,
         expected_end_tick: SimTick,
     ) {
-        let parent_id = match &mut self.nodes[idx] {
+        let (tid, parent_id) = match &mut self.nodes[idx] {
             TaskNode::Atomic {
+                id,
                 parent_id,
                 spec,
                 bound_station: bs,
@@ -144,10 +215,11 @@ impl TaskGraph {
                     setup_job_id,
                     auto_started_tick,
                 };
-                *parent_id
+                (*id, *parent_id)
             }
             TaskNode::Composite { .. } => unreachable!("composite cannot be AutonomousRunning"),
         };
+        self.ready_set.remove(&tid);
         if let Some(pid) = parent_id {
             self.rollup_ancestors(pid, auto_started_tick);
         }
@@ -217,6 +289,7 @@ impl TaskGraph {
 
     pub(crate) fn request_cancel(&mut self, idx: usize, stage: CancelStage) {
         if let TaskNode::Atomic {
+            id,
             status,
             cancel_requested,
             ..
@@ -232,8 +305,10 @@ impl TaskGraph {
                 "cannot transition terminal status {:?} to Cancelling",
                 status
             );
+            let tid = *id;
             *cancel_requested = true;
             *status = TaskStatus::Cancelling { stage };
+            self.ready_set.remove(&tid);
         }
     }
 
@@ -294,8 +369,9 @@ impl TaskGraph {
     }
 
     pub(crate) fn mark_cancelled(&mut self, idx: usize, cancelled_tick: SimTick) {
-        let parent_id = match &mut self.nodes[idx] {
+        let (tid, parent_id) = match &mut self.nodes[idx] {
             TaskNode::Atomic {
+                id,
                 parent_id,
                 status,
                 estimated_end_tick,
@@ -314,10 +390,11 @@ impl TaskGraph {
                 );
                 *estimated_end_tick = None;
                 *status = TaskStatus::Cancelled { cancelled_tick };
-                *parent_id
+                (*id, *parent_id)
             }
             TaskNode::Composite { .. } => unreachable!("composite uses rollup"),
         };
+        self.ready_set.remove(&tid);
         if let Some(pid) = parent_id {
             self.rollup_ancestors(pid, cancelled_tick);
         }
@@ -330,8 +407,9 @@ impl TaskGraph {
         kind: PrecedenceKind,
         expired_tick: SimTick,
     ) {
-        let parent_id = match &mut self.nodes[idx] {
+        let (tid, parent_id) = match &mut self.nodes[idx] {
             TaskNode::Atomic {
+                id,
                 parent_id,
                 status,
                 estimated_end_tick,
@@ -343,10 +421,11 @@ impl TaskGraph {
                     predecessor,
                     kind,
                 };
-                *parent_id
+                (*id, *parent_id)
             }
             TaskNode::Composite { .. } => return,
         };
+        self.ready_set.remove(&tid);
         if let Some(pid) = parent_id {
             self.rollup_ancestors(pid, expired_tick);
         }

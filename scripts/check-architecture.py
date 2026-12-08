@@ -31,6 +31,7 @@ SIM_CORE_SUBMODULES = (
 RE_STATUS_WRITE = re.compile(r"\.status\s*=[^=]")
 RE_CANCEL_REQ_WRITE = re.compile(r"\.cancel_requested\s*=[^=]")
 RE_ACCRUED_COST_WRITE = re.compile(r"\.accrued_cost(?:\.[a-z_]+)?\s*(?:=[^=]|\+=)")
+RE_WORK_PROGRESS_WRITE = re.compile(r"\.work_progress_ticks\s*(?:=[^=]|\+=)")
 RE_MACHINE_STATE_WRITE = re.compile(r"\.machine_state\s*=[^=]")
 RE_LOCATION_WRITE = re.compile(r"\.location\s*=[^=]")
 RE_OWNER_TASK_WRITE = re.compile(r"\.owner_task\s*=[^=]")
@@ -168,6 +169,10 @@ def check_r2_single_writer(
                 violations.append(("R2", rel, lineno, "direct `.cancel_requested =` write outside task/graph.rs"))
             if RE_ACCRUED_COST_WRITE.search(line):
                 violations.append(("R2", rel, lineno, "direct `.accrued_cost` write outside task/graph.rs"))
+            if RE_WORK_PROGRESS_WRITE.search(line):
+                violations.append(
+                    ("R2", rel, lineno, "direct `.work_progress_ticks` write outside task/graph.rs")
+                )
 
         if rel != "crates/sim-core/src/task/batch.rs" and RE_MACHINE_STATE_WRITE.search(line):
             violations.append(("R2", rel, lineno, "direct `.machine_state =` write outside task/batch.rs"))

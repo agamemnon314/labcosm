@@ -1,0 +1,979 @@
+{
+  "schema_version": "pd-world-s11-scenario-v1",
+  "id": "s11_3_bioprocess_flagship",
+  "title": "S11.3：生物工艺全流程（CarryTray 批搬运 + Utility/PreemptResume + CIP）",
+  "room": {
+    "width": 12,
+    "height": 8
+  },
+  "worker": {
+    "id": 1,
+    "name": "工艺主管陈澄",
+    "pos": {
+      "x": 1,
+      "y": 4
+    },
+    "skills": 3,
+    "tray_capacity": 3
+  },
+  "extra_workers": [
+    {
+      "id": 2,
+      "name": "分析质控林岚",
+      "pos": {
+        "x": 9,
+        "y": 5
+      },
+      "skills": 14,
+      "tray_capacity": 3
+    }
+  ],
+  "station": {
+    "id": 1,
+    "name": "配液混合台-01",
+    "footprint_pos": {
+      "x": 2,
+      "y": 1
+    },
+    "interaction_pos": {
+      "x": 2,
+      "y": 2
+    },
+    "default_check_duration_ticks": 2,
+    "default_auto_setup_ticks": 1,
+    "default_auto_run_ticks": 2,
+    "batch_spec": {
+      "mode": {
+        "mode": "single"
+      },
+      "capacity_units": 1,
+      "max_cycles_before_cip": 0,
+      "family_setup_ticks": 0
+    }
+  },
+  "extra_stations": [
+    {
+      "id": 2,
+      "name": "冷冻离心机 (p-batch)",
+      "footprint_pos": {
+        "x": 5,
+        "y": 1
+      },
+      "interaction_pos": {
+        "x": 5,
+        "y": 2
+      },
+      "default_check_duration_ticks": 2,
+      "default_auto_setup_ticks": 1,
+      "default_auto_run_ticks": 4,
+      "batch_spec": {
+        "mode": {
+          "mode": "parallel_batch"
+        },
+        "capacity_units": 3,
+        "max_cycles_before_cip": 0,
+        "family_setup_ticks": 0
+      }
+    },
+    {
+      "id": 3,
+      "name": "AKTA 层析系统 (CIP)",
+      "footprint_pos": {
+        "x": 8,
+        "y": 1
+      },
+      "interaction_pos": {
+        "x": 8,
+        "y": 2
+      },
+      "default_check_duration_ticks": 2,
+      "default_auto_setup_ticks": 1,
+      "default_auto_run_ticks": 2,
+      "batch_spec": {
+        "mode": {
+          "mode": "single"
+        },
+        "capacity_units": 1,
+        "max_cycles_before_cip": 2,
+        "family_setup_ticks": 1
+      }
+    },
+    {
+      "id": 4,
+      "name": "UPLC-A 质控仪 (s-batch)",
+      "footprint_pos": {
+        "x": 10,
+        "y": 1
+      },
+      "interaction_pos": {
+        "x": 10,
+        "y": 2
+      },
+      "default_check_duration_ticks": 2,
+      "default_auto_setup_ticks": 1,
+      "default_auto_run_ticks": 2,
+      "batch_spec": {
+        "mode": {
+          "mode": "serial_batch",
+          "availability": "item_availability"
+        },
+        "capacity_units": 3,
+        "max_cycles_before_cip": 0,
+        "family_setup_ticks": 2
+      }
+    }
+  ],
+  "obstacles": [],
+  "storage_slots": [
+    {
+      "id": 1,
+      "name": "样本位-1",
+      "pos": {
+        "x": 1,
+        "y": 6
+      },
+      "interaction_pos": {
+        "x": 1,
+        "y": 5
+      }
+    },
+    {
+      "id": 2,
+      "name": "样本位-2",
+      "pos": {
+        "x": 2,
+        "y": 6
+      },
+      "interaction_pos": {
+        "x": 2,
+        "y": 5
+      }
+    },
+    {
+      "id": 3,
+      "name": "样本位-3",
+      "pos": {
+        "x": 3,
+        "y": 6
+      },
+      "interaction_pos": {
+        "x": 3,
+        "y": 5
+      }
+    }
+  ],
+  "samples": [
+    {
+      "id": 1,
+      "name": "收获液管-1",
+      "home_slot": 1
+    },
+    {
+      "id": 2,
+      "name": "收获液管-2",
+      "home_slot": 2
+    },
+    {
+      "id": 3,
+      "name": "收获液管-3",
+      "home_slot": 3
+    }
+  ],
+  "reagent": null,
+  "reagents": [
+    {
+      "id": 1,
+      "name": "缓冲盐原料",
+      "stock_pos": {
+        "x": 1,
+        "y": 2
+      },
+      "interaction_pos": {
+        "x": 1,
+        "y": 3
+      },
+      "initial_stock": 4,
+      "unit_cost_milli": 400
+    },
+    {
+      "id": 2,
+      "name": "平衡 PBS 缓冲液",
+      "stock_pos": {
+        "x": 3,
+        "y": 2
+      },
+      "interaction_pos": {
+        "x": 3,
+        "y": 3
+      },
+      "initial_stock": 0,
+      "unit_cost_milli": 0
+    }
+  ],
+  "initial_tasks": [],
+  "task_graph": {
+    "nodes": [
+      {
+        "node_kind": "composite",
+        "id": 100,
+        "name": "S11.3 单抗下游生物工艺全流程",
+        "parent_id": null,
+        "children": [
+          101,
+          102,
+          103,
+          11
+        ],
+        "optional": false
+      },
+      {
+        "node_kind": "composite",
+        "id": 101,
+        "name": "配液与 3 管 p-batch 离心收获",
+        "parent_id": 100,
+        "children": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "optional": false
+      },
+      {
+        "node_kind": "composite",
+        "id": 102,
+        "name": "双轮 AKTA 纯化与强制碱洗 CIP",
+        "parent_id": 100,
+        "children": [
+          5,
+          6,
+          7
+        ],
+        "optional": false
+      },
+      {
+        "node_kind": "composite",
+        "id": 103,
+        "name": "3 样本 s-batch UPLC 序列质控",
+        "parent_id": 100,
+        "children": [
+          8,
+          9,
+          10
+        ],
+        "optional": false
+      },
+      {
+        "node_kind": "atomic",
+        "id": 1,
+        "name": "配制平衡 PBS 缓冲液",
+        "parent_id": 101,
+        "optional": false,
+        "spec": {
+          "facility": {
+            "target": {
+              "kind": "station",
+              "station_id": 1
+            },
+            "hold_policy": "release_on_end",
+            "family_id": null,
+            "role": "process",
+            "batch": {
+              "units": 1,
+              "min_batch_units": 1,
+              "max_wait_ticks": null
+            }
+          },
+          "personnel": {
+            "worker_count": 1,
+            "required_skills": 1,
+            "attention_permille": 1000
+          },
+          "material": {
+            "consumes": [
+              {
+                "reagent_id": 1,
+                "amount": 2
+              }
+            ],
+            "produces": [
+              {
+                "reagent_id": 2,
+                "amount": 2
+              }
+            ],
+            "sample_flow": {
+              "kind": "none"
+            }
+          },
+          "time": {
+            "work_ticks": 2,
+            "auto_ticks": 0,
+            "unload_ticks": 0,
+            "release_tick": 0,
+            "due_tick": null,
+            "interrupt_policy": "non_preemptive"
+          },
+          "cost": {
+            "fixed_cost_milli": 600,
+            "facility_rate_milli_per_tick": 80,
+            "labor_rate_milli_per_tick": 40,
+            "tardiness_penalty_milli_per_tick": 0,
+            "priority": 0
+          }
+        },
+        "assigned_worker": null,
+        "auto_claim": true
+      },
+      {
+        "node_kind": "atomic",
+        "id": 2,
+        "name": "p-batch 离心收获 SMP1",
+        "parent_id": 101,
+        "optional": false,
+        "spec": {
+          "facility": {
+            "target": {
+              "kind": "station",
+              "station_id": 2
+            },
+            "hold_policy": "hold_until_output_cleared",
+            "family_id": 1,
+            "role": "process",
+            "batch": {
+              "units": 1,
+              "min_batch_units": 3,
+              "max_wait_ticks": 6
+            }
+          },
+          "personnel": {
+            "worker_count": 1,
+            "required_skills": 2,
+            "attention_permille": 1000
+          },
+          "material": {
+            "consumes": [],
+            "produces": [],
+            "sample_flow": {
+              "kind": "single",
+              "sample_id": 1,
+              "source_station": null,
+              "followup": null
+            }
+          },
+          "time": {
+            "work_ticks": 1,
+            "auto_ticks": 4,
+            "unload_ticks": 1,
+            "release_tick": 0,
+            "due_tick": null,
+            "interrupt_policy": "non_preemptive"
+          },
+          "cost": {
+            "fixed_cost_milli": 500,
+            "facility_rate_milli_per_tick": 90,
+            "labor_rate_milli_per_tick": 40,
+            "tardiness_penalty_milli_per_tick": 0,
+            "priority": 1
+          }
+        },
+        "assigned_worker": null,
+        "auto_claim": true
+      },
+      {
+        "node_kind": "atomic",
+        "id": 3,
+        "name": "p-batch 离心收获 SMP2",
+        "parent_id": 101,
+        "optional": false,
+        "spec": {
+          "facility": {
+            "target": {
+              "kind": "station",
+              "station_id": 2
+            },
+            "hold_policy": "hold_until_output_cleared",
+            "family_id": 1,
+            "role": "process",
+            "batch": {
+              "units": 1,
+              "min_batch_units": 3,
+              "max_wait_ticks": 6
+            }
+          },
+          "personnel": {
+            "worker_count": 1,
+            "required_skills": 2,
+            "attention_permille": 1000
+          },
+          "material": {
+            "consumes": [],
+            "produces": [],
+            "sample_flow": {
+              "kind": "single",
+              "sample_id": 2,
+              "source_station": null,
+              "followup": null
+            }
+          },
+          "time": {
+            "work_ticks": 1,
+            "auto_ticks": 4,
+            "unload_ticks": 1,
+            "release_tick": 0,
+            "due_tick": null,
+            "interrupt_policy": "non_preemptive"
+          },
+          "cost": {
+            "fixed_cost_milli": 500,
+            "facility_rate_milli_per_tick": 90,
+            "labor_rate_milli_per_tick": 40,
+            "tardiness_penalty_milli_per_tick": 0,
+            "priority": 1
+          }
+        },
+        "assigned_worker": null,
+        "auto_claim": true
+      },
+      {
+        "node_kind": "atomic",
+        "id": 4,
+        "name": "p-batch 离心收获 SMP3",
+        "parent_id": 101,
+        "optional": false,
+        "spec": {
+          "facility": {
+            "target": {
+              "kind": "station",
+              "station_id": 2
+            },
+            "hold_policy": "hold_until_output_cleared",
+            "family_id": 1,
+            "role": "process",
+            "batch": {
+              "units": 1,
+              "min_batch_units": 3,
+              "max_wait_ticks": 6
+            }
+          },
+          "personnel": {
+            "worker_count": 1,
+            "required_skills": 2,
+            "attention_permille": 1000
+          },
+          "material": {
+            "consumes": [],
+            "produces": [],
+            "sample_flow": {
+              "kind": "single",
+              "sample_id": 3,
+              "source_station": null,
+              "followup": null
+            }
+          },
+          "time": {
+            "work_ticks": 1,
+            "auto_ticks": 4,
+            "unload_ticks": 1,
+            "release_tick": 0,
+            "due_tick": null,
+            "interrupt_policy": "non_preemptive"
+          },
+          "cost": {
+            "fixed_cost_milli": 500,
+            "facility_rate_milli_per_tick": 90,
+            "labor_rate_milli_per_tick": 40,
+            "tardiness_penalty_milli_per_tick": 0,
+            "priority": 1
+          }
+        },
+        "assigned_worker": null,
+        "auto_claim": true
+      },
+      {
+        "node_kind": "atomic",
+        "id": 5,
+        "name": "AKTA 纯化洗脱 SMP1",
+        "parent_id": 102,
+        "optional": false,
+        "spec": {
+          "facility": {
+            "target": {
+              "kind": "station",
+              "station_id": 3
+            },
+            "hold_policy": "hold_until_output_cleared",
+            "family_id": 2,
+            "role": "process",
+            "batch": {
+              "units": 1,
+              "min_batch_units": 1,
+              "max_wait_ticks": null
+            }
+          },
+          "personnel": {
+            "worker_count": 1,
+            "required_skills": 2,
+            "attention_permille": 1000
+          },
+          "material": {
+            "consumes": [
+              {
+                "reagent_id": 2,
+                "amount": 1
+              }
+            ],
+            "produces": [],
+            "sample_flow": {
+              "kind": "single",
+              "sample_id": 1,
+              "source_station": 2,
+              "followup": null
+            }
+          },
+          "time": {
+            "work_ticks": 1,
+            "auto_ticks": 2,
+            "unload_ticks": 1,
+            "release_tick": 0,
+            "due_tick": null,
+            "interrupt_policy": "non_preemptive"
+          },
+          "cost": {
+            "fixed_cost_milli": 900,
+            "facility_rate_milli_per_tick": 120,
+            "labor_rate_milli_per_tick": 50,
+            "tardiness_penalty_milli_per_tick": 0,
+            "priority": 2
+          }
+        },
+        "assigned_worker": null,
+        "auto_claim": true
+      },
+      {
+        "node_kind": "atomic",
+        "id": 6,
+        "name": "AKTA 纯化洗脱 SMP2",
+        "parent_id": 102,
+        "optional": false,
+        "spec": {
+          "facility": {
+            "target": {
+              "kind": "station",
+              "station_id": 3
+            },
+            "hold_policy": "hold_until_output_cleared",
+            "family_id": 2,
+            "role": "process",
+            "batch": {
+              "units": 1,
+              "min_batch_units": 1,
+              "max_wait_ticks": null
+            }
+          },
+          "personnel": {
+            "worker_count": 1,
+            "required_skills": 2,
+            "attention_permille": 1000
+          },
+          "material": {
+            "consumes": [
+              {
+                "reagent_id": 2,
+                "amount": 1
+              }
+            ],
+            "produces": [],
+            "sample_flow": {
+              "kind": "single",
+              "sample_id": 2,
+              "source_station": 2,
+              "followup": null
+            }
+          },
+          "time": {
+            "work_ticks": 1,
+            "auto_ticks": 2,
+            "unload_ticks": 1,
+            "release_tick": 0,
+            "due_tick": null,
+            "interrupt_policy": "non_preemptive"
+          },
+          "cost": {
+            "fixed_cost_milli": 900,
+            "facility_rate_milli_per_tick": 120,
+            "labor_rate_milli_per_tick": 50,
+            "tardiness_penalty_milli_per_tick": 0,
+            "priority": 2
+          }
+        },
+        "assigned_worker": null,
+        "auto_claim": true
+      },
+      {
+        "node_kind": "atomic",
+        "id": 7,
+        "name": "AKTA 满两轮碱洗 CIP",
+        "parent_id": 102,
+        "optional": false,
+        "spec": {
+          "facility": {
+            "target": {
+              "kind": "station",
+              "station_id": 3
+            },
+            "hold_policy": "release_on_end",
+            "family_id": null,
+            "role": "clean_in_place",
+            "batch": {
+              "units": 1,
+              "min_batch_units": 1,
+              "max_wait_ticks": null
+            }
+          },
+          "personnel": {
+            "worker_count": 1,
+            "required_skills": 2,
+            "attention_permille": 1000
+          },
+          "material": {
+            "consumes": [],
+            "produces": [],
+            "sample_flow": {
+              "kind": "none"
+            }
+          },
+          "time": {
+            "work_ticks": 2,
+            "auto_ticks": 0,
+            "unload_ticks": 0,
+            "release_tick": 0,
+            "due_tick": null,
+            "interrupt_policy": "non_preemptive"
+          },
+          "cost": {
+            "fixed_cost_milli": 350,
+            "facility_rate_milli_per_tick": 60,
+            "labor_rate_milli_per_tick": 30,
+            "tardiness_penalty_milli_per_tick": 0,
+            "priority": 1
+          }
+        },
+        "assigned_worker": null,
+        "auto_claim": true
+      },
+      {
+        "node_kind": "atomic",
+        "id": 8,
+        "name": "s-batch UPLC 质控 SMP1",
+        "parent_id": 103,
+        "optional": false,
+        "spec": {
+          "facility": {
+            "target": {
+              "kind": "station",
+              "station_id": 4
+            },
+            "hold_policy": "hold_until_output_cleared",
+            "family_id": 3,
+            "role": "process",
+            "batch": {
+              "units": 1,
+              "min_batch_units": 3,
+              "max_wait_ticks": 8
+            }
+          },
+          "personnel": {
+            "worker_count": 1,
+            "required_skills": 4,
+            "attention_permille": 1000
+          },
+          "material": {
+            "consumes": [],
+            "produces": [],
+            "sample_flow": {
+              "kind": "single",
+              "sample_id": 1,
+              "source_station": 3,
+              "followup": null
+            }
+          },
+          "time": {
+            "work_ticks": 1,
+            "auto_ticks": 2,
+            "unload_ticks": 1,
+            "release_tick": 0,
+            "due_tick": null,
+            "interrupt_policy": "non_preemptive"
+          },
+          "cost": {
+            "fixed_cost_milli": 700,
+            "facility_rate_milli_per_tick": 100,
+            "labor_rate_milli_per_tick": 45,
+            "tardiness_penalty_milli_per_tick": 0,
+            "priority": 2
+          }
+        },
+        "assigned_worker": null,
+        "auto_claim": true
+      },
+      {
+        "node_kind": "atomic",
+        "id": 9,
+        "name": "s-batch UPLC 质控 SMP2",
+        "parent_id": 103,
+        "optional": false,
+        "spec": {
+          "facility": {
+            "target": {
+              "kind": "station",
+              "station_id": 4
+            },
+            "hold_policy": "hold_until_output_cleared",
+            "family_id": 3,
+            "role": "process",
+            "batch": {
+              "units": 1,
+              "min_batch_units": 3,
+              "max_wait_ticks": 8
+            }
+          },
+          "personnel": {
+            "worker_count": 1,
+            "required_skills": 4,
+            "attention_permille": 1000
+          },
+          "material": {
+            "consumes": [],
+            "produces": [],
+            "sample_flow": {
+              "kind": "single",
+              "sample_id": 2,
+              "source_station": 3,
+              "followup": null
+            }
+          },
+          "time": {
+            "work_ticks": 1,
+            "auto_ticks": 2,
+            "unload_ticks": 1,
+            "release_tick": 0,
+            "due_tick": null,
+            "interrupt_policy": "non_preemptive"
+          },
+          "cost": {
+            "fixed_cost_milli": 700,
+            "facility_rate_milli_per_tick": 100,
+            "labor_rate_milli_per_tick": 45,
+            "tardiness_penalty_milli_per_tick": 0,
+            "priority": 2
+          }
+        },
+        "assigned_worker": null,
+        "auto_claim": true
+      },
+      {
+        "node_kind": "atomic",
+        "id": 10,
+        "name": "s-batch UPLC 质控 SMP3",
+        "parent_id": 103,
+        "optional": false,
+        "spec": {
+          "facility": {
+            "target": {
+              "kind": "station",
+              "station_id": 4
+            },
+            "hold_policy": "hold_until_output_cleared",
+            "family_id": 3,
+            "role": "process",
+            "batch": {
+              "units": 1,
+              "min_batch_units": 3,
+              "max_wait_ticks": 8
+            }
+          },
+          "personnel": {
+            "worker_count": 1,
+            "required_skills": 4,
+            "attention_permille": 1000
+          },
+          "material": {
+            "consumes": [],
+            "produces": [],
+            "sample_flow": {
+              "kind": "single",
+              "sample_id": 3,
+              "source_station": 2,
+              "followup": null
+            }
+          },
+          "time": {
+            "work_ticks": 1,
+            "auto_ticks": 2,
+            "unload_ticks": 1,
+            "release_tick": 0,
+            "due_tick": null,
+            "interrupt_policy": "non_preemptive"
+          },
+          "cost": {
+            "fixed_cost_milli": 700,
+            "facility_rate_milli_per_tick": 100,
+            "labor_rate_milli_per_tick": 45,
+            "tardiness_penalty_milli_per_tick": 0,
+            "priority": 2
+          }
+        },
+        "assigned_worker": null,
+        "auto_claim": true
+      },
+      {
+        "node_kind": "atomic",
+        "id": 11,
+        "name": "撰写实验记录归档（可无损抢占）",
+        "parent_id": 100,
+        "optional": false,
+        "spec": {
+          "facility": {
+            "target": {
+              "kind": "unbound",
+              "work_pos": {
+                "x": 9,
+                "y": 5
+              }
+            },
+            "hold_policy": "release_on_end",
+            "family_id": null,
+            "role": "process",
+            "batch": {
+              "units": 1,
+              "min_batch_units": 1,
+              "max_wait_ticks": null
+            }
+          },
+          "personnel": {
+            "worker_count": 1,
+            "required_skills": 8,
+            "attention_permille": 1000
+          },
+          "material": {
+            "consumes": [],
+            "produces": [],
+            "sample_flow": {
+              "kind": "none"
+            }
+          },
+          "time": {
+            "work_ticks": 18,
+            "auto_ticks": 0,
+            "unload_ticks": 0,
+            "release_tick": 12,
+            "due_tick": null,
+            "interrupt_policy": "preempt_resume"
+          },
+          "cost": {
+            "fixed_cost_milli": 300,
+            "facility_rate_milli_per_tick": 0,
+            "labor_rate_milli_per_tick": 35,
+            "tardiness_penalty_milli_per_tick": 0,
+            "priority": -1
+          }
+        },
+        "assigned_worker": null,
+        "auto_claim": true
+      }
+    ],
+    "edges": [
+      {
+        "from": 1,
+        "to": 5,
+        "kind": "end_to_start",
+        "min_lag": 0,
+        "max_lag": null,
+        "window_policy": {
+          "policy": "hard_expire"
+        }
+      },
+      {
+        "from": 1,
+        "to": 6,
+        "kind": "end_to_start",
+        "min_lag": 0,
+        "max_lag": null,
+        "window_policy": {
+          "policy": "hard_expire"
+        }
+      },
+      {
+        "from": 2,
+        "to": 5,
+        "kind": "end_to_start",
+        "min_lag": 0,
+        "max_lag": null,
+        "window_policy": {
+          "policy": "hard_expire"
+        }
+      },
+      {
+        "from": 3,
+        "to": 6,
+        "kind": "end_to_start",
+        "min_lag": 0,
+        "max_lag": null,
+        "window_policy": {
+          "policy": "hard_expire"
+        }
+      },
+      {
+        "from": 5,
+        "to": 7,
+        "kind": "end_to_start",
+        "min_lag": 0,
+        "max_lag": null,
+        "window_policy": {
+          "policy": "hard_expire"
+        }
+      },
+      {
+        "from": 6,
+        "to": 7,
+        "kind": "end_to_start",
+        "min_lag": 0,
+        "max_lag": null,
+        "window_policy": {
+          "policy": "hard_expire"
+        }
+      },
+      {
+        "from": 5,
+        "to": 8,
+        "kind": "end_to_start",
+        "min_lag": 0,
+        "max_lag": null,
+        "window_policy": {
+          "policy": "hard_expire"
+        }
+      },
+      {
+        "from": 6,
+        "to": 9,
+        "kind": "end_to_start",
+        "min_lag": 0,
+        "max_lag": null,
+        "window_policy": {
+          "policy": "hard_expire"
+        }
+      },
+      {
+        "from": 4,
+        "to": 10,
+        "kind": "end_to_start",
+        "min_lag": 0,
+        "max_lag": null,
+        "window_policy": {
+          "policy": "hard_expire"
+        }
+      }
+    ]
+  }
+}

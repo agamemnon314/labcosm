@@ -109,6 +109,7 @@ fn build_s11_1_prep_setup_nodes() -> [TaskNodeDef; 2] {
                 facility_rate_milli_per_tick: 100,
                 labor_rate_milli_per_tick: 50,
                 tardiness_penalty_milli_per_tick: 0,
+                priority: 0,
             },
         }),
     };
@@ -153,6 +154,7 @@ fn build_s11_1_prep_setup_nodes() -> [TaskNodeDef; 2] {
                 facility_rate_milli_per_tick: 200,
                 labor_rate_milli_per_tick: 50,
                 tardiness_penalty_milli_per_tick: 0,
+                priority: 0,
             },
         }),
     };
@@ -205,6 +207,7 @@ fn build_s11_1_run_chiller_nodes() -> [TaskNodeDef; 2] {
                 facility_rate_milli_per_tick: 300,
                 labor_rate_milli_per_tick: 50,
                 tardiness_penalty_milli_per_tick: 0,
+                priority: 0,
             },
         }),
     };
@@ -242,6 +245,7 @@ fn build_s11_1_run_chiller_nodes() -> [TaskNodeDef; 2] {
                 facility_rate_milli_per_tick: 50,
                 labor_rate_milli_per_tick: 0,
                 tardiness_penalty_milli_per_tick: 0,
+                priority: 0,
             },
         }),
     };
@@ -283,6 +287,7 @@ fn build_s11_1_report_node() -> TaskNodeDef {
                 facility_rate_milli_per_tick: 0,
                 labor_rate_milli_per_tick: 80,
                 tardiness_penalty_milli_per_tick: 0,
+                priority: 0,
             },
         }),
     }
@@ -360,12 +365,14 @@ impl ScenarioDef {
                 name: "上游配液陈澄".to_owned(),
                 pos: GridPos { x: 1, y: 4 },
                 skills: SkillMask::UPSTREAM.with(SkillMask::PURIFICATION),
+                ..WorkerDef::default()
             },
             extra_workers: vec![WorkerDef {
                 id: WorkerId(2),
                 name: "纯化报告林岚".to_owned(),
                 pos: GridPos { x: 5, y: 4 },
                 skills: SkillMask::PURIFICATION.with(SkillMask::DOCUMENTATION),
+                ..WorkerDef::default()
             }],
             station,
             extra_stations,

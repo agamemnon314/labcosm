@@ -1,8 +1,8 @@
 use super::World;
 use crate::ids::{JobId, TaskId, WorkerId};
 use crate::job::{
-    Job, JobCondition, JobDriver, JobKind, TOIL_GOTO_INTERACTION, TOIL_UNBOUND_WORK, Toil,
-    ToilAction, ToilCompleteMode,
+    Job, JobCondition, JobDriver, JobKind, JobLease, TOIL_GOTO_INTERACTION, TOIL_UNBOUND_WORK,
+    Toil, ToilAction, ToilCompleteMode,
 };
 use crate::record::CompletionRecord;
 use crate::scenario::GridPos;
@@ -22,6 +22,7 @@ pub(in crate::world) fn launch(
     let dest = work_pos.unwrap_or(world.workers[w_idx].pos);
     let (consumes, _) = world.task_consumes_and_produces(Some(task_id));
     let reserved_reagents = world.reserve_job_reagents(&consumes);
+    let attention_permille = world.task_attention_permille(Some(task_id));
     let job_id = world.ids.alloc_job_id();
 
     let mut toils = Vec::new();
@@ -55,8 +56,15 @@ pub(in crate::world) fn launch(
         sample_id: None,
         reagent_reserved: 0,
         reagent_cost: 0,
-        reserved_reagents,
+        reserved_reagents: reserved_reagents.clone(),
         batch_tasks: Vec::new(),
+        lease: JobLease {
+            tasks: vec![task_id],
+            station: None,
+            samples: Vec::new(),
+            reserved_reagents,
+            attention_permille,
+        },
     };
     let driver = JobDriver::start(&job, toils);
     world.workers[w_idx].cur_job = Some(job);

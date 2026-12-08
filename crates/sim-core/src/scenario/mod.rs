@@ -1,5 +1,6 @@
 mod presets_s11;
 mod presets_s11_2;
+mod presets_s11_3;
 mod presets_s1_s5;
 mod presets_s6_s10;
 mod validate;
@@ -44,6 +45,10 @@ fn default_auto_run_ticks() -> u64 {
     6
 }
 
+fn default_tray_capacity() -> u32 {
+    1
+}
+
 /// Integer grid cell inside the room.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct GridPos {
@@ -73,6 +78,20 @@ pub struct WorkerDef {
     pub pos: GridPos,
     #[serde(default = "SkillMask::all")]
     pub skills: SkillMask,
+    #[serde(default = "default_tray_capacity")]
+    pub tray_capacity: u32,
+}
+
+impl Default for WorkerDef {
+    fn default() -> Self {
+        Self {
+            id: WorkerId(1),
+            name: String::new(),
+            pos: GridPos::default(),
+            skills: SkillMask::ALL,
+            tray_capacity: 1,
+        }
+    }
 }
 
 /// Initial station placement, batching regime, and configurable check durations.
@@ -178,6 +197,10 @@ pub enum ScenarioError {
     DuplicateWorkerId {
         worker_id: WorkerId,
     },
+    InvalidTrayCapacity {
+        worker_id: WorkerId,
+        tray_capacity: u32,
+    },
     UnknownAssignedWorker {
         worker_id: WorkerId,
     },
@@ -267,6 +290,13 @@ impl fmt::Display for ScenarioError {
             Self::DuplicateWorkerId { worker_id } => {
                 write!(f, "duplicate worker ID {worker_id}")
             }
+            Self::InvalidTrayCapacity {
+                worker_id,
+                tray_capacity,
+            } => write!(
+                f,
+                "worker {worker_id} tray_capacity must be >= 1, got {tray_capacity}"
+            ),
             Self::UnknownAssignedWorker { worker_id } => {
                 write!(f, "initial task assigns unknown worker {worker_id}")
             }

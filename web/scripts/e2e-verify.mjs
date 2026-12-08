@@ -64,6 +64,9 @@ try {
     ["/scenarios/s10_two_station_pipeline.json", "application/json"],
     ["/scenarios/s10_downstream_backpressure.json", "application/json"],
     ["/scenarios/s10_complex_detour_lab.json", "application/json"],
+    ["/scenarios/s11_1_task_graph_gpr.json", "application/json"],
+    ["/scenarios/s11_2_batch_and_cip.json", "application/json"],
+    ["/scenarios/s11_3_bioprocess_flagship.json", "application/json"],
   ];
   if (fs.existsSync(path.join(distDir, "fonts", "cjk-ui.ttf"))) {
     checks.push(["/fonts/cjk-ui.ttf", "font/ttf"]);
@@ -156,7 +159,17 @@ try {
   assert.equal(s10Client.view.completed_count, 5);
   s10Client.dispose();
 
-  console.log("[test:e2e] Static bundle MIME/offline check and S1–S10 WASM E2E walkthrough PASSED.");
+  const s11_3Json = fs.readFileSync(
+    path.join(distDir, "scenarios", "s11_3_bioprocess_flagship.json"),
+    "utf8"
+  );
+  const s11Client = new WorldClient({ WasmWorld: initMod.WasmWorld }, s11_3Json);
+  s11Client.advanceTo(150);
+  assert.equal(s11Client.view.completed_count, 11);
+  assert.equal(s11Client.view.cancelled_count, 0);
+  s11Client.dispose();
+
+  console.log("[test:e2e] Static bundle MIME/offline check and S1–S11.3 WASM E2E walkthrough PASSED.");
 } finally {
   server.close();
 }

@@ -82,6 +82,7 @@ fn s11_1_01_stn_bellman_ford_rejects_negative_cycles_and_impossible_se_windows()
         name: "W1".to_owned(),
         pos: GridPos { x: 1, y: 1 },
         skills: SkillMask::ALL,
+        ..WorkerDef::default()
     }];
     let stations = vec![StationDef {
         id: StationId(1),
@@ -186,12 +187,14 @@ fn s11_1_02_all_four_gpr_relations_es_ss_ee_se_match_hand_calculated_ticks() {
             name: "W1".to_owned(),
             pos: GridPos { x: 1, y: 1 },
             skills: SkillMask::ALL,
+            ..WorkerDef::default()
         },
         WorkerDef {
             id: WorkerId(2),
             name: "W2".to_owned(),
             pos: GridPos { x: 2, y: 1 },
             skills: SkillMask::ALL,
+            ..WorkerDef::default()
         },
     ];
     let stations = vec![StationDef {
@@ -328,6 +331,7 @@ fn s11_1_03_hard_expire_vs_soft_penalty_on_es_and_se_max_lag_windows() {
         name: "W1".to_owned(),
         pos: GridPos { x: 1, y: 1 },
         skills: SkillMask::ALL,
+        ..WorkerDef::default()
     }];
     let stations = vec![StationDef {
         id: StationId(1),

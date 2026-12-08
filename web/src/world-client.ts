@@ -79,6 +79,9 @@ export interface WorkerView {
   ticks_remaining: number;
   total_duration: number;
   carried_sample?: number | null;
+  tray_capacity?: number;
+  carried_samples?: number[];
+  active_attention_permille?: number;
   carried_reagent?: number;
   skills?: number;
   carried_reagents?: Record<string, number>;

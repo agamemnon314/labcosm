@@ -1,8 +1,8 @@
 use super::World;
 use crate::ids::{JobId, StationId, TaskId};
 use crate::job::{
-    Job, JobDriver, JobKind, TOIL_CONSUME_REAGENT, TOIL_GOTO_REAGENT, TOIL_PICKUP_REAGENT, Toil,
-    ToilAction, ToilCompleteMode,
+    Job, JobDriver, JobKind, JobLease, TOIL_CONSUME_REAGENT, TOIL_GOTO_REAGENT,
+    TOIL_PICKUP_REAGENT, Toil, ToilAction, ToilCompleteMode,
 };
 use crate::task::ReagentAmount;
 use crate::time::SimTick;
@@ -130,6 +130,7 @@ impl World {
         debug_assert!(reserved, "launch_station_reagent_delay_job station busy");
 
         let reserved_reagents = self.reserve_job_reagents(consumes);
+        let attention_permille = self.task_attention_permille(task_id);
         let mut toils = Vec::new();
         self.append_reagent_pickup_toils(&mut toils, Some(station_id), consumes);
         toils.push(Toil {
@@ -160,8 +161,15 @@ impl World {
             sample_id: None,
             reagent_reserved: 0,
             reagent_cost: 0,
-            reserved_reagents,
+            reserved_reagents: reserved_reagents.clone(),
             batch_tasks: Vec::new(),
+            lease: JobLease {
+                tasks: task_id.into_iter().collect(),
+                station: Some(station_id),
+                samples: Vec::new(),
+                reserved_reagents,
+                attention_permille,
+            },
         };
         let driver = JobDriver::start(&job, toils);
         self.workers[w_idx].cur_job = Some(job);

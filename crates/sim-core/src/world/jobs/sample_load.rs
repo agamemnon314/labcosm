@@ -1,7 +1,7 @@
 use super::World;
 use crate::ids::{JobId, ReagentId, SampleId, StationId, TaskId, WorkerId};
 use crate::job::{
-    Job, JobCondition, JobDriver, JobKind, TOIL_GOTO_INTERACTION, TOIL_GOTO_SAMPLE,
+    Job, JobCondition, JobDriver, JobKind, JobLease, TOIL_GOTO_INTERACTION, TOIL_GOTO_SAMPLE,
     TOIL_LOAD_SAMPLE, TOIL_PICKUP_SAMPLE, Toil, ToilAction, ToilCompleteMode,
 };
 use crate::material::Inventory;
@@ -119,6 +119,7 @@ pub(super) fn launch(
 
     Inventory::bind_owner(&mut world.samples, sample_id, task_id);
     let reserved_reagents = world.reserve_job_reagents(&consumes);
+    let attention_permille = world.task_attention_permille(Some(task_id));
 
     let job_id = world.ids.alloc_job_id();
     let reserved = world
@@ -153,8 +154,15 @@ pub(super) fn launch(
             .map(|r| r.amount)
             .sum(),
         reagent_cost,
-        reserved_reagents,
+        reserved_reagents: reserved_reagents.clone(),
         batch_tasks: Vec::new(),
+        lease: JobLease {
+            tasks: vec![task_id],
+            station: Some(station_id),
+            samples: vec![sample_id],
+            reserved_reagents,
+            attention_permille,
+        },
     };
     let driver = JobDriver::start(&job, toils);
     world.workers[w_idx].cur_job = Some(job);

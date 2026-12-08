@@ -25,6 +25,15 @@ struct SmokePresetSpec {
 
 fn spec_for_mode(mode: &str) -> SmokePresetSpec {
     match mode {
+        "s11_3" => SmokePresetSpec {
+            preset: ScenarioPreset::S11_3Bioprocess,
+            advance_ticks: 18,
+            enqueue_manual_first: false,
+            select_worker_1: false,
+            open_tab: Some(InspectTab::Bills),
+            toast: "S11.3 CarryTray 多管横扫 + Utility/PreemptResume + 生物工艺全流程",
+            file_name: "s11_3_native_exe.png",
+        },
         "s11_2" => SmokePresetSpec {
             preset: ScenarioPreset::S11_2BatchCip,
             advance_ticks: 19,

@@ -1,8 +1,12 @@
+pub(crate) mod compiler;
 pub mod driver;
+pub mod lease;
+pub(crate) mod mind;
 pub mod pather;
 pub mod toil;
 
 pub use driver::JobDriver;
+pub use lease::JobLease;
 pub use pather::PawnPather;
 pub use toil::{
     TOIL_AUTONOMOUS_SETUP, TOIL_BATCH_RUN, TOIL_CONSUME_REAGENT, TOIL_GOTO_HOME_SLOT,
@@ -54,6 +58,11 @@ impl JobKind {
     pub const fn is_safe_return(self) -> bool {
         matches!(self, Self::SafeReturn)
     }
+
+    #[must_use]
+    pub const fn supports_preempt_resume(self) -> bool {
+        matches!(self, Self::ManualCheck | Self::UnboundWork)
+    }
 }
 
 /// Completion / termination reason (mirrors `Verse.AI.JobCondition`).
@@ -63,6 +72,7 @@ pub enum JobCondition {
     Incompletable,
     ErroredPather,
     InterruptForced,
+    Preempted,
 }
 
 /// Concrete work instance assigned to a worker (mirrors `Verse.AI.Job`).
@@ -85,4 +95,6 @@ pub struct Job {
     pub reserved_reagents: Vec<ReagentAmount>,
     #[serde(default)]
     pub batch_tasks: Vec<TaskId>,
+    #[serde(default)]
+    pub lease: JobLease,
 }

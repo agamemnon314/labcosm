@@ -1,9 +1,9 @@
 use super::World;
 use crate::ids::{JobId, TaskId, WorkerId};
-use crate::job::{
-    Job, JobCondition, JobDriver, JobKind, TOIL_BATCH_RUN, TOIL_GOTO_INTERACTION, TOIL_GOTO_SAMPLE,
-    TOIL_PICKUP_SAMPLE, TOIL_STAGE_SAMPLE, Toil, ToilAction, ToilCompleteMode,
+use crate::job::compiler::{
+    BatchLoadCompileInput, BatchSampleLeg, ReagentPickupLeg, compile_batch_load_toils,
 };
+use crate::job::{Job, JobCondition, JobDriver, JobKind, JobLease};
 use crate::material::{Inventory, SampleLocation};
 use crate::task::{
     ActiveBatchRun, BatchController, BatchMemberRun, BatchProcessMode, SampleFlowSpec, TaskNode,
@@ -28,6 +28,7 @@ pub(in crate::world) fn launch(
 
     let mut max_work_ticks = 0u64;
     let mut cold_extra_setup = 0u64;
+    let mut lease_samples = Vec::new();
     for &tid in &plan.member_tasks {
         if let Some(TaskNode::Atomic { spec, .. }) = world.tasks.find_node(tid) {
             max_work_ticks = max_work_ticks.max(spec.time.work_ticks);
@@ -39,15 +40,23 @@ pub(in crate::world) fn launch(
             cold_extra_setup = cold_extra_setup.max(eff.saturating_sub(spec.time.work_ticks));
             if let SampleFlowSpec::Single { sample_id, .. } = spec.material.sample_flow {
                 Inventory::bind_owner(&mut world.samples, sample_id, tid);
+                lease_samples.push(sample_id);
             }
         }
     }
     let setup_ticks = max_work_ticks.saturating_add(cold_extra_setup).max(1);
     let reserved_reagents = world.reserve_job_reagents(&plan.consumes);
-    let toils = build_batch_load_toils(world, plan, st_inter, setup_ticks);
+    let toils = build_batch_load_toils(
+        world,
+        plan,
+        st_inter,
+        setup_ticks,
+        world.workers[w_idx].tray_capacity,
+    );
 
     let job_id = world.ids.alloc_job_id();
     let lead_task = plan.member_tasks.first().copied();
+    let attention_permille = world.task_attention_permille(lead_task);
     let reserved = world
         .reservations
         .reserve(station_id, worker_id, job_id, lead_task, now);
@@ -64,8 +73,15 @@ pub(in crate::world) fn launch(
         sample_id: None,
         reagent_reserved: 0,
         reagent_cost: 0,
-        reserved_reagents,
+        reserved_reagents: reserved_reagents.clone(),
         batch_tasks: plan.member_tasks.clone(),
+        lease: JobLease {
+            tasks: plan.member_tasks.clone(),
+            station: Some(station_id),
+            samples: lease_samples,
+            reserved_reagents,
+            attention_permille,
+        },
     };
     let driver = JobDriver::start(&job, toils);
     world.workers[w_idx].cur_job = Some(job);
@@ -90,78 +106,50 @@ fn build_batch_load_toils(
     plan: &BatchCohortPlan,
     st_inter: crate::GridPos,
     setup_ticks: u64,
-) -> Vec<Toil> {
-    let station_id = plan.station_id;
-    let mut toils = Vec::new();
-    world.append_reagent_pickup_toils(&mut toils, Some(station_id), &plan.consumes);
-    for &tid in &plan.member_tasks {
-        if let Some(TaskNode::Atomic { spec, .. }) = world.tasks.find_node(tid)
-            && let SampleFlowSpec::Single { sample_id, .. } = spec.material.sample_flow
-            && let Some((pickup_pos, from_out)) = world.sample_pickup_pos(sample_id)
-        {
-            toils.push(Toil {
-                debug_name: TOIL_GOTO_SAMPLE.to_owned(),
-                complete_mode: ToilCompleteMode::PatherArrival,
-                default_duration: 0,
-                target_station: Some(station_id),
-                target_pos: Some(pickup_pos),
-                action: ToilAction::None,
-            });
-            toils.push(Toil {
-                debug_name: TOIL_PICKUP_SAMPLE.to_owned(),
-                complete_mode: ToilCompleteMode::Instant,
-                default_duration: 0,
-                target_station: Some(station_id),
-                target_pos: Some(pickup_pos),
-                action: ToilAction::PickupSample {
-                    sample_id,
-                    from_station_output: from_out,
-                },
-            });
-            toils.push(Toil {
-                debug_name: TOIL_GOTO_INTERACTION.to_owned(),
-                complete_mode: ToilCompleteMode::PatherArrival,
-                default_duration: 0,
-                target_station: Some(station_id),
-                target_pos: Some(st_inter),
-                action: ToilAction::None,
-            });
-            toils.push(Toil {
-                debug_name: TOIL_STAGE_SAMPLE.to_owned(),
-                complete_mode: ToilCompleteMode::Instant,
-                default_duration: 0,
-                target_station: Some(station_id),
-                target_pos: Some(st_inter),
-                action: ToilAction::StageSampleInStation {
-                    sample_id,
-                    station_id,
-                },
-            });
-        }
-    }
-    toils.push(Toil {
-        debug_name: TOIL_GOTO_INTERACTION.to_owned(),
-        complete_mode: ToilCompleteMode::PatherArrival,
-        default_duration: 0,
-        target_station: Some(station_id),
-        target_pos: Some(st_inter),
-        action: ToilAction::None,
-    });
-    world.append_reagent_consume_toils(
-        &mut toils,
-        Some(station_id),
-        Some(st_inter),
-        &plan.consumes,
-    );
-    toils.push(Toil {
-        debug_name: TOIL_BATCH_RUN.to_owned(),
-        complete_mode: ToilCompleteMode::Delay,
-        default_duration: setup_ticks,
-        target_station: Some(station_id),
-        target_pos: Some(st_inter),
-        action: ToilAction::None,
-    });
-    toils
+    tray_capacity: u32,
+) -> Vec<crate::job::Toil> {
+    let reagents: Vec<ReagentPickupLeg> = plan
+        .consumes
+        .iter()
+        .filter(|r| r.amount > 0)
+        .filter_map(|r| {
+            world
+                .reagents
+                .get(&r.reagent_id)
+                .map(|led| ReagentPickupLeg {
+                    reagent_id: r.reagent_id,
+                    amount: r.amount,
+                    interaction_pos: led.interaction_pos,
+                })
+        })
+        .collect();
+    let samples: Vec<BatchSampleLeg> = plan
+        .member_tasks
+        .iter()
+        .filter_map(|&tid| {
+            let TaskNode::Atomic { spec, .. } = world.tasks.find_node(tid)? else {
+                return None;
+            };
+            let SampleFlowSpec::Single { sample_id, .. } = spec.material.sample_flow else {
+                return None;
+            };
+            let (pickup_pos, from_station_output) = world.sample_pickup_pos(sample_id)?;
+            Some(BatchSampleLeg {
+                sample_id,
+                pickup_pos,
+                from_station_output,
+            })
+        })
+        .collect();
+    compile_batch_load_toils(&BatchLoadCompileInput {
+        station_id: plan.station_id,
+        st_inter,
+        setup_ticks,
+        tray_capacity,
+        samples: &samples,
+        reagents: &reagents,
+        consumes: &plan.consumes,
+    })
 }
 
 pub(super) fn on_end(
@@ -174,7 +162,7 @@ pub(super) fn on_end(
     now: SimTick,
 ) {
     if condition != JobCondition::Succeeded {
-        abort_batch_setup(world, worker_id, &job, was_moving, now);
+        abort_batch_setup(world, worker_id, &job, condition, was_moving, now);
         return;
     }
 
@@ -259,6 +247,7 @@ fn abort_batch_setup(
     world: &mut World,
     worker_id: WorkerId,
     job: &Job,
+    condition: JobCondition,
     was_moving: bool,
     now: SimTick,
 ) {
@@ -281,9 +270,14 @@ fn abort_batch_setup(
             continue;
         }
         Inventory::clear_owner_for_task(&mut world.samples, tid);
-        if let Some(ti) = world.tasks.index_of(tid) {
+        if condition != JobCondition::Preempted
+            && let Some(ti) = world.tasks.index_of(tid)
+        {
             world.tasks.mark_cancelled(ti, now);
         }
+    }
+    if condition == JobCondition::Preempted {
+        return;
     }
     world.cancellations.push(crate::record::CancellationRecord {
         task_id: job.task_id,
@@ -314,8 +308,8 @@ pub(super) fn cancel_in_progress(
         .map(|j| j.batch_tasks.clone())
         .unwrap_or_else(|| vec![task_id]);
     let stranded = collect_and_eject_staged_samples(world, station_id);
-    let carried_sample = Inventory::carried_sample_of(&world.samples, worker_id);
-    if carried_sample.is_some() || world.workers[w_idx].total_carried_reagents() > 0 {
+    let carried_samples = Inventory::carried_samples_of(&world.samples, worker_id);
+    if !carried_samples.is_empty() || world.workers[w_idx].total_carried_reagents() > 0 {
         let mut lead_idx = t_idx;
         for &tid in &batch_tasks {
             if !stranded.contains(&tid)

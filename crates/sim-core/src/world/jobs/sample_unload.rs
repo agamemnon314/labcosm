@@ -1,7 +1,7 @@
 use super::World;
 use crate::ids::{SampleId, StationId, TaskId, WorkerId};
 use crate::job::{
-    Job, JobCondition, JobDriver, JobKind, TOIL_GOTO_HOME_SLOT, TOIL_GOTO_INTERACTION,
+    Job, JobCondition, JobDriver, JobKind, JobLease, TOIL_GOTO_HOME_SLOT, TOIL_GOTO_INTERACTION,
     TOIL_PLACE_SAMPLE, TOIL_UNLOAD_SAMPLE, Toil, ToilAction, ToilCompleteMode,
 };
 use crate::material::Inventory;
@@ -92,6 +92,13 @@ pub(super) fn launch(
         reagent_cost: 0,
         reserved_reagents: Vec::new(),
         batch_tasks: Vec::new(),
+        lease: JobLease {
+            tasks: vec![task_id],
+            station: Some(station_id),
+            samples: vec![sample_id],
+            reserved_reagents: Vec::new(),
+            attention_permille: 0,
+        },
     };
     let driver = JobDriver::start(&job, toils);
     world.workers[w_idx].cur_job = Some(job);

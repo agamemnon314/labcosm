@@ -190,6 +190,7 @@ impl World {
             && let Some(st_idx) = self.station_idx(sid)
         {
             let _ = self.stations[st_idx].autonomous_process.take();
+            self.release_task_supervision(task_id);
             self.tasks.mark_expired(t_idx, predecessor, kind, now);
         } else {
             self.unattended_unbound.retain(|r| r.task_id != task_id);
@@ -219,6 +220,7 @@ impl World {
             && let Some(st_idx) = self.station_idx(sid)
             && let Some(done) = self.stations[st_idx].autonomous_process.take()
         {
+            self.release_task_supervision(task_id);
             let st_name = self.stations[st_idx].name.clone();
             self.finish_autonomous_self_check(sid, &st_name, done, soft_penalty_milli, now);
         } else if let Some(pos) = self
