@@ -24,58 +24,11 @@ impl World {
         let mut added = false;
         for (worker_id, w_idx) in worker_order {
             let worker_pos = self.workers[w_idx].pos;
-            let mut candidate: Option<(TaskId, StationId)> = None;
-            for t in self.tasks.iter() {
-                if !matches!(t.status, TaskStatus::Pending)
-                    || !t.auto_claim
-                    || targeted_tasks.contains(&t.id)
-                    || (t.assigned_worker.is_some() && t.assigned_worker != Some(worker_id))
-                {
-                    continue;
-                }
-                match &t.kind {
-                    TaskKind::SampleProcess {
-                        sample_id,
-                        reagent_cost,
-                        source_station,
-                        ..
-                    } => {
-                        if self
-                            .can_claim_sample_task(
-                                worker_pos,
-                                t.station_id,
-                                *sample_id,
-                                *reagent_cost,
-                                *source_station,
-                            )
-                            .is_ok()
-                        {
-                            candidate = Some((t.id, t.station_id));
-                            break;
-                        }
-                    }
-                    TaskKind::ManualCheck { .. } | TaskKind::AutonomousSelfCheck { .. } => {
-                        let Some(st_idx) = self.station_idx(t.station_id) else {
-                            continue;
-                        };
-                        let st_inter = self.stations[st_idx].interaction_pos;
-                        if self.nav.can_reach(worker_pos, st_inter) {
-                            candidate = Some((t.id, t.station_id));
-                            break;
-                        }
-                    }
-                }
-            }
-            if let Some((task_id, station_id)) = candidate {
-                let req_id = self.ids.alloc_request_id();
+            if let Some((task_id, station_id)) =
+                self.find_claimable_task(worker_id, worker_pos, &targeted_tasks, false)
+            {
                 targeted_tasks.insert(task_id);
-                self.wait_queue.submit(WaitRequest {
-                    id: req_id,
-                    worker_id,
-                    task_id,
-                    station_id,
-                    submitted_tick: now,
-                });
+                self.submit_wait_request(worker_id, task_id, station_id, now);
                 added = true;
             }
         }
@@ -100,63 +53,82 @@ impl World {
 
         for (worker_id, w_idx) in stalled_workers {
             let worker_pos = self.workers[w_idx].pos;
-            let mut ready_candidate: Option<(TaskId, StationId)> = None;
-            for t in self.tasks.iter() {
-                if !matches!(t.status, TaskStatus::Pending)
-                    || !t.auto_claim
-                    || targeted_tasks.contains(&t.id)
-                    || (t.assigned_worker.is_some() && t.assigned_worker != Some(worker_id))
-                    || self.station_is_busy(t.station_id)
-                {
-                    continue;
-                }
-                match &t.kind {
-                    TaskKind::SampleProcess {
-                        sample_id,
-                        reagent_cost,
-                        source_station,
-                        ..
-                    } => {
-                        if self
-                            .can_claim_sample_task(
-                                worker_pos,
-                                t.station_id,
-                                *sample_id,
-                                *reagent_cost,
-                                *source_station,
-                            )
-                            .is_ok()
-                        {
-                            ready_candidate = Some((t.id, t.station_id));
-                            break;
-                        }
-                    }
-                    TaskKind::ManualCheck { .. } | TaskKind::AutonomousSelfCheck { .. } => {
-                        let Some(st_idx) = self.station_idx(t.station_id) else {
-                            continue;
-                        };
-                        let st_inter = self.stations[st_idx].interaction_pos;
-                        if self.nav.can_reach(worker_pos, st_inter) {
-                            ready_candidate = Some((t.id, t.station_id));
-                            break;
-                        }
-                    }
-                }
-            }
-            if let Some((task_id, station_id)) = ready_candidate {
+            if let Some((task_id, station_id)) =
+                self.find_claimable_task(worker_id, worker_pos, &targeted_tasks, true)
+            {
                 self.wait_queue.remove_by_worker(worker_id);
-                let req_id = self.ids.alloc_request_id();
                 targeted_tasks.insert(task_id);
-                self.wait_queue.submit(WaitRequest {
-                    id: req_id,
-                    worker_id,
-                    task_id,
-                    station_id,
-                    submitted_tick: now,
-                });
+                self.submit_wait_request(worker_id, task_id, station_id, now);
                 added = true;
             }
         }
         added
+    }
+
+    fn find_claimable_task(
+        &self,
+        worker_id: WorkerId,
+        worker_pos: crate::GridPos,
+        targeted_tasks: &HashSet<TaskId>,
+        skip_busy_stations: bool,
+    ) -> Option<(TaskId, StationId)> {
+        for t in self.tasks.iter() {
+            if !matches!(t.status, TaskStatus::Pending)
+                || !t.auto_claim
+                || targeted_tasks.contains(&t.id)
+                || (t.assigned_worker.is_some() && t.assigned_worker != Some(worker_id))
+                || (skip_busy_stations && self.station_is_busy(t.station_id))
+            {
+                continue;
+            }
+            match &t.kind {
+                TaskKind::SampleProcess {
+                    sample_id,
+                    reagent_cost,
+                    source_station,
+                    ..
+                } => {
+                    if self
+                        .can_claim_sample_task(
+                            worker_pos,
+                            t.station_id,
+                            *sample_id,
+                            *reagent_cost,
+                            *source_station,
+                        )
+                        .is_ok()
+                    {
+                        return Some((t.id, t.station_id));
+                    }
+                }
+                TaskKind::ManualCheck { .. } | TaskKind::AutonomousSelfCheck { .. } => {
+                    let Some(st_idx) = self.station_idx(t.station_id) else {
+                        continue;
+                    };
+                    let st_inter = self.stations[st_idx].interaction_pos;
+                    if self.nav.can_reach(worker_pos, st_inter) {
+                        return Some((t.id, t.station_id));
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    fn submit_wait_request(
+        &mut self,
+        worker_id: WorkerId,
+        task_id: TaskId,
+        station_id: StationId,
+        now: SimTick,
+    ) {
+        let req_id = self.ids.alloc_request_id();
+        self.wait_queue.submit(WaitRequest {
+            id: req_id,
+            worker_id,
+            task_id,
+            station_id,
+            submitted_tick: now,
+        });
     }
 }

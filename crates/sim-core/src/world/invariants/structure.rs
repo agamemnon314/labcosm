@@ -1,5 +1,7 @@
 use super::super::World;
 use super::ValidatedEntityIds;
+use crate::GridPos;
+use crate::ids::{StationId, StorageSlotId, TaskId, WorkerId};
 use crate::material::Inventory;
 use crate::task::TaskStatus;
 use crate::time::MAX_SAFE_SIM_TICK;
@@ -19,6 +21,22 @@ impl World {
         if self.stations.is_empty() {
             return Err("world must contain at least one station".to_owned());
         }
+        let (stations, footprints) = self.validate_stations_structure()?;
+        let workers = self.validate_workers_structure(&footprints)?;
+        let slots = self.validate_slots_structure()?;
+        let tasks = self.validate_tasks_structure(&stations)?;
+        self.validate_history_job_ids()?;
+        Ok(ValidatedEntityIds {
+            stations,
+            workers,
+            slots,
+            tasks,
+        })
+    }
+
+    fn validate_stations_structure(
+        &self,
+    ) -> Result<(HashSet<StationId>, HashSet<GridPos>), String> {
         let mut seen_stations = HashSet::new();
         let mut footprints = HashSet::new();
         for st in &self.stations {
@@ -44,6 +62,13 @@ impl World {
             }
             footprints.insert(st.footprint_pos);
         }
+        Ok((seen_stations, footprints))
+    }
+
+    fn validate_workers_structure(
+        &self,
+        footprints: &HashSet<GridPos>,
+    ) -> Result<HashSet<WorkerId>, String> {
         let mut seen_workers = HashSet::new();
         for w in &self.workers {
             if !seen_workers.insert(w.id) {
@@ -59,6 +84,10 @@ impl World {
                 return Err(format!("worker {} job/driver state mismatch", w.id));
             }
         }
+        Ok(seen_workers)
+    }
+
+    fn validate_slots_structure(&self) -> Result<HashSet<StorageSlotId>, String> {
         let mut seen_slots = HashSet::new();
         for slot in &self.storage_slots {
             if !seen_slots.insert(slot.id) {
@@ -68,6 +97,13 @@ impl World {
                 return Err(format!("storage slot {} out of room bounds", slot.id));
             }
         }
+        Ok(seen_slots)
+    }
+
+    fn validate_tasks_structure(
+        &self,
+        seen_stations: &HashSet<StationId>,
+    ) -> Result<HashSet<TaskId>, String> {
         let mut seen_tasks = HashSet::new();
         for t in self.tasks.iter() {
             if !seen_tasks.insert(t.id) {
@@ -85,60 +121,69 @@ impl World {
                     t.id, t.station_id
                 ));
             }
-            match &t.status {
-                TaskStatus::InProgress {
-                    worker_id, job_id, ..
-                } => {
-                    let Some(wi) = self.worker_idx(*worker_id) else {
-                        return Err(format!(
-                            "task {} in progress by unknown worker {}",
-                            t.id, worker_id
-                        ));
-                    };
-                    if self.workers[wi].cur_job.as_ref().map(|j| j.id) != Some(*job_id) {
-                        return Err(format!(
-                            "task {} in progress job {} not active on worker {}",
-                            t.id, job_id, worker_id
-                        ));
-                    }
-                }
-                TaskStatus::AutonomousRunning { .. } => {
-                    let Some(si) = self.station_idx(t.station_id) else {
-                        return Err(format!("task {} unknown station {}", t.id, t.station_id));
-                    };
-                    if self.stations[si]
-                        .autonomous_process
-                        .as_ref()
-                        .map(|p| p.task_id)
-                        != Some(t.id)
-                    {
-                        return Err(format!(
-                            "task {} AutonomousRunning without matching station {} process",
-                            t.id, t.station_id
-                        ));
-                    }
-                }
-                TaskStatus::AwaitingUnload {
-                    station_id,
-                    sample_id,
-                    ..
-                } => {
-                    if self.station_idx(*station_id).is_none() {
-                        return Err(format!(
-                            "task {} awaiting unload on unknown station {}",
-                            t.id, station_id
-                        ));
-                    }
-                    if Inventory::output_sample_of(&self.samples, *station_id) != Some(*sample_id) {
-                        return Err(format!(
-                            "task {} awaiting unload sample {} missing from station {} output",
-                            t.id, sample_id, station_id
-                        ));
-                    }
-                }
-                _ => {}
-            }
+            self.validate_task_status_links(t)?;
         }
+        Ok(seen_tasks)
+    }
+
+    fn validate_task_status_links(&self, t: &crate::task::TaskRecord) -> Result<(), String> {
+        match &t.status {
+            TaskStatus::InProgress {
+                worker_id, job_id, ..
+            } => {
+                let Some(wi) = self.worker_idx(*worker_id) else {
+                    return Err(format!(
+                        "task {} in progress by unknown worker {}",
+                        t.id, worker_id
+                    ));
+                };
+                if self.workers[wi].cur_job.as_ref().map(|j| j.id) != Some(*job_id) {
+                    return Err(format!(
+                        "task {} in progress job {} not active on worker {}",
+                        t.id, job_id, worker_id
+                    ));
+                }
+            }
+            TaskStatus::AutonomousRunning { .. } => {
+                let Some(si) = self.station_idx(t.station_id) else {
+                    return Err(format!("task {} unknown station {}", t.id, t.station_id));
+                };
+                if self.stations[si]
+                    .autonomous_process
+                    .as_ref()
+                    .map(|p| p.task_id)
+                    != Some(t.id)
+                {
+                    return Err(format!(
+                        "task {} AutonomousRunning without matching station {} process",
+                        t.id, t.station_id
+                    ));
+                }
+            }
+            TaskStatus::AwaitingUnload {
+                station_id,
+                sample_id,
+                ..
+            } => {
+                if self.station_idx(*station_id).is_none() {
+                    return Err(format!(
+                        "task {} awaiting unload on unknown station {}",
+                        t.id, station_id
+                    ));
+                }
+                if Inventory::output_sample_of(&self.samples, *station_id) != Some(*sample_id) {
+                    return Err(format!(
+                        "task {} awaiting unload sample {} missing from station {} output",
+                        t.id, sample_id, station_id
+                    ));
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn validate_history_job_ids(&self) -> Result<(), String> {
         for rec in &self.completions {
             if rec.job_id.0 >= self.ids.next_job_id {
                 return Err(format!(
@@ -157,11 +202,6 @@ impl World {
                 ));
             }
         }
-        Ok(ValidatedEntityIds {
-            stations: seen_stations,
-            workers: seen_workers,
-            slots: seen_slots,
-            tasks: seen_tasks,
-        })
+        Ok(())
     }
 }

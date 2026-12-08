@@ -1,7 +1,8 @@
 use super::World;
-use crate::ids::StationId;
+use crate::ids::{SampleId, StationId};
 use crate::material::Inventory;
 use crate::record::CompletionRecord;
+use crate::station::AutonomousProcess;
 use crate::task::{CancelStage, TaskKind, TaskRecord, TaskStatus};
 use crate::time::SimTick;
 
@@ -36,91 +37,38 @@ impl World {
             let st_name = self.stations[st_idx].name.clone();
 
             if let Some(sample_id) = done.sample_id {
-                Inventory::move_to_station_output(&mut self.samples, sample_id, station_id);
-
-                let t_idx = self.tasks.index_of(done.task_id);
-                let followup_opt = t_idx.and_then(|ti| match &self.tasks.get(ti).kind {
-                    TaskKind::SampleProcess { followup, .. } => followup.clone(),
-                    _ => None,
-                });
-                let cancel_req = t_idx.is_some_and(|ti| self.tasks.get(ti).cancel_requested);
-
-                if !cancel_req && let Some(next_step) = followup_opt {
-                    if let Some(ti) = t_idx {
-                        self.tasks
-                            .mark_completed(ti, done.started_by, done.setup_job_id, now);
-                    }
-                    Inventory::clear_owner(&mut self.samples, sample_id, Some(station_id));
-                    self.completions.push(CompletionRecord {
-                        job_id: done.setup_job_id,
-                        task_id: Some(done.task_id),
-                        worker_id: done.started_by,
-                        station_id,
-                        start_tick: done.task_start_tick,
-                        completed_tick: now,
-                        walk_ticks: done.walk_ticks,
-                        duration_ticks: done.setup_ticks,
-                        auto_ticks: done.total_auto_ticks,
-                    });
-                    // Step A completion unlocks exactly one downstream Step B task!
-                    let next_task_id = self.ids.alloc_task_id();
-                    self.tasks.push(TaskRecord {
-                        id: next_task_id,
-                        station_id: next_step.station_id,
-                        kind: TaskKind::SampleProcess {
-                            sample_id,
-                            load_ticks: next_step.load_ticks,
-                            auto_ticks: next_step.auto_ticks,
-                            unload_ticks: next_step.unload_ticks,
-                            reagent_cost: next_step.reagent_cost,
-                            source_station: Some(station_id),
-                            followup: None,
-                        },
-                        assigned_worker: None,
-                        auto_claim: true,
-                        status: TaskStatus::Pending,
-                        created_tick: now,
-                        cancel_requested: false,
-                        parent_task_id: Some(done.task_id),
-                    });
-                    self.logs.record(
-                        now,
-                        "step_unlocked",
-                        format!(
-                            "[{task}] {st_name}({station_id}) 工序完成（{sample_id} 滞留输出位），已解锁下游工序 [{next_task_id}] -> {next_st}",
-                            task = done.task_id,
-                            next_st = next_step.station_id
-                        ),
-                    );
-                    freed = true;
-                } else {
-                    if let Some(ti) = t_idx {
-                        if cancel_req {
-                            self.tasks
-                                .request_cancel(ti, CancelStage::AwaitingUnloadForCancel);
-                        } else {
-                            self.tasks
-                                .mark_awaiting_unload(ti, station_id, sample_id, now);
-                        }
-                    }
-                    self.logs.record(
-                        now,
-                        "sample_ready",
-                        format!(
-                            "[{}] {st_name} 运行结束，{sample_id} 停留输出位等待取回（设备保持占位）",
-                            done.task_id
-                        ),
-                    );
-                    freed = true;
-                }
-                continue;
+                self.finish_autonomous_sample_run(station_id, &st_name, sample_id, done, now);
+            } else {
+                self.finish_autonomous_self_check(station_id, &st_name, done, now);
             }
+            freed = true;
+        }
+        freed
+    }
 
-            // Sampleless S6 autonomous process completes and immediately releases station
-            if let Some(ti) = self.tasks.index_of(done.task_id) {
+    fn finish_autonomous_sample_run(
+        &mut self,
+        station_id: StationId,
+        st_name: &str,
+        sample_id: SampleId,
+        done: AutonomousProcess,
+        now: SimTick,
+    ) {
+        Inventory::move_to_station_output(&mut self.samples, sample_id, station_id);
+
+        let t_idx = self.tasks.index_of(done.task_id);
+        let followup_opt = t_idx.and_then(|ti| match &self.tasks.get(ti).kind {
+            TaskKind::SampleProcess { followup, .. } => followup.clone(),
+            _ => None,
+        });
+        let cancel_req = t_idx.is_some_and(|ti| self.tasks.get(ti).cancel_requested);
+
+        if !cancel_req && let Some(next_step) = followup_opt {
+            if let Some(ti) = t_idx {
                 self.tasks
                     .mark_completed(ti, done.started_by, done.setup_job_id, now);
             }
+            Inventory::clear_owner(&mut self.samples, sample_id, Some(station_id));
             self.completions.push(CompletionRecord {
                 job_id: done.setup_job_id,
                 task_id: Some(done.task_id),
@@ -132,16 +80,86 @@ impl World {
                 duration_ticks: done.setup_ticks,
                 auto_ticks: done.total_auto_ticks,
             });
+            // Step A completion unlocks exactly one downstream Step B task!
+            let next_task_id = self.ids.alloc_task_id();
+            self.tasks.push(TaskRecord {
+                id: next_task_id,
+                station_id: next_step.station_id,
+                kind: TaskKind::SampleProcess {
+                    sample_id,
+                    load_ticks: next_step.load_ticks,
+                    auto_ticks: next_step.auto_ticks,
+                    unload_ticks: next_step.unload_ticks,
+                    reagent_cost: next_step.reagent_cost,
+                    source_station: Some(station_id),
+                    followup: None,
+                },
+                assigned_worker: None,
+                auto_claim: true,
+                status: TaskStatus::Pending,
+                created_tick: now,
+                cancel_requested: false,
+                parent_task_id: Some(done.task_id),
+            });
             self.logs.record(
                 now,
-                "auto_complete",
+                "step_unlocked",
                 format!(
-                    "[{}] {st_name} 自动运行完成并释放（{}->{} tick）",
-                    done.task_id, done.auto_start_tick, now
+                    "[{task}] {st_name}({station_id}) 工序完成（{sample_id} 滞留输出位），已解锁下游工序 [{next_task_id}] -> {next_st}",
+                    task = done.task_id,
+                    next_st = next_step.station_id
                 ),
             );
-            freed = true;
+        } else {
+            if let Some(ti) = t_idx {
+                if cancel_req {
+                    self.tasks
+                        .request_cancel(ti, CancelStage::AwaitingUnloadForCancel);
+                } else {
+                    self.tasks
+                        .mark_awaiting_unload(ti, station_id, sample_id, now);
+                }
+            }
+            self.logs.record(
+                now,
+                "sample_ready",
+                format!(
+                    "[{}] {st_name} 运行结束，{sample_id} 停留输出位等待取回（设备保持占位）",
+                    done.task_id
+                ),
+            );
         }
-        freed
+    }
+
+    fn finish_autonomous_self_check(
+        &mut self,
+        station_id: StationId,
+        st_name: &str,
+        done: AutonomousProcess,
+        now: SimTick,
+    ) {
+        if let Some(ti) = self.tasks.index_of(done.task_id) {
+            self.tasks
+                .mark_completed(ti, done.started_by, done.setup_job_id, now);
+        }
+        self.completions.push(CompletionRecord {
+            job_id: done.setup_job_id,
+            task_id: Some(done.task_id),
+            worker_id: done.started_by,
+            station_id,
+            start_tick: done.task_start_tick,
+            completed_tick: now,
+            walk_ticks: done.walk_ticks,
+            duration_ticks: done.setup_ticks,
+            auto_ticks: done.total_auto_ticks,
+        });
+        self.logs.record(
+            now,
+            "auto_complete",
+            format!(
+                "[{}] {st_name} 自动运行完成并释放（{}->{} tick）",
+                done.task_id, done.auto_start_tick, now
+            ),
+        );
     }
 }

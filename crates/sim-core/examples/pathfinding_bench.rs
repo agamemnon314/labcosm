@@ -7,14 +7,7 @@ use std::collections::HashSet;
 use std::hint::black_box;
 use std::time::Instant;
 
-fn build_serpentine_maze(
-    width: u32,
-    height: u32,
-    num_workers: u32,
-    num_stations: u32,
-    num_tasks: usize,
-    use_sample_tasks: bool,
-) -> ScenarioDef {
+fn build_maze_obstacles(width: u32, height: u32) -> Vec<GridPos> {
     let mut obstacles = Vec::new();
     let mut col = 4i32;
     let mut gap_top = false;
@@ -32,9 +25,15 @@ fn build_serpentine_maze(
         gap_top = !gap_top;
         col += 4;
     }
+    obstacles
+}
 
-    let obs_set: HashSet<GridPos> = obstacles.iter().copied().collect();
-
+fn build_maze_stations(
+    width: u32,
+    height: u32,
+    num_stations: u32,
+    obs_set: &HashSet<GridPos>,
+) -> Vec<StationDef> {
     let mut stations = Vec::new();
     let mut used_footprints = HashSet::new();
     for i in 0..num_stations {
@@ -58,75 +57,104 @@ fn build_serpentine_maze(
         }
     }
     assert!(!stations.is_empty());
+    stations
+}
 
-    let mut workers = Vec::new();
-    for i in 0..num_workers {
-        let wx = 1 + (i as i32 / (height as i32 - 2)) * 2;
-        let wy = 1 + (i as i32 % (height as i32 - 2));
-        workers.push(WorkerDef {
-            id: WorkerId(i + 1),
-            name: format!("W{}", i + 1),
-            pos: GridPos { x: wx, y: wy },
-        });
-    }
-
+fn build_maze_materials(
+    height: u32,
+    num_tasks: usize,
+) -> (
+    Vec<StorageSlotDef>,
+    Vec<SampleDef>,
+    Option<ReagentSupplyDef>,
+) {
+    let reagent = Some(ReagentSupplyDef {
+        name: "Reagent".to_owned(),
+        stock_pos: GridPos { x: 0, y: 0 },
+        interaction_pos: GridPos { x: 0, y: 1 },
+        initial_stock: (num_tasks as u32) + 10,
+    });
     let mut storage_slots = Vec::new();
     let mut samples = Vec::new();
-    let mut reagent = None;
-    if use_sample_tasks {
-        reagent = Some(ReagentSupplyDef {
-            name: "Reagent".to_owned(),
-            stock_pos: GridPos { x: 0, y: 0 },
-            interaction_pos: GridPos { x: 0, y: 1 },
-            initial_stock: (num_tasks as u32) + 10,
-        });
-        for i in 0..num_tasks {
-            let slot_id = StorageSlotId(i as u32 + 1);
-            let sy = (2 + (i as i32) % (height as i32 - 3)).min(height as i32 - 1);
-            let sx = if (i / (height as usize - 3).max(1)).is_multiple_of(2) {
-                0
-            } else {
-                2
-            };
-            storage_slots.push(StorageSlotDef {
-                id: slot_id,
-                name: format!("Slot-{slot_id}"),
-                pos: GridPos { x: sx, y: sy },
-                interaction_pos: GridPos { x: sx + 1, y: sy },
-            });
-            samples.push(SampleDef {
-                id: sim_core::SampleId(i as u32 + 1),
-                name: format!("SMP-{}", i + 1),
-                home_slot: slot_id,
-            });
-        }
-    }
-
-    let mut initial_tasks = Vec::with_capacity(num_tasks);
     for i in 0..num_tasks {
-        let st = &stations[i % stations.len()];
-        if use_sample_tasks {
-            initial_tasks.push(InitialTaskDef {
-                station_id: st.id,
-                duration_ticks: Some(1),
-                assigned_worker: None,
-                autonomous: true,
-                auto_ticks: Some(2),
-                sample_id: Some(samples[i].id),
-                unload_ticks: Some(1),
-                reagent_cost: 1,
-                followup: None,
-            });
+        let slot_id = StorageSlotId(i as u32 + 1);
+        let sy = (2 + (i as i32) % (height as i32 - 3)).min(height as i32 - 1);
+        let sx = if (i / (height as usize - 3).max(1)).is_multiple_of(2) {
+            0
         } else {
-            initial_tasks.push(InitialTaskDef {
-                station_id: st.id,
-                duration_ticks: Some(3),
-                assigned_worker: None,
-                autonomous: false,
-                ..Default::default()
-            });
-        }
+            2
+        };
+        storage_slots.push(StorageSlotDef {
+            id: slot_id,
+            name: format!("Slot-{slot_id}"),
+            pos: GridPos { x: sx, y: sy },
+            interaction_pos: GridPos { x: sx + 1, y: sy },
+        });
+        samples.push(SampleDef {
+            id: sim_core::SampleId(i as u32 + 1),
+            name: format!("SMP-{}", i + 1),
+            home_slot: slot_id,
+        });
     }
+    (storage_slots, samples, reagent)
+}
+
+fn build_serpentine_maze(
+    width: u32,
+    height: u32,
+    num_workers: u32,
+    num_stations: u32,
+    num_tasks: usize,
+    use_sample_tasks: bool,
+) -> ScenarioDef {
+    let obstacles = build_maze_obstacles(width, height);
+    let obs_set: HashSet<GridPos> = obstacles.iter().copied().collect();
+    let stations = build_maze_stations(width, height, num_stations, &obs_set);
+
+    let workers: Vec<WorkerDef> = (0..num_workers)
+        .map(|i| {
+            let wx = 1 + (i as i32 / (height as i32 - 2)) * 2;
+            let wy = 1 + (i as i32 % (height as i32 - 2));
+            WorkerDef {
+                id: WorkerId(i + 1),
+                name: format!("W{}", i + 1),
+                pos: GridPos { x: wx, y: wy },
+            }
+        })
+        .collect();
+
+    let (storage_slots, samples, reagent) = if use_sample_tasks {
+        build_maze_materials(height, num_tasks)
+    } else {
+        (Vec::new(), Vec::new(), None)
+    };
+
+    let initial_tasks: Vec<InitialTaskDef> = (0..num_tasks)
+        .map(|i| {
+            let st = &stations[i % stations.len()];
+            if use_sample_tasks {
+                InitialTaskDef {
+                    station_id: st.id,
+                    duration_ticks: Some(1),
+                    assigned_worker: None,
+                    autonomous: true,
+                    auto_ticks: Some(2),
+                    sample_id: Some(samples[i].id),
+                    unload_ticks: Some(1),
+                    reagent_cost: 1,
+                    followup: None,
+                }
+            } else {
+                InitialTaskDef {
+                    station_id: st.id,
+                    duration_ticks: Some(3),
+                    assigned_worker: None,
+                    autonomous: false,
+                    ..Default::default()
+                }
+            }
+        })
+        .collect();
 
     ScenarioDef {
         schema_version: SCENARIO_SCHEMA_S10.to_owned(),

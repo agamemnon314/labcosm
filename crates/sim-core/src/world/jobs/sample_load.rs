@@ -11,6 +11,83 @@ use crate::task::{CancelStage, TaskKind};
 use crate::time::SimTick;
 use crate::world::CommandOutcome;
 
+struct LoadToilSpec {
+    station_id: StationId,
+    st_inter: crate::GridPos,
+    sample_id: SampleId,
+    pickup_pos: crate::GridPos,
+    from_station_out: Option<StationId>,
+    load_ticks: u64,
+    reagent_cost: u32,
+    reagent_pos: Option<crate::GridPos>,
+}
+
+fn build_sample_load_toils(spec: LoadToilSpec) -> Vec<Toil> {
+    let mut toils = Vec::new();
+    if spec.reagent_cost > 0
+        && let Some(r_pos) = spec.reagent_pos
+    {
+        toils.push(Toil {
+            debug_name: TOIL_GOTO_REAGENT.to_owned(),
+            complete_mode: ToilCompleteMode::PatherArrival,
+            default_duration: 0,
+            target_station: spec.station_id,
+            target_pos: Some(r_pos),
+            action: ToilAction::None,
+        });
+        toils.push(Toil {
+            debug_name: TOIL_PICKUP_REAGENT.to_owned(),
+            complete_mode: ToilCompleteMode::Instant,
+            default_duration: 0,
+            target_station: spec.station_id,
+            target_pos: Some(r_pos),
+            action: ToilAction::PickupReagent {
+                amount: spec.reagent_cost,
+            },
+        });
+    }
+    toils.push(Toil {
+        debug_name: TOIL_GOTO_SAMPLE.to_owned(),
+        complete_mode: ToilCompleteMode::PatherArrival,
+        default_duration: 0,
+        target_station: spec.station_id,
+        target_pos: Some(spec.pickup_pos),
+        action: ToilAction::None,
+    });
+    toils.push(Toil {
+        debug_name: TOIL_PICKUP_SAMPLE.to_owned(),
+        complete_mode: ToilCompleteMode::Instant,
+        default_duration: 0,
+        target_station: spec.station_id,
+        target_pos: Some(spec.pickup_pos),
+        action: ToilAction::PickupSample {
+            sample_id: spec.sample_id,
+            from_station_output: spec.from_station_out,
+        },
+    });
+    toils.push(Toil {
+        debug_name: TOIL_GOTO_INTERACTION.to_owned(),
+        complete_mode: ToilCompleteMode::PatherArrival,
+        default_duration: 0,
+        target_station: spec.station_id,
+        target_pos: Some(spec.st_inter),
+        action: ToilAction::None,
+    });
+    toils.push(Toil {
+        debug_name: TOIL_LOAD_SAMPLE.to_owned(),
+        complete_mode: ToilCompleteMode::Delay,
+        default_duration: spec.load_ticks,
+        target_station: spec.station_id,
+        target_pos: Some(spec.st_inter),
+        action: ToilAction::LoadSampleAndStart {
+            sample_id: spec.sample_id,
+            station_id: spec.station_id,
+            consume_reagent: spec.reagent_cost,
+        },
+    });
+    toils
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn launch(
     world: &mut World,
@@ -47,70 +124,16 @@ pub(super) fn launch(
         .reserve(station_id, worker_id, job_id, Some(task_id), now);
     debug_assert!(reserved, "sample_load::launch called while station busy");
 
-    let mut toils = Vec::new();
-    if reagent_cost > 0
-        && let Some(reag) = &world.reagent
-    {
-        let r_pos = reag.interaction_pos;
-        toils.push(Toil {
-            debug_name: TOIL_GOTO_REAGENT.to_owned(),
-            complete_mode: ToilCompleteMode::PatherArrival,
-            default_duration: 0,
-            target_station: station_id,
-            target_pos: Some(r_pos),
-            action: ToilAction::None,
-        });
-        toils.push(Toil {
-            debug_name: TOIL_PICKUP_REAGENT.to_owned(),
-            complete_mode: ToilCompleteMode::Instant,
-            default_duration: 0,
-            target_station: station_id,
-            target_pos: Some(r_pos),
-            action: ToilAction::PickupReagent {
-                amount: reagent_cost,
-            },
-        });
-    }
-    toils.push(Toil {
-        debug_name: TOIL_GOTO_SAMPLE.to_owned(),
-        complete_mode: ToilCompleteMode::PatherArrival,
-        default_duration: 0,
-        target_station: station_id,
-        target_pos: Some(pickup_pos),
-        action: ToilAction::None,
+    let toils = build_sample_load_toils(LoadToilSpec {
+        station_id,
+        st_inter,
+        sample_id,
+        pickup_pos,
+        from_station_out,
+        load_ticks,
+        reagent_cost,
+        reagent_pos: world.reagent.as_ref().map(|r| r.interaction_pos),
     });
-    toils.push(Toil {
-        debug_name: TOIL_PICKUP_SAMPLE.to_owned(),
-        complete_mode: ToilCompleteMode::Instant,
-        default_duration: 0,
-        target_station: station_id,
-        target_pos: Some(pickup_pos),
-        action: ToilAction::PickupSample {
-            sample_id,
-            from_station_output: from_station_out,
-        },
-    });
-    toils.push(Toil {
-        debug_name: TOIL_GOTO_INTERACTION.to_owned(),
-        complete_mode: ToilCompleteMode::PatherArrival,
-        default_duration: 0,
-        target_station: station_id,
-        target_pos: Some(st_inter),
-        action: ToilAction::None,
-    });
-    toils.push(Toil {
-        debug_name: TOIL_LOAD_SAMPLE.to_owned(),
-        complete_mode: ToilCompleteMode::Delay,
-        default_duration: load_ticks,
-        target_station: station_id,
-        target_pos: Some(st_inter),
-        action: ToilAction::LoadSampleAndStart {
-            sample_id,
-            station_id,
-            consume_reagent: reagent_cost,
-        },
-    });
-
     let job = Job {
         id: job_id,
         kind: JobKind::SampleLoad,

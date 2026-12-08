@@ -171,7 +171,46 @@ impl ScenarioDef {
             }],
         }
     }
+}
 
+fn sample_slot_row(id: u32, name: &str, x: i32, y: i32) -> StorageSlotDef {
+    StorageSlotDef {
+        id: StorageSlotId(id),
+        name: name.to_owned(),
+        pos: GridPos { x, y },
+        interaction_pos: GridPos { x, y: y + 1 },
+    }
+}
+
+fn sample_def(id: u32, name: &str, home_slot: u32) -> SampleDef {
+    SampleDef {
+        id: SampleId(id),
+        name: name.to_owned(),
+        home_slot: StorageSlotId(home_slot),
+    }
+}
+
+fn sample_task(
+    station_id: u32,
+    auto_ticks: u64,
+    sample_id: u32,
+    reagent_cost: u32,
+    followup: Option<FollowupStep>,
+) -> InitialTaskDef {
+    InitialTaskDef {
+        station_id: StationId(station_id),
+        duration_ticks: Some(1),
+        autonomous: true,
+        auto_ticks: Some(auto_ticks),
+        sample_id: Some(SampleId(sample_id)),
+        unload_ticks: Some(1),
+        reagent_cost,
+        followup,
+        ..Default::default()
+    }
+}
+
+impl ScenarioDef {
     /// Canonical S9 limited reagent consumables scenario (3 tasks needing 1 reagent each, initial stock = 2).
     #[must_use]
     pub fn s9_default() -> Self {
@@ -206,41 +245,14 @@ impl ScenarioDef {
             extra_stations: Vec::new(),
             obstacles: Vec::new(),
             storage_slots: vec![
-                StorageSlotDef {
-                    id: StorageSlotId(1),
-                    name: "1号样本架".to_owned(),
-                    pos: GridPos { x: 1, y: 1 },
-                    interaction_pos: GridPos { x: 1, y: 2 },
-                },
-                StorageSlotDef {
-                    id: StorageSlotId(2),
-                    name: "2号样本架".to_owned(),
-                    pos: GridPos { x: 2, y: 1 },
-                    interaction_pos: GridPos { x: 2, y: 2 },
-                },
-                StorageSlotDef {
-                    id: StorageSlotId(3),
-                    name: "3号样本架".to_owned(),
-                    pos: GridPos { x: 3, y: 1 },
-                    interaction_pos: GridPos { x: 3, y: 2 },
-                },
+                sample_slot_row(1, "1号样本架", 1, 1),
+                sample_slot_row(2, "2号样本架", 2, 1),
+                sample_slot_row(3, "3号样本架", 3, 1),
             ],
             samples: vec![
-                SampleDef {
-                    id: SampleId(1),
-                    name: "蛋白样本-A".to_owned(),
-                    home_slot: StorageSlotId(1),
-                },
-                SampleDef {
-                    id: SampleId(2),
-                    name: "蛋白样本-B".to_owned(),
-                    home_slot: StorageSlotId(2),
-                },
-                SampleDef {
-                    id: SampleId(3),
-                    name: "蛋白样本-C".to_owned(),
-                    home_slot: StorageSlotId(3),
-                },
+                sample_def(1, "蛋白样本-A", 1),
+                sample_def(2, "蛋白样本-B", 2),
+                sample_def(3, "蛋白样本-C", 3),
             ],
             reagent: Some(ReagentSupplyDef {
                 name: "缓冲试剂盒".to_owned(),
@@ -249,36 +261,9 @@ impl ScenarioDef {
                 initial_stock: 2,
             }),
             initial_tasks: vec![
-                InitialTaskDef {
-                    station_id: StationId(1),
-                    duration_ticks: Some(1),
-                    autonomous: true,
-                    auto_ticks: Some(3),
-                    sample_id: Some(SampleId(1)),
-                    unload_ticks: Some(1),
-                    reagent_cost: 1,
-                    ..Default::default()
-                },
-                InitialTaskDef {
-                    station_id: StationId(1),
-                    duration_ticks: Some(1),
-                    autonomous: true,
-                    auto_ticks: Some(3),
-                    sample_id: Some(SampleId(2)),
-                    unload_ticks: Some(1),
-                    reagent_cost: 1,
-                    ..Default::default()
-                },
-                InitialTaskDef {
-                    station_id: StationId(1),
-                    duration_ticks: Some(1),
-                    autonomous: true,
-                    auto_ticks: Some(3),
-                    sample_id: Some(SampleId(3)),
-                    unload_ticks: Some(1),
-                    reagent_cost: 1,
-                    ..Default::default()
-                },
+                sample_task(1, 3, 1, 1, None),
+                sample_task(1, 3, 2, 1, None),
+                sample_task(1, 3, 3, 1, None),
             ],
         }
     }
@@ -286,6 +271,13 @@ impl ScenarioDef {
     /// Canonical S10 two-station sequential pipeline (downstream free: S1 -> S2 cascade).
     #[must_use]
     pub fn s10_pipeline_default() -> Self {
+        let s2_followup = || FollowupStep {
+            station_id: StationId(2),
+            load_ticks: 1,
+            auto_ticks: 3,
+            unload_ticks: 1,
+            reagent_cost: 0,
+        };
         Self {
             schema_version: SCENARIO_SCHEMA_S10.to_owned(),
             id: "s10_two_station_pipeline".to_owned(),
@@ -324,67 +316,17 @@ impl ScenarioDef {
             }],
             obstacles: Vec::new(),
             storage_slots: vec![
-                StorageSlotDef {
-                    id: StorageSlotId(1),
-                    name: "1号样本架".to_owned(),
-                    pos: GridPos { x: 1, y: 2 },
-                    interaction_pos: GridPos { x: 1, y: 3 },
-                },
-                StorageSlotDef {
-                    id: StorageSlotId(2),
-                    name: "2号样本架".to_owned(),
-                    pos: GridPos { x: 2, y: 2 },
-                    interaction_pos: GridPos { x: 2, y: 3 },
-                },
+                sample_slot_row(1, "1号样本架", 1, 2),
+                sample_slot_row(2, "2号样本架", 2, 2),
             ],
             samples: vec![
-                SampleDef {
-                    id: SampleId(1),
-                    name: "血清样本-01".to_owned(),
-                    home_slot: StorageSlotId(1),
-                },
-                SampleDef {
-                    id: SampleId(2),
-                    name: "血清样本-02".to_owned(),
-                    home_slot: StorageSlotId(2),
-                },
+                sample_def(1, "血清样本-01", 1),
+                sample_def(2, "血清样本-02", 2),
             ],
             reagent: None,
             initial_tasks: vec![
-                InitialTaskDef {
-                    station_id: StationId(1),
-                    duration_ticks: Some(1),
-                    autonomous: true,
-                    auto_ticks: Some(2),
-                    sample_id: Some(SampleId(1)),
-                    unload_ticks: Some(1),
-                    reagent_cost: 0,
-                    followup: Some(FollowupStep {
-                        station_id: StationId(2),
-                        load_ticks: 1,
-                        auto_ticks: 3,
-                        unload_ticks: 1,
-                        reagent_cost: 0,
-                    }),
-                    ..Default::default()
-                },
-                InitialTaskDef {
-                    station_id: StationId(1),
-                    duration_ticks: Some(1),
-                    autonomous: true,
-                    auto_ticks: Some(2),
-                    sample_id: Some(SampleId(2)),
-                    unload_ticks: Some(1),
-                    reagent_cost: 0,
-                    followup: Some(FollowupStep {
-                        station_id: StationId(2),
-                        load_ticks: 1,
-                        auto_ticks: 3,
-                        unload_ticks: 1,
-                        reagent_cost: 0,
-                    }),
-                    ..Default::default()
-                },
+                sample_task(1, 2, 1, 0, Some(s2_followup())),
+                sample_task(1, 2, 2, 0, Some(s2_followup())),
             ],
         }
     }

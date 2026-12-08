@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+#![warn(clippy::too_many_lines)]
 
 pub mod ids;
 pub mod job;

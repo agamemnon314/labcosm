@@ -280,11 +280,19 @@ fn s10_05_cancel_in_progress_followup_before_pickup_also_unloads_upstream_sample
     assert_eq!(end.stations[0].output_sample, None);
 }
 
-#[test]
-fn s10_06_workers_waiting_on_blocked_stations_still_unload_and_unblock_without_deadlock() {
-    // Construct a 2-worker, 2-station scenario where both idle workers get parked in wait_queue
-    // on S1/S2 while S1 finishes with output_sample and unlocks followup onto S2 (or awaits unload).
-    let scenario = ScenarioDef {
+fn deadlock_regression_scenario() -> ScenarioDef {
+    let slot = |id, x| StorageSlotDef {
+        id: StorageSlotId(id),
+        name: format!("Slot{id}"),
+        pos: GridPos { x, y: 2 },
+        interaction_pos: GridPos { x, y: 3 },
+    };
+    let sample = |id| SampleDef {
+        id: SampleId(id),
+        name: format!("SMP{id}"),
+        home_slot: StorageSlotId(id),
+    };
+    ScenarioDef {
         schema_version: SCENARIO_SCHEMA_S10.to_owned(),
         id: "s10_wait_unload_deadlock_regression".to_owned(),
         title: "Wait queue vs unload deadlock regression".to_owned(),
@@ -321,32 +329,8 @@ fn s10_06_workers_waiting_on_blocked_stations_still_unload_and_unblock_without_d
             default_auto_run_ticks: 4,
         }],
         obstacles: Vec::new(),
-        storage_slots: vec![
-            StorageSlotDef {
-                id: StorageSlotId(1),
-                name: "Slot1".to_owned(),
-                pos: GridPos { x: 1, y: 2 },
-                interaction_pos: GridPos { x: 1, y: 3 },
-            },
-            StorageSlotDef {
-                id: StorageSlotId(2),
-                name: "Slot2".to_owned(),
-                pos: GridPos { x: 2, y: 2 },
-                interaction_pos: GridPos { x: 2, y: 3 },
-            },
-        ],
-        samples: vec![
-            SampleDef {
-                id: SampleId(1),
-                name: "SMP1".to_owned(),
-                home_slot: StorageSlotId(1),
-            },
-            SampleDef {
-                id: SampleId(2),
-                name: "SMP2".to_owned(),
-                home_slot: StorageSlotId(2),
-            },
-        ],
+        storage_slots: vec![slot(1, 1), slot(2, 2)],
+        samples: vec![sample(1), sample(2)],
         reagent: None,
         initial_tasks: vec![
             // T1: SMP1 on S1 -> followup S2 (W1 leaves S1 at t~5 while S1 runs)
@@ -392,9 +376,14 @@ fn s10_06_workers_waiting_on_blocked_stations_still_unload_and_unblock_without_d
                 ..Default::default()
             },
         ],
-    };
+    }
+}
 
-    let mut world = World::new(scenario).unwrap();
+#[test]
+fn s10_06_workers_waiting_on_blocked_stations_still_unload_and_unblock_without_deadlock() {
+    // Construct a 2-worker, 2-station scenario where both idle workers get parked in wait_queue
+    // on S1/S2 while S1 finishes with output_sample and unlocks followup onto S2 (or awaits unload).
+    let mut world = World::new(deadlock_regression_scenario()).unwrap();
     for _ in 0..80 {
         world.step_tick();
         world.validate_invariants().unwrap();

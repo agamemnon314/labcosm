@@ -72,58 +72,91 @@ pub struct World {
     pub(super) path_ws: ScratchSearchWorkspace,
 }
 
+fn build_workers(
+    primary: crate::scenario::WorkerDef,
+    extra: Vec<crate::scenario::WorkerDef>,
+) -> Vec<WorkerState> {
+    std::iter::once(primary)
+        .chain(extra)
+        .map(|w| WorkerState {
+            id: w.id,
+            name: w.name,
+            pos: w.pos,
+            pather: PawnPather::idle(),
+            cur_job: None,
+            cur_driver: None,
+            carried_reagent: 0,
+        })
+        .collect()
+}
+
+fn build_stations(
+    primary: crate::scenario::StationDef,
+    extra: Vec<crate::scenario::StationDef>,
+) -> Vec<StationState> {
+    std::iter::once(primary)
+        .chain(extra)
+        .map(|st| StationState {
+            id: st.id,
+            name: st.name,
+            footprint_pos: st.footprint_pos,
+            interaction_pos: st.interaction_pos,
+            default_check_duration_ticks: st.default_check_duration_ticks,
+            default_auto_setup_ticks: st.default_auto_setup_ticks,
+            default_auto_run_ticks: st.default_auto_run_ticks,
+            autonomous_process: None,
+        })
+        .collect()
+}
+
+fn build_initial_task(
+    id: crate::ids::TaskId,
+    t: crate::scenario::InitialTaskDef,
+    station: &StationState,
+) -> TaskRecord {
+    let kind = if let Some(sample_id) = t.sample_id {
+        TaskKind::SampleProcess {
+            sample_id,
+            load_ticks: t.duration_ticks.unwrap_or(station.default_auto_setup_ticks),
+            auto_ticks: t.auto_ticks.unwrap_or(station.default_auto_run_ticks),
+            unload_ticks: t.unload_ticks.unwrap_or(1),
+            reagent_cost: t.reagent_cost,
+            source_station: None,
+            followup: t.followup,
+        }
+    } else if t.autonomous {
+        TaskKind::AutonomousSelfCheck {
+            setup_ticks: t.duration_ticks.unwrap_or(station.default_auto_setup_ticks),
+            auto_ticks: t.auto_ticks.unwrap_or(station.default_auto_run_ticks),
+        }
+    } else {
+        TaskKind::ManualCheck {
+            duration_ticks: t
+                .duration_ticks
+                .unwrap_or(station.default_check_duration_ticks),
+        }
+    };
+    TaskRecord {
+        id,
+        station_id: t.station_id,
+        kind,
+        assigned_worker: t.assigned_worker,
+        auto_claim: true,
+        status: TaskStatus::Pending,
+        created_tick: SimTick(0),
+        cancel_requested: false,
+        parent_task_id: None,
+    }
+}
+
 impl World {
     pub fn new(scenario: ScenarioDef) -> Result<Self, ScenarioError> {
         scenario.validate()?;
         let initial_tasks = scenario.initial_tasks;
 
-        let mut workers = Vec::with_capacity(1 + scenario.extra_workers.len());
-        workers.push(WorkerState {
-            id: scenario.worker.id,
-            name: scenario.worker.name,
-            pos: scenario.worker.pos,
-            pather: PawnPather::idle(),
-            cur_job: None,
-            cur_driver: None,
-            carried_reagent: 0,
-        });
-        for extra in scenario.extra_workers {
-            workers.push(WorkerState {
-                id: extra.id,
-                name: extra.name,
-                pos: extra.pos,
-                pather: PawnPather::idle(),
-                cur_job: None,
-                cur_driver: None,
-                carried_reagent: 0,
-            });
-        }
-
-        let mut stations = Vec::with_capacity(1 + scenario.extra_stations.len());
-        stations.push(StationState {
-            id: scenario.station.id,
-            name: scenario.station.name,
-            footprint_pos: scenario.station.footprint_pos,
-            interaction_pos: scenario.station.interaction_pos,
-            default_check_duration_ticks: scenario.station.default_check_duration_ticks,
-            default_auto_setup_ticks: scenario.station.default_auto_setup_ticks,
-            default_auto_run_ticks: scenario.station.default_auto_run_ticks,
-            autonomous_process: None,
-        });
-        for extra_st in scenario.extra_stations {
-            stations.push(StationState {
-                id: extra_st.id,
-                name: extra_st.name,
-                footprint_pos: extra_st.footprint_pos,
-                interaction_pos: extra_st.interaction_pos,
-                default_check_duration_ticks: extra_st.default_check_duration_ticks,
-                default_auto_setup_ticks: extra_st.default_auto_setup_ticks,
-                default_auto_run_ticks: extra_st.default_auto_run_ticks,
-                autonomous_process: None,
-            });
-        }
-
-        let storage_slots: Vec<StorageSlotState> = scenario
+        let workers = build_workers(scenario.worker, scenario.extra_workers);
+        let stations = build_stations(scenario.station, scenario.extra_stations);
+        let storage_slots = scenario
             .storage_slots
             .into_iter()
             .map(|s| StorageSlotState {
@@ -134,8 +167,7 @@ impl World {
                 reserved_for_sample: None,
             })
             .collect();
-
-        let samples: Vec<SampleState> = scenario
+        let samples = scenario
             .samples
             .into_iter()
             .map(|smp| SampleState {
@@ -149,7 +181,6 @@ impl World {
                 completed_stations: Vec::new(),
             })
             .collect();
-
         let reagent = scenario.reagent.as_ref().map(ReagentLedger::from_def);
 
         let mut world = Self {
@@ -182,53 +213,8 @@ impl World {
             let st_idx = world
                 .station_idx(t.station_id)
                 .expect("validated initial task station");
-            let kind = if let Some(sample_id) = t.sample_id {
-                let load = t
-                    .duration_ticks
-                    .unwrap_or(world.stations[st_idx].default_auto_setup_ticks);
-                let auto = t
-                    .auto_ticks
-                    .unwrap_or(world.stations[st_idx].default_auto_run_ticks);
-                let unload = t.unload_ticks.unwrap_or(1);
-                TaskKind::SampleProcess {
-                    sample_id,
-                    load_ticks: load,
-                    auto_ticks: auto,
-                    unload_ticks: unload,
-                    reagent_cost: t.reagent_cost,
-                    source_station: None,
-                    followup: t.followup,
-                }
-            } else if t.autonomous {
-                let setup = t
-                    .duration_ticks
-                    .unwrap_or(world.stations[st_idx].default_auto_setup_ticks);
-                let auto = t
-                    .auto_ticks
-                    .unwrap_or(world.stations[st_idx].default_auto_run_ticks);
-                TaskKind::AutonomousSelfCheck {
-                    setup_ticks: setup,
-                    auto_ticks: auto,
-                }
-            } else {
-                let duration = t
-                    .duration_ticks
-                    .unwrap_or(world.stations[st_idx].default_check_duration_ticks);
-                TaskKind::ManualCheck {
-                    duration_ticks: duration,
-                }
-            };
-            world.tasks.push(TaskRecord {
-                id: task_id,
-                station_id: t.station_id,
-                kind,
-                assigned_worker: t.assigned_worker,
-                auto_claim: true,
-                status: TaskStatus::Pending,
-                created_tick: SimTick(0),
-                cancel_requested: false,
-                parent_task_id: None,
-            });
+            let record = build_initial_task(task_id, t, &world.stations[st_idx]);
+            world.tasks.push(record);
         }
         world.arbitrate_work(SimTick(0));
         Ok(world)

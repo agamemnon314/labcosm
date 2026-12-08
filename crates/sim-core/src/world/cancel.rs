@@ -55,31 +55,7 @@ impl World {
                 reason: RejectReason::TaskAlreadyCancelling { task_id },
             },
             TaskStatus::AutonomousRunning { .. } => {
-                if !is_sample_task {
-                    let rem = self
-                        .station_idx(station_id)
-                        .and_then(|i| self.stations[i].autonomous_process.as_ref())
-                        .map_or(0, |p| p.ticks_remaining);
-                    return CommandOutcome::Rejected {
-                        reason: RejectReason::AutonomousRunNotInterruptible {
-                            task_id,
-                            station_id,
-                            ticks_remaining: rem,
-                        },
-                    };
-                }
-                // S8/S9 safe-return cancellation during non-interruptible device run
-                self.tasks
-                    .request_cancel(idx, CancelStage::WaitingAutoFinishForRecovery);
-                self.logs.record(
-                    now,
-                    "cancel_requested",
-                    format!("任务 {task_id} 已请求取消：设备将在完成本次运行后强制取样归位（已投试剂不退）"),
-                );
-                CommandOutcome::CancelRequested {
-                    task_id,
-                    current_tick: now,
-                }
+                self.cancel_autonomous_running(idx, task_id, station_id, is_sample_task, now)
             }
             TaskStatus::AwaitingUnload { .. } => {
                 self.tasks
@@ -95,46 +71,7 @@ impl World {
                     current_tick: now,
                 }
             }
-            TaskStatus::Pending => {
-                self.wait_queue.remove_by_task(task_id);
-                if let Some((src_sid, sample_id)) = self.stranded_upstream_output(idx) {
-                    Inventory::bind_owner(&mut self.samples, sample_id, task_id);
-                    self.tasks
-                        .request_cancel(idx, CancelStage::SafeUnloadStrandedUpstream);
-                    self.logs.record(
-                        now,
-                        "cancel_requested",
-                        format!(
-                            "下游任务 {task_id} 已请求取消：保留安全卸载并归位 {src_sid} 上的滞留样本 {sample_id}"
-                        ),
-                    );
-                    self.arbitrate_work(now);
-                    return CommandOutcome::CancelRequested {
-                        task_id,
-                        current_tick: now,
-                    };
-                }
-                self.tasks.mark_cancelled(idx, now);
-                self.cancellations.push(CancellationRecord {
-                    task_id: Some(task_id),
-                    job_id: None,
-                    worker_id: None,
-                    station_id,
-                    cancelled_tick: now,
-                    was_moving: false,
-                });
-                self.logs.record(
-                    now,
-                    "task_cancelled",
-                    format!("待办任务 {task_id} 已取消（未占用物理资源）"),
-                );
-                self.arbitrate_work(now);
-                CommandOutcome::Cancelled {
-                    task_id: Some(task_id),
-                    job_id: None,
-                    cancelled_tick: now,
-                }
-            }
+            TaskStatus::Pending => self.cancel_pending_task(idx, task_id, station_id, now),
             TaskStatus::InProgress {
                 worker_id, job_id, ..
             } => {
@@ -152,9 +89,92 @@ impl World {
                         reason: RejectReason::JobNotActive { job_id },
                     };
                 }
-
                 self.cancel_in_progress_job(idx, w_idx, worker_id, task_id, job_id, now)
             }
+        }
+    }
+
+    fn cancel_autonomous_running(
+        &mut self,
+        idx: usize,
+        task_id: TaskId,
+        station_id: StationId,
+        is_sample_task: bool,
+        now: crate::time::SimTick,
+    ) -> CommandOutcome {
+        if !is_sample_task {
+            let rem = self
+                .station_idx(station_id)
+                .and_then(|i| self.stations[i].autonomous_process.as_ref())
+                .map_or(0, |p| p.ticks_remaining);
+            return CommandOutcome::Rejected {
+                reason: RejectReason::AutonomousRunNotInterruptible {
+                    task_id,
+                    station_id,
+                    ticks_remaining: rem,
+                },
+            };
+        }
+        // S8/S9 safe-return cancellation during non-interruptible device run
+        self.tasks
+            .request_cancel(idx, CancelStage::WaitingAutoFinishForRecovery);
+        self.logs.record(
+            now,
+            "cancel_requested",
+            format!(
+                "任务 {task_id} 已请求取消：设备将在完成本次运行后强制取样归位（已投试剂不退）"
+            ),
+        );
+        CommandOutcome::CancelRequested {
+            task_id,
+            current_tick: now,
+        }
+    }
+
+    fn cancel_pending_task(
+        &mut self,
+        idx: usize,
+        task_id: TaskId,
+        station_id: StationId,
+        now: crate::time::SimTick,
+    ) -> CommandOutcome {
+        self.wait_queue.remove_by_task(task_id);
+        if let Some((src_sid, sample_id)) = self.stranded_upstream_output(idx) {
+            Inventory::bind_owner(&mut self.samples, sample_id, task_id);
+            self.tasks
+                .request_cancel(idx, CancelStage::SafeUnloadStrandedUpstream);
+            self.logs.record(
+                now,
+                "cancel_requested",
+                format!(
+                    "下游任务 {task_id} 已请求取消：保留安全卸载并归位 {src_sid} 上的滞留样本 {sample_id}"
+                ),
+            );
+            self.arbitrate_work(now);
+            return CommandOutcome::CancelRequested {
+                task_id,
+                current_tick: now,
+            };
+        }
+        self.tasks.mark_cancelled(idx, now);
+        self.cancellations.push(CancellationRecord {
+            task_id: Some(task_id),
+            job_id: None,
+            worker_id: None,
+            station_id,
+            cancelled_tick: now,
+            was_moving: false,
+        });
+        self.logs.record(
+            now,
+            "task_cancelled",
+            format!("待办任务 {task_id} 已取消（未占用物理资源）"),
+        );
+        self.arbitrate_work(now);
+        CommandOutcome::Cancelled {
+            task_id: Some(task_id),
+            job_id: None,
+            cancelled_tick: now,
         }
     }
 

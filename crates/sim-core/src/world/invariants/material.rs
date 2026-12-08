@@ -1,8 +1,14 @@
 use super::super::World;
 use crate::ids::{SampleId, StationId, StorageSlotId, TaskId, WorkerId};
-use crate::material::SampleLocation;
+use crate::material::{SampleLocation, SampleState};
 use crate::task::TaskStatus;
 use std::collections::{HashMap, HashSet};
+
+struct MaterialCounters {
+    slot_occupants: HashMap<StorageSlotId, SampleId>,
+    carried_by_worker: HashMap<WorkerId, SampleId>,
+    output_at_station: HashMap<StationId, SampleId>,
+}
 
 impl World {
     pub(super) fn validate_material_invariants(
@@ -12,9 +18,11 @@ impl World {
         _seen_tasks: &HashSet<TaskId>,
     ) -> Result<(), String> {
         let mut seen_samples = HashSet::new();
-        let mut slot_occupants: HashMap<StorageSlotId, SampleId> = HashMap::new();
-        let mut carried_by_worker: HashMap<WorkerId, SampleId> = HashMap::new();
-        let mut output_at_station: HashMap<StationId, SampleId> = HashMap::new();
+        let mut counters = MaterialCounters {
+            slot_occupants: HashMap::new(),
+            carried_by_worker: HashMap::new(),
+            output_at_station: HashMap::new(),
+        };
 
         for smp in &self.samples {
             if !seen_samples.insert(smp.id) {
@@ -26,84 +34,105 @@ impl World {
                     smp.id, smp.home_slot
                 ));
             }
-            if let Some(tid) = smp.owner_task {
-                let Some(t) = self.tasks.find(tid) else {
+            self.validate_sample_owner(smp)?;
+            self.validate_sample_location(smp, seen_stations, seen_slots, &mut counters)?;
+        }
+        self.validate_station_internal_samples()?;
+        self.validate_reagent_conservation()
+    }
+
+    fn validate_sample_owner(&self, smp: &SampleState) -> Result<(), String> {
+        if let Some(tid) = smp.owner_task {
+            let Some(t) = self.tasks.find(tid) else {
+                return Err(format!(
+                    "sample {} owner_task {} does not exist",
+                    smp.id, tid
+                ));
+            };
+            if matches!(
+                t.status,
+                TaskStatus::Completed { .. } | TaskStatus::Cancelled { .. }
+            ) {
+                return Err(format!(
+                    "sample {} owner_task {} is already terminal",
+                    smp.id, tid
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn validate_sample_location(
+        &self,
+        smp: &SampleState,
+        seen_stations: &HashSet<StationId>,
+        seen_slots: &HashSet<StorageSlotId>,
+        counters: &mut MaterialCounters,
+    ) -> Result<(), String> {
+        match smp.location {
+            SampleLocation::StorageSlot { slot_id } => {
+                if !seen_slots.contains(&slot_id) {
+                    return Err(format!("sample {} in unknown slot {}", smp.id, slot_id));
+                }
+                if let Some(prev) = counters.slot_occupants.insert(slot_id, smp.id) {
                     return Err(format!(
-                        "sample {} owner_task {} does not exist",
-                        smp.id, tid
-                    ));
-                };
-                if matches!(
-                    t.status,
-                    TaskStatus::Completed { .. } | TaskStatus::Cancelled { .. }
-                ) {
-                    return Err(format!(
-                        "sample {} owner_task {} is already terminal",
-                        smp.id, tid
+                        "storage slot {} doubly occupied by {} and {}",
+                        slot_id, prev, smp.id
                     ));
                 }
             }
-            match smp.location {
-                SampleLocation::StorageSlot { slot_id } => {
-                    if !seen_slots.contains(&slot_id) {
-                        return Err(format!("sample {} in unknown slot {}", smp.id, slot_id));
-                    }
-                    if let Some(prev) = slot_occupants.insert(slot_id, smp.id) {
-                        return Err(format!(
-                            "storage slot {} doubly occupied by {} and {}",
-                            slot_id, prev, smp.id
-                        ));
-                    }
+            SampleLocation::CarriedBy { worker_id } => {
+                if self.worker_idx(worker_id).is_none() {
+                    return Err(format!(
+                        "sample {} carried by unknown worker {}",
+                        smp.id, worker_id
+                    ));
                 }
-                SampleLocation::CarriedBy { worker_id } => {
-                    if self.worker_idx(worker_id).is_none() {
-                        return Err(format!(
-                            "sample {} carried by unknown worker {}",
-                            smp.id, worker_id
-                        ));
-                    }
-                    if let Some(prev) = carried_by_worker.insert(worker_id, smp.id) {
-                        return Err(format!(
-                            "worker {worker_id} carries multiple samples: {prev} and {}",
-                            smp.id
-                        ));
-                    }
+                if let Some(prev) = counters.carried_by_worker.insert(worker_id, smp.id) {
+                    return Err(format!(
+                        "worker {worker_id} carries multiple samples: {prev} and {}",
+                        smp.id
+                    ));
                 }
-                SampleLocation::InsideStation { station_id } => {
-                    let Some(si) = self.station_idx(station_id) else {
-                        return Err(format!(
-                            "sample {} inside unknown station {}",
-                            smp.id, station_id
-                        ));
-                    };
-                    if self.stations[si]
-                        .autonomous_process
-                        .as_ref()
-                        .and_then(|p| p.sample_id)
-                        != Some(smp.id)
-                    {
-                        return Err(format!(
-                            "sample {} InsideStation({}) without matching autonomous process",
-                            smp.id, station_id
-                        ));
-                    }
+            }
+            SampleLocation::InsideStation { station_id } => {
+                let Some(si) = self.station_idx(station_id) else {
+                    return Err(format!(
+                        "sample {} inside unknown station {}",
+                        smp.id, station_id
+                    ));
+                };
+                if self.stations[si]
+                    .autonomous_process
+                    .as_ref()
+                    .and_then(|p| p.sample_id)
+                    != Some(smp.id)
+                {
+                    return Err(format!(
+                        "sample {} InsideStation({}) without matching autonomous process",
+                        smp.id, station_id
+                    ));
                 }
-                SampleLocation::StationOutput { station_id } => {
-                    if !seen_stations.contains(&station_id) {
-                        return Err(format!(
-                            "sample {} in unknown station output {}",
-                            smp.id, station_id
-                        ));
-                    }
-                    if let Some(prev) = output_at_station.insert(station_id, smp.id) {
-                        return Err(format!(
-                            "station {station_id} output holds multiple samples: {prev} and {}",
-                            smp.id
-                        ));
-                    }
+            }
+            SampleLocation::StationOutput { station_id } => {
+                if !seen_stations.contains(&station_id) {
+                    return Err(format!(
+                        "sample {} in unknown station output {}",
+                        smp.id, station_id
+                    ));
+                }
+                if let Some(prev) = counters.output_at_station.insert(station_id, smp.id) {
+                    return Err(format!(
+                        "station {station_id} output holds multiple samples: {prev} and {}",
+                        smp.id
+                    ));
                 }
             }
         }
+        Ok(())
+    }
+
+    fn validate_station_internal_samples(&self) -> Result<(), String> {
         for st in &self.stations {
             if let Some(proc) = &st.autonomous_process
                 && let Some(sid) = proc.sample_id
@@ -124,6 +153,10 @@ impl World {
                 }
             }
         }
+        Ok(())
+    }
+
+    fn validate_reagent_conservation(&self) -> Result<(), String> {
         if let Some(reag) = &self.reagent {
             reag.check_conservation()?;
             let total_worker_reagent = self

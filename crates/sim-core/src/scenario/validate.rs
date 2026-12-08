@@ -3,32 +3,41 @@ use super::{
     SCENARIO_SCHEMA_S5, SCENARIO_SCHEMA_S6, SCENARIO_SCHEMA_S7, SCENARIO_SCHEMA_S8,
     SCENARIO_SCHEMA_S9, SCENARIO_SCHEMA_S10, ScenarioDef, ScenarioError,
 };
+use crate::GridPos;
+use crate::ids::{SampleId, StationId, StorageSlotId, WorkerId};
 use std::collections::HashSet;
 
 impl ScenarioDef {
     /// Validates all structural invariants of an S1–S10 scenario before initializing a world.
     pub fn validate(&self) -> Result<(), ScenarioError> {
         let is_s1 = self.schema_version == SCENARIO_SCHEMA_S1;
-        let is_s2 = self.schema_version == SCENARIO_SCHEMA_S2;
-        let is_s3 = self.schema_version == SCENARIO_SCHEMA_S3;
-        let is_s4 = self.schema_version == SCENARIO_SCHEMA_S4;
-        let is_s5 = self.schema_version == SCENARIO_SCHEMA_S5;
-        let is_s6 = self.schema_version == SCENARIO_SCHEMA_S6;
-        let is_s7 = self.schema_version == SCENARIO_SCHEMA_S7;
-        let is_s8 = self.schema_version == SCENARIO_SCHEMA_S8;
-        let is_s9 = self.schema_version == SCENARIO_SCHEMA_S9;
-        let is_s10 = self.schema_version == SCENARIO_SCHEMA_S10;
-        if !is_s1
-            && !is_s2
-            && !is_s3
-            && !is_s4
-            && !is_s5
-            && !is_s6
-            && !is_s7
-            && !is_s8
-            && !is_s9
-            && !is_s10
-        {
+        self.validate_schema_and_room()?;
+        let (station_ids, station_footprints) = self.validate_stations()?;
+        self.validate_extra_worker_schema()?;
+        let slot_ids = self.validate_storage_slots(&station_footprints)?;
+        self.validate_reagent(&station_footprints)?;
+        let sample_ids = self.validate_samples(&slot_ids)?;
+        let worker_ids = self.validate_workers(&station_footprints)?;
+        if is_s1 {
+            self.validate_s1_rules()?;
+        }
+        self.validate_initial_tasks(&station_ids, &worker_ids, &sample_ids)
+    }
+
+    fn validate_schema_and_room(&self) -> Result<(), ScenarioError> {
+        const KNOWN_SCHEMAS: [&str; 10] = [
+            SCENARIO_SCHEMA_S1,
+            SCENARIO_SCHEMA_S2,
+            SCENARIO_SCHEMA_S3,
+            SCENARIO_SCHEMA_S4,
+            SCENARIO_SCHEMA_S5,
+            SCENARIO_SCHEMA_S6,
+            SCENARIO_SCHEMA_S7,
+            SCENARIO_SCHEMA_S8,
+            SCENARIO_SCHEMA_S9,
+            SCENARIO_SCHEMA_S10,
+        ];
+        if !KNOWN_SCHEMAS.contains(&self.schema_version.as_str()) {
             return Err(ScenarioError::UnsupportedSchema {
                 found: self.schema_version.clone(),
                 expected: "pd-world-s1..s10-scenario-v1",
@@ -49,7 +58,27 @@ impl ScenarioDef {
                 });
             }
         }
+        Ok(())
+    }
 
+    fn validate_extra_worker_schema(&self) -> Result<(), ScenarioError> {
+        const MULTI_WORKER_SCHEMAS: [&str; 6] = [
+            SCENARIO_SCHEMA_S5,
+            SCENARIO_SCHEMA_S6,
+            SCENARIO_SCHEMA_S7,
+            SCENARIO_SCHEMA_S8,
+            SCENARIO_SCHEMA_S9,
+            SCENARIO_SCHEMA_S10,
+        ];
+        if !self.extra_workers.is_empty()
+            && !MULTI_WORKER_SCHEMAS.contains(&self.schema_version.as_str())
+        {
+            return Err(ScenarioError::SchemaForbidsExtraWorkers);
+        }
+        Ok(())
+    }
+
+    fn validate_stations(&self) -> Result<(HashSet<StationId>, HashSet<GridPos>), ScenarioError> {
         let mut station_ids = HashSet::new();
         let mut station_footprints = HashSet::new();
         for st in std::iter::once(&self.station).chain(self.extra_stations.iter()) {
@@ -81,35 +110,26 @@ impl ScenarioDef {
                     pos: st.footprint_pos,
                 });
             }
-            if st.default_check_duration_ticks == 0 {
-                return Err(ScenarioError::InvalidDuration {
-                    duration_ticks: st.default_check_duration_ticks,
-                });
-            }
-            if st.default_auto_setup_ticks == 0 {
-                return Err(ScenarioError::InvalidDuration {
-                    duration_ticks: st.default_auto_setup_ticks,
-                });
-            }
-            if st.default_auto_run_ticks == 0 {
-                return Err(ScenarioError::InvalidDuration {
-                    duration_ticks: st.default_auto_run_ticks,
-                });
+            for dur in [
+                st.default_check_duration_ticks,
+                st.default_auto_setup_ticks,
+                st.default_auto_run_ticks,
+            ] {
+                if dur == 0 {
+                    return Err(ScenarioError::InvalidDuration {
+                        duration_ticks: dur,
+                    });
+                }
             }
             station_footprints.insert(st.footprint_pos);
         }
+        Ok((station_ids, station_footprints))
+    }
 
-        if !self.extra_workers.is_empty()
-            && !is_s5
-            && !is_s6
-            && !is_s7
-            && !is_s8
-            && !is_s9
-            && !is_s10
-        {
-            return Err(ScenarioError::SchemaForbidsExtraWorkers);
-        }
-
+    fn validate_storage_slots(
+        &self,
+        station_footprints: &HashSet<GridPos>,
+    ) -> Result<HashSet<StorageSlotId>, ScenarioError> {
         let mut slot_ids = HashSet::new();
         for slot in &self.storage_slots {
             if !slot_ids.insert(slot.id) {
@@ -136,32 +156,41 @@ impl ScenarioDef {
                 });
             }
         }
+        Ok(slot_ids)
+    }
 
-        if let Some(reag) = &self.reagent {
-            if !self.room.contains(reag.stock_pos) {
-                return Err(ScenarioError::OutOfBounds {
-                    label: "reagent stock",
-                    pos: reag.stock_pos,
-                    room: self.room,
-                });
-            }
-            if !self.room.contains(reag.interaction_pos) {
-                return Err(ScenarioError::OutOfBounds {
-                    label: "reagent interaction",
-                    pos: reag.interaction_pos,
-                    room: self.room,
-                });
-            }
-            if self.obstacles.contains(&reag.stock_pos)
-                || station_footprints.contains(&reag.stock_pos)
-            {
-                return Err(ScenarioError::EntityOnObstacle {
-                    label: "reagent stock",
-                    pos: reag.stock_pos,
-                });
-            }
+    fn validate_reagent(&self, station_footprints: &HashSet<GridPos>) -> Result<(), ScenarioError> {
+        let Some(reag) = &self.reagent else {
+            return Ok(());
+        };
+        if !self.room.contains(reag.stock_pos) {
+            return Err(ScenarioError::OutOfBounds {
+                label: "reagent stock",
+                pos: reag.stock_pos,
+                room: self.room,
+            });
         }
+        if !self.room.contains(reag.interaction_pos) {
+            return Err(ScenarioError::OutOfBounds {
+                label: "reagent interaction",
+                pos: reag.interaction_pos,
+                room: self.room,
+            });
+        }
+        if self.obstacles.contains(&reag.stock_pos) || station_footprints.contains(&reag.stock_pos)
+        {
+            return Err(ScenarioError::EntityOnObstacle {
+                label: "reagent stock",
+                pos: reag.stock_pos,
+            });
+        }
+        Ok(())
+    }
 
+    fn validate_samples(
+        &self,
+        slot_ids: &HashSet<StorageSlotId>,
+    ) -> Result<HashSet<SampleId>, ScenarioError> {
         let mut sample_ids = HashSet::new();
         for smp in &self.samples {
             if !sample_ids.insert(smp.id) {
@@ -174,7 +203,13 @@ impl ScenarioDef {
                 });
             }
         }
+        Ok(sample_ids)
+    }
 
+    fn validate_workers(
+        &self,
+        station_footprints: &HashSet<GridPos>,
+    ) -> Result<HashSet<WorkerId>, ScenarioError> {
         let mut worker_ids = HashSet::new();
         for w in std::iter::once(&self.worker).chain(self.extra_workers.iter()) {
             if !worker_ids.insert(w.id) {
@@ -197,18 +232,28 @@ impl ScenarioDef {
                 });
             }
         }
+        Ok(worker_ids)
+    }
 
-        if is_s1 {
-            if !self.obstacles.is_empty() {
-                return Err(ScenarioError::S1ForbidsObstacles);
-            }
-            if self.worker.pos != self.station.interaction_pos {
-                return Err(ScenarioError::WorkerNotAtInteractionSpot {
-                    worker_pos: self.worker.pos,
-                    interaction_pos: self.station.interaction_pos,
-                });
-            }
+    fn validate_s1_rules(&self) -> Result<(), ScenarioError> {
+        if !self.obstacles.is_empty() {
+            return Err(ScenarioError::S1ForbidsObstacles);
         }
+        if self.worker.pos != self.station.interaction_pos {
+            return Err(ScenarioError::WorkerNotAtInteractionSpot {
+                worker_pos: self.worker.pos,
+                interaction_pos: self.station.interaction_pos,
+            });
+        }
+        Ok(())
+    }
+
+    fn validate_initial_tasks(
+        &self,
+        station_ids: &HashSet<StationId>,
+        worker_ids: &HashSet<WorkerId>,
+        sample_ids: &HashSet<SampleId>,
+    ) -> Result<(), ScenarioError> {
         for task in &self.initial_tasks {
             if !station_ids.contains(&task.station_id) {
                 return Err(ScenarioError::UnknownTaskStation {

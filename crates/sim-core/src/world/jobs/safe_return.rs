@@ -10,6 +10,66 @@ use crate::task::CancelStage;
 use crate::time::SimTick;
 use crate::world::{CommandOutcome, RejectReason};
 
+fn build_safe_return_toils(
+    world: &World,
+    w_idx: usize,
+    station_id: crate::ids::StationId,
+    carried_sample: Option<crate::ids::SampleId>,
+) -> Vec<Toil> {
+    let mut toils = Vec::new();
+    if let Some(smp_id) = carried_sample
+        && let Some(s_idx) = world.sample_idx(smp_id)
+        && let Some(sl_idx) = world.slot_idx(world.samples[s_idx].home_slot)
+    {
+        let home_slot = world.samples[s_idx].home_slot;
+        let home_pos = world.storage_slots[sl_idx].interaction_pos;
+        toils.push(Toil {
+            debug_name: TOIL_GOTO_HOME_SLOT.to_owned(),
+            complete_mode: ToilCompleteMode::PatherArrival,
+            default_duration: 0,
+            target_station: station_id,
+            target_pos: Some(home_pos),
+            action: ToilAction::None,
+        });
+        toils.push(Toil {
+            debug_name: TOIL_PLACE_SAMPLE.to_owned(),
+            complete_mode: ToilCompleteMode::Instant,
+            default_duration: 0,
+            target_station: station_id,
+            target_pos: Some(home_pos),
+            action: ToilAction::PlaceSampleHome {
+                sample_id: smp_id,
+                slot_id: home_slot,
+            },
+        });
+    }
+    let carried_reag = world.workers[w_idx].carried_reagent;
+    if carried_reag > 0
+        && let Some(reag) = &world.reagent
+    {
+        let r_pos = reag.interaction_pos;
+        toils.push(Toil {
+            debug_name: TOIL_GOTO_REAGENT.to_owned(),
+            complete_mode: ToilCompleteMode::PatherArrival,
+            default_duration: 0,
+            target_station: station_id,
+            target_pos: Some(r_pos),
+            action: ToilAction::None,
+        });
+        toils.push(Toil {
+            debug_name: TOIL_RETURN_REAGENT.to_owned(),
+            complete_mode: ToilCompleteMode::Instant,
+            default_duration: 0,
+            target_station: station_id,
+            target_pos: Some(r_pos),
+            action: ToilAction::ReturnReagent {
+                amount: carried_reag,
+            },
+        });
+    }
+    toils
+}
+
 pub(super) fn launch(world: &mut World, t_idx: usize, w_idx: usize, now: SimTick) {
     let task_id = world.tasks.get(t_idx).id;
     let station_id = world.tasks.get(t_idx).station_id;
@@ -41,59 +101,7 @@ pub(super) fn launch(world: &mut World, t_idx: usize, w_idx: usize, now: SimTick
         Inventory::clear_owner_for_task(&mut world.samples, task_id);
     }
 
-    let mut toils = Vec::new();
-    if let Some(smp_id) = carried_sample
-        && let Some(s_idx) = world.sample_idx(smp_id)
-    {
-        let home_slot = world.samples[s_idx].home_slot;
-        if let Some(sl_idx) = world.slot_idx(home_slot) {
-            let home_pos = world.storage_slots[sl_idx].interaction_pos;
-            toils.push(Toil {
-                debug_name: TOIL_GOTO_HOME_SLOT.to_owned(),
-                complete_mode: ToilCompleteMode::PatherArrival,
-                default_duration: 0,
-                target_station: station_id,
-                target_pos: Some(home_pos),
-                action: ToilAction::None,
-            });
-            toils.push(Toil {
-                debug_name: TOIL_PLACE_SAMPLE.to_owned(),
-                complete_mode: ToilCompleteMode::Instant,
-                default_duration: 0,
-                target_station: station_id,
-                target_pos: Some(home_pos),
-                action: ToilAction::PlaceSampleHome {
-                    sample_id: smp_id,
-                    slot_id: home_slot,
-                },
-            });
-        }
-    }
-    let carried_reag = world.workers[w_idx].carried_reagent;
-    if carried_reag > 0
-        && let Some(reag) = &world.reagent
-    {
-        let r_pos = reag.interaction_pos;
-        toils.push(Toil {
-            debug_name: TOIL_GOTO_REAGENT.to_owned(),
-            complete_mode: ToilCompleteMode::PatherArrival,
-            default_duration: 0,
-            target_station: station_id,
-            target_pos: Some(r_pos),
-            action: ToilAction::None,
-        });
-        toils.push(Toil {
-            debug_name: TOIL_RETURN_REAGENT.to_owned(),
-            complete_mode: ToilCompleteMode::Instant,
-            default_duration: 0,
-            target_station: station_id,
-            target_pos: Some(r_pos),
-            action: ToilAction::ReturnReagent {
-                amount: carried_reag,
-            },
-        });
-    }
-
+    let toils = build_safe_return_toils(world, w_idx, station_id, carried_sample);
     let job_id = world.ids.alloc_job_id();
     let job = Job {
         id: job_id,

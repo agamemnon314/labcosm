@@ -11,38 +11,54 @@ impl World {
         seen_workers: &HashSet<WorkerId>,
         seen_tasks: &HashSet<TaskId>,
     ) -> Result<(), String> {
+        self.validate_worker_job_reservations(seen_stations)?;
+        self.validate_station_reservation_table(seen_stations)?;
+        self.validate_wait_requests(seen_stations, seen_workers, seen_tasks)
+    }
+
+    fn validate_worker_job_reservations(
+        &self,
+        seen_stations: &HashSet<StationId>,
+    ) -> Result<(), String> {
         for w in &self.workers {
-            if let Some(job) = &w.cur_job {
-                if job.id.0 >= self.ids.next_job_id {
+            let Some(job) = &w.cur_job else {
+                continue;
+            };
+            if job.id.0 >= self.ids.next_job_id {
+                return Err(format!(
+                    "worker {} active job {} exceeds next_job_id {}",
+                    w.id, job.id, self.ids.next_job_id
+                ));
+            }
+            if !seen_stations.contains(&job.target_station) {
+                return Err(format!(
+                    "worker {} job {} targets unknown station {}",
+                    w.id, job.id, job.target_station
+                ));
+            }
+            let carrying_sample = Inventory::carried_sample_of(&self.samples, w.id).is_some();
+            if job.kind.requires_station_reservation(carrying_sample) {
+                let Some(res) = self.reservations.reserved_by(job.target_station) else {
                     return Err(format!(
-                        "worker {} active job {} exceeds next_job_id {}",
-                        w.id, job.id, self.ids.next_job_id
+                        "worker {} job {} missing reservation on station {}",
+                        w.id, job.id, job.target_station
                     ));
-                }
-                if !seen_stations.contains(&job.target_station) {
+                };
+                if res.claimant != w.id || res.job_id != job.id {
                     return Err(format!(
-                        "worker {} job {} targets unknown station {}",
+                        "worker {} job {} reservation mismatch on station {}",
                         w.id, job.id, job.target_station
                     ));
                 }
-                let carrying_sample = Inventory::carried_sample_of(&self.samples, w.id).is_some();
-                let needs_reservation = job.kind.requires_station_reservation(carrying_sample);
-                if needs_reservation {
-                    let Some(res) = self.reservations.reserved_by(job.target_station) else {
-                        return Err(format!(
-                            "worker {} job {} missing reservation on station {}",
-                            w.id, job.id, job.target_station
-                        ));
-                    };
-                    if res.claimant != w.id || res.job_id != job.id {
-                        return Err(format!(
-                            "worker {} job {} reservation mismatch on station {}",
-                            w.id, job.id, job.target_station
-                        ));
-                    }
-                }
             }
         }
+        Ok(())
+    }
+
+    fn validate_station_reservation_table(
+        &self,
+        seen_stations: &HashSet<StationId>,
+    ) -> Result<(), String> {
         let mut seen_reserved_stations = HashSet::new();
         for res in self.reservations.all() {
             if !seen_stations.contains(&res.station_id) {
@@ -93,6 +109,15 @@ impl World {
                 }
             }
         }
+        Ok(())
+    }
+
+    fn validate_wait_requests(
+        &self,
+        seen_stations: &HashSet<StationId>,
+        seen_workers: &HashSet<WorkerId>,
+        seen_tasks: &HashSet<TaskId>,
+    ) -> Result<(), String> {
         let mut seen_requests = HashSet::new();
         for req in self.wait_queue.iter() {
             if !seen_requests.insert(req.id) {
