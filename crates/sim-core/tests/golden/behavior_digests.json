@@ -478,6 +478,280 @@
       }
     },
     {
+      "scenario": "s13_multicell_bioreactor_lab.json",
+      "mode": "normal",
+      "seed": 0,
+      "final_tick": 80,
+      "chain": "bcfc77d2600ae3e2",
+      "final_digest": "04d9be253f8f31dc",
+      "checkpoints": {
+        "0": "b7c85480b2d60ed3",
+        "10": "7d8df0b82556f96e",
+        "25": "38ab1188e3695a2e",
+        "50": "8fddaec078207898"
+      }
+    },
+    {
+      "scenario": "s13_multicell_bioreactor_lab.json",
+      "mode": "fuzz_1",
+      "seed": 14149925650591409734,
+      "final_tick": 800,
+      "chain": "1c31f2921e9aa147",
+      "final_digest": "ecc91ca7b7c96f73",
+      "checkpoints": {
+        "0": "b7c85480b2d60ed3",
+        "10": "7d8df0b82556f96e",
+        "25": "38ab1188e3695a2e",
+        "50": "6e004d1dd835d1a2",
+        "100": "14a9b890cb25b4c6",
+        "200": "b1227404897bc619",
+        "400": "7d4d715f0d028349",
+        "800": "ecc91ca7b7c96f73"
+      }
+    },
+    {
+      "scenario": "s13_multicell_bioreactor_lab.json",
+      "mode": "fuzz_2",
+      "seed": 14149925650591409733,
+      "final_tick": 800,
+      "chain": "2526511cd0b4a184",
+      "final_digest": "535f9e0864599699",
+      "checkpoints": {
+        "0": "b7c85480b2d60ed3",
+        "10": "6d1648f96a2c1d85",
+        "25": "071de8fcd32e6a7b",
+        "50": "cb5750a01cf9f7c8",
+        "100": "e6a1e317a2132349",
+        "200": "118b5e663a775cf1",
+        "400": "174404c26475ad02",
+        "800": "535f9e0864599699"
+      }
+    },
+    {
+      "scenario": "s13_multicell_bioreactor_lab.json",
+      "mode": "fuzz_3",
+      "seed": 14149925650591409732,
+      "final_tick": 800,
+      "chain": "d62f26764cc2b4ba",
+      "final_digest": "bb99a4c9c1a8b3cb",
+      "checkpoints": {
+        "0": "b7c85480b2d60ed3",
+        "10": "d832f867b5b66b7f",
+        "25": "aa1146e707a641b1",
+        "50": "41c69d88aa31209f",
+        "100": "11a21151d2bd233f",
+        "200": "a150c2259fafa9f1",
+        "400": "e60e9a904961adb1",
+        "800": "bb99a4c9c1a8b3cb"
+      }
+    },
+    {
+      "scenario": "s14_cleanroom_airlock_lab.json",
+      "mode": "normal",
+      "seed": 0,
+      "final_tick": 50,
+      "chain": "e9a3f489f88ed246",
+      "final_digest": "d2f7e025192f3751",
+      "checkpoints": {
+        "0": "1a97445dceb2725a",
+        "10": "55b9a44e642f56e9",
+        "25": "ba62633d8996317a",
+        "50": "d2f7e025192f3751"
+      }
+    },
+    {
+      "scenario": "s14_cleanroom_airlock_lab.json",
+      "mode": "fuzz_1",
+      "seed": 15352980872177748131,
+      "final_tick": 800,
+      "chain": "8d5f47468d4afaf2",
+      "final_digest": "677ea7972721e200",
+      "checkpoints": {
+        "0": "1a97445dceb2725a",
+        "10": "39a248fb8fa1afa1",
+        "25": "b30b7a9e43902e32",
+        "50": "c5e5336529269f94",
+        "100": "17ac9b57ad411688",
+        "200": "4df95bcb69c1e5bb",
+        "400": "37b12d230f200b76",
+        "800": "677ea7972721e200"
+      }
+    },
+    {
+      "scenario": "s14_cleanroom_airlock_lab.json",
+      "mode": "fuzz_2",
+      "seed": 15352980872177748128,
+      "final_tick": 800,
+      "chain": "3c822a887ade15b6",
+      "final_digest": "6fef86d62b1f60a9",
+      "checkpoints": {
+        "0": "1a97445dceb2725a",
+        "10": "55b9a44e642f56e9",
+        "25": "04b0d983497ff2ff",
+        "50": "5a1b2732a6428895",
+        "100": "17b47dbccc1229df",
+        "200": "392b9c5f7b9aa975",
+        "400": "46b7c42e880b30f9",
+        "800": "6fef86d62b1f60a9"
+      }
+    },
+    {
+      "scenario": "s14_cleanroom_airlock_lab.json",
+      "mode": "fuzz_3",
+      "seed": 15352980872177748129,
+      "final_tick": 800,
+      "chain": "cf8e3f8daf64d8fa",
+      "final_digest": "f29e31b0b8269c3f",
+      "checkpoints": {
+        "0": "1a97445dceb2725a",
+        "10": "de010ce18c791631",
+        "25": "ad3bc9df83f5d6a8",
+        "50": "d302dc41773a9a84",
+        "100": "aed00854aee19fc5",
+        "200": "6ca34385e3cb9d90",
+        "400": "4fee5f8467dd3c57",
+        "800": "f29e31b0b8269c3f"
+      }
+    },
+    {
+      "scenario": "s15_cold_chain_and_sop_lab.json",
+      "mode": "normal",
+      "seed": 0,
+      "final_tick": 116,
+      "chain": "eebf9e19d92c76b0",
+      "final_digest": "91d5801081fd1320",
+      "checkpoints": {
+        "0": "953f499a96a328d5",
+        "10": "8d5dcbc71c4aa693",
+        "25": "f9d8e28acfaa3cd0",
+        "50": "4d3c3c396e6ddbe9",
+        "100": "02d33ee44e198922"
+      }
+    },
+    {
+      "scenario": "s15_cold_chain_and_sop_lab.json",
+      "mode": "fuzz_1",
+      "seed": 15824656249140719183,
+      "final_tick": 800,
+      "chain": "94ba33858684ba7b",
+      "final_digest": "f1f8a0fe9548246c",
+      "checkpoints": {
+        "0": "953f499a96a328d5",
+        "10": "e679c6206a0c72f1",
+        "25": "652b807373a4d947",
+        "50": "2aab78db5cc0fa3e",
+        "100": "6e6ed88624be1e8a",
+        "200": "9ff5ee862ed2fe6e",
+        "400": "6a157f8d9c6fcc34",
+        "800": "f1f8a0fe9548246c"
+      }
+    },
+    {
+      "scenario": "s15_cold_chain_and_sop_lab.json",
+      "mode": "fuzz_2",
+      "seed": 15824656249140719180,
+      "final_tick": 800,
+      "chain": "b3150f06d82dbc76",
+      "final_digest": "3b9ebeffa817479b",
+      "checkpoints": {
+        "0": "953f499a96a328d5",
+        "10": "ea27f97b4093bbb1",
+        "25": "f67583e25b6c0246",
+        "50": "6b38c716805f9b4a",
+        "100": "6b5d45a6db62e017",
+        "200": "7e503ed5db7e76fb",
+        "400": "b4da61e318097722",
+        "800": "3b9ebeffa817479b"
+      }
+    },
+    {
+      "scenario": "s15_cold_chain_and_sop_lab.json",
+      "mode": "fuzz_3",
+      "seed": 15824656249140719181,
+      "final_tick": 800,
+      "chain": "e6aab0764e09b7fc",
+      "final_digest": "bd67997316eb33aa",
+      "checkpoints": {
+        "0": "953f499a96a328d5",
+        "10": "7917b3cdba0535c2",
+        "25": "62fb18055c5e7d66",
+        "50": "08b321566171ef70",
+        "100": "4c83b465e291b095",
+        "200": "4dbcfae0e135c90a",
+        "400": "aaf0bfd932efef9a",
+        "800": "bd67997316eb33aa"
+      }
+    },
+    {
+      "scenario": "s16_gowning_and_fatigue_lab.json",
+      "mode": "normal",
+      "seed": 0,
+      "final_tick": 178,
+      "chain": "884faf834baf7ae4",
+      "final_digest": "f60a45ef3cb6fb23",
+      "checkpoints": {
+        "0": "a7e5358dbd10d757",
+        "10": "dd9d5d3a22772100",
+        "25": "ae0ec0d59b717f01",
+        "50": "fcd00602b99d6530",
+        "100": "ff4f532d66c818fe"
+      }
+    },
+    {
+      "scenario": "s16_gowning_and_fatigue_lab.json",
+      "mode": "fuzz_1",
+      "seed": 3452211713016291420,
+      "final_tick": 800,
+      "chain": "ba0222114adc800a",
+      "final_digest": "6bd7f87763a1870e",
+      "checkpoints": {
+        "0": "a7e5358dbd10d757",
+        "10": "dd9d5d3a22772100",
+        "25": "21320b8538fd7147",
+        "50": "2133dcc16365c505",
+        "100": "4185055b22a97093",
+        "200": "10115e8a6575c053",
+        "400": "3819b340f367a20f",
+        "800": "6bd7f87763a1870e"
+      }
+    },
+    {
+      "scenario": "s16_gowning_and_fatigue_lab.json",
+      "mode": "fuzz_2",
+      "seed": 3452211713016291423,
+      "final_tick": 800,
+      "chain": "8c13e1f71e365260",
+      "final_digest": "3769227041d07367",
+      "checkpoints": {
+        "0": "a7e5358dbd10d757",
+        "10": "5b23e4614be027b1",
+        "25": "a21a1bdf6be26510",
+        "50": "66681aea87e157d4",
+        "100": "024f36b0c545c474",
+        "200": "716d1d2c4e59843d",
+        "400": "e17784bb4e9959f1",
+        "800": "3769227041d07367"
+      }
+    },
+    {
+      "scenario": "s16_gowning_and_fatigue_lab.json",
+      "mode": "fuzz_3",
+      "seed": 3452211713016291422,
+      "final_tick": 800,
+      "chain": "fa5143a106c1f023",
+      "final_digest": "e2cc21df2454ff9a",
+      "checkpoints": {
+        "0": "a7e5358dbd10d757",
+        "10": "dd9d5d3a22772100",
+        "25": "bb8278f11bcc4883",
+        "50": "a41d12208ff63633",
+        "100": "04f0facda6e64588",
+        "200": "8d71e61a26c73d91",
+        "400": "cf7948825cc2f18e",
+        "800": "e2cc21df2454ff9a"
+      }
+    },
+    {
       "scenario": "s1_manual_check.json",
       "mode": "normal",
       "seed": 0,

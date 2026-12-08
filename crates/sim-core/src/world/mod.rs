@@ -7,10 +7,13 @@ mod coop_shift;
 mod end_gates;
 mod enqueue;
 mod enqueue_graph;
+mod env_exec;
+mod ergo_exec;
 mod invariants;
 mod jobs;
 mod mind_exec;
 mod persistence;
+mod sop_thermal_exec;
 mod stations;
 mod toil_exec;
 pub mod view;
@@ -18,6 +21,7 @@ pub mod view;
 pub use command::{Command, CommandOutcome, RejectReason, SimError};
 pub use view::{StationView, WorkerView, WorldView};
 
+use crate::environment::{EnvironmentState, build_environment};
 use crate::ids::{
     ReagentId, SampleId, StationId, StorageSlotId, TaskId, UniqueIdsManager, WorkerId,
 };
@@ -29,7 +33,7 @@ use crate::scenario::{GridPos, RoomRect, ScenarioDef, ScenarioError};
 use crate::snapshot::RecordedCommand;
 use crate::spatial::{NavigationGrid, SearchWorkspace};
 use crate::station::StationState;
-use crate::task::{TaskGraph, build_from_task_graph_def, lower_initial_task};
+use crate::task::{BatchOrderRecord, SopDef, TaskGraph, lower_initial_task};
 use crate::time::{SimTick, TickManager};
 use crate::worker::WorkerState;
 use serde::{Deserialize, Serialize};
@@ -88,6 +92,12 @@ pub struct World {
     pub(super) next_command_seq: u64,
     #[serde(default)]
     pub(super) command_log: Vec<RecordedCommand>,
+    #[serde(default, skip_serializing_if = "EnvironmentState::is_empty")]
+    pub(super) environment: EnvironmentState,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) sops: Vec<SopDef>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) batch_orders: Vec<BatchOrderRecord>,
     #[serde(skip)]
     pub(super) nav: NavigationGrid,
     #[serde(skip)]
@@ -103,10 +113,16 @@ fn build_workers(
         .map(|w| WorkerState {
             id: w.id,
             name: w.name,
+            role: w.role,
             pos: w.pos,
             skills: w.skills,
             tray_capacity: w.tray_capacity.max(1),
             shift: w.shift,
+            ergonomics: w.ergonomics,
+            gown: crate::catalog::CleanroomGown::LabCoat,
+            gowning_ticks_left: 0,
+            fatigue_permille: 0,
+            recovering_fatigue: false,
             supervising: Vec::new(),
             pather: PawnPather::idle(),
             cur_job: None,
@@ -125,8 +141,11 @@ fn build_stations(
         .map(|st| StationState {
             id: st.id,
             name: st.name,
+            archetype: st.archetype,
             footprint_pos: st.footprint_pos,
+            footprint_size: st.footprint_size,
             interaction_pos: st.interaction_pos,
+            extra_interaction_pos: st.extra_interaction_pos,
             default_check_duration_ticks: st.default_check_duration_ticks,
             default_auto_setup_ticks: st.default_auto_setup_ticks,
             default_auto_run_ticks: st.default_auto_run_ticks,
@@ -153,8 +172,6 @@ impl World {
     pub fn new(scenario: ScenarioDef) -> Result<Self, ScenarioError> {
         scenario.validate()?;
         let initial_tasks = scenario.initial_tasks.clone();
-        let task_graph_def = scenario.task_graph.clone();
-
         let workers = build_workers(scenario.worker.clone(), scenario.extra_workers.clone());
         let stations = build_stations(scenario.station.clone(), scenario.extra_stations.clone());
         let storage_slots = scenario
@@ -167,6 +184,7 @@ impl World {
                 pos: s.pos,
                 interaction_pos: s.interaction_pos,
                 reserved_for_sample: None,
+                storage_condition: s.storage_condition,
             })
             .collect();
         let samples = scenario
@@ -182,17 +200,18 @@ impl World {
                 },
                 owner_task: None,
                 completed_stations: Vec::new(),
+                container: smp.container,
+                storage_condition: smp.storage_condition,
+                max_ambient_exposure_ticks: smp.max_ambient_exposure_ticks,
+                ambient_exposure_ticks: 0,
+                thermally_compromised: false,
             })
             .collect();
         let reagents = build_reagents(&scenario);
 
-        let (mut tasks, next_tid) = if let Some(graph_def) = task_graph_def {
-            build_from_task_graph_def(graph_def).map_err(|err| ScenarioError::InvalidTaskGraph {
-                reason: err.to_string(),
-            })?
-        } else {
-            (TaskGraph::default(), 1)
-        };
+        let (mut tasks, next_tid, batch_orders) =
+            sop_thermal_exec::assemble_initial_graph_and_orders(&scenario, &stations)?;
+        let sops = scenario.sops;
         let mut ids = UniqueIdsManager {
             next_task_id: next_tid,
             ..UniqueIdsManager::default()
@@ -205,6 +224,16 @@ impl World {
                 .expect("validated initial task station");
             tasks.push_node(lower_initial_task(task_id, t, &stations[st_idx]));
         }
+
+        let environment = build_environment(
+            scenario.room,
+            &scenario.obstacles,
+            &scenario.doors,
+            &scenario.room_zones,
+        )
+        .map_err(|err| ScenarioError::InvalidTaskGraph {
+            reason: format!("environment topology error: {err:?}"),
+        })?;
 
         let mut world = Self {
             scenario_id: scenario.id,
@@ -228,10 +257,14 @@ impl World {
             dispatch_policy: scenario.dispatch_policy,
             next_command_seq: 1,
             command_log: Vec::new(),
+            environment,
+            sops,
+            batch_orders,
             nav: NavigationGrid::default(),
             path_ws: ScratchSearchWorkspace::default(),
         };
         world.rebuild_nav_grid();
+        world.init_workers_ergonomics();
         world.arbitrate_work(SimTick(0));
         Ok(world)
     }
@@ -244,6 +277,12 @@ impl World {
     #[must_use]
     pub fn is_paused(&self) -> bool {
         self.clock.paused
+    }
+
+    /// Queries the same connected components used by the live pathfinder.
+    #[must_use]
+    pub fn can_reach(&self, start: GridPos, goal: GridPos) -> bool {
+        self.nav.can_reach(start, goal)
     }
 
     pub fn set_paused(&mut self, paused: bool) {
@@ -293,19 +332,30 @@ impl World {
 
     pub(in crate::world) fn rebuild_nav_grid(&mut self) {
         let blocked = self.blocked_cells();
-        self.nav = NavigationGrid::from_blocked(self.room, &blocked);
+        let door_costs = self.environment.door_costs();
+        self.nav = NavigationGrid::from_blocked_and_costs(self.room, &blocked, &door_costs);
     }
 
     pub(in crate::world) fn blocked_cells(&self) -> Vec<GridPos> {
+        let station_cells: usize = self
+            .stations
+            .iter()
+            .map(|st| usize::from(st.footprint_size.width) * usize::from(st.footprint_size.height))
+            .sum();
         let mut blocked = Vec::with_capacity(
-            self.obstacles.len()
-                + self.stations.len()
-                + self.storage_slots.len()
-                + self.reagents.len(),
+            self.obstacles.len() + station_cells + self.storage_slots.len() + self.reagents.len(),
         );
         blocked.extend_from_slice(&self.obstacles);
+        for room in &self.environment.rooms {
+            if room.kind == crate::RoomZoneKind::Unmapped {
+                blocked.extend_from_slice(&room.cells);
+            }
+            for fixture in &room.furnishings {
+                blocked.extend(fixture.cells());
+            }
+        }
         for st in &self.stations {
-            blocked.push(st.footprint_pos);
+            blocked.extend(st.footprint_cells());
         }
         for slot in &self.storage_slots {
             if slot.pos != slot.interaction_pos {
@@ -349,6 +399,9 @@ impl World {
                 state_freed = true;
             }
         }
+        self.step_environment_tick(now);
+        self.step_thermal_exposure_tick(now);
+        state_freed |= self.step_worker_ergonomics_tick(now);
         if self.settle_holding_end_gates(now) {
             state_freed = true;
         }
@@ -374,10 +427,7 @@ impl World {
         now: SimTick,
         frozen_coop_jobs: &HashSet<crate::ids::JobId>,
     ) -> bool {
-        let arrived = {
-            let w = &mut self.workers[w_idx];
-            w.pather.pather_tick(&mut w.pos)
-        };
+        let arrived = self.step_worker_pather_with_gowning(w_idx, now);
         if arrived {
             self.log_station_arrival(w_idx, now);
             let arrival_cond = self.workers[w_idx]
@@ -450,7 +500,7 @@ impl World {
             .as_ref()
             .and_then(|j| j.target_station)
             && let Some(st_idx) = self.station_idx(st_id)
-            && pos == self.stations[st_idx].interaction_pos
+            && self.stations[st_idx].has_interaction_spot(pos)
         {
             let st_name = self.stations[st_idx].name.clone();
             self.logs.record(

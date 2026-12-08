@@ -1,3 +1,4 @@
+use crate::catalog::{EquipmentArchetype, FootprintSize, expand_footprint_cells};
 use crate::ids::{JobId, SampleId, StationId, TaskId, WorkerId};
 use crate::scenario::GridPos;
 use crate::task::{ActiveBatchRun, MachineState, StationBatchSpec};
@@ -35,8 +36,14 @@ pub struct AutonomousProcess {
 pub struct StationState {
     pub id: StationId,
     pub name: String,
+    #[serde(default, skip_serializing_if = "EquipmentArchetype::is_default")]
+    pub archetype: EquipmentArchetype,
     pub footprint_pos: GridPos,
+    #[serde(default, skip_serializing_if = "FootprintSize::is_default")]
+    pub footprint_size: FootprintSize,
     pub interaction_pos: GridPos,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extra_interaction_pos: Vec<GridPos>,
     pub default_check_duration_ticks: u64,
     pub default_auto_setup_ticks: u64,
     pub default_auto_run_ticks: u64,
@@ -47,4 +54,40 @@ pub struct StationState {
     pub active_batch: Option<ActiveBatchRun>,
     #[serde(default)]
     pub machine_state: MachineState,
+}
+
+impl StationState {
+    pub fn footprint_cells(&self) -> impl Iterator<Item = GridPos> {
+        expand_footprint_cells(self.footprint_pos, self.footprint_size)
+    }
+
+    #[must_use]
+    pub fn contains_footprint_cell(&self, pos: GridPos) -> bool {
+        self.footprint_cells().any(|c| c == pos)
+    }
+
+    #[must_use]
+    pub fn all_interaction_spots(&self) -> Vec<GridPos> {
+        let mut spots = Vec::with_capacity(1 + self.extra_interaction_pos.len());
+        spots.push(self.interaction_pos);
+        spots.extend_from_slice(&self.extra_interaction_pos);
+        spots
+    }
+
+    #[must_use]
+    pub fn interaction_spot_for_slot(&self, slot_idx: usize) -> GridPos {
+        if slot_idx == 0 {
+            self.interaction_pos
+        } else {
+            self.extra_interaction_pos
+                .get(slot_idx - 1)
+                .copied()
+                .unwrap_or(self.interaction_pos)
+        }
+    }
+
+    #[must_use]
+    pub fn has_interaction_spot(&self, pos: GridPos) -> bool {
+        pos == self.interaction_pos || self.extra_interaction_pos.contains(&pos)
+    }
 }

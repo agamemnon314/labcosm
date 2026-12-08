@@ -1,0 +1,672 @@
+{
+  "schema_version": "pd-world-s16-scenario-v1",
+  "id": "s16-gowning-and-fatigue-lab",
+  "title": "S16 洁净更衣分段驻留与疲劳休整闭环",
+  "room": {
+    "width": 15,
+    "height": 9
+  },
+  "worker": {
+    "id": 1,
+    "name": "无菌工艺师陈澄",
+    "role": "process_engineer",
+    "pos": {
+      "x": 4,
+      "y": 7
+    },
+    "skills": 1,
+    "tray_capacity": 2,
+    "ergonomics": {
+      "initial_fatigue_permille": 500,
+      "work_fatigue_per_tick_permille": 28,
+      "move_fatigue_per_tick_permille": 12,
+      "sterile_suit_fatigue_bonus_permille": 12,
+      "idle_recovery_per_tick_permille": 10,
+      "rest_room_recovery_per_tick_permille": 55,
+      "rest_threshold_permille": 750,
+      "resume_threshold_permille": 200,
+      "enforce_cleanroom_gown": true
+    }
+  },
+  "extra_workers": [
+    {
+      "id": 2,
+      "name": "纯化专员林岚",
+      "role": "purification_specialist",
+      "pos": {
+        "x": 9,
+        "y": 3
+      },
+      "skills": 2,
+      "tray_capacity": 2,
+      "ergonomics": {
+        "initial_fatigue_permille": 180,
+        "work_fatigue_per_tick_permille": 12,
+        "move_fatigue_per_tick_permille": 6,
+        "sterile_suit_fatigue_bonus_permille": 8,
+        "idle_recovery_per_tick_permille": 12,
+        "rest_room_recovery_per_tick_permille": 50,
+        "rest_threshold_permille": 820,
+        "resume_threshold_permille": 200,
+        "enforce_cleanroom_gown": true
+      }
+    },
+    {
+      "id": 3,
+      "name": "质控员周舟",
+      "role": "qc_analyst",
+      "pos": {
+        "x": 11,
+        "y": 7
+      },
+      "skills": 4,
+      "tray_capacity": 2,
+      "ergonomics": {
+        "initial_fatigue_permille": 140,
+        "work_fatigue_per_tick_permille": 10,
+        "move_fatigue_per_tick_permille": 5,
+        "sterile_suit_fatigue_bonus_permille": 6,
+        "idle_recovery_per_tick_permille": 12,
+        "rest_room_recovery_per_tick_permille": 50,
+        "rest_threshold_permille": 820,
+        "resume_threshold_permille": 200,
+        "enforce_cleanroom_gown": true
+      }
+    }
+  ],
+  "station": {
+    "id": 1,
+    "name": "B级 200L 生物反应器",
+    "archetype": "bioreactor",
+    "footprint_pos": {
+      "x": 2,
+      "y": 1
+    },
+    "footprint_size": {
+      "width": 2,
+      "height": 2
+    },
+    "interaction_pos": {
+      "x": 2,
+      "y": 3
+    },
+    "extra_interaction_pos": [
+      {
+        "x": 3,
+        "y": 3
+      }
+    ],
+    "default_check_duration_ticks": 2,
+    "default_auto_setup_ticks": 2,
+    "default_auto_run_ticks": 2,
+    "batch_spec": {
+      "mode": {
+        "mode": "single"
+      },
+      "capacity_units": 1,
+      "max_cycles_before_cip": 0,
+      "family_setup_ticks": 0
+    }
+  },
+  "extra_stations": [
+    {
+      "id": 2,
+      "name": "冷冻离心机-C",
+      "archetype": "centrifuge",
+      "footprint_pos": {
+        "x": 8,
+        "y": 1
+      },
+      "interaction_pos": {
+        "x": 8,
+        "y": 2
+      },
+      "default_check_duration_ticks": 2,
+      "default_auto_setup_ticks": 1,
+      "default_auto_run_ticks": 3,
+      "batch_spec": {
+        "mode": {
+          "mode": "single"
+        },
+        "capacity_units": 1,
+        "max_cycles_before_cip": 0,
+        "family_setup_ticks": 0
+      }
+    },
+    {
+      "id": 3,
+      "name": "AKTA 层析系统",
+      "archetype": "chromatography_skid",
+      "footprint_pos": {
+        "x": 11,
+        "y": 1
+      },
+      "footprint_size": {
+        "width": 2,
+        "height": 1
+      },
+      "interaction_pos": {
+        "x": 11,
+        "y": 2
+      },
+      "default_check_duration_ticks": 2,
+      "default_auto_setup_ticks": 1,
+      "default_auto_run_ticks": 2,
+      "batch_spec": {
+        "mode": {
+          "mode": "single"
+        },
+        "capacity_units": 1,
+        "max_cycles_before_cip": 0,
+        "family_setup_ticks": 0
+      }
+    },
+    {
+      "id": 4,
+      "name": "UPLC-C 质控仪",
+      "archetype": "qc_analyzer",
+      "footprint_pos": {
+        "x": 12,
+        "y": 4
+      },
+      "interaction_pos": {
+        "x": 12,
+        "y": 5
+      },
+      "default_check_duration_ticks": 2,
+      "default_auto_setup_ticks": 1,
+      "default_auto_run_ticks": 2,
+      "batch_spec": {
+        "mode": {
+          "mode": "single"
+        },
+        "capacity_units": 1,
+        "max_cycles_before_cip": 0,
+        "family_setup_ticks": 0
+      }
+    },
+    {
+      "id": 5,
+      "name": "GMP 批记录签发台",
+      "archetype": "report_desk",
+      "footprint_pos": {
+        "x": 13,
+        "y": 7
+      },
+      "interaction_pos": {
+        "x": 13,
+        "y": 8
+      },
+      "default_check_duration_ticks": 2,
+      "default_auto_setup_ticks": 1,
+      "default_auto_run_ticks": 1,
+      "batch_spec": {
+        "mode": {
+          "mode": "single"
+        },
+        "capacity_units": 1,
+        "max_cycles_before_cip": 0,
+        "family_setup_ticks": 0
+      }
+    }
+  ],
+  "obstacles": [
+    {
+      "x": 6,
+      "y": 0
+    },
+    {
+      "x": 6,
+      "y": 1
+    },
+    {
+      "x": 6,
+      "y": 2
+    },
+    {
+      "x": 6,
+      "y": 4
+    },
+    {
+      "x": 6,
+      "y": 5
+    },
+    {
+      "x": 6,
+      "y": 6
+    },
+    {
+      "x": 6,
+      "y": 8
+    },
+    {
+      "x": 0,
+      "y": 6
+    },
+    {
+      "x": 1,
+      "y": 6
+    },
+    {
+      "x": 3,
+      "y": 6
+    },
+    {
+      "x": 4,
+      "y": 6
+    },
+    {
+      "x": 5,
+      "y": 6
+    },
+    {
+      "x": 6,
+      "y": 6
+    },
+    {
+      "x": 7,
+      "y": 6
+    },
+    {
+      "x": 8,
+      "y": 6
+    },
+    {
+      "x": 9,
+      "y": 6
+    },
+    {
+      "x": 11,
+      "y": 6
+    },
+    {
+      "x": 12,
+      "y": 6
+    },
+    {
+      "x": 13,
+      "y": 6
+    },
+    {
+      "x": 14,
+      "y": 6
+    }
+  ],
+  "doors": [
+    {
+      "id": 1,
+      "name": "B/C 互锁气闸",
+      "pos": {
+        "x": 6,
+        "y": 3
+      },
+      "kind": "airlock",
+      "traversal_ticks": 2
+    },
+    {
+      "id": 2,
+      "name": "冷库缓冲气闸",
+      "pos": {
+        "x": 2,
+        "y": 6
+      },
+      "kind": "airlock",
+      "traversal_ticks": 2
+    },
+    {
+      "id": 3,
+      "name": "更衣休整门",
+      "pos": {
+        "x": 10,
+        "y": 6
+      },
+      "traversal_ticks": 1
+    },
+    {
+      "id": 4,
+      "name": "冷库连通门",
+      "pos": {
+        "x": 6,
+        "y": 7
+      },
+      "traversal_ticks": 1
+    }
+  ],
+  "room_zones": [
+    {
+      "id": 1,
+      "name": "B级无菌发酵间",
+      "seed_pos": {
+        "x": 1,
+        "y": 1
+      },
+      "kind": "cleanroom_grade_b",
+      "initial_cleanliness_permille": 940,
+      "min_cleanliness_permille": 800,
+      "shed_per_tick_permille": 6
+    },
+    {
+      "id": 2,
+      "name": "C级层析质控间",
+      "seed_pos": {
+        "x": 8,
+        "y": 1
+      },
+      "kind": "cleanroom_grade_c",
+      "initial_cleanliness_permille": 900,
+      "min_cleanliness_permille": 600,
+      "shed_per_tick_permille": 4
+    },
+    {
+      "id": 3,
+      "name": "4°C 冷链样本库",
+      "seed_pos": {
+        "x": 1,
+        "y": 7
+      },
+      "kind": "cold_storage4_c",
+      "initial_cleanliness_permille": 960,
+      "min_cleanliness_permille": 0,
+      "shed_per_tick_permille": 0
+    },
+    {
+      "id": 4,
+      "name": "办公更衣休整区",
+      "seed_pos": {
+        "x": 8,
+        "y": 7
+      },
+      "kind": "office_rest",
+      "initial_cleanliness_permille": 920,
+      "min_cleanliness_permille": 0,
+      "shed_per_tick_permille": 0
+    }
+  ],
+  "storage_slots": [
+    {
+      "id": 1,
+      "name": "4°C 冷链样本位 A",
+      "pos": {
+        "x": 1,
+        "y": 8
+      },
+      "interaction_pos": {
+        "x": 1,
+        "y": 7
+      },
+      "storage_condition": "cold4_c"
+    },
+    {
+      "id": 2,
+      "name": "4°C 冷链样本位 B",
+      "pos": {
+        "x": 3,
+        "y": 8
+      },
+      "interaction_pos": {
+        "x": 3,
+        "y": 7
+      },
+      "storage_condition": "cold4_c"
+    }
+  ],
+  "samples": [
+    {
+      "id": 1,
+      "name": "冷藏原液 S1",
+      "home_slot": 1,
+      "container": "cryo_vial",
+      "storage_condition": "cold4_c",
+      "max_ambient_exposure_ticks": 70
+    },
+    {
+      "id": 2,
+      "name": "冷藏原液 S2",
+      "home_slot": 2,
+      "container": "cryo_vial",
+      "storage_condition": "cold4_c",
+      "max_ambient_exposure_ticks": 70
+    }
+  ],
+  "reagent": null,
+  "reagents": [
+    {
+      "id": 1,
+      "name": "CDM 培养基",
+      "stock_pos": {
+        "x": 5,
+        "y": 8
+      },
+      "interaction_pos": {
+        "x": 5,
+        "y": 7
+      },
+      "initial_stock": 6,
+      "unit_cost_milli": 200,
+      "container": "media_carboy",
+      "storage_condition": "cold4_c"
+    }
+  ],
+  "initial_tasks": [],
+  "task_graph": null,
+  "sops": [
+    {
+      "id": 1,
+      "name": "无菌更衣与冷链纯化放行 SOP",
+      "sample_slots": 1,
+      "steps": [
+        {
+          "key": 1,
+          "name": "B级无菌接种培养",
+          "role": "process",
+          "target": {
+            "kind": "archetype",
+            "archetype": "bioreactor"
+          },
+          "personnel": {
+            "worker_count": 1,
+            "required_skills": 1,
+            "attention_permille": 1000
+          },
+          "sample_mode": {
+            "mode": "none"
+          },
+          "consumes": [
+            {
+              "reagent_id": 1,
+              "amount": 1
+            }
+          ],
+          "work_ticks": 3,
+          "auto_ticks": 2,
+          "unload_ticks": 0,
+          "hold_policy": "release_on_end",
+          "interrupt_policy": "non_preemptive",
+          "cost": {
+            "fixed_cost_milli": 20,
+            "facility_rate_milli_per_tick": 2,
+            "labor_rate_milli_per_tick": 4,
+            "tardiness_penalty_milli_per_tick": 0,
+            "priority": 25
+          }
+        },
+        {
+          "key": 2,
+          "name": "C级冷冻离心澄清",
+          "role": "process",
+          "target": {
+            "kind": "archetype",
+            "archetype": "centrifuge"
+          },
+          "personnel": {
+            "worker_count": 1,
+            "required_skills": 2,
+            "attention_permille": 1000
+          },
+          "sample_mode": {
+            "mode": "from_storage"
+          },
+          "work_ticks": 1,
+          "auto_ticks": 2,
+          "unload_ticks": 1,
+          "hold_policy": "release_on_end",
+          "interrupt_policy": "non_preemptive",
+          "cost": {
+            "fixed_cost_milli": 20,
+            "facility_rate_milli_per_tick": 2,
+            "labor_rate_milli_per_tick": 4,
+            "tardiness_penalty_milli_per_tick": 0,
+            "priority": 22
+          }
+        },
+        {
+          "key": 3,
+          "name": "AKTA 层析精纯",
+          "role": "process",
+          "target": {
+            "kind": "archetype",
+            "archetype": "chromatography_skid"
+          },
+          "personnel": {
+            "worker_count": 1,
+            "required_skills": 2,
+            "attention_permille": 1000
+          },
+          "sample_mode": {
+            "mode": "none"
+          },
+          "work_ticks": 1,
+          "auto_ticks": 2,
+          "unload_ticks": 0,
+          "hold_policy": "release_on_end",
+          "interrupt_policy": "non_preemptive",
+          "cost": {
+            "fixed_cost_milli": 20,
+            "facility_rate_milli_per_tick": 2,
+            "labor_rate_milli_per_tick": 4,
+            "tardiness_penalty_milli_per_tick": 0,
+            "priority": 18
+          }
+        },
+        {
+          "key": 4,
+          "name": "UPLC-C 质控检定",
+          "role": "process",
+          "target": {
+            "kind": "archetype",
+            "archetype": "qc_analyzer"
+          },
+          "personnel": {
+            "worker_count": 1,
+            "required_skills": 4,
+            "attention_permille": 1000
+          },
+          "sample_mode": {
+            "mode": "none"
+          },
+          "work_ticks": 2,
+          "auto_ticks": 0,
+          "unload_ticks": 0,
+          "hold_policy": "release_on_end",
+          "interrupt_policy": "non_preemptive",
+          "cost": {
+            "fixed_cost_milli": 20,
+            "facility_rate_milli_per_tick": 2,
+            "labor_rate_milli_per_tick": 4,
+            "tardiness_penalty_milli_per_tick": 0,
+            "priority": 14
+          }
+        },
+        {
+          "key": 5,
+          "name": "GMP 批记录签发",
+          "role": "process",
+          "target": {
+            "kind": "archetype",
+            "archetype": "report_desk"
+          },
+          "personnel": {
+            "worker_count": 1,
+            "required_skills": 4,
+            "attention_permille": 1000
+          },
+          "sample_mode": {
+            "mode": "none"
+          },
+          "work_ticks": 1,
+          "auto_ticks": 0,
+          "unload_ticks": 0,
+          "hold_policy": "release_on_end",
+          "interrupt_policy": "non_preemptive",
+          "cost": {
+            "fixed_cost_milli": 20,
+            "facility_rate_milli_per_tick": 2,
+            "labor_rate_milli_per_tick": 4,
+            "tardiness_penalty_milli_per_tick": 0,
+            "priority": 10
+          }
+        }
+      ],
+      "edges": [
+        {
+          "from_step": 1,
+          "to_step": 2,
+          "kind": "end_to_start",
+          "min_lag": 0,
+          "window_policy": {
+            "policy": "hard_expire"
+          }
+        },
+        {
+          "from_step": 2,
+          "to_step": 3,
+          "kind": "end_to_start",
+          "min_lag": 0,
+          "window_policy": {
+            "policy": "hard_expire"
+          }
+        },
+        {
+          "from_step": 3,
+          "to_step": 4,
+          "kind": "end_to_start",
+          "min_lag": 0,
+          "window_policy": {
+            "policy": "hard_expire"
+          }
+        },
+        {
+          "from_step": 4,
+          "to_step": 5,
+          "kind": "end_to_start",
+          "min_lag": 0,
+          "window_policy": {
+            "policy": "hard_expire"
+          }
+        }
+      ]
+    }
+  ],
+  "batch_orders": [
+    {
+      "id": 1,
+      "name": "LOT-G16A",
+      "sop_id": 1,
+      "samples": [
+        1
+      ],
+      "release_tick": 0,
+      "priority_offset": 10
+    },
+    {
+      "id": 2,
+      "name": "LOT-G16B",
+      "sop_id": 1,
+      "samples": [
+        2
+      ],
+      "release_tick": 3,
+      "priority_offset": 0
+    }
+  ]
+}

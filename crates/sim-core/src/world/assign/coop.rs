@@ -2,15 +2,15 @@ use super::super::World;
 use crate::GridPos;
 use crate::ids::{JobId, StationId, TaskId, WorkerId};
 use crate::job::CandidatePolicyMeta;
-use crate::task::{AtomicTaskSpec, FacilityTarget, TaskKind, TaskNode};
+use crate::task::{FacilityTarget, TaskNode};
 use crate::time::SimTick;
 
 #[derive(Clone, Copy)]
-struct CoopPickSlot {
-    is_preempt: bool,
-    is_wait: bool,
-    wid: WorkerId,
-    w_idx: usize,
+pub(super) struct CoopPickSlot {
+    pub(super) is_preempt: bool,
+    pub(super) is_wait: bool,
+    pub(super) wid: WorkerId,
+    pub(super) w_idx: usize,
 }
 
 impl World {
@@ -52,40 +52,15 @@ impl World {
         self.check_reagent_availability(&spec.material.consumes, legacy_kind.as_ref())
             .ok()?;
 
-        let mut chosen_station: Option<(StationId, Vec<CoopPickSlot>)> = None;
-        for &sid in spec.candidate_stations() {
-            if self.station_is_busy(sid) {
-                continue;
-            }
-            let Some(st_idx) = self.station_idx(sid) else {
-                continue;
-            };
-            let st_inter = self.stations[st_idx].interaction_pos;
-            if crate::task::BatchController::check_machine_compatibility(
-                sid,
-                &self.stations[st_idx].machine_state,
-                spec.facility.role,
-                spec.facility.family_id,
-            )
-            .is_err()
-            {
-                continue;
-            }
-            if let Some(gang) = self.pick_coop_gang_for_target(
-                cand_meta,
-                task_id,
-                &spec,
-                legacy_kind.as_ref(),
-                assigned_worker,
-                Some(st_inter),
-                count,
-                now,
-            ) {
-                chosen_station = Some((sid, gang));
-                break;
-            }
-        }
-        let (sid, gang) = chosen_station?;
+        let (sid, gang) = self.pick_coop_station_and_gang(
+            cand_meta,
+            task_id,
+            &spec,
+            legacy_kind.as_ref(),
+            assigned_worker,
+            count,
+            now,
+        )?;
 
         let (lead_w_idx, lead_w_id, co_worker_slots) = self.commit_gang_selection(gang, now);
         self.wait_queue.remove_by_task(task_id);
@@ -94,19 +69,19 @@ impl World {
             sid,
             task_id,
             spec.personnel.worker_count,
-            true,
+            0,
             remaining_work,
             auto_ticks,
             now,
         )?;
         let mut co_workers = Vec::with_capacity(co_worker_slots.len());
-        for (cw_idx, cw_id) in co_worker_slots {
+        for (idx, (cw_idx, cw_id)) in co_worker_slots.into_iter().enumerate() {
             let cw_jid = self.launch_coop_station_worker_job(
                 cw_idx,
                 sid,
                 task_id,
                 spec.personnel.worker_count,
-                false,
+                idx + 1,
                 remaining_work,
                 auto_ticks,
                 now,
@@ -165,14 +140,19 @@ impl World {
             return None;
         }
         let soft_penalty = self.eval_claim_time_gate(task_id, &spec, now).ok()?;
+        if let Some(pos) = work_pos {
+            self.check_room_cleanliness_gate(pos, spec.facility.role)
+                .ok()?;
+        }
 
+        let slot_targets = work_pos.map(|p| vec![p; count]);
         let gang = self.pick_coop_gang_for_target(
             cand_meta,
             task_id,
             &spec,
             legacy_kind.as_ref(),
             assigned_worker,
-            work_pos,
+            slot_targets.as_deref(),
             count,
             now,
         )?;
@@ -210,282 +190,6 @@ impl World {
         Some(lead_jid)
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn collect_idle_coop_pool(
-        &mut self,
-        task_id: TaskId,
-        spec: &AtomicTaskSpec,
-        legacy_kind: Option<&TaskKind>,
-        work_dest: Option<GridPos>,
-        now: SimTick,
-    ) -> Vec<(bool, bool, u64, WorkerId, usize)> {
-        let req_att = spec.personnel.attention_permille.min(1000);
-        let mut idle_pool: Vec<(bool, bool, u64, WorkerId, usize)> = Vec::new();
-        for w_idx in 0..self.workers.len() {
-            let w = &self.workers[w_idx];
-            if w.cur_job.is_some()
-                || !w.is_on_duty(now)
-                || !w.skills.satisfies(spec.personnel.required_skills)
-                || w.available_attention_permille() < req_att
-            {
-                continue;
-            }
-            let wait_req = self.wait_queue.iter().find(|r| r.worker_id == w.id);
-            if let Some(req) = wait_req
-                && !self.station_is_busy(req.station_id)
-            {
-                continue;
-            }
-            let can_lead = self
-                .check_task_preconditions(
-                    w.pos,
-                    w.skills,
-                    w.available_attention_permille(),
-                    false,
-                    task_id,
-                    spec,
-                    legacy_kind,
-                    now,
-                )
-                .is_ok();
-            let dist = if let Some(dest) = work_dest {
-                self.nav
-                    .find_path(&mut self.path_ws.0, w.pos, dest)
-                    .map_or(u64::MAX, |steps| steps.len() as u64)
-            } else {
-                0
-            };
-            if dist != u64::MAX {
-                idle_pool.push((!can_lead, wait_req.is_some(), dist, w.id, w_idx));
-            }
-        }
-        idle_pool
-            .sort_by_key(|(not_lead, in_wait, dist, wid, _)| (*not_lead, *in_wait, *dist, *wid));
-        idle_pool
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn pick_coop_gang_for_target(
-        &mut self,
-        cand_meta: &CandidatePolicyMeta,
-        task_id: TaskId,
-        spec: &AtomicTaskSpec,
-        legacy_kind: Option<&TaskKind>,
-        assigned_worker: Option<WorkerId>,
-        work_dest: Option<GridPos>,
-        count: usize,
-        now: SimTick,
-    ) -> Option<Vec<CoopPickSlot>> {
-        let mut idle_pool = self.collect_idle_coop_pool(task_id, spec, legacy_kind, work_dest, now);
-        let mut selected: Vec<CoopPickSlot> = Vec::new();
-        if let Some(aw) = assigned_worker {
-            if let Some(pos) = idle_pool.iter().position(|(_, _, _, wid, _)| *wid == aw) {
-                let entry = idle_pool.remove(pos);
-                if entry.0 {
-                    return None;
-                }
-                selected.push(CoopPickSlot {
-                    is_preempt: false,
-                    is_wait: entry.1,
-                    wid: entry.3,
-                    w_idx: entry.4,
-                });
-            } else {
-                let slot =
-                    self.find_coop_preempt_slot(cand_meta, spec, work_dest, Some(aw), now)?;
-                selected.push(CoopPickSlot {
-                    is_preempt: true,
-                    is_wait: false,
-                    wid: slot.wid,
-                    w_idx: slot.w_idx,
-                });
-            }
-        }
-
-        for entry in idle_pool {
-            if selected.len() >= count {
-                break;
-            }
-            if selected.is_empty() && entry.0 {
-                continue;
-            }
-            selected.push(CoopPickSlot {
-                is_preempt: false,
-                is_wait: entry.1,
-                wid: entry.3,
-                w_idx: entry.4,
-            });
-        }
-
-        while selected.len() < count {
-            let need_lead = selected.is_empty();
-            let picked = self.find_coop_preempt_candidate(
-                cand_meta,
-                spec,
-                legacy_kind,
-                work_dest,
-                need_lead,
-                &selected,
-                task_id,
-                now,
-            )?;
-            selected.push(CoopPickSlot {
-                is_preempt: true,
-                is_wait: false,
-                wid: picked.wid,
-                w_idx: picked.w_idx,
-            });
-        }
-
-        if selected.len() == count {
-            Some(selected)
-        } else {
-            None
-        }
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn find_coop_preempt_candidate(
-        &mut self,
-        cand_meta: &CandidatePolicyMeta,
-        spec: &AtomicTaskSpec,
-        legacy_kind: Option<&TaskKind>,
-        work_dest: Option<GridPos>,
-        need_lead: bool,
-        already_selected: &[CoopPickSlot],
-        task_id: TaskId,
-        now: SimTick,
-    ) -> Option<CoopPickSlot> {
-        let mut chosen: Option<CoopPickSlot> = None;
-        for w_idx in 0..self.workers.len() {
-            let wid = self.workers[w_idx].id;
-            if already_selected.iter().any(|s| s.wid == wid) {
-                continue;
-            }
-            if !self.check_worker_preemptable_for_coop(cand_meta, w_idx, spec, now) {
-                continue;
-            }
-            if need_lead
-                && self
-                    .check_task_preconditions(
-                        self.workers[w_idx].pos,
-                        self.workers[w_idx].skills,
-                        1000u16
-                            .saturating_sub(self.workers[w_idx].supervision_attention_permille()),
-                        false,
-                        task_id,
-                        spec,
-                        legacy_kind,
-                        now,
-                    )
-                    .is_err()
-            {
-                continue;
-            }
-            if let Some(dest) = work_dest
-                && self
-                    .nav
-                    .find_path(&mut self.path_ws.0, self.workers[w_idx].pos, dest)
-                    .is_none()
-            {
-                continue;
-            }
-            let slot = CoopPickSlot {
-                is_preempt: true,
-                is_wait: false,
-                wid,
-                w_idx,
-            };
-            if chosen.as_ref().is_none_or(|c| slot.wid < c.wid) {
-                chosen = Some(slot);
-            }
-        }
-        chosen
-    }
-
-    fn find_coop_preempt_slot(
-        &mut self,
-        cand_meta: &CandidatePolicyMeta,
-        spec: &AtomicTaskSpec,
-        work_dest: Option<GridPos>,
-        only_worker: Option<WorkerId>,
-        now: SimTick,
-    ) -> Option<CoopPickSlot> {
-        for w_idx in 0..self.workers.len() {
-            let wid = self.workers[w_idx].id;
-            if only_worker.is_some_and(|aw| aw != wid) {
-                continue;
-            }
-            if !self.check_worker_preemptable_for_coop(cand_meta, w_idx, spec, now) {
-                continue;
-            }
-            if let Some(dest) = work_dest
-                && self
-                    .nav
-                    .find_path(&mut self.path_ws.0, self.workers[w_idx].pos, dest)
-                    .is_none()
-            {
-                continue;
-            }
-            return Some(CoopPickSlot {
-                is_preempt: true,
-                is_wait: false,
-                wid,
-                w_idx,
-            });
-        }
-        None
-    }
-
-    fn check_worker_preemptable_for_coop(
-        &self,
-        cand_meta: &CandidatePolicyMeta,
-        w_idx: usize,
-        spec: &AtomicTaskSpec,
-        now: SimTick,
-    ) -> bool {
-        let w = &self.workers[w_idx];
-        if !w.is_on_duty(now) || !w.skills.satisfies(spec.personnel.required_skills) {
-            return false;
-        }
-        let Some(job) = w.cur_job.as_ref() else {
-            return false;
-        };
-        if !job.kind.supports_preempt_resume()
-            || job.lease.tasks.len() > 1
-            || w.total_carried_reagents() > 0
-            || crate::material::Inventory::carried_sample_of(&self.samples, w.id).is_some()
-        {
-            return false;
-        }
-        let Some(driver) = w.cur_driver.as_ref() else {
-            return false;
-        };
-        if driver.ended || driver.holding_end_gate {
-            return false;
-        }
-        let Some(cur_tid) = job.task_id else {
-            return false;
-        };
-        let Some(cur_t_idx) = self.tasks.index_of(cur_tid) else {
-            return false;
-        };
-        let TaskNode::Atomic { spec: cur_spec, .. } = self.tasks.get(cur_t_idx) else {
-            return false;
-        };
-        if cur_spec.personnel.worker_count > 1
-            || cur_spec.time.interrupt_policy != crate::task::InterruptPolicy::PreemptResume
-        {
-            return false;
-        }
-        let freed_att = 1000u16.saturating_sub(w.supervision_attention_permille());
-        if freed_att < spec.personnel.attention_permille.min(1000) {
-            return false;
-        }
-        let cur_meta = self.task_policy_meta(cur_tid, vec![cur_tid], now);
-        self.dispatch_policy.should_preempt(cand_meta, &cur_meta)
-    }
-
     fn commit_gang_selection(
         &mut self,
         gang: Vec<CoopPickSlot>,
@@ -515,5 +219,58 @@ impl World {
         let lead = finalized[0];
         let rest = finalized[1..].to_vec();
         (lead.0, lead.1, rest)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn pick_coop_station_and_gang(
+        &mut self,
+        cand_meta: &CandidatePolicyMeta,
+        task_id: TaskId,
+        spec: &crate::task::AtomicTaskSpec,
+        legacy_kind: Option<&crate::task::TaskKind>,
+        assigned_worker: Option<WorkerId>,
+        count: usize,
+        now: SimTick,
+    ) -> Option<(StationId, Vec<CoopPickSlot>)> {
+        for &sid in spec.candidate_stations() {
+            if self.station_is_busy(sid) {
+                continue;
+            }
+            let Some(st_idx) = self.station_idx(sid) else {
+                continue;
+            };
+            if crate::task::BatchController::check_machine_compatibility(
+                sid,
+                &self.stations[st_idx].machine_state,
+                spec.facility.role,
+                spec.facility.family_id,
+            )
+            .is_err()
+                || self
+                    .check_room_cleanliness_gate(
+                        self.stations[st_idx].footprint_pos,
+                        spec.facility.role,
+                    )
+                    .is_err()
+            {
+                continue;
+            }
+            let slot_targets: Vec<GridPos> = (0..count)
+                .map(|slot_idx| self.stations[st_idx].interaction_spot_for_slot(slot_idx))
+                .collect();
+            if let Some(gang) = self.pick_coop_gang_for_target(
+                cand_meta,
+                task_id,
+                spec,
+                legacy_kind,
+                assigned_worker,
+                Some(&slot_targets),
+                count,
+                now,
+            ) {
+                return Some((sid, gang));
+            }
+        }
+        None
     }
 }

@@ -259,6 +259,7 @@ pub(super) fn cancel_in_progress(
     if let Some((src_sid, sample_id)) = world.stranded_upstream_output(t_idx) {
         if let Some(mut old_job) = world.workers[w_idx].cur_job.take() {
             world.workers[w_idx].pather.stop_dead();
+            world.workers[w_idx].sync_gowning_with_pather();
             if let Some(driver) = world.workers[w_idx].cur_driver.as_mut() {
                 driver.ended = true;
             }

@@ -375,7 +375,7 @@ impl World {
         for w_idx in 0..self.workers.len() {
             let w = &self.workers[w_idx];
             if w.cur_job.is_some()
-                || !w.is_on_duty(now)
+                || !w.is_available_for_work(now)
                 || assigned_worker.is_some_and(|aw| aw != w.id)
             {
                 continue;
@@ -404,7 +404,7 @@ impl World {
             let dist = target_pos.map_or(0, |p| {
                 self.nav
                     .find_path(&mut self.path_ws.0, w.pos, p)
-                    .map_or(u64::MAX, |steps| steps.len() as u64)
+                    .map_or(u64::MAX, |steps| self.nav.path_ticks(&steps))
             });
             if dist != u64::MAX {
                 let rank_dist = if allow_same_station_preempt { 0 } else { dist };
@@ -468,7 +468,7 @@ impl World {
         for w_idx in 0..self.workers.len() {
             let w = &self.workers[w_idx];
             if w.cur_job.is_some()
-                || !w.is_on_duty(now)
+                || !w.is_available_for_work(now)
                 || !w.skills.satisfies(plan.required_skills)
                 || w.available_attention_permille() < req_attention
                 || plan.assigned_worker.is_some_and(|aw| aw != w.id)

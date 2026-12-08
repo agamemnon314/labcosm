@@ -247,4 +247,22 @@ impl Inventory {
                 .expect("valid carried reagent consume");
         }
     }
+
+    /// Advances ambient thermal exposure by 1 tick when `is_exposed` is true.
+    /// Returns `Some((new_exposure, limit))` on the exact tick `thermally_compromised` flips `false -> true`.
+    pub(crate) fn tick_sample_exposure(
+        smp: &mut SampleState,
+        is_exposed: bool,
+    ) -> Option<(u32, u32)> {
+        let limit = smp.max_ambient_exposure_ticks?;
+        if !is_exposed {
+            return None;
+        }
+        smp.ambient_exposure_ticks = smp.ambient_exposure_ticks.saturating_add(1);
+        if !smp.thermally_compromised && smp.ambient_exposure_ticks >= limit {
+            smp.thermally_compromised = true;
+            return Some((smp.ambient_exposure_ticks, limit));
+        }
+        None
+    }
 }

@@ -1,3 +1,4 @@
+use super::containers::{draw_container_glyph, storage_condition_accent};
 use crate::camera::CameraProjection;
 use crate::theme::{
     AMBER_BRIGHT, DANGER_RED, INFO_BLUE, NAMEPLATE_BG, OK_GREEN, TEXT_PRIMARY, WALL_OUTLINE,
@@ -5,13 +6,17 @@ use crate::theme::{
 };
 use crate::tween::Rot4;
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, Rounding, Stroke, Vec2};
-use sim_core::{GridPos, ReagentLedgerView, StorageSlotView, TypedReagentLedgerView, WorldView};
+use sim_core::{
+    ContainerKind, GridPos, ReagentLedgerView, StorageCondition, StorageSlotView,
+    TypedReagentLedgerView, WorldView,
+};
 
 pub(super) fn draw_interaction_mat_and_stool(
     painter: &egui::Painter,
     cell_rect: Rect,
     footprint: GridPos,
     interaction: GridPos,
+    draw_stool: bool,
 ) {
     let dir = Rot4::from_delta(footprint.x - interaction.x, footprint.y - interaction.y)
         .unwrap_or(Rot4::North)
@@ -48,6 +53,9 @@ pub(super) fn draw_interaction_mat_and_stool(
     painter.line_segment([tip, tip - dir * arm + perp * arm], chev_stroke);
     painter.line_segment([tip, tip - dir * arm - perp * arm], chev_stroke);
 
+    if !draw_stool {
+        return;
+    }
     let stool_center = cell_rect.center() - dir * (cell_rect.width() * 0.22_f32);
     let stool_r = cell_rect.width() * 0.13_f32;
     painter.circle_filled(
@@ -112,37 +120,28 @@ pub(super) fn draw_storage_slot(
         Stroke::new(1.1_f32, INFO_BLUE.gamma_multiply(0.38_f32)),
     );
 
+    let (cond_border, cond_tag) = storage_condition_accent(slot.storage_condition);
     painter.rect_filled(
         rack.translate(Vec2::new(cell * 0.04_f32, cell * 0.06_f32)),
         Rounding::same(4.0),
         Color32::from_rgba_unmultiplied(8, 12, 18, 85),
     );
     painter.rect_filled(rack, Rounding::same(4.0), Color32::from_rgb(42, 52, 64));
-    painter.rect_stroke(
-        rack,
-        Rounding::same(4.0),
-        Stroke::new(1.4_f32, Color32::from_rgb(106, 126, 146)),
-    );
+    painter.rect_stroke(rack, Rounding::same(4.0), Stroke::new(1.5_f32, cond_border));
     let bay = rack.shrink(cell * 0.10_f32);
     painter.rect_filled(bay, Rounding::same(3.0), Color32::from_rgb(20, 29, 40));
 
     if let Some(sample_id) = slot.occupant {
-        let tube =
-            Rect::from_center_size(bay.center(), Vec2::new(cell * 0.18_f32, cell * 0.34_f32));
-        painter.rect_filled(tube, Rounding::same(3.0), Color32::from_rgb(56, 200, 232));
-        painter.rect_filled(
-            Rect::from_min_max(
-                tube.left_top(),
-                Pos2::new(tube.right(), tube.top() + cell * 0.08_f32),
-            ),
-            Rounding::same(2.0),
-            AMBER_BRIGHT,
-        );
-        painter.rect_stroke(
-            tube,
-            Rounding::same(3.0),
-            Stroke::new(1.0_f32, WALL_OUTLINE),
-        );
+        let (kind, s_cond) = view
+            .samples
+            .iter()
+            .find(|s| s.id == sample_id)
+            .map_or((ContainerKind::StandardTube, slot.storage_condition), |s| {
+                (s.container, s.storage_condition)
+            });
+        let item_rect =
+            Rect::from_center_size(bay.center(), Vec2::new(cell * 0.44_f32, cell * 0.40_f32));
+        draw_container_glyph(painter, item_rect, kind, s_cond);
         let lbl_pos = Pos2::new(rack.center().x, rack.top() - 8.5_f32);
         let lbl_bg = Rect::from_center_size(lbl_pos, Vec2::new(cell * 0.62_f32, 13.0_f32));
         painter.rect_filled(lbl_bg, Rounding::same(2.0), NAMEPLATE_BG);
@@ -165,7 +164,16 @@ pub(super) fn draw_storage_slot(
             TEXT_PRIMARY,
         );
     }
-    let _ = view;
+    if let Some(temp) = cond_tag {
+        let t_pos = Pos2::new(rack.right() - 2.0_f32, rack.bottom() - 2.0_f32);
+        painter.text(
+            t_pos,
+            egui::Align2::RIGHT_BOTTOM,
+            temp,
+            FontId::monospace(8.0),
+            cond_border,
+        );
+    }
 }
 
 pub(super) fn draw_reagent_cabinet(
@@ -183,6 +191,8 @@ pub(super) fn draw_reagent_cabinet(
         reagent.in_stock,
         reagent.reserved_in_stock,
         reagent.reservable == 0,
+        ContainerKind::StandardTube,
+        StorageCondition::Ambient,
         &label,
     );
 }
@@ -204,6 +214,8 @@ pub(super) fn draw_typed_reagent_cabinet(
         reagent.in_stock,
         reagent.reserved_in_stock,
         reagent.reservable == 0,
+        reagent.container,
+        reagent.storage_condition,
         &label,
     );
 }
@@ -217,11 +229,14 @@ fn draw_cabinet_box(
     in_stock: u32,
     reserved_in_stock: u32,
     depleted: bool,
+    container: ContainerKind,
+    cond: StorageCondition,
     badge_label: &str,
 ) {
     let cell_r = proj.cell_rect(stock_pos.x, stock_pos.y);
     let cell = cell_r.width();
     let cab = cell_r.shrink(cell * 0.09_f32);
+    let (cond_border, cond_tag) = storage_condition_accent(cond);
 
     let inter_c = proj
         .cell_rect(interaction_pos.x, interaction_pos.y)
@@ -238,11 +253,14 @@ fn draw_cabinet_box(
         Color32::from_rgba_unmultiplied(8, 12, 18, 90),
     );
     painter.rect_filled(cab, Rounding::same(4.0), Color32::from_rgb(32, 48, 56));
-    painter.rect_stroke(
-        cab,
-        Rounding::same(4.0),
-        Stroke::new(1.6_f32, if depleted { DANGER_RED } else { WORK_EMERALD }),
-    );
+    let rim = if depleted {
+        DANGER_RED
+    } else if !cond.is_default() {
+        cond_border
+    } else {
+        WORK_EMERALD
+    };
+    painter.rect_stroke(cab, Rounding::same(4.0), Stroke::new(1.6_f32, rim));
 
     let shelf = cab.shrink(cell * 0.10_f32);
     painter.rect_filled(shelf, Rounding::same(2.5), Color32::from_rgb(15, 25, 32));
@@ -253,21 +271,36 @@ fn draw_cabinet_box(
         let row_idx = (i / 3) as f32;
         let bx = shelf.left() + shelf.width() * (0.24_f32 + col_idx * 0.26_f32);
         let by = shelf.top() + shelf.height() * (0.34_f32 + row_idx * 0.36_f32);
-        let bottle = Rect::from_center_size(
+        let item_rect = Rect::from_center_size(
             Pos2::new(bx, by),
-            Vec2::new(cell * 0.11_f32, cell * 0.18_f32),
+            Vec2::new(cell * 0.20_f32, cell * 0.20_f32),
         );
         let reserved = (i as u32) < reserved_in_stock;
-        painter.rect_filled(
-            bottle,
-            Rounding::same(2.0),
-            if reserved { WARN_YELLOW } else { WORK_EMERALD },
-        );
-        painter.rect_stroke(
-            bottle,
-            Rounding::same(2.0),
-            Stroke::new(0.8_f32, WALL_OUTLINE),
-        );
+        if container == ContainerKind::StandardTube {
+            let bottle = Rect::from_center_size(
+                Pos2::new(bx, by),
+                Vec2::new(cell * 0.11_f32, cell * 0.18_f32),
+            );
+            painter.rect_filled(
+                bottle,
+                Rounding::same(2.0),
+                if reserved { WARN_YELLOW } else { WORK_EMERALD },
+            );
+            painter.rect_stroke(
+                bottle,
+                Rounding::same(2.0),
+                Stroke::new(0.8_f32, WALL_OUTLINE),
+            );
+        } else {
+            draw_container_glyph(painter, item_rect, container, cond);
+            if reserved {
+                painter.rect_stroke(
+                    item_rect,
+                    Rounding::same(2.0),
+                    Stroke::new(1.0_f32, WARN_YELLOW),
+                );
+            }
+        }
     }
     if in_stock == 0 {
         painter.text(
@@ -291,4 +324,13 @@ fn draw_cabinet_box(
         FontId::proportional(8.8),
         if depleted { DANGER_RED } else { OK_GREEN },
     );
+    if let Some(temp) = cond_tag {
+        painter.text(
+            Pos2::new(cab.right() - 2.0_f32, cab.bottom() - 2.0_f32),
+            egui::Align2::RIGHT_BOTTOM,
+            temp,
+            FontId::monospace(8.0),
+            cond_border,
+        );
+    }
 }

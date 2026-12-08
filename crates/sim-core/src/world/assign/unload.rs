@@ -122,7 +122,7 @@ impl World {
             .filter(|(_, w)| {
                 w.cur_job.is_none()
                     && w.available_attention_permille() >= required_attention
-                    && require_on_duty_at.is_none_or(|now| w.is_on_duty(now))
+                    && require_on_duty_at.is_none_or(|now| w.is_available_for_work(now))
             })
             .filter_map(|(w_idx, w)| {
                 let wait_req = self.wait_queue.iter().find(|r| r.worker_id == w.id);
@@ -142,7 +142,7 @@ impl World {
             .filter_map(|(in_wait, wid, w_idx, wpos)| {
                 self.nav
                     .find_path(&mut self.path_ws.0, wpos, st_inter)
-                    .map(|steps| (in_wait, steps.len() as u64, wid, w_idx))
+                    .map(|steps| (in_wait, self.nav.path_ticks(&steps), wid, w_idx))
             })
             .collect();
         idle_workers.sort_by_key(|(in_wait, dist, wid, _)| (*in_wait, *dist, *wid));

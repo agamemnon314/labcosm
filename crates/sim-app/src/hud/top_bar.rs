@@ -77,10 +77,14 @@ fn render_top_telemetry_row(
     ui.horizontal(|ui| {
         egui::ComboBox::from_id_salt("preset_combo")
             .selected_text(
-                egui::RichText::new(preset.label())
-                    .strong()
-                    .size(12.0)
-                    .color(AMBER_BRIGHT),
+                egui::RichText::new(if preset == ScenarioPreset::FacilityMap {
+                    &view.scenario_title
+                } else {
+                    preset.label()
+                })
+                .strong()
+                .size(12.0)
+                .color(AMBER_BRIGHT),
             )
             .width(152.0_f32)
             .show_ui(ui, |ui| {
@@ -225,6 +229,13 @@ fn render_system_toolbar(
                             "清空当前运行并重置至预设初始状态",
                         ) {
                             actions.push(HudAction::ResetWorld);
+                        }
+                        if ui
+                            .button("车间地图")
+                            .on_hover_text("查看和编辑五区车间布局")
+                            .clicked()
+                        {
+                            actions.push(HudAction::OpenFacilityMap);
                         }
                         if can_quit_app() && ui.small_button("退出").clicked() {
                             actions.push(HudAction::QuitApp);

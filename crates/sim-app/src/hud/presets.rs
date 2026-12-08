@@ -2,6 +2,11 @@ use sim_core::ScenarioDef;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ScenarioPreset {
+    FacilityMap,
+    S16GowningFatigue,
+    S15ColdChainSop,
+    S14CleanroomAirlock,
+    S13MulticellLab,
     S12CoopShift,
     S11_3Bioprocess,
     S11_2BatchCip,
@@ -21,7 +26,12 @@ pub enum ScenarioPreset {
 }
 
 impl ScenarioPreset {
-    pub const FLAGSHIP: [Self; 5] = [
+    pub const FLAGSHIP: [Self; 10] = [
+        Self::FacilityMap,
+        Self::S16GowningFatigue,
+        Self::S15ColdChainSop,
+        Self::S14CleanroomAirlock,
+        Self::S13MulticellLab,
         Self::S12CoopShift,
         Self::S11_3Bioprocess,
         Self::S11_2BatchCip,
@@ -46,6 +56,11 @@ impl ScenarioPreset {
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
+            Self::FacilityMap => "NIBRT 中试厂 · 整厂平面图",
+            Self::S16GowningFatigue => "S16 洁净更衣与疲劳休整车间",
+            Self::S15ColdChainSop => "S15 冷链温敏与 SOP 批次车间",
+            Self::S14CleanroomAirlock => "S14 多房间气闸洁净车间",
+            Self::S13MulticellLab => "S13 多格反应器与原型目录",
             Self::S12CoopShift => "S12 协同装配与双班次",
             Self::S11_3Bioprocess => "S11.3 生物工艺全流程",
             Self::S11_2BatchCip => "S11.2 批工艺与清洗",
@@ -68,6 +83,23 @@ impl ScenarioPreset {
     #[must_use]
     pub fn load_scenario(self) -> ScenarioDef {
         match self {
+            Self::FacilityMap => crate::app::maps::pilot_plant(),
+            Self::S16GowningFatigue => serde_json::from_str(include_str!(
+                "../../../../scenarios/s16_gowning_and_fatigue_lab.json"
+            ))
+            .unwrap_or_else(|_| ScenarioDef::s16_gowning_and_fatigue_lab_default()),
+            Self::S15ColdChainSop => serde_json::from_str(include_str!(
+                "../../../../scenarios/s15_cold_chain_and_sop_lab.json"
+            ))
+            .unwrap_or_else(|_| ScenarioDef::s15_cold_chain_and_sop_lab_default()),
+            Self::S14CleanroomAirlock => serde_json::from_str(include_str!(
+                "../../../../scenarios/s14_cleanroom_airlock_lab.json"
+            ))
+            .unwrap_or_else(|_| ScenarioDef::s14_cleanroom_airlock_lab_default()),
+            Self::S13MulticellLab => serde_json::from_str(include_str!(
+                "../../../../scenarios/s13_multicell_bioreactor_lab.json"
+            ))
+            .unwrap_or_else(|_| ScenarioDef::s13_multicell_bioreactor_lab_default()),
             Self::S12CoopShift => serde_json::from_str(include_str!(
                 "../../../../scenarios/s12_coop_shift_lab.json"
             ))

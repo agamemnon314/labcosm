@@ -16,6 +16,7 @@ follows the same repeatable five-step loop in [docs/research/workflow.md](docs/r
 - Never fabricate RimWorld or algorithm behavior when sources were not checked; cite exact decompiled/official symbols and locked SHA-256 digests.
 - Keep unauthorized DLLs, decompiled `.cs` files, XML `Defs`, runtime experiment mods, and third-party assets strictly outside tracked repository paths (and local search caches under gitignored `artifacts/research/`).
 - Preserve separation of simulation kernel (`core`), management rules, and client UI (`app`), deterministic integer progression, read-only views, and native/WebGL2 parity.
+- Preserve 5M1E orthogonal balance (Man · Machine · Material · Method · Environment) and `Def`–`State` separation as codified in [docs/design-philosophy-5m1e.md](docs/design-philosophy-5m1e.md): `catalog` defines pure semantic/physical archetypes without UI colors or pixels, while `sim-app` drives procedural 2.5D diegetic art from read-only `WorldView`.
 - Enforce architecture guardrails continuously: pass `python scripts/check-architecture.py --enforce` (`<= 600` lines/file, single-writer `R2`, domain layering `R3`, root API `R4`, zero allowlists), keep `#![warn(clippy::too_many_lines)]` (`<= 100` lines/fn under `-D warnings`), and register any new persistent state field's single writer in [docs/architecture.md](docs/architecture.md).
 - Do not call `cargo test` green or claim reality calibration from game source code alone; distinguish static code audit, runtime game experiments, and hand-calculated/unit verification.
 

@@ -1,9 +1,11 @@
 use super::{
     SCENARIO_SCHEMA_S1, SCENARIO_SCHEMA_S2, SCENARIO_SCHEMA_S3, SCENARIO_SCHEMA_S4,
     SCENARIO_SCHEMA_S5, SCENARIO_SCHEMA_S6, SCENARIO_SCHEMA_S7, SCENARIO_SCHEMA_S8,
-    SCENARIO_SCHEMA_S9, SCENARIO_SCHEMA_S10, SCENARIO_SCHEMA_S11, ScenarioDef, ScenarioError,
+    SCENARIO_SCHEMA_S9, SCENARIO_SCHEMA_S10, SCENARIO_SCHEMA_S11, SCENARIO_SCHEMA_S13,
+    SCENARIO_SCHEMA_S14, SCENARIO_SCHEMA_S15, SCENARIO_SCHEMA_S16, ScenarioDef, ScenarioError,
 };
 use crate::GridPos;
+use crate::catalog::expand_footprint_cells;
 use crate::ids::{SampleId, StationId, StorageSlotId, WorkerId};
 use std::collections::HashSet;
 
@@ -17,7 +19,9 @@ impl ScenarioDef {
         let slot_ids = self.validate_storage_slots(&station_footprints)?;
         self.validate_reagent(&station_footprints)?;
         let reagent_ids = self.validate_reagent_catalog(&station_footprints)?;
+        self.validate_environment(&station_footprints)?;
         let sample_ids = self.validate_samples(&slot_ids)?;
+        self.validate_thermal_samples()?;
         let worker_ids = self.validate_workers(&station_footprints)?;
         if is_s1 {
             self.validate_s1_rules()?;
@@ -29,11 +33,18 @@ impl ScenarioDef {
             &worker_ids,
             &sample_ids,
             &reagent_ids,
+        )?;
+        self.validate_sops_and_orders(
+            &station_ids,
+            &station_footprints,
+            &worker_ids,
+            &sample_ids,
+            &reagent_ids,
         )
     }
 
     fn validate_schema_and_room(&self) -> Result<(), ScenarioError> {
-        const KNOWN_SCHEMAS: [&str; 11] = [
+        const KNOWN_SCHEMAS: [&str; 15] = [
             SCENARIO_SCHEMA_S1,
             SCENARIO_SCHEMA_S2,
             SCENARIO_SCHEMA_S3,
@@ -45,6 +56,10 @@ impl ScenarioDef {
             SCENARIO_SCHEMA_S9,
             SCENARIO_SCHEMA_S10,
             SCENARIO_SCHEMA_S11,
+            SCENARIO_SCHEMA_S13,
+            SCENARIO_SCHEMA_S14,
+            SCENARIO_SCHEMA_S15,
+            SCENARIO_SCHEMA_S16,
         ];
         if !KNOWN_SCHEMAS.contains(&self.schema_version.as_str()) {
             return Err(ScenarioError::UnsupportedSchema {
@@ -71,7 +86,7 @@ impl ScenarioDef {
     }
 
     fn validate_extra_worker_schema(&self) -> Result<(), ScenarioError> {
-        const MULTI_WORKER_SCHEMAS: [&str; 7] = [
+        const MULTI_WORKER_SCHEMAS: [&str; 11] = [
             SCENARIO_SCHEMA_S5,
             SCENARIO_SCHEMA_S6,
             SCENARIO_SCHEMA_S7,
@@ -79,6 +94,10 @@ impl ScenarioDef {
             SCENARIO_SCHEMA_S9,
             SCENARIO_SCHEMA_S10,
             SCENARIO_SCHEMA_S11,
+            SCENARIO_SCHEMA_S13,
+            SCENARIO_SCHEMA_S14,
+            SCENARIO_SCHEMA_S15,
+            SCENARIO_SCHEMA_S16,
         ];
         if !self.extra_workers.is_empty()
             && !MULTI_WORKER_SCHEMAS.contains(&self.schema_version.as_str())
@@ -95,30 +114,33 @@ impl ScenarioDef {
             if !station_ids.insert(st.id) {
                 return Err(ScenarioError::DuplicateStationId { station_id: st.id });
             }
-            if !self.room.contains(st.footprint_pos) {
-                return Err(ScenarioError::OutOfBounds {
-                    label: "station footprint",
-                    pos: st.footprint_pos,
-                    room: self.room,
+            if !st.footprint_size.is_valid() {
+                return Err(ScenarioError::InvalidFootprintSize {
+                    station_id: st.id,
+                    width: st.footprint_size.width,
+                    height: st.footprint_size.height,
                 });
             }
-            if !self.room.contains(st.interaction_pos) {
-                return Err(ScenarioError::OutOfBounds {
-                    label: "station interaction spot",
-                    pos: st.interaction_pos,
-                    room: self.room,
-                });
-            }
-            if st.footprint_pos == st.interaction_pos {
-                return Err(ScenarioError::StationAndInteractionOverlap {
-                    pos: st.footprint_pos,
-                });
-            }
-            if self.obstacles.contains(&st.footprint_pos) {
-                return Err(ScenarioError::EntityOnObstacle {
-                    label: "station footprint",
-                    pos: st.footprint_pos,
-                });
+            for fp in expand_footprint_cells(st.footprint_pos, st.footprint_size) {
+                if !self.room.contains(fp) {
+                    return Err(ScenarioError::OutOfBounds {
+                        label: "station footprint",
+                        pos: fp,
+                        room: self.room,
+                    });
+                }
+                if self.obstacles.contains(&fp) {
+                    return Err(ScenarioError::EntityOnObstacle {
+                        label: "station footprint",
+                        pos: fp,
+                    });
+                }
+                if !station_footprints.insert(fp) {
+                    return Err(ScenarioError::StationFootprintOverlap {
+                        station_id: st.id,
+                        pos: fp,
+                    });
+                }
             }
             for dur in [
                 st.default_check_duration_ticks,
@@ -136,9 +158,45 @@ impl ScenarioDef {
                     reason: format!("station {} batch capacity_units must be >= 1", st.id),
                 });
             }
-            station_footprints.insert(st.footprint_pos);
         }
+        self.validate_station_interaction_spots(&station_footprints)?;
         Ok((station_ids, station_footprints))
+    }
+
+    fn validate_station_interaction_spots(
+        &self,
+        station_footprints: &HashSet<GridPos>,
+    ) -> Result<(), ScenarioError> {
+        for st in std::iter::once(&self.station).chain(self.extra_stations.iter()) {
+            let mut seen_spots = HashSet::new();
+            for spot in
+                std::iter::once(st.interaction_pos).chain(st.extra_interaction_pos.iter().copied())
+            {
+                if !seen_spots.insert(spot) {
+                    return Err(ScenarioError::DuplicateInteractionSpot {
+                        station_id: st.id,
+                        pos: spot,
+                    });
+                }
+                if !self.room.contains(spot) {
+                    return Err(ScenarioError::OutOfBounds {
+                        label: "station interaction spot",
+                        pos: spot,
+                        room: self.room,
+                    });
+                }
+                if station_footprints.contains(&spot) {
+                    return Err(ScenarioError::StationAndInteractionOverlap { pos: spot });
+                }
+                if self.obstacles.contains(&spot) {
+                    return Err(ScenarioError::EntityOnObstacle {
+                        label: "station interaction spot",
+                        pos: spot,
+                    });
+                }
+            }
+        }
+        Ok(())
     }
 
     fn validate_storage_slots(
@@ -270,6 +328,14 @@ impl ScenarioDef {
                         });
                     }
                 }
+            }
+            if let Some(ergo) = &w.ergonomics
+                && let Err(reason) = ergo.validate_bounds()
+            {
+                return Err(ScenarioError::InvalidWorkerErgonomics {
+                    worker_id: w.id,
+                    reason,
+                });
             }
         }
         Ok(worker_ids)

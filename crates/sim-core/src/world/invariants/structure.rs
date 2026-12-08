@@ -1,9 +1,10 @@
 use super::super::World;
 use super::ValidatedEntityIds;
 use crate::GridPos;
-use crate::ids::{StationId, StorageSlotId, TaskId, WorkerId};
+use crate::ids::{BatchOrderId, DoorId, RoomId, StationId, StorageSlotId, TaskId, WorkerId};
 use crate::material::Inventory;
-use crate::task::{TaskNode, TaskStatus};
+use crate::spatial::IMPASSABLE_COST;
+use crate::task::{TaskNode, TaskStatus, validate_sop_catalog};
 use crate::time::MAX_SAFE_SIM_TICK;
 use crate::time::SimTick;
 use std::collections::HashSet;
@@ -25,7 +26,9 @@ impl World {
         let (stations, footprints) = self.validate_stations_structure()?;
         let workers = self.validate_workers_structure(&footprints)?;
         let slots = self.validate_slots_structure()?;
+        self.validate_environment_structure(&footprints)?;
         let tasks = self.validate_tasks_structure(&stations)?;
+        self.validate_sops_and_orders_structure(&tasks)?;
         self.validate_history_job_ids()?;
         Ok(ValidatedEntityIds {
             stations,
@@ -44,52 +47,136 @@ impl World {
             if !seen_stations.insert(st.id) {
                 return Err(format!("duplicate station id {}", st.id));
             }
-            if !self.room.contains(st.footprint_pos) || !self.room.contains(st.interaction_pos) {
-                return Err(format!("station {} coordinates out of room bounds", st.id));
-            }
-            if st.footprint_pos == st.interaction_pos {
+            if !st.footprint_size.is_valid() {
                 return Err(format!(
-                    "station {} footprint and interaction spot overlap",
+                    "station {} footprint_size {}x{} must be >= 1x1",
+                    st.id, st.footprint_size.width, st.footprint_size.height
+                ));
+            }
+            for fp in st.footprint_cells() {
+                if !self.room.contains(fp) {
+                    return Err(format!("station {} footprint out of room bounds", st.id));
+                }
+                if self.obstacles.contains(&fp) {
+                    return Err(format!("station {} footprint overlaps obstacle", st.id));
+                }
+                if !footprints.insert(fp) {
+                    return Err(format!(
+                        "station {} footprint overlaps another station at ({},{})",
+                        st.id, fp.x, fp.y
+                    ));
+                }
+            }
+            self.validate_station_processes(st)?;
+        }
+        self.validate_station_spots(&footprints)?;
+        Ok((seen_stations, footprints))
+    }
+
+    fn validate_station_processes(&self, st: &crate::station::StationState) -> Result<(), String> {
+        if let Some(proc) = &st.autonomous_process
+            && proc.setup_job_id.0 >= self.ids.next_job_id
+        {
+            return Err(format!(
+                "autonomous setup job {} exceeds next_job_id {}",
+                proc.setup_job_id, self.ids.next_job_id
+            ));
+        }
+        if let Some(batch) = &st.active_batch {
+            if st.autonomous_process.is_some() {
+                return Err(format!(
+                    "station {} cannot hold both autonomous_process and active_batch",
                     st.id
                 ));
             }
-            if let Some(proc) = &st.autonomous_process
-                && proc.setup_job_id.0 >= self.ids.next_job_id
-            {
+            if batch.setup_job_id.0 >= self.ids.next_job_id {
                 return Err(format!(
-                    "autonomous setup job {} exceeds next_job_id {}",
-                    proc.setup_job_id, self.ids.next_job_id
+                    "active batch setup job {} exceeds next_job_id {}",
+                    batch.setup_job_id, self.ids.next_job_id
                 ));
             }
-            if let Some(batch) = &st.active_batch {
-                if st.autonomous_process.is_some() {
+            let used_units: u32 = batch
+                .members
+                .iter()
+                .filter(|m| !m.released)
+                .map(|m| m.units)
+                .sum();
+            if used_units > st.batch_spec.capacity_units.max(1) {
+                return Err(format!(
+                    "station {} active batch units {used_units} exceeds capacity {}",
+                    st.id, st.batch_spec.capacity_units
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn validate_station_spots(&self, footprints: &HashSet<GridPos>) -> Result<(), String> {
+        for st in &self.stations {
+            let mut seen_spots = HashSet::new();
+            for spot in st.all_interaction_spots() {
+                if !seen_spots.insert(spot) {
+                    return Err(format!("station {} duplicate interaction spot", st.id));
+                }
+                if !self.room.contains(spot) {
+                    return Err(format!("station {} interaction spot out of bounds", st.id));
+                }
+                if footprints.contains(&spot) || self.obstacles.contains(&spot) {
                     return Err(format!(
-                        "station {} cannot hold both autonomous_process and active_batch",
+                        "station {} footprint and interaction spot overlap",
                         st.id
                     ));
                 }
-                if batch.setup_job_id.0 >= self.ids.next_job_id {
+            }
+        }
+        Ok(())
+    }
+
+    fn validate_environment_structure(&self, footprints: &HashSet<GridPos>) -> Result<(), String> {
+        let mut seen_doors: HashSet<DoorId> = HashSet::new();
+        let mut door_positions: HashSet<GridPos> = HashSet::new();
+        for d in &self.environment.doors {
+            if !seen_doors.insert(d.id) {
+                return Err(format!("duplicate door id {}", d.id));
+            }
+            if !self.room.contains(d.pos)
+                || self.obstacles.contains(&d.pos)
+                || footprints.contains(&d.pos)
+                || !door_positions.insert(d.pos)
+            {
+                return Err(format!(
+                    "door {} invalid or overlapping pos ({},{})",
+                    d.id, d.pos.x, d.pos.y
+                ));
+            }
+            if d.traversal_ticks == 0 || d.traversal_ticks == IMPASSABLE_COST {
+                return Err(format!(
+                    "door {} invalid traversal_ticks {}",
+                    d.id, d.traversal_ticks
+                ));
+            }
+        }
+        let mut seen_rooms: HashSet<RoomId> = HashSet::new();
+        for rm in &self.environment.rooms {
+            if !seen_rooms.insert(rm.id) {
+                return Err(format!("duplicate room id {}", rm.id));
+            }
+            if rm.cleanliness_permille > 1000 || rm.min_cleanliness_permille > 1000 {
+                return Err(format!(
+                    "room {} invalid cleanliness {}/min {}",
+                    rm.id, rm.cleanliness_permille, rm.min_cleanliness_permille
+                ));
+            }
+            for &cell in &rm.cells {
+                if !self.room.contains(cell) {
                     return Err(format!(
-                        "active batch setup job {} exceeds next_job_id {}",
-                        batch.setup_job_id, self.ids.next_job_id
-                    ));
-                }
-                let used_units: u32 = batch
-                    .members
-                    .iter()
-                    .filter(|m| !m.released)
-                    .map(|m| m.units)
-                    .sum();
-                if used_units > st.batch_spec.capacity_units.max(1) {
-                    return Err(format!(
-                        "station {} active batch units {used_units} exceeds capacity {}",
-                        st.id, st.batch_spec.capacity_units
+                        "room {} cell ({},{}) out of bounds",
+                        rm.id, cell.x, cell.y
                     ));
                 }
             }
-            footprints.insert(st.footprint_pos);
         }
-        Ok((seen_stations, footprints))
+        Ok(())
     }
 
     fn validate_workers_structure(
@@ -127,6 +214,25 @@ impl World {
             }
             if w.cur_job.is_some() != w.cur_driver.is_some() {
                 return Err(format!("worker {} job/driver state mismatch", w.id));
+            }
+            if w.fatigue_permille > 1000 {
+                return Err(format!(
+                    "worker {} fatigue_permille {} exceeds 1000",
+                    w.id, w.fatigue_permille
+                ));
+            }
+            if let Some(ergo) = &w.ergonomics {
+                ergo.validate_bounds()
+                    .map_err(|reason| format!("worker {} ergonomics invalid: {reason}", w.id))?;
+            } else if w.fatigue_permille != 0
+                || w.recovering_fatigue
+                || w.gown != crate::catalog::CleanroomGown::LabCoat
+                || w.gowning_ticks_left != 0
+            {
+                return Err(format!(
+                    "worker {} holds non-default gown/fatigue state without ergonomics config",
+                    w.id
+                ));
             }
         }
         Ok(seen_workers)
@@ -361,6 +467,29 @@ impl World {
             {
                 return Err(format!(
                     "holding task {task_id} missing autonomous on {sid}"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn validate_sops_and_orders_structure(&self, tasks: &HashSet<TaskId>) -> Result<(), String> {
+        validate_sop_catalog(&self.sops)?;
+        let mut seen_orders: HashSet<BatchOrderId> = HashSet::new();
+        for ord in &self.batch_orders {
+            if !seen_orders.insert(ord.id) {
+                return Err(format!("duplicate batch order {}", ord.id));
+            }
+            if !self.sops.iter().any(|s| s.id == ord.sop_id) {
+                return Err(format!(
+                    "order {} references unknown {}",
+                    ord.id, ord.sop_id
+                ));
+            }
+            if !tasks.contains(&ord.root_task_id) {
+                return Err(format!(
+                    "order {} references unknown root task {}",
+                    ord.id, ord.root_task_id
                 ));
             }
         }

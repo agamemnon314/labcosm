@@ -165,11 +165,13 @@ fn attention_scenario(att_each: u16) -> ScenarioDef {
             name: "Rack-1".to_owned(),
             pos: GridPos { x: 2, y: 1 },
             interaction_pos: GridPos { x: 2, y: 2 },
+            ..StorageSlotDef::default()
         }],
         samples: vec![SampleDef {
             id: SampleId(1),
             name: "SMP-1".to_owned(),
             home_slot: StorageSlotId(1),
+            ..SampleDef::default()
         }],
         reagent: None,
         reagents: Vec::new(),

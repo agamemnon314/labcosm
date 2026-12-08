@@ -382,11 +382,13 @@ impl ScenarioDef {
                 name: "1号样本架".to_owned(),
                 pos: GridPos { x: 4, y: 5 },
                 interaction_pos: GridPos { x: 4, y: 4 },
+                ..StorageSlotDef::default()
             }],
             samples: vec![SampleDef {
                 id: SampleId(1),
                 name: "收获液样本-01".to_owned(),
                 home_slot: StorageSlotId(1),
+                ..SampleDef::default()
             }],
             reagent: None,
             reagents: vec![
@@ -397,6 +399,7 @@ impl ScenarioDef {
                     interaction_pos: GridPos { x: 1, y: 3 },
                     initial_stock: 4,
                     unit_cost_milli: 500,
+                    ..TypedReagentSupplyDef::default()
                 },
                 TypedReagentSupplyDef {
                     id: ReagentId(2),
@@ -405,6 +408,7 @@ impl ScenarioDef {
                     interaction_pos: GridPos { x: 3, y: 3 },
                     initial_stock: 0,
                     unit_cost_milli: 0,
+                    ..TypedReagentSupplyDef::default()
                 },
             ],
             initial_tasks: Vec::new(),
@@ -413,6 +417,10 @@ impl ScenarioDef {
                 edges: build_s11_1_edges(),
             }),
             dispatch_policy: crate::job::DispatchPolicy::default(),
+            sops: Vec::new(),
+            batch_orders: Vec::new(),
+            doors: Vec::new(),
+            room_zones: Vec::new(),
         }
     }
 }

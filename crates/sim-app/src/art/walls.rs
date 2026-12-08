@@ -17,9 +17,16 @@ impl WallMask {
         let stride = (w + 2).max(0) as usize;
         let rows = (h + 2).max(0) as usize;
         let mut cells = vec![false; stride * rows];
+        let has_explicit_outline = view
+            .rooms
+            .iter()
+            .any(|r| r.kind == sim_core::RoomZoneKind::Unmapped);
         for gy in -1..=h {
             for gx in -1..=w {
-                if (gx == -1 || gx == w || gy == -1 || gy == h) && !(gy == h && gx == 1) {
+                if !has_explicit_outline
+                    && (gx == -1 || gx == w || gy == -1 || gy == h)
+                    && !(gy == h && gx == 1)
+                {
                     cells[(gy + 1) as usize * stride + (gx + 1) as usize] = true;
                 }
             }

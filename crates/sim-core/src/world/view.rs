@@ -1,3 +1,7 @@
+use crate::catalog::{
+    CleanroomGown, EquipmentArchetype, FootprintSize, WorkerRole, expand_footprint_cells,
+};
+use crate::environment::{DoorView, RoomView};
 use crate::ids::{JobId, ReagentId, SampleId, SkillMask, StationId, WorkerId};
 use crate::job::DispatchPolicy;
 use crate::material::{ReagentLedgerView, SampleView, StorageSlotView, TypedReagentLedgerView};
@@ -26,17 +30,29 @@ fn is_true(v: &bool) -> bool {
     *v
 }
 
+fn is_zero_u16(v: &u16) -> bool {
+    *v == 0
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
 /// Read-only UI/headless projection of [`crate::World`] state (`view()` has zero side effects).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkerView {
     pub id: WorkerId,
     pub name: String,
+    #[serde(default, skip_serializing_if = "WorkerRole::is_default")]
+    pub role: WorkerRole,
     pub pos: GridPos,
     pub skills: SkillMask,
     #[serde(default = "default_tray_capacity")]
     pub tray_capacity: u32,
     pub busy: bool,
     pub moving: bool,
+    #[serde(default, skip_serializing_if = "is_zero_u16")]
+    pub airlock_ticks_left: u16,
     pub cur_toil_kind: Option<String>,
     pub path_remaining: Vec<GridPos>,
     pub active_job_id: Option<JobId>,
@@ -54,14 +70,30 @@ pub struct WorkerView {
     pub shift: Option<ShiftSchedule>,
     #[serde(default = "default_true", skip_serializing_if = "is_true")]
     pub on_duty: bool,
+    #[serde(default, skip_serializing_if = "CleanroomGown::is_default")]
+    pub gown: CleanroomGown,
+    #[serde(default, skip_serializing_if = "is_zero_u16")]
+    pub gowning_ticks_left: u16,
+    #[serde(default, skip_serializing_if = "is_zero_u16")]
+    pub fatigue_permille: u16,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub recovering_fatigue: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub has_ergonomics: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StationView {
     pub id: StationId,
     pub name: String,
+    #[serde(default, skip_serializing_if = "EquipmentArchetype::is_default")]
+    pub archetype: EquipmentArchetype,
     pub footprint_pos: GridPos,
+    #[serde(default, skip_serializing_if = "FootprintSize::is_default")]
+    pub footprint_size: FootprintSize,
     pub interaction_pos: GridPos,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extra_interaction_pos: Vec<GridPos>,
     pub default_check_duration_ticks: u64,
     pub default_auto_setup_ticks: u64,
     pub default_auto_run_ticks: u64,
@@ -77,6 +109,30 @@ pub struct StationView {
     #[serde(default)]
     pub output_samples: Vec<SampleId>,
     pub is_busy: bool,
+}
+
+impl StationView {
+    pub fn footprint_cells(&self) -> impl Iterator<Item = GridPos> {
+        expand_footprint_cells(self.footprint_pos, self.footprint_size)
+    }
+
+    #[must_use]
+    pub fn contains_footprint_cell(&self, pos: GridPos) -> bool {
+        self.footprint_cells().any(|c| c == pos)
+    }
+
+    #[must_use]
+    pub fn all_interaction_spots(&self) -> Vec<GridPos> {
+        let mut spots = Vec::with_capacity(1 + self.extra_interaction_pos.len());
+        spots.push(self.interaction_pos);
+        spots.extend_from_slice(&self.extra_interaction_pos);
+        spots
+    }
+
+    #[must_use]
+    pub fn has_interaction_spot(&self, pos: GridPos) -> bool {
+        pos == self.interaction_pos || self.extra_interaction_pos.contains(&pos)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -108,6 +164,21 @@ pub struct WorldView {
     pub logs: Vec<SimLogEntry>,
     #[serde(default, skip_serializing_if = "DispatchPolicy::is_default")]
     pub dispatch_policy: DispatchPolicy,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub doors: Vec<DoorView>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rooms: Vec<RoomView>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sops: Vec<crate::task::SopView>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub batch_orders: Vec<crate::task::BatchOrderView>,
+}
+
+impl WorldView {
+    #[must_use]
+    pub fn room_at(&self, pos: GridPos) -> Option<&RoomView> {
+        self.rooms.iter().find(|r| r.cells.contains(&pos))
+    }
 }
 
 use super::World;
@@ -154,11 +225,16 @@ impl World {
         WorkerView {
             id: w.id,
             name: w.name.clone(),
+            role: w.role,
             pos: w.pos,
             skills: w.skills,
             tray_capacity: w.tray_capacity.max(1),
             busy: active_job_id.is_some(),
             moving: w.pather.moving,
+            airlock_ticks_left: w
+                .pather
+                .step_ticks_left
+                .saturating_sub(w.gowning_ticks_left),
             cur_toil_kind,
             path_remaining: w.pather.remaining_steps.iter().copied().collect(),
             active_job_id,
@@ -172,6 +248,11 @@ impl World {
             carried_reagents: w.carried_reagents.clone(),
             shift: w.shift.clone(),
             on_duty: w.is_on_duty(self.clock.ticks_game),
+            gown: w.gown,
+            gowning_ticks_left: w.gowning_ticks_left,
+            fatigue_permille: w.fatigue_permille,
+            recovering_fatigue: w.recovering_fatigue,
+            has_ergonomics: w.ergonomics.is_some(),
         }
     }
 
@@ -194,8 +275,11 @@ impl World {
         StationView {
             id: st.id,
             name: st.name.clone(),
+            archetype: st.archetype,
             footprint_pos: st.footprint_pos,
+            footprint_size: st.footprint_size,
             interaction_pos: st.interaction_pos,
+            extra_interaction_pos: st.extra_interaction_pos.clone(),
             default_check_duration_ticks: st.default_check_duration_ticks,
             default_auto_setup_ticks: st.default_auto_setup_ticks,
             default_auto_run_ticks: st.default_auto_run_ticks,
@@ -241,6 +325,7 @@ impl World {
                     pos: slot.pos,
                     interaction_pos: slot.interaction_pos,
                     occupant,
+                    storage_condition: slot.storage_condition,
                 }
             })
             .collect();
@@ -255,6 +340,11 @@ impl World {
                 location: smp.location,
                 owner_task: smp.owner_task,
                 completed_stations: smp.completed_stations.clone(),
+                container: smp.container,
+                storage_condition: smp.storage_condition,
+                max_ambient_exposure_ticks: smp.max_ambient_exposure_ticks,
+                ambient_exposure_ticks: smp.ambient_exposure_ticks,
+                thermally_compromised: smp.thermally_compromised,
             })
             .collect();
 
@@ -263,6 +353,8 @@ impl World {
         let task_graph = self.tasks.project_graph_view();
         let cost_summary = task_graph.cost_breakdown.clone();
         let task_blocks = self.compute_task_blocks();
+        let (doors, rooms) = self.environment.project_views(self.clock.ticks_game);
+        let (sops, batch_orders) = self.project_sops_and_orders();
 
         WorldView {
             scenario_id: self.scenario_id.clone(),
@@ -291,6 +383,10 @@ impl World {
             cancellations: self.cancellations.clone(),
             logs: self.logs.to_vec(),
             dispatch_policy: self.dispatch_policy.clone(),
+            doors,
+            rooms,
+            sops,
+            batch_orders,
         }
     }
 
@@ -322,9 +418,41 @@ impl World {
                 carried_unconsumed: r.carried_unconsumed,
                 total_consumed: r.total_consumed,
                 unit_cost_milli: r.unit_cost_milli,
+                container: r.container,
+                storage_condition: r.storage_condition,
             })
             .collect();
         (reagent, reagent_catalog)
+    }
+
+    fn project_sops_and_orders(
+        &self,
+    ) -> (Vec<crate::task::SopView>, Vec<crate::task::BatchOrderView>) {
+        let sops = self
+            .sops
+            .iter()
+            .map(|s| crate::task::SopView {
+                id: s.id,
+                name: s.name.clone(),
+                sample_slots: s.sample_slots,
+                step_count: s.steps.len(),
+            })
+            .collect();
+        let batch_orders = self
+            .batch_orders
+            .iter()
+            .map(|o| crate::task::BatchOrderView {
+                id: o.id,
+                name: o.name.clone(),
+                sop_id: o.sop_id,
+                root_task_id: o.root_task_id,
+                samples: o.samples.clone(),
+                submitted_tick: o.submitted_tick,
+                release_tick: o.release_tick,
+                due_tick: o.due_tick,
+            })
+            .collect();
+        (sops, batch_orders)
     }
 
     #[must_use]

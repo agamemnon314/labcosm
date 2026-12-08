@@ -202,6 +202,8 @@ fn s9_05_reagent_ledger_checked_arithmetic_rejects_overflow_and_conserves_every_
         carried_unconsumed: 1,
         total_consumed: 0,
         unit_cost_milli: 0,
+        container: Default::default(),
+        storage_condition: Default::default(),
     };
     assert!(
         ledger.check_conservation().is_err(),

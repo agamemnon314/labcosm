@@ -130,6 +130,7 @@ fn s11_2_01_pbatch_mbs_tw_partial_timeout_and_midrun_lock_and_sync_completion() 
             max_cycles_before_cip: 0,
             family_setup_ticks: 0,
         },
+        ..StationDef::default()
     };
     verify_pbatch_timeout(&worker, &station);
     verify_pbatch_sync_and_lock(&worker, &station);
@@ -141,11 +142,13 @@ fn verify_pbatch_timeout(worker: &WorkerDef, station: &StationDef) {
         name: "Slot1".to_owned(),
         pos: GridPos { x: 3, y: 3 },
         interaction_pos: GridPos { x: 3, y: 2 },
+        ..StorageSlotDef::default()
     };
     let samples = vec![SampleDef {
         id: SampleId(1),
         name: "SMP1".to_owned(),
         home_slot: StorageSlotId(1),
+        ..SampleDef::default()
     }];
     let graph = TaskGraphDef {
         nodes: vec![batch_task(
@@ -214,18 +217,21 @@ fn verify_pbatch_sync_and_lock(worker: &WorkerDef, station: &StationDef) {
             name: "Slot1".to_owned(),
             pos: GridPos { x: 3, y: 3 },
             interaction_pos: GridPos { x: 3, y: 2 },
+            ..StorageSlotDef::default()
         },
         StorageSlotDef {
             id: StorageSlotId(2),
             name: "Slot2".to_owned(),
             pos: GridPos { x: 3, y: 4 },
             interaction_pos: GridPos { x: 3, y: 2 },
+            ..StorageSlotDef::default()
         },
         StorageSlotDef {
             id: StorageSlotId(3),
             name: "Slot3".to_owned(),
             pos: GridPos { x: 3, y: 5 },
             interaction_pos: GridPos { x: 3, y: 2 },
+            ..StorageSlotDef::default()
         },
     ];
     let samples2 = vec![
@@ -233,16 +239,19 @@ fn verify_pbatch_sync_and_lock(worker: &WorkerDef, station: &StationDef) {
             id: SampleId(1),
             name: "S1".to_owned(),
             home_slot: StorageSlotId(1),
+            ..SampleDef::default()
         },
         SampleDef {
             id: SampleId(2),
             name: "S2".to_owned(),
             home_slot: StorageSlotId(2),
+            ..SampleDef::default()
         },
         SampleDef {
             id: SampleId(3),
             name: "S3".to_owned(),
             home_slot: StorageSlotId(3),
+            ..SampleDef::default()
         },
     ];
     let graph2 = TaskGraphDef {
@@ -362,6 +371,7 @@ fn s11_2_02_incompatible_families_never_mix_in_pbatch() {
             max_cycles_before_cip: 0,
             family_setup_ticks: 0,
         },
+        ..StationDef::default()
     };
     let graph = TaskGraphDef {
         nodes: vec![

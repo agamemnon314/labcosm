@@ -125,6 +125,32 @@ fn render_samples_section(ui: &mut egui::Ui, view: &WorldView) {
             );
             ui.colored_label(col, loc_str);
         });
+        if let Some(max) = s.max_ambient_exposure_ticks {
+            let ratio =
+                (s.ambient_exposure_ticks as f32 / max.max(1) as f32).clamp(0.0_f32, 1.0_f32);
+            let bar_col = if s.thermally_compromised {
+                DANGER_RED
+            } else if ratio >= 0.65_f32 {
+                WARN_YELLOW
+            } else {
+                AUTO_CYAN
+            };
+            let label = if s.thermally_compromised {
+                format!(
+                    "已温敏失活 · 暴露 {}/{max}t ({})",
+                    s.ambient_exposure_ticks,
+                    s.storage_condition.label_cn()
+                )
+            } else {
+                format!(
+                    "冷链暴露预算 {}/{max}t · {}",
+                    s.ambient_exposure_ticks,
+                    s.storage_condition.label_cn()
+                )
+            };
+            draw_panel_fillable_bar(ui, ratio, bar_col, &label);
+            ui.add_space(2.0_f32);
+        }
     }
 }
 

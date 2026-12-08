@@ -86,6 +86,7 @@ fn carry_tray_scenario(tray_capacity: u32) -> ScenarioDef {
             name: format!("Slot{i}"),
             pos: GridPos { x: i as i32, y: 5 },
             interaction_pos: GridPos { x: i as i32, y: 4 },
+            ..StorageSlotDef::default()
         })
         .collect();
     let samples: Vec<SampleDef> = (1u32..=3)
@@ -93,6 +94,7 @@ fn carry_tray_scenario(tray_capacity: u32) -> ScenarioDef {
             id: SampleId(i),
             name: format!("SMP{i}"),
             home_slot: StorageSlotId(i),
+            ..SampleDef::default()
         })
         .collect();
     ScenarioDef {
@@ -110,6 +112,7 @@ fn carry_tray_scenario(tray_capacity: u32) -> ScenarioDef {
             skills: SkillMask::ALL,
             tray_capacity,
             shift: None,
+            ..WorkerDef::default()
         },
         extra_workers: Vec::new(),
         station: StationDef {
@@ -126,6 +129,7 @@ fn carry_tray_scenario(tray_capacity: u32) -> ScenarioDef {
                 max_cycles_before_cip: 0,
                 family_setup_ticks: 0,
             },
+            ..StationDef::default()
         },
         extra_stations: Vec::new(),
         obstacles: Vec::new(),

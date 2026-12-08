@@ -1,3 +1,4 @@
+use crate::catalog::{ContainerKind, StorageCondition};
 use crate::ids::ReagentId;
 use crate::scenario::GridPos;
 use serde::{Deserialize, Serialize};
@@ -25,6 +26,25 @@ pub struct TypedReagentSupplyDef {
     pub initial_stock: u32,
     #[serde(default)]
     pub unit_cost_milli: i64,
+    #[serde(default, skip_serializing_if = "ContainerKind::is_default")]
+    pub container: ContainerKind,
+    #[serde(default, skip_serializing_if = "StorageCondition::is_default")]
+    pub storage_condition: StorageCondition,
+}
+
+impl Default for TypedReagentSupplyDef {
+    fn default() -> Self {
+        Self {
+            id: ReagentId(1),
+            name: String::new(),
+            stock_pos: GridPos::default(),
+            interaction_pos: GridPos::default(),
+            initial_stock: 0,
+            unit_cost_milli: 0,
+            container: ContainerKind::StandardTube,
+            storage_condition: StorageCondition::Ambient,
+        }
+    }
 }
 
 /// Double-entry consumable & producible reagent ledger (`S9+` / `S11.1+`):
@@ -46,6 +66,10 @@ pub struct ReagentLedger {
     pub total_consumed: u32,
     #[serde(default)]
     pub unit_cost_milli: i64,
+    #[serde(default, skip_serializing_if = "ContainerKind::is_default")]
+    pub container: ContainerKind,
+    #[serde(default, skip_serializing_if = "StorageCondition::is_default")]
+    pub storage_condition: StorageCondition,
 }
 
 impl ReagentLedger {
@@ -63,6 +87,8 @@ impl ReagentLedger {
             carried_unconsumed: 0,
             total_consumed: 0,
             unit_cost_milli: 0,
+            container: ContainerKind::StandardTube,
+            storage_condition: StorageCondition::Ambient,
         }
     }
 
@@ -80,6 +106,8 @@ impl ReagentLedger {
             carried_unconsumed: 0,
             total_consumed: 0,
             unit_cost_milli: def.unit_cost_milli,
+            container: def.container,
+            storage_condition: def.storage_condition,
         }
     }
 

@@ -94,7 +94,7 @@ impl ScenarioDef {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn validate_atomic_node(
+    pub(super) fn validate_atomic_node(
         &self,
         id: crate::ids::TaskId,
         spec: &crate::task::AtomicTaskSpec,

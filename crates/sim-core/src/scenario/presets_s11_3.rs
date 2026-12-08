@@ -36,6 +36,7 @@ fn flagship_stations() -> (StationDef, Vec<StationDef>) {
             max_cycles_before_cip: 0,
             family_setup_ticks: 0,
         },
+        ..StationDef::default()
     };
     let s3 = StationDef {
         id: StationId(3),
@@ -51,6 +52,7 @@ fn flagship_stations() -> (StationDef, Vec<StationDef>) {
             max_cycles_before_cip: 2,
             family_setup_ticks: 1,
         },
+        ..StationDef::default()
     };
     let s4 = StationDef {
         id: StationId(4),
@@ -68,6 +70,7 @@ fn flagship_stations() -> (StationDef, Vec<StationDef>) {
             max_cycles_before_cip: 0,
             family_setup_ticks: 2,
         },
+        ..StationDef::default()
     };
     (s1, vec![s2, s3, s4])
 }
@@ -443,6 +446,7 @@ impl ScenarioDef {
     #[must_use]
     pub fn s11_3_bioprocess_flagship_default() -> Self {
         let (station, extra_stations) = flagship_stations();
+        let (storage_slots, samples, reagents) = flagship_storage_samples_reagents();
         let mut nodes = flagship_composites();
         nodes.extend(flagship_prep_centrifuge_nodes());
         nodes.extend(flagship_akta_cip_nodes());
@@ -463,6 +467,7 @@ impl ScenarioDef {
                 skills: SkillMask::UPSTREAM.with(SkillMask::PURIFICATION),
                 tray_capacity: 3,
                 shift: None,
+                ..WorkerDef::default()
             },
             extra_workers: vec![WorkerDef {
                 id: WorkerId(2),
@@ -473,72 +478,96 @@ impl ScenarioDef {
                     .with(SkillMask::DOCUMENTATION),
                 tray_capacity: 3,
                 shift: None,
+                ..WorkerDef::default()
             }],
             station,
             extra_stations,
             obstacles: Vec::new(),
-            storage_slots: vec![
-                StorageSlotDef {
-                    id: StorageSlotId(1),
-                    name: "样本位-1".to_owned(),
-                    pos: GridPos { x: 1, y: 6 },
-                    interaction_pos: GridPos { x: 1, y: 5 },
-                },
-                StorageSlotDef {
-                    id: StorageSlotId(2),
-                    name: "样本位-2".to_owned(),
-                    pos: GridPos { x: 2, y: 6 },
-                    interaction_pos: GridPos { x: 2, y: 5 },
-                },
-                StorageSlotDef {
-                    id: StorageSlotId(3),
-                    name: "样本位-3".to_owned(),
-                    pos: GridPos { x: 3, y: 6 },
-                    interaction_pos: GridPos { x: 3, y: 5 },
-                },
-            ],
-            samples: vec![
-                SampleDef {
-                    id: SampleId(1),
-                    name: "收获液管-1".to_owned(),
-                    home_slot: StorageSlotId(1),
-                },
-                SampleDef {
-                    id: SampleId(2),
-                    name: "收获液管-2".to_owned(),
-                    home_slot: StorageSlotId(2),
-                },
-                SampleDef {
-                    id: SampleId(3),
-                    name: "收获液管-3".to_owned(),
-                    home_slot: StorageSlotId(3),
-                },
-            ],
+            storage_slots,
+            samples,
             reagent: None,
-            reagents: vec![
-                TypedReagentSupplyDef {
-                    id: ReagentId(1),
-                    name: "缓冲盐原料".to_owned(),
-                    stock_pos: GridPos { x: 1, y: 2 },
-                    interaction_pos: GridPos { x: 1, y: 3 },
-                    initial_stock: 4,
-                    unit_cost_milli: 400,
-                },
-                TypedReagentSupplyDef {
-                    id: ReagentId(2),
-                    name: "平衡 PBS 缓冲液".to_owned(),
-                    stock_pos: GridPos { x: 3, y: 2 },
-                    interaction_pos: GridPos { x: 3, y: 3 },
-                    initial_stock: 0,
-                    unit_cost_milli: 0,
-                },
-            ],
+            reagents,
             initial_tasks: Vec::new(),
             task_graph: Some(TaskGraphDef {
                 nodes,
                 edges: flagship_edges(),
             }),
             dispatch_policy: crate::job::DispatchPolicy::default(),
+            sops: Vec::new(),
+            batch_orders: Vec::new(),
+            doors: Vec::new(),
+            room_zones: Vec::new(),
         }
     }
+}
+
+fn flagship_storage_samples_reagents() -> (
+    Vec<StorageSlotDef>,
+    Vec<SampleDef>,
+    Vec<TypedReagentSupplyDef>,
+) {
+    let storage_slots = vec![
+        StorageSlotDef {
+            id: StorageSlotId(1),
+            name: "样本位-1".to_owned(),
+            pos: GridPos { x: 1, y: 6 },
+            interaction_pos: GridPos { x: 1, y: 5 },
+            ..StorageSlotDef::default()
+        },
+        StorageSlotDef {
+            id: StorageSlotId(2),
+            name: "样本位-2".to_owned(),
+            pos: GridPos { x: 2, y: 6 },
+            interaction_pos: GridPos { x: 2, y: 5 },
+            ..StorageSlotDef::default()
+        },
+        StorageSlotDef {
+            id: StorageSlotId(3),
+            name: "样本位-3".to_owned(),
+            pos: GridPos { x: 3, y: 6 },
+            interaction_pos: GridPos { x: 3, y: 5 },
+            ..StorageSlotDef::default()
+        },
+    ];
+    let samples = vec![
+        SampleDef {
+            id: SampleId(1),
+            name: "收获液管-1".to_owned(),
+            home_slot: StorageSlotId(1),
+            ..SampleDef::default()
+        },
+        SampleDef {
+            id: SampleId(2),
+            name: "收获液管-2".to_owned(),
+            home_slot: StorageSlotId(2),
+            ..SampleDef::default()
+        },
+        SampleDef {
+            id: SampleId(3),
+            name: "收获液管-3".to_owned(),
+            home_slot: StorageSlotId(3),
+            ..SampleDef::default()
+        },
+    ];
+    let reagents = vec![
+        TypedReagentSupplyDef {
+            id: ReagentId(1),
+            name: "缓冲盐原料".to_owned(),
+            stock_pos: GridPos { x: 1, y: 2 },
+            interaction_pos: GridPos { x: 1, y: 3 },
+            initial_stock: 4,
+            unit_cost_milli: 400,
+            ..TypedReagentSupplyDef::default()
+        },
+        TypedReagentSupplyDef {
+            id: ReagentId(2),
+            name: "平衡 PBS 缓冲液".to_owned(),
+            stock_pos: GridPos { x: 3, y: 2 },
+            interaction_pos: GridPos { x: 3, y: 3 },
+            initial_stock: 0,
+            unit_cost_milli: 0,
+            ..TypedReagentSupplyDef::default()
+        },
+    ];
+    (storage_slots, samples, reagents)
 }

@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 #![warn(clippy::too_many_lines)]
 
+pub mod catalog;
+pub mod environment;
 pub mod ids;
 pub mod job;
 pub mod material;
@@ -15,9 +17,18 @@ pub mod time;
 pub mod worker;
 pub mod world;
 
+pub use catalog::{
+    CleanroomGown, ContainerKind, DoorKind, EquipmentArchetype, EquipmentProfile, FatigueStage,
+    FootprintSize, RoomZoneKind, StorageCondition, WorkerRole, expand_footprint_cells,
+};
+pub use environment::{
+    DoorDef, DoorState, DoorView, EnvTopologyError, EnvironmentState, FloorMarking,
+    FloorMarkingKind, Furnishing, FurnitureKind, RoomState, RoomView, RoomZoneDef,
+    build_environment,
+};
 pub use ids::{
-    FamilyId, JobId, ReagentId, RequestId, SampleId, SkillMask, StationId, StorageSlotId, TaskId,
-    UniqueIdsManager, WorkerId,
+    BatchOrderId, DoorId, FamilyId, JobId, ReagentId, RequestId, RoomId, SampleId, SkillMask,
+    SopId, StationId, StorageSlotId, TaskId, UniqueIdsManager, WorkerId,
 };
 pub use job::{
     DispatchPolicy, Job, JobCondition, JobDriver, JobLease, PREEMPT_HYSTERESIS, PawnPather,
@@ -37,8 +48,9 @@ pub use reservation::{ReservationManager, StationReservation, WaitRequest};
 pub use scenario::{
     GridPos, InitialTaskDef, RoomRect, SCENARIO_SCHEMA_S1, SCENARIO_SCHEMA_S2, SCENARIO_SCHEMA_S3,
     SCENARIO_SCHEMA_S4, SCENARIO_SCHEMA_S5, SCENARIO_SCHEMA_S6, SCENARIO_SCHEMA_S7,
-    SCENARIO_SCHEMA_S8, SCENARIO_SCHEMA_S9, SCENARIO_SCHEMA_S10, SCENARIO_SCHEMA_S11, ScenarioDef,
-    ScenarioError, StationDef, WorkerDef,
+    SCENARIO_SCHEMA_S8, SCENARIO_SCHEMA_S9, SCENARIO_SCHEMA_S10, SCENARIO_SCHEMA_S11,
+    SCENARIO_SCHEMA_S13, SCENARIO_SCHEMA_S14, SCENARIO_SCHEMA_S15, SCENARIO_SCHEMA_S16,
+    ScenarioDef, ScenarioError, StationDef, WorkerDef,
 };
 pub use snapshot::{
     RecordedCommand, ReplayError, SNAPSHOT_SCHEMA_V3, SnapshotError, WorldSnapshot,
@@ -46,16 +58,18 @@ pub use snapshot::{
 pub use spatial::{IMPASSABLE_COST, NavigationGrid, SearchWorkspace, find_shortest_path};
 pub use station::{AutonomousProcess, StationOccupancy, StationState};
 pub use task::{
-    ActiveBatchRun, AtomicTaskSpec, AvailabilityMode, BatchDemand, BatchMemberRun,
-    BatchProcessMode, CancelStage, CompositeStatus, CompositeTaskView, CostSpec, Endpoint,
-    FacilityRole, FacilitySpec, FacilityTarget, InterruptPolicy, MachineState, MaterialSpec,
-    PersonnelSpec, PrecedenceEdge, PrecedenceEdgeView, PrecedenceKind, ReagentAmount,
-    SampleFlowSpec, StationBatchSpec, StationHoldPolicy, StnError, TaskBlockInfo, TaskBlockReason,
-    TaskCostBreakdown, TaskGraphDef, TaskGraphView, TaskKind, TaskNode, TaskNodeDef, TaskNodeView,
-    TaskRecord, TaskStatus, TimeSpec, WindowPolicy,
+    ActiveBatchRun, AtomicTaskSpec, AvailabilityMode, BatchDemand, BatchMemberRun, BatchOrderDef,
+    BatchOrderRecord, BatchOrderView, BatchProcessMode, CancelStage, CompositeStatus,
+    CompositeTaskView, CostSpec, Endpoint, FacilityRole, FacilitySpec, FacilityTarget,
+    InterruptPolicy, MachineState, MaterialSpec, PersonnelSpec, PrecedenceEdge, PrecedenceEdgeView,
+    PrecedenceKind, ReagentAmount, SampleFlowSpec, SopDef, SopEdgeDef, SopFacilityTarget,
+    SopSampleMode, SopStepDef, SopView, StationBatchSpec, StationHoldPolicy, StnError,
+    TaskBlockInfo, TaskBlockReason, TaskCostBreakdown, TaskGraphDef, TaskGraphView, TaskKind,
+    TaskNode, TaskNodeDef, TaskNodeView, TaskRecord, TaskStatus, TimeSpec, WindowPolicy,
+    lower_batch_order, validate_sop_catalog,
 };
 pub use time::{MAX_SAFE_SIM_TICK, SimTick, TickManager};
-pub use worker::{ShiftSchedule, ShiftWindow, WorkerState};
+pub use worker::{ShiftSchedule, ShiftWindow, WorkerErgonomics, WorkerState};
 pub use world::{
     Command, CommandOutcome, RejectReason, SimError, StationView, WorkerView, World, WorldView,
 };

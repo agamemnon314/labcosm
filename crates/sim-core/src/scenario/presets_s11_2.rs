@@ -24,6 +24,7 @@ fn s11_2_stations() -> (StationDef, Vec<StationDef>) {
             max_cycles_before_cip: 2,
             family_setup_ticks: 0,
         },
+        ..StationDef::default()
     };
     let s2 = StationDef {
         id: StationId(2),
@@ -41,6 +42,7 @@ fn s11_2_stations() -> (StationDef, Vec<StationDef>) {
             max_cycles_before_cip: 2,
             family_setup_ticks: 3,
         },
+        ..StationDef::default()
     };
     (s1, vec![s2])
 }
@@ -271,12 +273,14 @@ impl ScenarioDef {
                     name: "样本位-1".to_owned(),
                     pos: GridPos { x: 1, y: 4 },
                     interaction_pos: GridPos { x: 1, y: 5 },
+                    ..StorageSlotDef::default()
                 },
                 StorageSlotDef {
                     id: StorageSlotId(2),
                     name: "样本位-2".to_owned(),
                     pos: GridPos { x: 2, y: 4 },
                     interaction_pos: GridPos { x: 2, y: 5 },
+                    ..StorageSlotDef::default()
                 },
             ],
             samples: vec![
@@ -284,11 +288,13 @@ impl ScenarioDef {
                     id: SampleId(1),
                     name: "收获液管-1".to_owned(),
                     home_slot: StorageSlotId(1),
+                    ..SampleDef::default()
                 },
                 SampleDef {
                     id: SampleId(2),
                     name: "收获液管-2".to_owned(),
                     home_slot: StorageSlotId(2),
+                    ..SampleDef::default()
                 },
             ],
             reagent: None,
@@ -296,6 +302,10 @@ impl ScenarioDef {
             initial_tasks: Vec::new(),
             task_graph: Some(TaskGraphDef { nodes, edges }),
             dispatch_policy: crate::job::DispatchPolicy::default(),
+            sops: Vec::new(),
+            batch_orders: Vec::new(),
+            doors: Vec::new(),
+            room_zones: Vec::new(),
         }
     }
 }

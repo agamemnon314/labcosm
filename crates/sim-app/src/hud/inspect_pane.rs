@@ -1,14 +1,14 @@
 use super::HudAction;
 use super::widgets::draw_panel_fillable_bar;
-use crate::art::{draw_researcher_portrait, draw_station_portrait};
+use crate::art::{draw_researcher_portrait, draw_station_portrait, fatigue_bar_color};
 use crate::theme::{
     self, AMBER_BRIGHT, AUTO_CYAN, INFO_BLUE, OK_GREEN, TEXT_MUTED, WARN_YELLOW, WORK_EMERALD,
 };
 use crate::tween::SelectedTarget;
 use eframe::egui::{self, Sense, Vec2};
 use sim_core::{
-    BatchProcessMode, MachineState, SkillMask, StationId, StationView, TaskStatus, WorkerId,
-    WorkerView, WorldView,
+    BatchProcessMode, FatigueStage, MachineState, SkillMask, StationId, StationView, TaskStatus,
+    WorkerId, WorkerView, WorldView,
 };
 
 pub(super) fn render_inspect_pane_body(
@@ -87,24 +87,55 @@ fn render_station_inspect(
         draw_station_portrait(
             &ui.painter_at(icon_r),
             icon_r,
+            st.archetype,
             st.autonomous.is_some() || st.active_batch.is_some(),
             st.occupied_by.is_some(),
         );
         ui.vertical(|ui| {
             ui.label(
-                egui::RichText::new(format!("{} ({})", st.name, st.id))
-                    .strong()
-                    .size(13.5)
-                    .color(AMBER_BRIGHT),
+                egui::RichText::new(format!(
+                    "{} ({}) · {}",
+                    st.name,
+                    st.id,
+                    st.archetype.label_cn()
+                ))
+                .strong()
+                .size(13.5)
+                .color(AMBER_BRIGHT),
             );
+            let ports = st
+                .all_interaction_spots()
+                .iter()
+                .map(|p| format!("({},{})", p.x, p.y))
+                .collect::<Vec<_>>()
+                .join("/");
             ui.label(
                 egui::RichText::new(format!(
-                    "{batch_tag} · {clean_tag} · 操作位 ({},{})",
-                    st.interaction_pos.x, st.interaction_pos.y
+                    "{batch_tag} · {clean_tag} · {}×{} · 端口 {ports}",
+                    st.footprint_size.width, st.footprint_size.height
                 ))
                 .size(10.5)
                 .color(TEXT_MUTED),
             );
+            if let Some(rm) = view
+                .rooms
+                .iter()
+                .find(|r| r.cells.contains(&st.footprint_pos))
+            {
+                ui.horizontal(|ui| {
+                    let pct = f32::from(rm.cleanliness_permille) * 0.1_f32;
+                    let req = f32::from(rm.min_cleanliness_permille) * 0.1_f32;
+                    let dirty = rm.min_cleanliness_permille > 0
+                        && rm.cleanliness_permille < rm.min_cleanliness_permille;
+                    ui.colored_label(
+                        if dirty { WARN_YELLOW } else { INFO_BLUE },
+                        format!("{} {} · 洁净 {pct:.1}%/{req:.0}%", rm.id, rm.name),
+                    );
+                    if dirty && theme::seg_button(ui, "消杀", true).clicked() {
+                        actions.push(HudAction::EnqueueRoomSanitize(rm.id));
+                    }
+                });
+            }
         });
     });
     ui.add_space(5.0_f32);
@@ -262,24 +293,58 @@ fn render_worker_inspect(
     let skills_txt = format_skills_cn(w.skills);
     ui.horizontal(|ui| {
         let (icon_r, _) = ui.allocate_exact_size(Vec2::splat(36.0_f32), Sense::hover());
-        draw_researcher_portrait(&ui.painter_at(icon_r), icon_r, w.id, w.busy && !w.moving);
+        draw_researcher_portrait(
+            &ui.painter_at(icon_r),
+            icon_r,
+            w.id,
+            w.role,
+            w.busy && !w.moving,
+        );
         ui.vertical(|ui| {
             ui.label(
-                egui::RichText::new(format!("{} ({}) · {shift_txt}", w.name, w.id))
-                    .strong()
-                    .size(13.0)
-                    .color(AMBER_BRIGHT),
+                egui::RichText::new(format!(
+                    "{} ({}) · {} · {shift_txt}",
+                    w.name,
+                    w.id,
+                    w.role.label_cn()
+                ))
+                .strong()
+                .size(13.0)
+                .color(AMBER_BRIGHT),
             );
             ui.label(
                 egui::RichText::new(format!(
-                    "位置 ({},{}) · 资质:{skills_txt} · 注意力 {}‰",
-                    w.pos.x, w.pos.y, w.active_attention_permille
+                    "位置 ({},{}) · 防护:{} · 资质:{skills_txt} · 注意力 {}‰",
+                    w.pos.x,
+                    w.pos.y,
+                    w.gown.label_cn(),
+                    w.active_attention_permille
                 ))
                 .size(10.5)
                 .color(TEXT_MUTED),
             );
         });
     });
+    if w.has_ergonomics {
+        let ratio = (f32::from(w.fatigue_permille) / 1000.0_f32).clamp(0.0_f32, 1.0_f32);
+        let stage = FatigueStage::from_permille(w.fatigue_permille, 750);
+        let bar_col = fatigue_bar_color(w);
+        let rest_tag = if w.recovering_fatigue {
+            " · 休整恢复中"
+        } else {
+            ""
+        };
+        draw_panel_fillable_bar(
+            ui,
+            ratio,
+            bar_col,
+            &format!(
+                "疲劳度 {:.1}% · {}{rest_tag}",
+                f32::from(w.fatigue_permille) * 0.1_f32,
+                stage.label_cn()
+            ),
+        );
+    }
     ui.add_space(5.0_f32);
     render_worker_activity_body(ui, view, w, subtick_alpha, actions);
 }
@@ -347,6 +412,14 @@ fn render_worker_activity_body(
                 &format!("工时进度 {}/{}", w.ticks_spent, w.total_duration),
             );
         }
+    } else if w.recovering_fatigue {
+        ui.colored_label(
+            WARN_YELLOW,
+            format!(
+                "状态: 前往休息区/休整恢复中（当前疲劳 {:.1}%，降至恢复阈值后自动复工）",
+                f32::from(w.fatigue_permille) * 0.1_f32
+            ),
+        );
     } else if view.wait_queue.iter().any(|r| r.worker_id == w.id) {
         ui.colored_label(WARN_YELLOW, "状态: 排队等待设备释放");
     } else if !w.on_duty {

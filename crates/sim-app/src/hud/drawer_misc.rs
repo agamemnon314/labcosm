@@ -1,5 +1,7 @@
 use super::HudAction;
-use crate::theme::{self, AMBER, AMBER_BRIGHT, OK_GREEN, TEXT_MUTED, TEXT_PRIMARY, WARN_YELLOW};
+use crate::theme::{
+    self, AMBER, AMBER_BRIGHT, AUTO_CYAN, OK_GREEN, TEXT_MUTED, TEXT_PRIMARY, WARN_YELLOW,
+};
 use crate::tween::SelectedTarget;
 use eframe::egui;
 use sim_core::WorldView;
@@ -137,4 +139,39 @@ pub(super) fn render_dispatch_drawer(
             actions.push(HudAction::CancelMostRelevant);
         }
     });
+
+    if !view.sops.is_empty() {
+        ui.separator();
+        ui.label(
+            egui::RichText::new("标准工艺配方库 (SOP) 与批次投产")
+                .strong()
+                .size(11.0)
+                .color(AUTO_CYAN),
+        );
+        for sop in &view.sops {
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(format!(
+                        "{} {}（{}步 · {}样本槽）",
+                        sop.id, sop.name, sop.step_count, sop.sample_slots
+                    ))
+                    .size(10.5)
+                    .color(TEXT_PRIMARY),
+                );
+                if theme::seg_button(ui, "投产新批次", true).clicked() {
+                    actions.push(HudAction::SubmitNextBatchOrder(sop.id));
+                }
+            });
+        }
+        for ord in &view.batch_orders {
+            ui.label(
+                egui::RichText::new(format!(
+                    "· {} {} ({}) -> 复合节点 {}",
+                    ord.id, ord.name, ord.sop_id, ord.root_task_id
+                ))
+                .size(10.0)
+                .color(TEXT_MUTED),
+            );
+        }
+    }
 }

@@ -1,5 +1,5 @@
 use eframe::egui::Vec2;
-use sim_core::{GridPos, StationId, WorkerId, WorkerView, WorldView};
+use sim_core::{GridPos, StationId, StationView, WorkerId, WorkerView, WorldView};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum SelectedTarget {
@@ -113,6 +113,19 @@ pub fn cell_center(p: GridPos) -> Vec2 {
     Vec2::new(p.x as f32 + 0.5_f32, p.y as f32 + 0.5_f32)
 }
 
+fn station_visual_center(st: &StationView) -> Vec2 {
+    Vec2::new(
+        st.footprint_pos.x as f32 + f32::from(st.footprint_size.width.max(1)) * 0.5_f32,
+        st.footprint_pos.y as f32 + f32::from(st.footprint_size.height.max(1)) * 0.5_f32,
+    )
+}
+
+fn nearest_station_footprint_cell(st: &StationView, from: GridPos) -> GridPos {
+    st.footprint_cells()
+        .min_by_key(|c| c.x.abs_diff(from.x) + c.y.abs_diff(from.y))
+        .unwrap_or(st.footprint_pos)
+}
+
 fn desired_facing(w: &WorkerView, view: &WorldView) -> Rot4 {
     if w.moving
         && let Some(next) = w.path_remaining.first()
@@ -122,11 +135,17 @@ fn desired_facing(w: &WorkerView, view: &WorldView) -> Rot4 {
     }
     if w.busy {
         if let Some(st) = view.stations.iter().find(|s| {
-            s.interaction_pos == w.pos || s.occupied_by.is_some_and(|o| o.worker_id == w.id)
-        }) && let Some(rot) =
-            Rot4::from_delta(st.footprint_pos.x - w.pos.x, st.footprint_pos.y - w.pos.y)
-        {
-            return rot;
+            s.has_interaction_spot(w.pos)
+                || s.occupied_by.is_some_and(|o| o.worker_id == w.id)
+                || view
+                    .reservations
+                    .iter()
+                    .any(|r| r.station_id == s.id && r.claimant == w.id)
+        }) {
+            let target_cell = nearest_station_footprint_cell(st, w.pos);
+            if let Some(rot) = Rot4::from_delta(target_cell.x - w.pos.x, target_cell.y - w.pos.y) {
+                return rot;
+            }
         }
         if let Some(slot) = view
             .storage_slots
@@ -221,7 +240,7 @@ impl VisualStateTracker {
         }
 
         if seed_smoke_ambience && view.station.autonomous.is_some() {
-            let station_center = cell_center(view.station.footprint_pos);
+            let station_center = station_visual_center(&view.station);
             for (dx, dy, age) in [
                 (-0.22_f32, -0.35_f32, 0.25),
                 (0.18_f32, -0.46_f32, 0.55),
@@ -250,12 +269,11 @@ impl VisualStateTracker {
         }
 
         let dt = dt.clamp(0.0_f32, 0.1_f32);
-        let station_center = cell_center(
+        let station_center = station_visual_center(
             view.stations
                 .iter()
                 .find(|s| s.autonomous.is_some())
-                .unwrap_or(&view.station)
-                .footprint_pos,
+                .unwrap_or(&view.station),
         );
         let any_human_working = self.step_pawns(view, subtick_alpha, dt);
         self.emit_ambient_motes(view, station_center, any_human_working, now_secs);
@@ -288,6 +306,8 @@ impl VisualStateTracker {
             pv.lean_offset += (target_lean - pv.lean_offset) * lean_k;
 
             let root = if w.moving
+                && w.airlock_ticks_left == 0
+                && w.gowning_ticks_left == 0
                 && let Some(next) = w.path_remaining.first()
             {
                 let a = cell_center(w.pos);
@@ -330,7 +350,7 @@ impl VisualStateTracker {
                 .stations
                 .iter()
                 .find(|s| s.occupied_by.is_some())
-                .map_or(station_center, |s| cell_center(s.footprint_pos));
+                .map_or(station_center, station_visual_center);
             self.motes.push(VisualMote {
                 pos: active_bench + Vec2::new(phase.sin() * 0.16_f32, 0.05_f32),
                 vel: Vec2::new(phase.cos() * 0.25_f32, -0.35_f32),

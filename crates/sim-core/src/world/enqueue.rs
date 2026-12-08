@@ -4,6 +4,7 @@ use crate::material::{FollowupStep, Inventory};
 use crate::reservation::WaitRequest;
 use crate::station::StationOccupancy;
 use crate::task::{TaskKind, TaskNode, TaskStatus, lower_legacy_runtime_task};
+use crate::time::SimTick;
 
 impl World {
     pub(in crate::world) fn enqueue_assigned_manual_check(
@@ -348,12 +349,7 @@ impl World {
             });
         }
         let now = self.clock.ticks_game;
-        if !self.workers[w_idx].is_on_duty(now) {
-            return Err(RejectReason::WorkerOffShift {
-                worker_id,
-                next_on_duty_tick: self.workers[w_idx].next_on_duty_tick(now),
-            });
-        }
+        self.check_worker_available_for_command(w_idx, now)?;
         if let Some(assigned) = assigned_worker
             && assigned != worker_id
         {
@@ -416,13 +412,8 @@ impl World {
             };
         };
         let now = self.clock.ticks_game;
-        if !self.workers[w_idx].is_on_duty(now) {
-            return CommandOutcome::Rejected {
-                reason: RejectReason::WorkerOffShift {
-                    worker_id,
-                    next_on_duty_tick: self.workers[w_idx].next_on_duty_tick(now),
-                },
-            };
+        if let Err(reason) = self.check_worker_available_for_command(w_idx, now) {
+            return CommandOutcome::Rejected { reason };
         }
         let duration = duration_ticks.unwrap_or(self.stations[st_idx].default_check_duration_ticks);
         if duration == 0 {
@@ -497,5 +488,27 @@ impl World {
             start_tick: now,
             expected_end_tick,
         }
+    }
+
+    fn check_worker_available_for_command(
+        &self,
+        w_idx: usize,
+        now: SimTick,
+    ) -> Result<(), RejectReason> {
+        let w = &self.workers[w_idx];
+        if !w.is_on_duty(now) {
+            return Err(RejectReason::WorkerOffShift {
+                worker_id: w.id,
+                next_on_duty_tick: w.next_on_duty_tick(now),
+            });
+        }
+        if w.recovering_fatigue {
+            return Err(RejectReason::WorkerFatigued {
+                worker_id: w.id,
+                fatigue_permille: w.fatigue_permille,
+                resume_threshold_permille: w.resume_threshold_permille(),
+            });
+        }
+        Ok(())
     }
 }

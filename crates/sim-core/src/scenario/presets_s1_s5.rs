@@ -43,6 +43,10 @@ impl ScenarioDef {
             initial_tasks: Vec::new(),
             task_graph: None,
             dispatch_policy: DispatchPolicy::default(),
+            sops: Vec::new(),
+            batch_orders: Vec::new(),
+            doors: Vec::new(),
+            room_zones: Vec::new(),
         }
     }
 
@@ -84,6 +88,10 @@ impl ScenarioDef {
             initial_tasks: Vec::new(),
             task_graph: None,
             dispatch_policy: DispatchPolicy::default(),
+            sops: Vec::new(),
+            batch_orders: Vec::new(),
+            doors: Vec::new(),
+            room_zones: Vec::new(),
         }
     }
 
@@ -162,6 +170,10 @@ impl ScenarioDef {
             ],
             task_graph: None,
             dispatch_policy: DispatchPolicy::default(),
+            sops: Vec::new(),
+            batch_orders: Vec::new(),
+            doors: Vec::new(),
+            room_zones: Vec::new(),
         }
     }
 
@@ -207,6 +219,10 @@ impl ScenarioDef {
             }],
             task_graph: None,
             dispatch_policy: DispatchPolicy::default(),
+            sops: Vec::new(),
+            batch_orders: Vec::new(),
+            doors: Vec::new(),
+            room_zones: Vec::new(),
         }
     }
 
@@ -267,6 +283,10 @@ impl ScenarioDef {
             ],
             task_graph: None,
             dispatch_policy: DispatchPolicy::default(),
+            sops: Vec::new(),
+            batch_orders: Vec::new(),
+            doors: Vec::new(),
+            room_zones: Vec::new(),
         }
     }
 
@@ -327,6 +347,10 @@ impl ScenarioDef {
             ],
             task_graph: None,
             dispatch_policy: DispatchPolicy::default(),
+            sops: Vec::new(),
+            batch_orders: Vec::new(),
+            doors: Vec::new(),
+            room_zones: Vec::new(),
         }
     }
 }

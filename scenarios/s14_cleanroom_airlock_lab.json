@@ -1,0 +1,856 @@
+{
+  "schema_version": "pd-world-s14-scenario-v1",
+  "id": "s14-cleanroom-airlock-lab",
+  "title": "S14 多房间洁净区、气闸通行与消杀闭环",
+  "room": {
+    "width": 15,
+    "height": 9
+  },
+  "worker": {
+    "id": 1,
+    "name": "发酵工艺师陈澄",
+    "role": "process_engineer",
+    "pos": {
+      "x": 1,
+      "y": 3
+    },
+    "skills": 4294967295,
+    "tray_capacity": 2
+  },
+  "extra_workers": [
+    {
+      "id": 2,
+      "name": "纯化专员林岚",
+      "role": "purification_specialist",
+      "pos": {
+        "x": 5,
+        "y": 3
+      },
+      "skills": 4294967295,
+      "tray_capacity": 2
+    },
+    {
+      "id": 3,
+      "name": "质控员周舟",
+      "role": "qc_analyst",
+      "pos": {
+        "x": 10,
+        "y": 4
+      },
+      "skills": 4294967295,
+      "tray_capacity": 2
+    }
+  ],
+  "station": {
+    "id": 1,
+    "name": "200L 生物反应器",
+    "archetype": "bioreactor",
+    "footprint_pos": {
+      "x": 2,
+      "y": 1
+    },
+    "footprint_size": {
+      "width": 2,
+      "height": 2
+    },
+    "interaction_pos": {
+      "x": 2,
+      "y": 3
+    },
+    "extra_interaction_pos": [
+      {
+        "x": 3,
+        "y": 3
+      }
+    ],
+    "default_check_duration_ticks": 3,
+    "default_auto_setup_ticks": 2,
+    "default_auto_run_ticks": 4,
+    "batch_spec": {
+      "mode": {
+        "mode": "single"
+      },
+      "capacity_units": 1,
+      "max_cycles_before_cip": 0,
+      "family_setup_ticks": 0
+    }
+  },
+  "extra_stations": [
+    {
+      "id": 2,
+      "name": "AKTA 层析系统",
+      "archetype": "chromatography_skid",
+      "footprint_pos": {
+        "x": 8,
+        "y": 2
+      },
+      "footprint_size": {
+        "width": 2,
+        "height": 1
+      },
+      "interaction_pos": {
+        "x": 8,
+        "y": 3
+      },
+      "default_check_duration_ticks": 3,
+      "default_auto_setup_ticks": 1,
+      "default_auto_run_ticks": 3,
+      "batch_spec": {
+        "mode": {
+          "mode": "single"
+        },
+        "capacity_units": 1,
+        "max_cycles_before_cip": 0,
+        "family_setup_ticks": 0
+      }
+    },
+    {
+      "id": 3,
+      "name": "冷冻离心机",
+      "archetype": "centrifuge",
+      "footprint_pos": {
+        "x": 12,
+        "y": 2
+      },
+      "interaction_pos": {
+        "x": 12,
+        "y": 3
+      },
+      "default_check_duration_ticks": 2,
+      "default_auto_setup_ticks": 1,
+      "default_auto_run_ticks": 2,
+      "batch_spec": {
+        "mode": {
+          "mode": "single"
+        },
+        "capacity_units": 1,
+        "max_cycles_before_cip": 0,
+        "family_setup_ticks": 0
+      }
+    },
+    {
+      "id": 4,
+      "name": "UPLC-A 质控仪",
+      "archetype": "qc_analyzer",
+      "footprint_pos": {
+        "x": 9,
+        "y": 7
+      },
+      "interaction_pos": {
+        "x": 9,
+        "y": 8
+      },
+      "default_check_duration_ticks": 2,
+      "default_auto_setup_ticks": 1,
+      "default_auto_run_ticks": 2,
+      "batch_spec": {
+        "mode": {
+          "mode": "single"
+        },
+        "capacity_units": 1,
+        "max_cycles_before_cip": 0,
+        "family_setup_ticks": 0
+      }
+    },
+    {
+      "id": 5,
+      "name": "GMP 批记录台",
+      "archetype": "report_desk",
+      "footprint_pos": {
+        "x": 13,
+        "y": 7
+      },
+      "interaction_pos": {
+        "x": 13,
+        "y": 8
+      },
+      "default_check_duration_ticks": 2,
+      "default_auto_setup_ticks": 1,
+      "default_auto_run_ticks": 1,
+      "batch_spec": {
+        "mode": {
+          "mode": "single"
+        },
+        "capacity_units": 1,
+        "max_cycles_before_cip": 0,
+        "family_setup_ticks": 0
+      }
+    }
+  ],
+  "obstacles": [
+    {
+      "x": 6,
+      "y": 0
+    },
+    {
+      "x": 6,
+      "y": 1
+    },
+    {
+      "x": 6,
+      "y": 2
+    },
+    {
+      "x": 6,
+      "y": 4
+    },
+    {
+      "x": 6,
+      "y": 5
+    },
+    {
+      "x": 6,
+      "y": 7
+    },
+    {
+      "x": 6,
+      "y": 8
+    },
+    {
+      "x": 0,
+      "y": 6
+    },
+    {
+      "x": 1,
+      "y": 6
+    },
+    {
+      "x": 3,
+      "y": 6
+    },
+    {
+      "x": 4,
+      "y": 6
+    },
+    {
+      "x": 5,
+      "y": 6
+    },
+    {
+      "x": 6,
+      "y": 6
+    },
+    {
+      "x": 7,
+      "y": 6
+    },
+    {
+      "x": 8,
+      "y": 6
+    },
+    {
+      "x": 9,
+      "y": 6
+    },
+    {
+      "x": 10,
+      "y": 6
+    },
+    {
+      "x": 12,
+      "y": 6
+    },
+    {
+      "x": 13,
+      "y": 6
+    },
+    {
+      "x": 14,
+      "y": 6
+    }
+  ],
+  "doors": [
+    {
+      "id": 1,
+      "name": "B/C 互锁气闸",
+      "pos": {
+        "x": 6,
+        "y": 3
+      },
+      "kind": "airlock",
+      "traversal_ticks": 3
+    },
+    {
+      "id": 2,
+      "name": "冷库风幕气闸",
+      "pos": {
+        "x": 2,
+        "y": 6
+      },
+      "kind": "airlock",
+      "traversal_ticks": 3
+    },
+    {
+      "id": 3,
+      "name": "质控传递门",
+      "pos": {
+        "x": 11,
+        "y": 6
+      },
+      "traversal_ticks": 1
+    }
+  ],
+  "room_zones": [
+    {
+      "id": 1,
+      "name": "B级无菌发酵间",
+      "seed_pos": {
+        "x": 1,
+        "y": 1
+      },
+      "kind": "cleanroom_grade_b",
+      "initial_cleanliness_permille": 830,
+      "min_cleanliness_permille": 800,
+      "shed_per_tick_permille": 20
+    },
+    {
+      "id": 2,
+      "name": "C级层析纯化间",
+      "seed_pos": {
+        "x": 8,
+        "y": 1
+      },
+      "kind": "cleanroom_grade_c",
+      "initial_cleanliness_permille": 760,
+      "min_cleanliness_permille": 600,
+      "shed_per_tick_permille": 10
+    },
+    {
+      "id": 3,
+      "name": "4°C 冷库物料间",
+      "seed_pos": {
+        "x": 1,
+        "y": 7
+      },
+      "kind": "cold_storage4_c",
+      "initial_cleanliness_permille": 950,
+      "min_cleanliness_permille": 0,
+      "shed_per_tick_permille": 5
+    },
+    {
+      "id": 4,
+      "name": "质控与办公区",
+      "seed_pos": {
+        "x": 9,
+        "y": 7
+      },
+      "kind": "office_rest",
+      "initial_cleanliness_permille": 900,
+      "min_cleanliness_permille": 0,
+      "shed_per_tick_permille": 0
+    }
+  ],
+  "storage_slots": [
+    {
+      "id": 1,
+      "name": "4°C 细胞种子库",
+      "pos": {
+        "x": 1,
+        "y": 8
+      },
+      "interaction_pos": {
+        "x": 1,
+        "y": 7
+      },
+      "storage_condition": "cold4_c"
+    }
+  ],
+  "samples": [
+    {
+      "id": 1,
+      "name": "96孔板 SEED-01",
+      "home_slot": 1,
+      "container": "well_plate96",
+      "storage_condition": "cold4_c"
+    }
+  ],
+  "reagent": null,
+  "reagents": [
+    {
+      "id": 1,
+      "name": "CDM 培养基",
+      "stock_pos": {
+        "x": 4,
+        "y": 8
+      },
+      "interaction_pos": {
+        "x": 4,
+        "y": 7
+      },
+      "initial_stock": 4,
+      "unit_cost_milli": 200,
+      "container": "media_carboy",
+      "storage_condition": "cold4_c"
+    }
+  ],
+  "initial_tasks": [],
+  "task_graph": {
+    "nodes": [
+      {
+        "node_kind": "composite",
+        "id": 100,
+        "name": "B/C 级多房间协同与洁净闭环批次",
+        "parent_id": null,
+        "children": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "optional": false
+      },
+      {
+        "node_kind": "atomic",
+        "id": 1,
+        "name": "B级反应器协同接种",
+        "parent_id": 100,
+        "optional": false,
+        "spec": {
+          "facility": {
+            "target": {
+              "kind": "station",
+              "station_id": 1
+            },
+            "hold_policy": "release_on_end",
+            "family_id": 1,
+            "role": "process",
+            "batch": {
+              "units": 1,
+              "min_batch_units": 1,
+              "max_wait_ticks": null
+            }
+          },
+          "personnel": {
+            "worker_count": 2,
+            "required_skills": 4294967295,
+            "attention_permille": 1000
+          },
+          "material": {
+            "consumes": [],
+            "produces": [],
+            "sample_flow": {
+              "kind": "none"
+            }
+          },
+          "time": {
+            "work_ticks": 3,
+            "auto_ticks": 0,
+            "unload_ticks": 1,
+            "release_tick": 0,
+            "due_tick": null,
+            "interrupt_policy": "preempt_resume"
+          },
+          "cost": {
+            "fixed_cost_milli": 40,
+            "facility_rate_milli_per_tick": 8,
+            "labor_rate_milli_per_tick": 5,
+            "tardiness_penalty_milli_per_tick": 0,
+            "priority": 25
+          }
+        },
+        "assigned_worker": null,
+        "auto_claim": true
+      },
+      {
+        "node_kind": "atomic",
+        "id": 2,
+        "name": "B级反应器收获排液",
+        "parent_id": 100,
+        "optional": false,
+        "spec": {
+          "facility": {
+            "target": {
+              "kind": "station",
+              "station_id": 1
+            },
+            "hold_policy": "release_on_end",
+            "family_id": 1,
+            "role": "process",
+            "batch": {
+              "units": 1,
+              "min_batch_units": 1,
+              "max_wait_ticks": null
+            }
+          },
+          "personnel": {
+            "worker_count": 1,
+            "required_skills": 4294967295,
+            "attention_permille": 1000
+          },
+          "material": {
+            "consumes": [],
+            "produces": [],
+            "sample_flow": {
+              "kind": "none"
+            }
+          },
+          "time": {
+            "work_ticks": 2,
+            "auto_ticks": 2,
+            "unload_ticks": 1,
+            "release_tick": 0,
+            "due_tick": null,
+            "interrupt_policy": "preempt_resume"
+          },
+          "cost": {
+            "fixed_cost_milli": 40,
+            "facility_rate_milli_per_tick": 8,
+            "labor_rate_milli_per_tick": 5,
+            "tardiness_penalty_milli_per_tick": 0,
+            "priority": 20
+          }
+        },
+        "assigned_worker": null,
+        "auto_claim": true
+      },
+      {
+        "node_kind": "atomic",
+        "id": 3,
+        "name": "B级区洁净消杀",
+        "parent_id": 100,
+        "optional": false,
+        "spec": {
+          "facility": {
+            "target": {
+              "kind": "unbound",
+              "work_pos": {
+                "x": 1,
+                "y": 4
+              }
+            },
+            "hold_policy": "release_on_end",
+            "family_id": null,
+            "role": "room_sanitize",
+            "batch": {
+              "units": 1,
+              "min_batch_units": 1,
+              "max_wait_ticks": null
+            }
+          },
+          "personnel": {
+            "worker_count": 1,
+            "required_skills": 4294967295,
+            "attention_permille": 1000
+          },
+          "material": {
+            "consumes": [],
+            "produces": [],
+            "sample_flow": {
+              "kind": "none"
+            }
+          },
+          "time": {
+            "work_ticks": 2,
+            "auto_ticks": 0,
+            "unload_ticks": 1,
+            "release_tick": 0,
+            "due_tick": null,
+            "interrupt_policy": "non_preemptive"
+          },
+          "cost": {
+            "fixed_cost_milli": 30,
+            "facility_rate_milli_per_tick": 0,
+            "labor_rate_milli_per_tick": 4,
+            "tardiness_penalty_milli_per_tick": 0,
+            "priority": 22
+          }
+        },
+        "assigned_worker": null,
+        "auto_claim": true
+      },
+      {
+        "node_kind": "atomic",
+        "id": 7,
+        "name": "C级离心澄清准备",
+        "parent_id": 100,
+        "optional": false,
+        "spec": {
+          "facility": {
+            "target": {
+              "kind": "station",
+              "station_id": 3
+            },
+            "hold_policy": "release_on_end",
+            "family_id": 1,
+            "role": "process",
+            "batch": {
+              "units": 1,
+              "min_batch_units": 1,
+              "max_wait_ticks": null
+            }
+          },
+          "personnel": {
+            "worker_count": 1,
+            "required_skills": 4294967295,
+            "attention_permille": 1000
+          },
+          "material": {
+            "consumes": [],
+            "produces": [],
+            "sample_flow": {
+              "kind": "none"
+            }
+          },
+          "time": {
+            "work_ticks": 2,
+            "auto_ticks": 0,
+            "unload_ticks": 1,
+            "release_tick": 0,
+            "due_tick": null,
+            "interrupt_policy": "preempt_resume"
+          },
+          "cost": {
+            "fixed_cost_milli": 40,
+            "facility_rate_milli_per_tick": 8,
+            "labor_rate_milli_per_tick": 5,
+            "tardiness_penalty_milli_per_tick": 0,
+            "priority": 18
+          }
+        },
+        "assigned_worker": 2,
+        "auto_claim": true
+      },
+      {
+        "node_kind": "atomic",
+        "id": 4,
+        "name": "C级层析纯化捕获",
+        "parent_id": 100,
+        "optional": false,
+        "spec": {
+          "facility": {
+            "target": {
+              "kind": "station",
+              "station_id": 2
+            },
+            "hold_policy": "release_on_end",
+            "family_id": 1,
+            "role": "process",
+            "batch": {
+              "units": 1,
+              "min_batch_units": 1,
+              "max_wait_ticks": null
+            }
+          },
+          "personnel": {
+            "worker_count": 1,
+            "required_skills": 4294967295,
+            "attention_permille": 1000
+          },
+          "material": {
+            "consumes": [],
+            "produces": [],
+            "sample_flow": {
+              "kind": "none"
+            }
+          },
+          "time": {
+            "work_ticks": 2,
+            "auto_ticks": 2,
+            "unload_ticks": 1,
+            "release_tick": 0,
+            "due_tick": null,
+            "interrupt_policy": "preempt_resume"
+          },
+          "cost": {
+            "fixed_cost_milli": 40,
+            "facility_rate_milli_per_tick": 8,
+            "labor_rate_milli_per_tick": 5,
+            "tardiness_penalty_milli_per_tick": 0,
+            "priority": 16
+          }
+        },
+        "assigned_worker": null,
+        "auto_claim": true
+      },
+      {
+        "node_kind": "atomic",
+        "id": 5,
+        "name": "UPLC-A 放行检测",
+        "parent_id": 100,
+        "optional": false,
+        "spec": {
+          "facility": {
+            "target": {
+              "kind": "station",
+              "station_id": 4
+            },
+            "hold_policy": "release_on_end",
+            "family_id": 1,
+            "role": "process",
+            "batch": {
+              "units": 1,
+              "min_batch_units": 1,
+              "max_wait_ticks": null
+            }
+          },
+          "personnel": {
+            "worker_count": 1,
+            "required_skills": 4294967295,
+            "attention_permille": 1000
+          },
+          "material": {
+            "consumes": [],
+            "produces": [],
+            "sample_flow": {
+              "kind": "none"
+            }
+          },
+          "time": {
+            "work_ticks": 2,
+            "auto_ticks": 0,
+            "unload_ticks": 1,
+            "release_tick": 0,
+            "due_tick": null,
+            "interrupt_policy": "preempt_resume"
+          },
+          "cost": {
+            "fixed_cost_milli": 40,
+            "facility_rate_milli_per_tick": 8,
+            "labor_rate_milli_per_tick": 5,
+            "tardiness_penalty_milli_per_tick": 0,
+            "priority": 12
+          }
+        },
+        "assigned_worker": null,
+        "auto_claim": true
+      },
+      {
+        "node_kind": "atomic",
+        "id": 6,
+        "name": "GMP 批记录复核",
+        "parent_id": 100,
+        "optional": false,
+        "spec": {
+          "facility": {
+            "target": {
+              "kind": "station",
+              "station_id": 5
+            },
+            "hold_policy": "release_on_end",
+            "family_id": 1,
+            "role": "process",
+            "batch": {
+              "units": 1,
+              "min_batch_units": 1,
+              "max_wait_ticks": null
+            }
+          },
+          "personnel": {
+            "worker_count": 1,
+            "required_skills": 4294967295,
+            "attention_permille": 1000
+          },
+          "material": {
+            "consumes": [],
+            "produces": [],
+            "sample_flow": {
+              "kind": "none"
+            }
+          },
+          "time": {
+            "work_ticks": 2,
+            "auto_ticks": 0,
+            "unload_ticks": 1,
+            "release_tick": 0,
+            "due_tick": null,
+            "interrupt_policy": "preempt_resume"
+          },
+          "cost": {
+            "fixed_cost_milli": 40,
+            "facility_rate_milli_per_tick": 8,
+            "labor_rate_milli_per_tick": 5,
+            "tardiness_penalty_milli_per_tick": 0,
+            "priority": 10
+          }
+        },
+        "assigned_worker": null,
+        "auto_claim": true
+      }
+    ],
+    "edges": [
+      {
+        "from": 1,
+        "to": 3,
+        "kind": "end_to_start",
+        "min_lag": 0,
+        "max_lag": null,
+        "window_policy": {
+          "policy": "hard_expire"
+        }
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "kind": "end_to_start",
+        "min_lag": 0,
+        "max_lag": null,
+        "window_policy": {
+          "policy": "hard_expire"
+        }
+      },
+      {
+        "from": 3,
+        "to": 2,
+        "kind": "end_to_start",
+        "min_lag": 0,
+        "max_lag": null,
+        "window_policy": {
+          "policy": "hard_expire"
+        }
+      },
+      {
+        "from": 1,
+        "to": 7,
+        "kind": "end_to_start",
+        "min_lag": 0,
+        "max_lag": null,
+        "window_policy": {
+          "policy": "hard_expire"
+        }
+      },
+      {
+        "from": 2,
+        "to": 4,
+        "kind": "end_to_start",
+        "min_lag": 0,
+        "max_lag": null,
+        "window_policy": {
+          "policy": "hard_expire"
+        }
+      },
+      {
+        "from": 7,
+        "to": 4,
+        "kind": "end_to_start",
+        "min_lag": 0,
+        "max_lag": null,
+        "window_policy": {
+          "policy": "hard_expire"
+        }
+      },
+      {
+        "from": 4,
+        "to": 5,
+        "kind": "end_to_start",
+        "min_lag": 0,
+        "max_lag": null,
+        "window_policy": {
+          "policy": "hard_expire"
+        }
+      },
+      {
+        "from": 5,
+        "to": 6,
+        "kind": "end_to_start",
+        "min_lag": 0,
+        "max_lag": null,
+        "window_policy": {
+          "policy": "hard_expire"
+        }
+      }
+    ]
+  }
+}

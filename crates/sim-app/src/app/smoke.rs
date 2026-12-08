@@ -23,8 +23,78 @@ struct SmokePresetSpec {
     file_name: &'static str,
 }
 
+fn facility_map_spec(file_name: &'static str) -> SmokePresetSpec {
+    SmokePresetSpec {
+        preset: ScenarioPreset::FacilityMap,
+        advance_ticks: 0,
+        enqueue_manual_first: false,
+        select_worker_1: false,
+        open_drawer: None,
+        toast: "五区车间地图",
+        file_name,
+    }
+}
+
 fn spec_for_mode(mode: &str) -> SmokePresetSpec {
     match mode {
+        "facility_map" => facility_map_spec("five_suite_map.png"),
+        "facility_map_upstream" => facility_map_spec("nibrt_upstream.png"),
+        "facility_map_g032" => facility_map_spec("nibrt_g032.png"),
+        "facility_map_live" => facility_map_spec("five_suite_live.png"),
+        "s16" => SmokePresetSpec {
+            preset: ScenarioPreset::S16GowningFatigue,
+            advance_ticks: 30,
+            enqueue_manual_first: false,
+            select_worker_1: true,
+            open_drawer: Some(MainDrawer::Tasks),
+            toast: "S16：5M1E 全维车间 · W1 休息区休整(78%) · W2 B级无菌服纯化作业中",
+            file_name: "s16_native_exe.png",
+        },
+        "s15" => SmokePresetSpec {
+            preset: ScenarioPreset::S15ColdChainSop,
+            advance_ticks: 75,
+            enqueue_manual_first: false,
+            select_worker_1: false,
+            open_drawer: Some(MainDrawer::Materials),
+            toast: "S15：SOP 双批次并发 · 携行冻存管冷链暴露(23/40t) · 双离心机池化",
+            file_name: "s15_native_exe.png",
+        },
+        "s14" => SmokePresetSpec {
+            preset: ScenarioPreset::S14CleanroomAirlock,
+            advance_ticks: 8,
+            enqueue_manual_first: false,
+            select_worker_1: false,
+            open_drawer: Some(MainDrawer::Tasks),
+            toast: "S14：四分区洁净车间 · W2 互锁气闸缓冲(2t) · RM1 超限消杀闭环",
+            file_name: "s14_native_exe.png",
+        },
+        "ui2" => SmokePresetSpec {
+            preset: ScenarioPreset::S13MulticellLab,
+            advance_ticks: 7,
+            enqueue_manual_first: false,
+            select_worker_1: false,
+            open_drawer: Some(MainDrawer::Tasks),
+            toast: "UI2：五维原型功能美术 · 空间工艺流向与交互式 TaskGraph 图谱",
+            file_name: "ui2_native_exe.png",
+        },
+        "ui2_s11_3" => SmokePresetSpec {
+            preset: ScenarioPreset::S11_3Bioprocess,
+            advance_ticks: 18,
+            enqueue_manual_first: false,
+            select_worker_1: false,
+            open_drawer: Some(MainDrawer::Tasks),
+            toast: "UI2：S11.3 生物工艺全流程 DAG 图谱与托盘容器视觉",
+            file_name: "ui2_s11_3_native_exe.png",
+        },
+        "s13" => SmokePresetSpec {
+            preset: ScenarioPreset::S13MulticellLab,
+            advance_ticks: 7,
+            enqueue_manual_first: false,
+            select_worker_1: false,
+            open_drawer: Some(MainDrawer::Tasks),
+            toast: "S13：2×2 生物反应器双操作位协同接种 · 2×1 层析机架绕障",
+            file_name: "s13_native_exe.png",
+        },
         "s12" => SmokePresetSpec {
             preset: ScenarioPreset::S12CoopShift,
             advance_ticks: 4,
@@ -61,6 +131,12 @@ fn spec_for_mode(mode: &str) -> SmokePresetSpec {
             toast: "S11.2 并行批离心与串行批液相色谐清洗切换演示",
             file_name: "s11_2_native_exe.png",
         },
+        other => legacy_smoke_spec(other),
+    }
+}
+
+fn legacy_smoke_spec(mode: &str) -> SmokePresetSpec {
+    match mode {
         "s11_1" => SmokePresetSpec {
             preset: ScenarioPreset::S11TaskGraph,
             advance_ticks: 18,
@@ -79,12 +155,6 @@ fn spec_for_mode(mode: &str) -> SmokePresetSpec {
             toast: "S10 多区迷宫绕障实验室（4 名研究员跨区协作）",
             file_name: "s10_maze_native_exe.png",
         },
-        other => legacy_smoke_spec(other),
-    }
-}
-
-fn legacy_smoke_spec(mode: &str) -> SmokePresetSpec {
-    match mode {
         "s10" => SmokePresetSpec {
             preset: ScenarioPreset::S10Backpressure,
             advance_ticks: 9,
@@ -151,6 +221,24 @@ pub(super) fn configure_smoke_mode(
     let mode = smoke_preset.as_deref().unwrap_or("s12");
     let spec = spec_for_mode(mode);
     app.select_preset(spec.preset, now);
+    if matches!(
+        mode,
+        "facility_map" | "facility_map_upstream" | "facility_map_g032"
+    ) {
+        let mut editor = if mode == "facility_map_g032" {
+            super::maps::MapEditor::combined()
+        } else {
+            super::maps::MapEditor::builtin()
+        };
+        if mode == "facility_map_upstream" {
+            editor.focus_room(sim_core::RoomId(1));
+        }
+        if mode == "facility_map_g032" {
+            editor.focus_room(sim_core::RoomId(5));
+        }
+        app.map_editor = Some(editor);
+        app.showing_map = true;
+    }
     if spec.enqueue_manual_first {
         let _ = app.world.apply_command(Command::EnqueueManualCheck {
             station_id: app.scenario.station.id,

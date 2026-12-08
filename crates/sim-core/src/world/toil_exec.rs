@@ -197,6 +197,7 @@ impl World {
                         return Some(JobCondition::ErroredPather);
                     };
                     self.workers[w_idx].pather.start_path(dest, steps);
+                    self.workers[w_idx].sync_gowning_with_pather();
                     return None;
                 }
             }

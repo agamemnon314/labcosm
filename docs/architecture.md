@@ -1,6 +1,8 @@
 # PD World 架构契约与边界规范（Architecture Contract）
 
 > 本契约自 **S10.3** 起由 [`scripts/check-architecture.py`](../scripts/check-architecture.py)（`--enforce` 零白名单）与 `clippy::too_many_lines`（`≤ 100` 行/函数）自动强制执行。任何绕过本契约的单文件膨胀或跨领域直改状态均视为构建失败。
+>
+> **游戏化本体论约定**：自 **S13** 起，领域层与基础层按 **人·机·料·法·环（5M1E）** 正交组织并贯彻 `Def`–`State` 分离，设计哲学与演进路线见 [design-philosophy-5m1e.md](design-philosophy-5m1e.md)。
 
 ---
 
@@ -9,9 +11,9 @@
 ```mermaid
 flowchart TD
     API["1. 公共 API 层：crates/sim-core/src/lib.rs（精选导出，禁止外部穿透子模块）"]
-    ORCH["2. 编排层：crates/sim-core/src/world/**（唯一允许跨领域协同）"]
-    DOM["3. 领域层：task/ · material/ · reservation/ · job/ · worker.rs · station.rs · record.rs · spatial/"]
-    BASE["4. 基础层：ids.rs · time.rs · scenario/**"]
+    ORCH["2. 编排层：crates/sim-core/src/world/**（唯一允许跨五维协同）"]
+    DOM["3. 五维领域层：人 worker · 机 station · 料 material · 法 task/job · 环 spatial/(environment) · reservation · record"]
+    BASE["4. 基础与原型层：catalog/（五维静态原型）· ids.rs · time.rs · scenario/**"]
     API --> ORCH --> DOM --> BASE
 ```
 
@@ -26,16 +28,23 @@ flowchart TD
 
 | 核心状态 | 归属模块（唯一写入者） | 唯一允许变更的接口 | 其余模块权限 |
 | --- | --- | --- | --- |
+| 车间布局草稿与撤销历史 | `sim-app/src/app/maps/` 的 `MapEditor` | 校验候选场景时创建临时 World，复用其寻路查询，缓存初始 WorldView，本地存储仅保存 ScenarioDef | 编辑器与现场均由 `app/world_canvas.rs` 驱动 MapCamera 和 `art::draw_world`。编辑动作只写草稿，点击新开模拟才替换现场 |
+| 房间家具及参观范围 | 场景的 RoomZoneDef.furnishings 由地图编辑器写入，World 构造环境时复制到 RoomState.furnishings | 场景校验归属、碰撞和操作位，导航网格阻挡家具与未映射空间，快照随房间保存 | RoomView.furnishings 为只读投影，原生和 Web 共用绘制与编辑入口 |
+| 房间地面铺装与地面标线 | 场景 RoomZoneDef.floor_markings 声明，构建环境时写入 RoomState | 校验矩形归属房间，地面标记可与设备重合，不占导航格 | RoomView 只读投影，编辑器与模拟共用绘制 |
+| NIBRT 参观图的设备和房间分类 | 场景沿用 StationDef 和 RoomZoneDef，实例如前由 World 构造 | 设备目录定义类别、占地建议与操作位数，房间类别定义分析区。模型外形和分析区地坪表现归 sim-app 的共用绘制层 | 五区使用标准场景 JSON，可编辑、导出、在原生和 Web 运行 |
 | `TaskNode.status` / `co_workers` / `cancel_requested` / `accrued_cost` / `work_progress_ticks` / `ready_set` | `crates/sim-core/src/task/graph.rs`（`ReadyIndex` 派生索引维护在 `task/ready.rs`） | `TaskGraph` 的具名状态迁移（含 `mark_in_progress_coop` / `mark_holding_end_gate_coop`）、`suspend_for_preemption`、`refresh_ready_set` 与成本记账方法（写禁令 `RE_WORK_PROGRESS_WRITE`） | 只读查询 |
 | `StationState.machine_state`（批家族状态与 CIP 清洁状态） | `crates/sim-core/src/task/batch.rs` | `BatchController::record_cycles_completed` / `complete_cip`（写禁令 `RE_MACHINE_STATE_WRITE`） | 只读兼容性检查与成本投影 |
-| 多品类 `ReagentLedger` / `SampleState.location` / `owner_task` / 随身试剂 | `crates/sim-core/src/material/inventory.rs` + `ledger.rs` | `Inventory` 原子转移与 `ReagentLedger` `checked_*`（含产耗守恒）接口 | 只读查询 |
+| 多品类 `ReagentLedger` / `SampleState.location` / `owner_task` / 温敏暴露 (`ambient_exposure_ticks`, `thermally_compromised`) / 随身试剂 | `crates/sim-core/src/material/inventory.rs` + `ledger.rs` | `Inventory` 原子转移、`tick_sample_exposure`（写禁令 `RE_THERMAL_EXPOSURE_WRITE`）与 `ReagentLedger` `checked_*`（含产耗守恒）接口 | 只读查询 |
+| 可复用标准工艺模板与批次订单（`SopDef` / `BatchOrderDef` / `BatchOrderRecord`） | `crates/sim-core/src/task/sop.rs` + `world/sop_thermal_exec.rs` | `validate_sop_catalog`、`lower_batch_order`、`assemble_initial_graph_and_orders`、`Command::SubmitBatchOrder` | `WorldView.sops` / `batch_orders` 只读投影 |
 | 工人手持样品集合（`CarryTray`）/ 设备输出位 | **不存储独立样品缓存字段** | 由 `Inventory::carried_samples_of` / `output_samples_of` 从 `SampleLocation` 唯一推导；容量与兼职注意力预算（`tray_capacity`、`supervising`）由 `WorkerState` 持有 | `WorldView` 只读投影 |
 | 工位预约（含 `max_claimants` 多人槽位）/ 等待队列 / `JobLease` | `crates/sim-core/src/reservation/{mod,wait_queue}.rs` + `job/lease.rs` + `world/jobs/` | `ReservationManager`（`reserve` / `reserve_multi` / `release_claimant`）、`WaitQueue` 与唯一持有权威 `Job.lease: JobLease`（与工位预约、库存预留及 `SampleState.owner_task` 强双向双射守恒） | 只读查询 |
 | 仿真日志 / 完工取消记录 | `crates/sim-core/src/record.rs` | `EventLog::push`、`HistoryLog` 记录方法 | 只读切片 |
 | Job 生命周期语义（启动 / 收尾 / 取消） | `crates/sim-core/src/world/jobs/<kind>.rs` | `world/jobs/mod.rs` 通用清理 + 全仓唯一 `match job.kind` 穷尽派发 | 禁止外部按 `JobKind` 分支 |
 | `NavigationGrid` 与 `SearchWorkspace` | `crates/sim-core/src/spatial/` | `NavigationGrid::from_blocked` 与 `find_path` | 只读 `can_reach` 查询 |
 | `World.dispatch_policy`（中央策略切换） | `crates/sim-core/src/job/policy.rs` + `crates/sim-core/src/world/mind_exec.rs` | `Command::SetDispatchPolicy`（`World::set_dispatch_policy`）与场景初始配置 | 候选排名与抢占判定只读查询 |
-| `WorkerState.shift`（确定性循环班次日历） | `crates/sim-core/src/worker.rs`（由 `world/mod.rs` 从 `WorkerDef.shift` 装配） | 场景启动校验（`scenario/validate.rs`）与只读 `is_on_duty` / `next_on_duty_tick` 时窗查询 | 调度/指令/视图层只读 |
+| `WorkerState.{shift, ergonomics, gown, gowning_ticks_left, fatigue_permille, recovering_fatigue}`（班次日历、更衣与疲劳恢复） | `crates/sim-core/src/worker.rs`（由 `world/mod.rs` 从 `WorkerDef` 装配并经 `ergo_exec.rs` 驱动） | `init_ergonomics`、`on_enter_room_gowning`、`tick_gowning_dwell`、`sync_gowning_with_pather`、`tick_fatigue`（写禁令 `RE_WORKER_ERGO_WRITE`） | 调度/指令/视图层只读 |
+| 五维静态原型目录（`EquipmentArchetype` / `FootprintSize` / `WorkerRole` / `ContainerKind` / `StorageCondition` / `RoomZoneKind` / `DoorKind` / `CleanroomGown` / `FatigueStage`） | `crates/sim-core/src/catalog/`（静态不可变定义，零 UI 依赖） | 由 `World::new` 从 `ScenarioDef` 一次性装配至实体、`scenario/validate.rs` 与 `world/invariants/structure.rs` 校验几何/阈值与状态边界 | 全仓只读；`WorldView` 默认态需配 `skip_serializing_if` 以保障旧 Golden 摘要兼容 |
+| `EnvironmentState`（`RoomState.cleanliness_permille` / `DoorState.open_until_tick`） | `crates/sim-core/src/environment/`（`build_environment`、`shed_active_rooms`、`sanitize_room`、`notify_door_activity`） | 写禁令 `RE_CLEANLINESS_WRITE` 仅允许 `environment/` 内部迁移；门开启与房间洁净度由 `world/env_exec.rs` 按 Tick 驱动 | `WorldView.rooms` / `WorldView.doors` 只读投影 |
 
 ---
 
@@ -49,6 +58,7 @@ flowchart TD
 | **4. 新增一种设备自主运行规则** | ① `station.rs` 定义设备过程字段；<br>② `world/stations.rs` 推进设备 Tick；<br>③ 如涉及物理产出/卸载，通过 `Inventory` 与 `TaskBoard` 接口联动 | 让设备模块直接改写 `WorkerState` 或越权篡改 `TaskStatus` |
 | **5. 新增一处 UI 面板、Gizmo 或 HUD 控件** | `crates/sim-app/src/hud/` 下对应面板文件（如 `inspect_pane.rs` / `gizmo_bar.rs`），绘制图元在 `art/` 子模块（如 `overlay.rs` / `gizmo_icons.rs`）中独立成函数 | 回到 `render_rimworld_hud` 或 `draw_world` 里内联堆砌上百行 UI 代码 |
 | **6. 新增阶段验收预设或剧本** | `scenarios/*.json` + `scenario/presets_*.rs`（若单文件接近 600 行，按阶段切片为独立 preset 文件） | 在 `scenario/mod.rs` 无上限追加所有测试默认构造 |
+| **7. 新增五维实体原型（`Def`）及其功能美术** | ① `crates/sim-core/src/catalog/` 定义纯语义原型枚举与物理参数（如默认尺寸、容器形态）；<br>② 实体定义/状态（`StationDef`/`StationState` 等）与 `WorldView` 带 `#[serde(default, skip_serializing_if)]` 投影；<br>③ `crates/sim-app/src/art/` 按原型枚举在独立子模块中绘制 2.5D 矢量剪影 | 在 `sim-core` 中写入任何颜色/像素常量，或在 `sim-app` 里用 `station.id >= 2` 之类的硬编码编号猜测外观 |
 
 ---
 

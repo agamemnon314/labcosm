@@ -140,6 +140,7 @@ fn build_serial_test_world(avail: AvailabilityMode) -> World {
                 max_cycles_before_cip: 0,
                 family_setup_ticks: 3,
             },
+            ..StationDef::default()
         },
         StationDef {
             id: StationId(2),
@@ -158,12 +159,14 @@ fn build_serial_test_world(avail: AvailabilityMode) -> World {
             name: "S1".to_owned(),
             pos: GridPos { x: 3, y: 3 },
             interaction_pos: GridPos { x: 3, y: 2 },
+            ..StorageSlotDef::default()
         },
         StorageSlotDef {
             id: StorageSlotId(2),
             name: "S2".to_owned(),
             pos: GridPos { x: 3, y: 4 },
             interaction_pos: GridPos { x: 3, y: 2 },
+            ..StorageSlotDef::default()
         },
     ];
     let samples = vec![
@@ -171,11 +174,13 @@ fn build_serial_test_world(avail: AvailabilityMode) -> World {
             id: SampleId(1),
             name: "SMP1".to_owned(),
             home_slot: StorageSlotId(1),
+            ..SampleDef::default()
         },
         SampleDef {
             id: SampleId(2),
             name: "SMP2".to_owned(),
             home_slot: StorageSlotId(2),
+            ..SampleDef::default()
         },
     ];
     let graph = TaskGraphDef {
@@ -298,6 +303,7 @@ fn s11_2_04_max_cycles_cip_and_cross_family_changeover() {
             max_cycles_before_cip: 2,
             family_setup_ticks: 0,
         },
+        ..StationDef::default()
     };
     let graph = TaskGraphDef {
         nodes: vec![

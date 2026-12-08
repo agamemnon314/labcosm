@@ -37,6 +37,21 @@
       "git_blob_sha1": "aa30bd3fa25126ceb2a26cd062229aff9717cac0"
     },
     {
+      "path": "RimWorld/BillUtility.cs",
+      "stages": [
+        "S15"
+      ],
+      "symbols_reviewed": [
+        "BillUtility",
+        "MakeNewBill",
+        "RimWorld.BillUtility.MakeNewBill"
+      ],
+      "bytes": 14654,
+      "lines": 477,
+      "sha256": "da291bfa920f11445f540ceefefcb334c7bcd07e65797557a63dfc4cc284faad",
+      "git_blob_sha1": "82e010fff7b3d792f730e46486c2d1003475986a"
+    },
+    {
       "path": "RimWorld/Bill_Autonomous.cs",
       "stages": [
         "S10",
@@ -120,6 +135,51 @@
       "git_blob_sha1": "7c513cc1d17efd1a3c2539b89d38a38f35a0c99d"
     },
     {
+      "path": "RimWorld/CompAffectedByFacilities.cs",
+      "stages": [
+        "UI2"
+      ],
+      "symbols_reviewed": [
+        "PostDrawExtraSelectionOverlays"
+      ],
+      "bytes": 16155,
+      "lines": 573,
+      "sha256": "aef3251cd1c7997d1750a23f4d0ca06f6b2b9166a57a29100fc513aaf1fb3432",
+      "git_blob_sha1": "6df1ae672d8fe0cd1edc400a661cc814cda7dd84"
+    },
+    {
+      "path": "RimWorld/CompRottable.cs",
+      "stages": [
+        "S15"
+      ],
+      "symbols_reviewed": [
+        "CompRottable",
+        "RimWorld.CompRottable.TickInterval",
+        "ShouldTakeRotDamage",
+        "Stage",
+        "TickInterval"
+      ],
+      "bytes": 6382,
+      "lines": 246,
+      "sha256": "a57a1c7d7adc1b40cdfe09b0147070dddd1552ae3d4d9c1f8e9a6bbe188b1c82",
+      "git_blob_sha1": "cdf5710f3a57140d00d1c9e329885e16b7052990"
+    },
+    {
+      "path": "RimWorld/Designator_Build.cs",
+      "stages": [
+        "UI3"
+      ],
+      "symbols_reviewed": [
+        "CanDesignateCell",
+        "RenderHighlight",
+        "SelectedUpdate"
+      ],
+      "bytes": 20940,
+      "lines": 689,
+      "sha256": "7e2b47ca141872697b6439be6616ecb229c733e23e733325864ea58c649e7b0d",
+      "git_blob_sha1": "4c1cbdd1a258734b7aea32874e49dd924a2a1180"
+    },
+    {
       "path": "RimWorld/FormingState.cs",
       "stages": [
         "S6"
@@ -161,6 +221,38 @@
       "git_blob_sha1": "742a41f199d5d3d4b44c93e8cce4c5be6fe95f51"
     },
     {
+      "path": "RimWorld/JobDriver_Wear.cs",
+      "stages": [
+        "S16"
+      ],
+      "symbols_reviewed": [
+        "JobDriver_Wear",
+        "MakeNewToils",
+        "Notify_Starting",
+        "RimWorld.JobDriver_Wear.MakeNewToils"
+      ],
+      "bytes": 4467,
+      "lines": 150,
+      "sha256": "f771e71a69fd16b1794900bb15e2a45f1f6d313bf0db1579b3ffabb766f5ccf2",
+      "git_blob_sha1": "229fcfe61ce8e95b1172fd55f6d958da76e9a7e2"
+    },
+    {
+      "path": "RimWorld/JobGiver_GetRest.cs",
+      "stages": [
+        "S16"
+      ],
+      "symbols_reviewed": [
+        "GetPriority",
+        "JobGiver_GetRest",
+        "RimWorld.JobGiver_GetRest.TryGiveJob",
+        "TryGiveJob"
+      ],
+      "bytes": 4173,
+      "lines": 173,
+      "sha256": "7ea0555ec9aecc20b5d9463cd7758569429765ca3a88fddf7e2ca6774e02624e",
+      "git_blob_sha1": "ea823f2c3c3fde67b889a8f242d8343e80a8f80f"
+    },
+    {
       "path": "RimWorld/JobGiver_Work.cs",
       "stages": [
         "S12",
@@ -190,6 +282,19 @@
       "git_blob_sha1": "9715da1db76fbe6ee4164aa19f2b72142ee9d970"
     },
     {
+      "path": "RimWorld/MainTabWindow_Research.cs",
+      "stages": [
+        "UI2"
+      ],
+      "symbols_reviewed": [
+        "ListProjects"
+      ],
+      "bytes": 51080,
+      "lines": 1604,
+      "sha256": "c4dca33303123d6f422d6aec6a536acd68b37c4714e3becdbc89d13e21c4385b",
+      "git_blob_sha1": "35c50c9c9b4b3f1e7f896dae14c4e4f6be657c26"
+    },
+    {
       "path": "RimWorld/MapInterface.cs",
       "stages": [
         "UI1"
@@ -206,6 +311,23 @@
       "git_blob_sha1": "6de02acf18ec2da661eb4d883cd8a6edc801ff16"
     },
     {
+      "path": "RimWorld/Need_Rest.cs",
+      "stages": [
+        "S16"
+      ],
+      "symbols_reviewed": [
+        "CurCategory",
+        "NeedInterval",
+        "Need_Rest",
+        "RestFallPerTick",
+        "RimWorld.Need_Rest.NeedInterval"
+      ],
+      "bytes": 5443,
+      "lines": 220,
+      "sha256": "aeb60ad372cd5e84897717ddfcc2c133051c77b7834ad3902136564e28b01d0a",
+      "git_blob_sha1": "8bc30d2d6a49d70f1d2eae84ee0bfebfce48e099"
+    },
+    {
       "path": "RimWorld/OverlayDrawer.cs",
       "stages": [
         "UI1"
@@ -217,6 +339,21 @@
       "lines": 380,
       "sha256": "48b91b80c49162eb9c035160be3c634aad85db7dad37c2188b995e20b96c1ab6",
       "git_blob_sha1": "80da970d3c8f6f313e22995964ca4c7c230b66dc"
+    },
+    {
+      "path": "RimWorld/Pawn_ApparelTracker.cs",
+      "stages": [
+        "S16"
+      ],
+      "symbols_reviewed": [
+        "Pawn_ApparelTracker",
+        "RimWorld.Pawn_ApparelTracker.Wear",
+        "Wear"
+      ],
+      "bytes": 19016,
+      "lines": 819,
+      "sha256": "66d02ccaa5b9685051f2306e8ffd515e4194925cbcac083489e8b280ac120978",
+      "git_blob_sha1": "3aaf8384e9d09e318e42977cc82b1ec6f3810dcc"
     },
     {
       "path": "RimWorld/Pawn_TimetableTracker.cs",
@@ -244,6 +381,19 @@
       "lines": 280,
       "sha256": "a22fee2a3f23dba91ff0289885034868159c25b4cf9e21cd61842bd2840fc8b9",
       "git_blob_sha1": "022560cb4303e554b5f0c0d5681e761151b99b90"
+    },
+    {
+      "path": "RimWorld/RoomStatWorker_Cleanliness.cs",
+      "stages": [
+        "S14"
+      ],
+      "symbols_reviewed": [
+        "GetScore"
+      ],
+      "bytes": 859,
+      "lines": 26,
+      "sha256": "1d9edbce091af3e57ffc81d91df1fc97cfcbaccc0bdfef0810c8b789f7647969",
+      "git_blob_sha1": "fd4c35758be89d6007f386845ac9aff93914f961"
     },
     {
       "path": "RimWorld/SelectionDrawer.cs",
@@ -274,6 +424,21 @@
       "lines": 74,
       "sha256": "a5d6b86a8899e734701adba1b96b134fa0a491f1c21021a41400b849895f8d5f",
       "git_blob_sha1": "15d41f0913e37356abce06a3fa834b2b099d4690"
+    },
+    {
+      "path": "RimWorld/SpecialThingFilterWorker_Fresh.cs",
+      "stages": [
+        "S15"
+      ],
+      "symbols_reviewed": [
+        "Matches",
+        "RimWorld.SpecialThingFilterWorker_Fresh.Matches",
+        "SpecialThingFilterWorker_Fresh"
+      ],
+      "bytes": 991,
+      "lines": 47,
+      "sha256": "602af1ded76ba82970c5c8830882f770653aab5c590abd6f969d8b5066028068",
+      "git_blob_sha1": "a03ec607db624898b63531d6cfdfa3e96ec65bc6"
     },
     {
       "path": "RimWorld/TimeControls.cs",
@@ -485,9 +650,12 @@
     {
       "path": "Verse.AI/Pawn_PathFollower.cs",
       "stages": [
+        "S14",
         "S2"
       ],
       "symbols_reviewed": [
+        "SetupMoveIntoNextCell",
+        "TryEnterNextPathCell",
         "Verse.AI.Pawn_PathFollower.PatherArrived",
         "Verse.AI.Pawn_PathFollower.PatherFailed",
         "Verse.AI.Pawn_PathFollower.PatherTick",
@@ -702,12 +870,29 @@
       "git_blob_sha1": "2d630ee72b80b931375f047d84757759d2ddb1f3"
     },
     {
+      "path": "Verse/GenAdj.cs",
+      "stages": [
+        "S13",
+        "UI3"
+      ],
+      "symbols_reviewed": [
+        "OccupiedRect",
+        "Verse.GenAdj.OccupiedRect"
+      ],
+      "bytes": 19236,
+      "lines": 744,
+      "sha256": "3491177095e0e81275bfe7b9ac90368545c4cd2095a01f45a7db47ca2d03fb0b",
+      "git_blob_sha1": "6e6c1db61ae09eb190db8e33419331bcb01374a8"
+    },
+    {
       "path": "Verse/GenDraw.cs",
       "stages": [
-        "UI1"
+        "UI1",
+        "UI2"
       ],
       "symbols_reviewed": [
         "DrawFillableBar",
+        "DrawLineBetween",
         "GenDraw"
       ],
       "bytes": 28424,
@@ -728,6 +913,21 @@
       "lines": 174,
       "sha256": "077469b69b7aa1426fa62be566600433ea9756c4b912fe01d91e7c2bc2139e1a",
       "git_blob_sha1": "dd5d4b8075e378b8d87a1c01a193c185bf7cc80e"
+    },
+    {
+      "path": "Verse/GenTemperature.cs",
+      "stages": [
+        "S15"
+      ],
+      "symbols_reviewed": [
+        "GenTemperature",
+        "RotRateAtTemperature",
+        "Verse.GenTemperature.RotRateAtTemperature"
+      ],
+      "bytes": 14232,
+      "lines": 533,
+      "sha256": "5475258e7da5a6b969a6dcba69eaae935fd56b19f216983de19ab89040aea214",
+      "git_blob_sha1": "f2324f6b4f1a70003e989e7c0b85f431ad099080"
     },
     {
       "path": "Verse/GizmoGridDrawer.cs",
@@ -877,6 +1077,20 @@
       "git_blob_sha1": "08df2e09e306ae1278861b8f880e2f4c2c6e1820"
     },
     {
+      "path": "Verse/PawnRenderUtility.cs",
+      "stages": [
+        "UI2"
+      ],
+      "symbols_reviewed": [
+        "CalculateCarriedDrawPos",
+        "DrawCarriedThing"
+      ],
+      "bytes": 8539,
+      "lines": 293,
+      "sha256": "ecd4daebbcb5449d954f26ece6baaf26522edf91df6547459e70ece39b529a05",
+      "git_blob_sha1": "f3b3b4528af97a375945480ec85546d7d3dd2748"
+    },
+    {
       "path": "Verse/PawnRenderer.cs",
       "stages": [
         "UI1"
@@ -972,6 +1186,47 @@
       "git_blob_sha1": "3621a43c808097cf84c37d0919f5f4e56d116be6"
     },
     {
+      "path": "Verse/RecipeDef.cs",
+      "stages": [
+        "S15"
+      ],
+      "symbols_reviewed": [
+        "AvailableOnNow",
+        "RecipeDef"
+      ],
+      "bytes": 17630,
+      "lines": 690,
+      "sha256": "fa34a8661c7876ad0f38ea0a54b41d6a2c60c8805a8ca04fa034910b62f6f9d7",
+      "git_blob_sha1": "63a03c04be8df7c0c63b459293827cb6cde7ff8d"
+    },
+    {
+      "path": "Verse/RegionAndRoomUpdater.cs",
+      "stages": [
+        "S14"
+      ],
+      "symbols_reviewed": [
+        "CreateOrUpdateRooms",
+        "RebuildAllRegionsAndRooms"
+      ],
+      "bytes": 10311,
+      "lines": 409,
+      "sha256": "ac06f8bb6233f5af40bd8a48bdcdaa5d7610a91c030e7c70ab6bc4f48e69295a",
+      "git_blob_sha1": "e2efa1ac729411cd13905c61e050c52daa73deeb"
+    },
+    {
+      "path": "Verse/Room.cs",
+      "stages": [
+        "S14"
+      ],
+      "symbols_reviewed": [
+        "Temperature"
+      ],
+      "bytes": 19969,
+      "lines": 937,
+      "sha256": "1a856fed49757affc90504378e13abc13771d4f39f2d746fa49bfe6dd14fa0a9",
+      "git_blob_sha1": "6674120b73ace1aaa63f9ab1395fc7e733d5e2d3"
+    },
+    {
       "path": "Verse/Thing.cs",
       "stages": [
         "S1",
@@ -1009,10 +1264,13 @@
     {
       "path": "Verse/ThingUtility.cs",
       "stages": [
+        "S13",
         "S2"
       ],
       "symbols_reviewed": [
-        "Verse.ThingUtility.InteractionCellWhenAt"
+        "InteractionCellsWhenAt",
+        "Verse.ThingUtility.InteractionCellWhenAt",
+        "Verse.ThingUtility.InteractionCellsWhenAt"
       ],
       "bytes": 7696,
       "lines": 255,
@@ -1081,6 +1339,21 @@
   ],
   "audited_official_source_files": [
     {
+      "path": "Source/RimWorld/Thing/Building/Various/Building_Door.cs",
+      "stages": [
+        "S14"
+      ],
+      "symbols_reviewed": [
+        "BlocksPawn",
+        "DoorOpen",
+        "TicksTillFullyOpened"
+      ],
+      "bytes": 17478,
+      "lines": 589,
+      "sha256": "3941142f73c31f73b9075b6d39a85cf9643beef27b4591f373f8d6fa4579c6ef",
+      "git_blob_sha1": "0f2e3c197b572f7bac170c2f557ca1698278cd69"
+    },
+    {
       "path": "Source/Verse/Defs/DefTypes/JobDef.cs",
       "stages": [
         "S1"
@@ -1096,12 +1369,16 @@
     {
       "path": "Source/Verse/Defs/DefTypes/ThingDef.cs",
       "stages": [
+        "S13",
         "S2"
       ],
       "symbols_reviewed": [
+        "HasSingleOrMultipleInteractionCells",
         "Verse.ThingDef.hasInteractionCell",
         "Verse.ThingDef.interactionCellOffset",
-        "Verse.ThingDef.passability"
+        "Verse.ThingDef.passability",
+        "multipleInteractionCellOffsets",
+        "size"
       ],
       "bytes": 83707,
       "lines": 2043,
@@ -1158,6 +1435,19 @@
       "git_blob_sha1": "1272d67a93df9f6fd838962290543d43257733fd"
     },
     {
+      "path": "Data/Core/Defs/Rooms/RoomStats.xml",
+      "stages": [
+        "S14"
+      ],
+      "symbols_reviewed": [
+        "Cleanliness"
+      ],
+      "bytes": 8198,
+      "lines": 308,
+      "sha256": "5bac24103c894719dc665f4843afd7e7dbe2128d5d049b1be47e878cd7f85447",
+      "git_blob_sha1": "ad7d0117ff36847d078507180d00efff870243c8"
+    },
+    {
       "path": "Data/Core/Defs/ThingDefs_Buildings/Buildings_Base.xml",
       "stages": [
         "S2"
@@ -1171,6 +1461,7 @@
     {
       "path": "Data/Core/Defs/ThingDefs_Buildings/Buildings_Production.xml",
       "stages": [
+        "S13",
         "S2"
       ],
       "symbols_reviewed": [],
@@ -1178,6 +1469,20 @@
       "lines": 1867,
       "sha256": "3221c30adc223498636ac7b6ca86ef9c50fce681b138be8f0919c6e652045a31",
       "git_blob_sha1": "ed9895f633035c3b3a5e39f687c521ce4e49334b"
+    },
+    {
+      "path": "Data/Core/Defs/ThingDefs_Buildings/Buildings_Structure.xml",
+      "stages": [
+        "S14"
+      ],
+      "symbols_reviewed": [
+        "Autodoor",
+        "DoorBase"
+      ],
+      "bytes": 19563,
+      "lines": 526,
+      "sha256": "5e4f3958b557e14513eb1dc06fc58bb14aabf10148b96b3d69db5aa9d9d3d523",
+      "git_blob_sha1": "021e92f0b369fe0fde0f0228b5db1d2229de2131"
     }
   ],
   "evidence_claims": [
@@ -1512,6 +1817,231 @@
       "pd_design_decision": "Extend StationReservation with max_claimants: u8 (default = 1) and ReservationManager::reserve_multi so k co-workers share a station lease iff all share the same Some(task_id) and max_claimants == k via all-or-nothing gang claim."
     },
     {
+      "stage": "S13",
+      "kind": "official_source",
+      "file": "Source/Verse/Defs/DefTypes/ThingDef.cs",
+      "method": "multipleInteractionCellOffsets",
+      "lines": [
+        56,
+        95
+      ],
+      "sha256": "93d5cbdece16bc8e367baa3dd71f2be83fec50f63e21239c1a10e009e659731b",
+      "observed_behavior": "ThingDef declares IntVec2 size (default One) alongside mutually exclusive interactionCellOffset or multipleInteractionCellOffsets.",
+      "caller": "GenAdj.OccupiedRect / ThingUtility.InteractionCellsWhenAt / ThingDef.ConfigErrors",
+      "failure_path": "ConfigErrors yields error if both hasInteractionCell and multipleInteractionCellOffsets are set.",
+      "pd_design_decision": "Equip StationDef/StationState with FootprintSize (width x height), primary interaction_pos, optional extra_interaction_pos, and EquipmentArchetype in catalog."
+    },
+    {
+      "stage": "S13",
+      "kind": "decompiled",
+      "file": "Verse/GenAdj.cs",
+      "method": "Verse.GenAdj.OccupiedRect",
+      "lines": [
+        572,
+        599
+      ],
+      "sha256": "3491177095e0e81275bfe7b9ac90368545c4cd2095a01f45a7db47ca2d03fb0b",
+      "observed_behavior": "Expands a building anchor and IntVec2 size into a full CellRect of occupied grid cells rather than treating a multi-cell building as a single center tile.",
+      "caller": "GenSpawn / RegionGrid / PathGrid / SelectionDrawer",
+      "failure_path": "Out-of-bounds or invalid sizes fail spawn/placement validation.",
+      "pd_design_decision": "Expand StationState::footprint_cells() across [x..x+w) x [y..y+h), block all footprint cells in NavigationGrid::from_blocked, and forbid overlaps in validate.rs/structure.rs."
+    },
+    {
+      "stage": "S13",
+      "kind": "decompiled",
+      "file": "Verse/ThingUtility.cs",
+      "method": "Verse.ThingUtility.InteractionCellsWhenAt",
+      "lines": [
+        60,
+        81
+      ],
+      "sha256": "f56633baafb5d938a2fab6a96ddaf7927b959948fbdfa5a04a510df0e6e29a88",
+      "observed_behavior": "Populates multiple interaction cells from def.multipleInteractionCellOffsets when non-empty, otherwise falls back to single InteractionCellWhenAt.",
+      "caller": "GenDraw / WorkGiver / Toils_Goto",
+      "failure_path": "Falls back to single interaction cell when multipleInteractionCellOffsets is empty.",
+      "pd_design_decision": "Map cooperative gang slot_idx to station.interaction_spot_for_slot(slot_idx) (slot 0 -> interaction_pos, slot k -> extra_interaction_pos[k-1] or primary fallback) with per-slot A* reachability check."
+    },
+    {
+      "stage": "S14",
+      "kind": "decompiled",
+      "file": "RimWorld/RoomStatWorker_Cleanliness.cs",
+      "method": "RimWorld.RoomStatWorker_Cleanliness.GetScore",
+      "lines": [
+        8,
+        26
+      ],
+      "sha256": "1d9edbce091af3e57ffc81d91df1fc97cfcbaccc0bdfef0810c8b789f7647969",
+      "observed_behavior": "Aggregates room cleanliness score across enclosed room cells and contained filth/structures.",
+      "caller": "Room.UpdateRoomStatsAndRole",
+      "failure_path": "Uses denominator room.CellCount when averaging cleanliness.",
+      "pd_design_decision": "Model per-room cleanliness_permille with active process shedding and RoomCleanlinessTooLow gate cleared by RoomSanitize."
+    },
+    {
+      "stage": "S14",
+      "kind": "official_source",
+      "file": "Source/RimWorld/Thing/Building/Various/Building_Door.cs",
+      "method": "RimWorld.Building_Door.BlocksPawn",
+      "lines": [
+        388,
+        416
+      ],
+      "sha256": "3941142f73c31f73b9075b6d39a85cf9643beef27b4591f373f8d6fa4579c6ef",
+      "observed_behavior": "Doors act as room separators that remain passable to authorized pawns while imposing TicksToOpenNow opening/closing lifecycle.",
+      "caller": "Pawn_PathFollower.TryEnterNextPathCell",
+      "failure_path": "BlocksPawn returns true when closed and PawnCanOpen(p) is false.",
+      "pd_design_decision": "Treat DoorDef cells as flood-fill room dividers that remain walkable in NavigationGrid with configurable traversal_ticks."
+    },
+    {
+      "stage": "S14",
+      "kind": "decompiled",
+      "file": "Verse.AI/Pawn_PathFollower.cs",
+      "method": "Verse.AI.Pawn_PathFollower.SetupMoveIntoNextCell",
+      "lines": [
+        617,
+        730
+      ],
+      "sha256": "8d4b5cb0ad2503c0c37cc4d731f7f865bbfc9a9016513eab2493769b129e20a1",
+      "observed_behavior": "Weighs CostToMoveIntoCell and spends TicksTillFullyOpened / nextCellCostLeft ticks traversing door/weighted cells.",
+      "caller": "Pawn_PathFollower.TryEnterNextPathCell / PatherTick",
+      "failure_path": "If nextCell becomes impassable before entry, triggers TrySetNewPathRequest.",
+      "pd_design_decision": "Support per-cell traversal cost in NavigationGrid::from_blocked_and_costs and step_ticks_left dwell in PawnPather::pather_tick_with_cost."
+    },
+    {
+      "stage": "S14",
+      "kind": "decompiled",
+      "file": "Verse/RegionAndRoomUpdater.cs",
+      "method": "Verse.RegionAndRoomUpdater.RebuildAllRegionsAndRooms",
+      "lines": [
+        66,
+        140
+      ],
+      "sha256": "ac06f8bb6233f5af40bd8a48bdcdaa5d7610a91c030e7c70ab6bc4f48e69295a",
+      "observed_behavior": "Partitions contiguous interior cells bounded by walls and doorway boundaries into distinct Room components.",
+      "caller": "RegionAndRoomUpdater.TryRebuildDirtyRegionsAndRooms",
+      "failure_path": "When boundary wall is missing or breached, neighboring zones merge into one Room component.",
+      "pd_design_decision": "Partition static walls and doors into deterministic 4-neighbor RoomState components in environment/topology.rs and reject leaked duplicate seeds."
+    },
+    {
+      "stage": "S15",
+      "kind": "decompiled",
+      "file": "RimWorld/BillUtility.cs",
+      "method": "RimWorld.BillUtility.MakeNewBill",
+      "lines": [
+        36,
+        55
+      ],
+      "sha256": "da291bfa920f11445f540ceefefcb334c7bcd07e65797557a63dfc4cc284faad",
+      "observed_behavior": "Instantiates a concrete runtime Bill_Production or Bill_Autonomous order from a reusable static RecipeDef archetype template.",
+      "caller": "ITab_Bills / BillStack",
+      "failure_path": "Dispatches specialized bill subclass according to recipe autonomous/forming properties.",
+      "pd_design_decision": "Lower reusable SopDef templates + parameterized BatchOrderDef orders deterministically into composite TaskGraphDef subgraphs at load time and via Command::SubmitBatchOrder."
+    },
+    {
+      "stage": "S15",
+      "kind": "decompiled",
+      "file": "RimWorld/CompRottable.cs",
+      "method": "RimWorld.CompRottable.TickInterval",
+      "lines": [
+        94,
+        128
+      ],
+      "sha256": "a57a1c7d7adc1b40cdfe09b0147070dddd1552ae3d4d9c1f8e9a6bbe188b1c82",
+      "observed_behavior": "Accumulates RotProgress each tick scaled by ambient temperature rate and transitions Stage monotonically from Fresh to Rotting once TicksToRotStart is reached.",
+      "caller": "CompRottable.CompTickInterval / ThingWithComps.Tick",
+      "failure_path": "ShouldTakeRotDamage suppresses deterioration while enclosed inside a protective building holder.",
+      "pd_design_decision": "Accumulate integer ambient_exposure_ticks on cold-sensitive samples outside protective chambers/cold zones and flip thermally_compromised monotonically at max_ambient_exposure_ticks."
+    },
+    {
+      "stage": "S15",
+      "kind": "decompiled",
+      "file": "RimWorld/SpecialThingFilterWorker_Fresh.cs",
+      "method": "RimWorld.SpecialThingFilterWorker_Fresh.Matches",
+      "lines": [
+        7,
+        19
+      ],
+      "sha256": "602af1ded76ba82970c5c8830882f770653aab5c590abd6f969d8b5066028068",
+      "observed_behavior": "Filters recipe ingredients by requiring compRottable.Stage == RotStage.Fresh so spoiled material cannot enter fresh production bills.",
+      "caller": "ThingFilter.Allows / WorkGiver_DoBill",
+      "failure_path": "Returns false once Stage != RotStage.Fresh, blocking recipe claim on degraded items.",
+      "pd_design_decision": "Gate resolve_sample_pickup with TaskBlockReason::SampleThermallyCompromised while allowing routine/cancel unload jobs to clear StationOutput back to home_slot."
+    },
+    {
+      "stage": "S15",
+      "kind": "decompiled",
+      "file": "Verse/GenTemperature.cs",
+      "method": "Verse.GenTemperature.RotRateAtTemperature",
+      "lines": [
+        459,
+        470
+      ],
+      "sha256": "5475258e7da5a6b969a6dcba69eaae935fd56b19f216983de19ab89040aea214",
+      "observed_behavior": "Returns 0 rot rate below freezing threshold and positive rate when ambient temperature exceeds preservation regime.",
+      "caller": "CompRottable.TickInterval",
+      "failure_path": "Refrigerated vs ambient environments determine whether spoilage progresses or halts.",
+      "pd_design_decision": "Rank StorageCondition (Ambient < Cold4C < FrozenMinus80) and increment exposure by +1 tick/tick whenever effective location condition is warmer than required."
+    },
+    {
+      "stage": "S16",
+      "kind": "decompiled",
+      "file": "RimWorld/JobDriver_Wear.cs",
+      "method": "RimWorld.JobDriver_Wear.MakeNewToils",
+      "lines": [
+        69,
+        108
+      ],
+      "sha256": "f771e71a69fd16b1794900bb15e2a45f1f6d313bf0db1579b3ffabb766f5ccf2",
+      "observed_behavior": "Executes a ToilCompleteMode.Delay dwell duration while unequipping/donning before calling pawn.apparel.Wear(apparel).",
+      "caller": "JobGiver_OptimizeApparel / Pawn_JobTracker",
+      "failure_path": "Fails and leaves worn apparel unchanged if target despawns or becomes forbidden during delay.",
+      "pd_design_decision": "Integrate cleanroom gowning and OfficeRest degowning dwell cleanly into PawnPather.step_ticks_left via on_enter_room_gowning."
+    },
+    {
+      "stage": "S16",
+      "kind": "decompiled",
+      "file": "RimWorld/JobGiver_GetRest.cs",
+      "method": "RimWorld.JobGiver_GetRest.TryGiveJob",
+      "lines": [
+        96,
+        130
+      ],
+      "sha256": "7ea0555ec9aecc20b5d9463cd7758569429765ca3a88fddf7e2ca6774e02624e",
+      "observed_behavior": "Checks rest.CurCategory >= minCategory and CurLevelPercentage <= maxLevelPercentage, then finds a bed or ground rest spot.",
+      "caller": "ThinkNode_PrioritySorter / JobGiver_GetRest.TryIssueJobPackage",
+      "failure_path": "Returns null if rest need is satisfied, disturbed, roped, or no rest spot is reachable.",
+      "pd_design_decision": "Latch WorkerState.recovering_fatigue at >= rest_threshold_permille (after active job ends) until <= resume_threshold_permille, routing idle workers to OfficeRest."
+    },
+    {
+      "stage": "S16",
+      "kind": "decompiled",
+      "file": "RimWorld/Need_Rest.cs",
+      "method": "RimWorld.Need_Rest.NeedInterval",
+      "lines": [
+        100,
+        158
+      ],
+      "sha256": "aeb60ad372cd5e84897717ddfcc2c133051c77b7834ad3902136564e28b01d0a",
+      "observed_behavior": "Piecewise adjusts CurLevel upward when Resting using RestRateMultiplier and downward using RestFallRateFactor when awake/working.",
+      "caller": "Need.NeedInterval via Pawn_NeedsTracker",
+      "failure_path": "Skips adjustment when IsFrozen; clamps exhaustion/involuntary sleep checks when CanInvoluntarilySleep is false.",
+      "pd_design_decision": "Model deterministic integer fatigue_permille in WorkerState.tick_fatigue scaled by work/move vs rest_room_recovery_per_tick_permille."
+    },
+    {
+      "stage": "S16",
+      "kind": "decompiled",
+      "file": "RimWorld/Pawn_ApparelTracker.cs",
+      "method": "RimWorld.Pawn_ApparelTracker.Wear",
+      "lines": [
+        432,
+        485
+      ],
+      "sha256": "66d02ccaa5b9685051f2306e8ffd515e4194925cbcac083489e8b280ac120978",
+      "observed_behavior": "Removes incompatible worn apparel layers and records newApparel in wornApparel.",
+      "caller": "JobDriver_Wear.MakeNewToils completion toil",
+      "failure_path": "Aborts and warns if body parts missing, biocoded mismatch, or incompatible apparel cannot drop.",
+      "pd_design_decision": "Store canonical CleanroomGown tier in WorkerState with single-writer R2 enforcement (RE_WORKER_ERGO_WRITE) in worker.rs."
+    },
+    {
       "stage": "S3",
       "kind": "decompiled",
       "file": "Verse.AI/JobQueue.cs",
@@ -1660,6 +2190,51 @@
       "caller": "Toils_Recipe.DoRecipeWork / FinishRecipeAndStartStoringProduct",
       "failure_path": "Unconsumed carried materials remain returnable if job aborts before consumption.",
       "pd_design_decision": "Distinguish reserved_in_stock, carried_unconsumed, and total_consumed using checked arithmetic."
+    },
+    {
+      "stage": "UI2",
+      "kind": "decompiled",
+      "file": "RimWorld/CompAffectedByFacilities.cs",
+      "method": "RimWorld.CompAffectedByFacilities.PostDrawExtraSelectionOverlays",
+      "lines": [
+        317,
+        330
+      ],
+      "sha256": "aef3251cd1c7997d1750a23f4d0ca06f6b2b9166a57a29100fc513aaf1fb3432",
+      "observed_behavior": "Draws world-space link lines via GenDraw.DrawLineBetween between parent.TrueCenter() and linkedFacilities[i].TrueCenter(), switching material by active state.",
+      "caller": "ThingWithComps.DrawExtraSelectionOverlays",
+      "failure_path": "Inactive links render with subdued InactiveFacilityLineMat instead of bright highlight.",
+      "pd_design_decision": "Drive spatial process-flow arcs strictly from TaskGraph edges and SampleProcess followups between footprint true centers."
+    },
+    {
+      "stage": "UI2",
+      "kind": "decompiled",
+      "file": "RimWorld/MainTabWindow_Research.cs",
+      "method": "RimWorld.MainTabWindow_Research.ListProjects",
+      "lines": [
+        844,
+        1012
+      ],
+      "sha256": "c4dca33303123d6f422d6aec6a536acd68b37c4714e3becdbc89d13e21c4385b",
+      "observed_behavior": "Renders prerequisite DAG connectors in two passes (Pass 0 muted default lines, Pass 1 thick highlight lines incident to selectedProject) before drawing status-colored node cards with progress fill.",
+      "caller": "MainTabWindow_Research.DrawRightRect",
+      "failure_path": "Out-of-viewport nodes are culled via Rect.Overlaps without breaking connector routing.",
+      "pd_design_decision": "Use two-pass curved connector rendering and status-colored TaskGraph DAG node cards linked to WorldView selection."
+    },
+    {
+      "stage": "UI2",
+      "kind": "decompiled",
+      "file": "Verse/PawnRenderUtility.cs",
+      "method": "Verse.PawnRenderUtility.CalculateCarriedDrawPos",
+      "lines": [
+        159,
+        210
+      ],
+      "sha256": "ecd4daebbcb5449d954f26ece6baaf26522edf91df6547459e70ece39b529a05",
+      "observed_behavior": "Applies Rot4 facing offsets (East +0.18x, West -0.18x, North behind depth, South in front) when positioning carried items on a pawn.",
+      "caller": "PawnRenderUtility.DrawCarriedThing",
+      "failure_path": "When pawn facing is North, carried depth lowers behind body instead of occluding head.",
+      "pd_design_decision": "Position CarryTray offset by pawn Rot4 facing and draw typed ContainerKind glyphs for carried samples/reagents."
     }
   ]
 }

@@ -1,8 +1,11 @@
 use super::HudAction;
+use super::task_dag::render_task_dag;
+use super::{TasksUiState, TasksViewMode};
 use crate::theme::{
     self, AMBER_BRIGHT, AUTO_CYAN, DANGER_RED, INFO_BLUE, OK_GREEN, TEXT_MUTED, TEXT_PRIMARY,
     W2_CORAL, WARN_YELLOW, WORK_EMERALD,
 };
+use crate::tween::SelectedTarget;
 use eframe::egui;
 use sim_core::{
     CompositeStatus, TaskBlockReason, TaskId, TaskKind, TaskNodeView, TaskRecord, TaskStatus,
@@ -13,8 +16,35 @@ use std::collections::HashMap;
 pub(super) fn render_tasks_drawer(
     ui: &mut egui::Ui,
     view: &WorldView,
+    selected: SelectedTarget,
+    tasks_ui: &mut TasksUiState,
     actions: &mut Vec<HudAction>,
 ) {
+    ui.horizontal(|ui| {
+        if theme::seg_button(ui, "工艺图谱 DAG", tasks_ui.mode == TasksViewMode::Dag).clicked()
+        {
+            tasks_ui.mode = TasksViewMode::Dag;
+        }
+        if theme::seg_button(ui, "清单列表", tasks_ui.mode == TasksViewMode::List).clicked() {
+            tasks_ui.mode = TasksViewMode::List;
+        }
+        ui.label(
+            egui::RichText::new(format!(
+                "{}节点 / {}约束",
+                view.tasks.len(),
+                view.task_graph.edges.len()
+            ))
+            .size(10.0)
+            .color(TEXT_MUTED),
+        );
+    });
+    ui.add_space(3.0_f32);
+
+    if tasks_ui.mode == TasksViewMode::Dag && view.task_graph.nodes.len() >= 2 {
+        render_task_dag(ui, view, selected, tasks_ui, actions);
+        return;
+    }
+
     let mut name_map: HashMap<TaskId, &str> = HashMap::new();
     for node in &view.task_graph.nodes {
         match node {
@@ -29,7 +59,7 @@ pub(super) fn render_tasks_drawer(
         .show(ui, |ui| {
             render_composites_section(ui, view);
             render_atomic_tasks_section(ui, view, &name_map, actions);
-            render_blocks_and_wait_section(ui, view, &name_map);
+            render_blocks_and_wait_section(ui, view, &name_map, actions);
         });
 }
 
@@ -134,6 +164,7 @@ fn render_blocks_and_wait_section(
     ui: &mut egui::Ui,
     view: &WorldView,
     name_map: &HashMap<TaskId, &str>,
+    actions: &mut Vec<HudAction>,
 ) {
     if !view.task_blocks.is_empty() {
         ui.separator();
@@ -149,7 +180,14 @@ fn render_blocks_and_wait_section(
                 .get(&blk.task_id)
                 .map(|n| format!("{} {n}", blk.task_id))
                 .unwrap_or_else(|| blk.task_id.to_string());
-            ui.colored_label(WARN_YELLOW, format!("· {label} -> {reason_str}"));
+            ui.horizontal(|ui| {
+                ui.colored_label(WARN_YELLOW, format!("· {label} -> {reason_str}"));
+                if let TaskBlockReason::RoomCleanlinessTooLow { room_id, .. } = blk.reason
+                    && theme::seg_button(ui, "派发消杀", true).clicked()
+                {
+                    actions.push(HudAction::EnqueueRoomSanitize(room_id));
+                }
+            });
         }
     }
     if !view.wait_queue.is_empty() {
@@ -228,7 +266,7 @@ fn task_status_style(t: &TaskRecord) -> (&'static str, egui::Color32, bool) {
     }
 }
 
-fn format_task_block_reason(reason: &TaskBlockReason) -> String {
+pub(super) fn format_task_block_reason(reason: &TaskBlockReason) -> String {
     match reason {
         TaskBlockReason::MissingReagent {
             required,
@@ -280,6 +318,13 @@ fn format_task_block_reason(reason: &TaskBlockReason) -> String {
             Some(t) => format!("在岗人数不足（休班等待至 t={t}）"),
             None => "在岗人数不足（无可用班次）".to_owned(),
         },
+        TaskBlockReason::WorkerFatigued {
+            worker_id,
+            fatigue_permille,
+            resume_threshold_permille,
+        } => format!(
+            "{worker_id} 疲劳休整中（{fatigue_permille}‰ > 恢复阈值 {resume_threshold_permille}‰）"
+        ),
         TaskBlockReason::WaitingBatchFormation {
             station_id,
             ready_units,
@@ -299,6 +344,16 @@ fn format_task_block_reason(reason: &TaskBlockReason) -> String {
             current_family,
             required_family,
         } => format!("{station_id} 需切换配方（{current_family} -> {required_family}）"),
+        TaskBlockReason::RoomCleanlinessTooLow {
+            room_id,
+            current_permille,
+            required_permille,
+        } => format!("{room_id} 洁净度不足：{current_permille}‰ < {required_permille}‰（需消杀）"),
+        TaskBlockReason::SampleThermallyCompromised {
+            sample_id,
+            exposure_ticks,
+            max_exposure_ticks,
+        } => format!("样本 {sample_id} 温敏失活（暴露 {exposure_ticks}/{max_exposure_ticks}t）"),
         TaskBlockReason::Unreachable => "目标交互位不可达".to_owned(),
     }
 }

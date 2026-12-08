@@ -52,6 +52,10 @@ impl ScenarioDef {
             }],
             task_graph: None,
             dispatch_policy: DispatchPolicy::default(),
+            sops: Vec::new(),
+            batch_orders: Vec::new(),
+            doors: Vec::new(),
+            room_zones: Vec::new(),
         }
     }
 
@@ -114,6 +118,10 @@ impl ScenarioDef {
             ],
             task_graph: None,
             dispatch_policy: DispatchPolicy::default(),
+            sops: Vec::new(),
+            batch_orders: Vec::new(),
+            doors: Vec::new(),
+            room_zones: Vec::new(),
         }
     }
 
@@ -155,12 +163,14 @@ impl ScenarioDef {
                     name: "1号样本架".to_owned(),
                     pos: GridPos { x: 1, y: 2 },
                     interaction_pos: GridPos { x: 1, y: 3 },
+                    ..StorageSlotDef::default()
                 },
                 StorageSlotDef {
                     id: StorageSlotId(2),
                     name: "2号样本架".to_owned(),
                     pos: GridPos { x: 2, y: 2 },
                     interaction_pos: GridPos { x: 2, y: 3 },
+                    ..StorageSlotDef::default()
                 },
             ],
             samples: vec![
@@ -168,11 +178,13 @@ impl ScenarioDef {
                     id: SampleId(1),
                     name: "细胞样本-01".to_owned(),
                     home_slot: StorageSlotId(1),
+                    ..SampleDef::default()
                 },
                 SampleDef {
                     id: SampleId(2),
                     name: "细胞样本-02".to_owned(),
                     home_slot: StorageSlotId(2),
+                    ..SampleDef::default()
                 },
             ],
             reagent: None,
@@ -190,6 +202,10 @@ impl ScenarioDef {
             }],
             task_graph: None,
             dispatch_policy: DispatchPolicy::default(),
+            sops: Vec::new(),
+            batch_orders: Vec::new(),
+            doors: Vec::new(),
+            room_zones: Vec::new(),
         }
     }
 }
@@ -200,6 +216,7 @@ fn sample_slot_row(id: u32, name: &str, x: i32, y: i32) -> StorageSlotDef {
         name: name.to_owned(),
         pos: GridPos { x, y },
         interaction_pos: GridPos { x, y: y + 1 },
+        ..StorageSlotDef::default()
     }
 }
 
@@ -208,6 +225,7 @@ fn sample_def(id: u32, name: &str, home_slot: u32) -> SampleDef {
         id: SampleId(id),
         name: name.to_owned(),
         home_slot: StorageSlotId(home_slot),
+        ..SampleDef::default()
     }
 }
 
@@ -294,6 +312,10 @@ impl ScenarioDef {
             ],
             task_graph: None,
             dispatch_policy: DispatchPolicy::default(),
+            sops: Vec::new(),
+            batch_orders: Vec::new(),
+            doors: Vec::new(),
+            room_zones: Vec::new(),
         }
     }
 
@@ -366,6 +388,10 @@ impl ScenarioDef {
             ],
             task_graph: None,
             dispatch_policy: DispatchPolicy::default(),
+            sops: Vec::new(),
+            batch_orders: Vec::new(),
+            doors: Vec::new(),
+            room_zones: Vec::new(),
         }
     }
 

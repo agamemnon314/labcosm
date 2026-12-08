@@ -90,11 +90,13 @@ fn build_maze_materials(
             name: format!("Slot-{slot_id}"),
             pos: GridPos { x: sx, y: sy },
             interaction_pos: GridPos { x: sx + 1, y: sy },
+            ..StorageSlotDef::default()
         });
         samples.push(SampleDef {
             id: sim_core::SampleId(i as u32 + 1),
             name: format!("SMP-{}", i + 1),
             home_slot: slot_id,
+            ..SampleDef::default()
         });
     }
     (storage_slots, samples, reagent)

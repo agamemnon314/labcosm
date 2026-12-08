@@ -25,7 +25,7 @@ from pathlib import Path
 MAX_FILE_LINES = 600
 
 SIM_CORE_SUBMODULES = (
-    "world|job|material|reservation|scenario|spatial|snapshot|task|worker|station|record|ids|time"
+    "world|job|material|reservation|scenario|spatial|snapshot|task|worker|station|record|ids|time|catalog|environment"
 )
 
 RE_STATUS_WRITE = re.compile(r"\.status\s*=[^=]")
@@ -33,8 +33,15 @@ RE_CANCEL_REQ_WRITE = re.compile(r"\.cancel_requested\s*=[^=]")
 RE_ACCRUED_COST_WRITE = re.compile(r"\.accrued_cost(?:\.[a-z_]+)?\s*(?:=[^=]|\+=)")
 RE_WORK_PROGRESS_WRITE = re.compile(r"\.work_progress_ticks\s*(?:=[^=]|\+=)")
 RE_MACHINE_STATE_WRITE = re.compile(r"\.machine_state\s*=[^=]")
+RE_CLEANLINESS_WRITE = re.compile(r"\.cleanliness_permille\s*(?:=[^=]|\+=|-=)")
 RE_LOCATION_WRITE = re.compile(r"\.location\s*=[^=]")
 RE_OWNER_TASK_WRITE = re.compile(r"\.owner_task\s*=[^=]")
+RE_THERMAL_EXPOSURE_WRITE = re.compile(
+    r"\.(?:ambient_exposure_ticks|thermally_compromised)\s*(?:=[^=]|\+=|-=)"
+)
+RE_WORKER_ERGO_WRITE = re.compile(
+    r"\.(?:fatigue_permille|recovering_fatigue|gowning_ticks_left|gown)\s*(?:=[^=]|\+=|-=)"
+)
 RE_CARRIED_REAGENT_WRITE = re.compile(
     r"\.carried_reagents?(?:\.(?:insert|remove|clear|entry|get_mut|retain)\(|\s*=[^=])"
 )
@@ -56,6 +63,8 @@ DOMAIN_OR_BASE_SINGLE_FILES = {
     "crates/sim-core/src/reservation.rs",
 }
 DOMAIN_OR_BASE_DIRS = (
+    "crates/sim-core/src/catalog/",
+    "crates/sim-core/src/environment/",
     "crates/sim-core/src/scenario/",
     "crates/sim-core/src/spatial/",
     "crates/sim-core/src/job/",
@@ -177,13 +186,27 @@ def check_r2_single_writer(
         if rel != "crates/sim-core/src/task/batch.rs" and RE_MACHINE_STATE_WRITE.search(line):
             violations.append(("R2", rel, lineno, "direct `.machine_state =` write outside task/batch.rs"))
 
+        if not rel.startswith("crates/sim-core/src/environment/") and RE_CLEANLINESS_WRITE.search(line):
+            violations.append(
+                ("R2", rel, lineno, "direct `.cleanliness_permille` write outside environment/")
+            )
+
         if rel != "crates/sim-core/src/material/inventory.rs":
             if RE_LOCATION_WRITE.search(line):
                 violations.append(("R2", rel, lineno, "direct `.location =` write outside material/inventory.rs"))
             if RE_OWNER_TASK_WRITE.search(line):
                 violations.append(("R2", rel, lineno, "direct `.owner_task =` write outside material/inventory.rs"))
+            if RE_THERMAL_EXPOSURE_WRITE.search(line):
+                violations.append(
+                    ("R2", rel, lineno, "direct thermal exposure write outside material/inventory.rs")
+                )
             if RE_CARRIED_REAGENT_WRITE.search(line):
                 violations.append(("R2", rel, lineno, "direct `.carried_reagent =` write outside material/inventory.rs"))
+
+        if rel != "crates/sim-core/src/worker.rs" and RE_WORKER_ERGO_WRITE.search(line):
+            violations.append(
+                ("R2", rel, lineno, "direct worker gown/fatigue write outside worker.rs")
+            )
 
         if rel != "crates/sim-core/src/record.rs" and RE_LOGS_PUSH.search(line):
             violations.append(("R2", rel, lineno, "direct `logs.push(` call outside record.rs"))

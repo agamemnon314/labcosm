@@ -1,6 +1,8 @@
 use super::HudAction;
 use super::widgets::track_rect;
-use crate::art::{draw_researcher_portrait, draw_selection_brackets, draw_station_portrait};
+use crate::art::{
+    draw_researcher_portrait, draw_selection_brackets, draw_station_portrait, fatigue_bar_color,
+};
 use crate::theme::{
     AMBER_BRIGHT, AUTO_CYAN, GIZMO_BG, GIZMO_HOVER, INFO_BLUE, NAMEPLATE_BG, SLATE_BORDER,
     TEXT_MUTED, TEXT_PRIMARY, WARN_YELLOW, WORK_EMERALD,
@@ -20,13 +22,15 @@ pub(super) fn render_colonist_bar(
     actions: &mut Vec<HudAction>,
     pointer_over_hud: &mut bool,
 ) {
-    let bar_anchor_x = if screen.width() >= 1280.0_f32 {
-        56.0_f32
+    let wide = screen.width() >= 1180.0;
+    let offset = if wide {
+        Vec2::new(38.0, 10.0)
     } else {
-        40.0_f32
+        Vec2::new(0.0, 48.0)
     };
+    let max_width = (screen.width() - if wide { 790.0 } else { 40.0 }).max(100.0);
     let colonist_area = egui::Area::new(egui::Id::new("hud_colonist_bar"))
-        .anchor(egui::Align2::CENTER_TOP, Vec2::new(bar_anchor_x, 10.0_f32))
+        .anchor(egui::Align2::CENTER_TOP, offset)
         .order(egui::Order::Middle)
         .show(ctx, |ui| {
             egui::Frame::none()
@@ -35,15 +39,20 @@ pub(super) fn render_colonist_bar(
                 .rounding(Rounding::same(3.0))
                 .inner_margin(Margin::symmetric(8.0_f32, 5.0_f32))
                 .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        for w in &view.workers {
-                            draw_worker_card(ui, view, w, selected, now_secs, actions);
-                        }
-                        ui.separator();
-                        for station in &view.stations {
-                            draw_station_card(ui, station, selected, now_secs, actions);
-                        }
-                    });
+                    egui::ScrollArea::horizontal()
+                        .id_salt("crew_equipment_roster")
+                        .max_width(max_width)
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                for w in &view.workers {
+                                    draw_worker_card(ui, view, w, selected, now_secs, actions);
+                                }
+                                ui.separator();
+                                for station in &view.stations {
+                                    draw_station_card(ui, station, selected, now_secs, actions);
+                                }
+                            });
+                        });
                 });
         });
     track_rect(
@@ -83,9 +92,13 @@ fn draw_worker_card(
         card_rect.left_top() + Vec2::new(9.0_f32, 7.0_f32),
         Pos2::new(card_rect.right() - 9.0_f32, card_rect.bottom() - 29.0_f32),
     );
-    draw_researcher_portrait(&painter, portrait_rect, w.id, w.busy && !w.moving);
+    draw_researcher_portrait(&painter, portrait_rect, w.id, w.role, w.busy && !w.moving);
 
-    let (sub_txt, dot_col) = if w.moving {
+    let (sub_txt, dot_col) = if w.gowning_ticks_left > 0 {
+        ("更衣中", AUTO_CYAN)
+    } else if w.recovering_fatigue {
+        ("休整中", WARN_YELLOW)
+    } else if w.moving {
         ("移动中", INFO_BLUE)
     } else if w.busy {
         ("操作中", WORK_EMERALD)
@@ -102,15 +115,7 @@ fn draw_worker_card(
         dot_col,
     );
 
-    if !w.carried_samples.is_empty() {
-        painter.text(
-            Pos2::new(card_rect.left() + 5.0_f32, card_rect.top() + 7.0_f32),
-            egui::Align2::LEFT_TOP,
-            format!("管{}", w.carried_samples.len()),
-            FontId::proportional(8.5),
-            AUTO_CYAN,
-        );
-    }
+    draw_worker_card_ergo_overlays(&painter, card_rect, w);
 
     let name_band = Rect::from_min_max(
         Pos2::new(card_rect.left() + 1.0_f32, card_rect.bottom() - 28.0_f32),
@@ -157,9 +162,53 @@ fn draw_worker_card(
         actions.push(HudAction::SelectTarget(SelectedTarget::Worker(w.id)));
     }
     resp.on_hover_text(format!(
-        "{} ({}) · 位置 ({},{})\n单击选中，双击镜头居中",
-        w.name, w.id, w.pos.x, w.pos.y
+        "{} ({}) · 位置 ({},{}) · {} · 疲劳 {}%\n单击选中，双击镜头居中",
+        w.name,
+        w.id,
+        w.pos.x,
+        w.pos.y,
+        w.gown.label_cn(),
+        w.fatigue_permille / 10
     ));
+}
+
+fn draw_worker_card_ergo_overlays(painter: &egui::Painter, card_rect: Rect, w: &WorkerView) {
+    if !w.carried_samples.is_empty() {
+        painter.text(
+            Pos2::new(card_rect.left() + 5.0_f32, card_rect.top() + 7.0_f32),
+            egui::Align2::LEFT_TOP,
+            format!("管{}", w.carried_samples.len()),
+            FontId::proportional(8.5),
+            AUTO_CYAN,
+        );
+    }
+    if !w.gown.is_default() {
+        painter.text(
+            Pos2::new(card_rect.left() + 5.0_f32, card_rect.bottom() - 39.0_f32),
+            egui::Align2::LEFT_TOP,
+            w.gown.short_cn(),
+            FontId::proportional(8.2),
+            AUTO_CYAN,
+        );
+    }
+    if w.has_ergonomics {
+        let ratio = (f32::from(w.fatigue_permille) / 1000.0_f32).clamp(0.0_f32, 1.0_f32);
+        let f_bg = Rect::from_min_max(
+            Pos2::new(card_rect.left() + 3.0_f32, card_rect.bottom() - 31.5_f32),
+            Pos2::new(card_rect.right() - 3.0_f32, card_rect.bottom() - 29.0_f32),
+        );
+        painter.rect_filled(f_bg, 0.5, Color32::from_rgb(20, 26, 34));
+        if ratio > 0.0 {
+            painter.rect_filled(
+                Rect::from_min_size(
+                    f_bg.min,
+                    Vec2::new((f_bg.width() * ratio).max(2.0), f_bg.height()),
+                ),
+                0.5,
+                fatigue_bar_color(w),
+            );
+        }
+    }
 }
 
 fn draw_mini_shift_strip(
@@ -224,7 +273,8 @@ fn draw_station_card(
     draw_station_portrait(
         &st_painter,
         st_icon_rect,
-        station.autonomous.is_some(),
+        station.archetype,
+        station.autonomous.is_some() || station.active_batch.is_some(),
         station.occupied_by.is_some(),
     );
     let st_band = Rect::from_min_max(

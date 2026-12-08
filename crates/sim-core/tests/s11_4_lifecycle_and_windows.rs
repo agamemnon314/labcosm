@@ -263,11 +263,13 @@ fn s11_4_02_job_lease_bidirectional_reagent_station_and_sample_handover_invarian
         name: "Rack-1".to_owned(),
         pos: GridPos { x: 2, y: 1 },
         interaction_pos: GridPos { x: 2, y: 2 },
+        ..StorageSlotDef::default()
     });
     scenario.samples.push(SampleDef {
         id: SampleId(1),
         name: "SMP-1".to_owned(),
         home_slot: StorageSlotId(1),
+        ..SampleDef::default()
     });
     scenario.reagents.push(TypedReagentSupplyDef {
         id: sim_core::ReagentId(1),
@@ -276,6 +278,7 @@ fn s11_4_02_job_lease_bidirectional_reagent_station_and_sample_handover_invarian
         interaction_pos: GridPos { x: 1, y: 2 },
         initial_stock: 5,
         unit_cost_milli: 100,
+        ..TypedReagentSupplyDef::default()
     });
     scenario.task_graph = Some(TaskGraphDef {
         nodes: vec![TaskNodeDef::Atomic {
@@ -388,6 +391,7 @@ fn s11_4_03_partial_staged_batch_and_tray_cancel_recovers_both_staged_and_carrie
             max_cycles_before_cip: 0,
             family_setup_ticks: 0,
         },
+        ..StationDef::default()
     };
     let mut nodes = Vec::new();
     for i in 1..=4u32 {
@@ -402,11 +406,13 @@ fn s11_4_03_partial_staged_batch_and_tray_cancel_recovers_both_staged_and_carrie
                 x: (i as i32) + 1,
                 y: 3,
             },
+            ..StorageSlotDef::default()
         });
         scenario.samples.push(SampleDef {
             id: SampleId(i),
             name: format!("SMP-{i}"),
             home_slot: StorageSlotId(i),
+            ..SampleDef::default()
         });
         nodes.push(TaskNodeDef::Atomic {
             id: TaskId(u64::from(i)),

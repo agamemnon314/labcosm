@@ -1,9 +1,11 @@
-use crate::ids::{JobId, ReagentId, RequestId, SampleId, StationId, TaskId, WorkerId};
+use crate::ids::{
+    BatchOrderId, JobId, ReagentId, RequestId, RoomId, SampleId, SopId, StationId, TaskId, WorkerId,
+};
 use crate::job::DispatchPolicy;
 use crate::material::FollowupStep;
 use crate::scenario::GridPos;
 use crate::station::StationOccupancy;
-use crate::task::TaskGraphDef;
+use crate::task::{BatchOrderDef, TaskGraphDef};
 use crate::time::SimTick;
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -72,6 +74,15 @@ pub enum Command {
     SetDispatchPolicy {
         policy: DispatchPolicy,
     },
+    EnqueueRoomSanitize {
+        room_id: RoomId,
+        duration_ticks: Option<u64>,
+        #[serde(default)]
+        assigned_worker: Option<WorkerId>,
+    },
+    SubmitBatchOrder {
+        order: BatchOrderDef,
+    },
 }
 
 /// Structured rejection reasons (world state remains completely untouched on rejection).
@@ -86,6 +97,15 @@ pub enum RejectReason {
     },
     UnknownSample {
         sample_id: SampleId,
+    },
+    UnknownRoom {
+        room_id: RoomId,
+    },
+    UnknownSop {
+        sop_id: SopId,
+    },
+    DuplicateBatchOrder {
+        order_id: BatchOrderId,
     },
     NoReagentLedger,
     InvalidAmount {
@@ -160,6 +180,11 @@ pub enum RejectReason {
     WorkerOffShift {
         worker_id: WorkerId,
         next_on_duty_tick: Option<SimTick>,
+    },
+    WorkerFatigued {
+        worker_id: WorkerId,
+        fatigue_permille: u16,
+        resume_threshold_permille: u16,
     },
 }
 
@@ -251,6 +276,19 @@ impl fmt::Display for RejectReason {
                 Some(t) => write!(f, "人员 {worker_id} 当前休班，下一班次开始于 t={t}"),
                 None => write!(f, "人员 {worker_id} 当前休班且无后续排班"),
             },
+            Self::WorkerFatigued {
+                worker_id,
+                fatigue_permille,
+                resume_threshold_permille,
+            } => write!(
+                f,
+                "人员 {worker_id} 正在休整恢复疲劳（当前 {fatigue_permille}‰ > 恢复阈值 {resume_threshold_permille}‰）"
+            ),
+            Self::UnknownRoom { room_id } => write!(f, "不存在房间分区 {room_id}"),
+            Self::UnknownSop { sop_id } => write!(f, "不存在标准工艺模板 {sop_id}"),
+            Self::DuplicateBatchOrder { order_id } => {
+                write!(f, "批次订单 {order_id} 已存在，不能重复投产")
+            }
         }
     }
 }
@@ -391,6 +429,12 @@ impl World {
             Command::CancelTask { task_id } => self.cancel_task(task_id),
             Command::CancelJob { job_id } => self.cancel_job(job_id),
             Command::SetDispatchPolicy { policy } => self.set_dispatch_policy(policy),
+            Command::EnqueueRoomSanitize {
+                room_id,
+                duration_ticks,
+                assigned_worker,
+            } => self.enqueue_room_sanitize(room_id, duration_ticks, assigned_worker),
+            Command::SubmitBatchOrder { order } => self.submit_batch_order(order),
         };
         if !matches!(outcome, CommandOutcome::Rejected { .. }) {
             let seq = self.next_command_seq;

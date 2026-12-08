@@ -4,9 +4,18 @@ mod ledger;
 pub(crate) use inventory::Inventory;
 pub use ledger::{ReagentLedger, ReagentSupplyDef, TypedReagentSupplyDef};
 
+use crate::catalog::{ContainerKind, StorageCondition};
 use crate::ids::{ReagentId, SampleId, StationId, StorageSlotId, TaskId, WorkerId};
 use crate::scenario::GridPos;
 use serde::{Deserialize, Serialize};
+
+fn is_zero_u32(v: &u32) -> bool {
+    *v == 0
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
+}
 
 /// Declarative definition of a sample rack slot (`S8+`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -15,6 +24,20 @@ pub struct StorageSlotDef {
     pub name: String,
     pub pos: GridPos,
     pub interaction_pos: GridPos,
+    #[serde(default, skip_serializing_if = "StorageCondition::is_default")]
+    pub storage_condition: StorageCondition,
+}
+
+impl Default for StorageSlotDef {
+    fn default() -> Self {
+        Self {
+            id: StorageSlotId(1),
+            name: String::new(),
+            pos: GridPos::default(),
+            interaction_pos: GridPos::default(),
+            storage_condition: StorageCondition::Ambient,
+        }
+    }
 }
 
 /// Runtime state of a storage slot holding at most one sample (`S8+`).
@@ -25,6 +48,8 @@ pub struct StorageSlotState {
     pub pos: GridPos,
     pub interaction_pos: GridPos,
     pub reserved_for_sample: Option<SampleId>,
+    #[serde(default, skip_serializing_if = "StorageCondition::is_default")]
+    pub storage_condition: StorageCondition,
 }
 
 /// Authoritative unique physical location of a sample (`ThingOwner` analog).
@@ -44,6 +69,25 @@ pub struct SampleDef {
     pub id: SampleId,
     pub name: String,
     pub home_slot: StorageSlotId,
+    #[serde(default, skip_serializing_if = "ContainerKind::is_default")]
+    pub container: ContainerKind,
+    #[serde(default, skip_serializing_if = "StorageCondition::is_default")]
+    pub storage_condition: StorageCondition,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_ambient_exposure_ticks: Option<u32>,
+}
+
+impl Default for SampleDef {
+    fn default() -> Self {
+        Self {
+            id: SampleId(1),
+            name: String::new(),
+            home_slot: StorageSlotId(1),
+            container: ContainerKind::StandardTube,
+            storage_condition: StorageCondition::Ambient,
+            max_ambient_exposure_ticks: None,
+        }
+    }
 }
 
 /// Authoritative runtime state for one unique sample (`S8+`).
@@ -55,6 +99,16 @@ pub struct SampleState {
     pub location: SampleLocation,
     pub owner_task: Option<TaskId>,
     pub completed_stations: Vec<StationId>,
+    #[serde(default, skip_serializing_if = "ContainerKind::is_default")]
+    pub container: ContainerKind,
+    #[serde(default, skip_serializing_if = "StorageCondition::is_default")]
+    pub storage_condition: StorageCondition,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_ambient_exposure_ticks: Option<u32>,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub ambient_exposure_ticks: u32,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub thermally_compromised: bool,
 }
 
 /// Second step specification for a two-station linear pipeline (`S10`: Step A -> Step B).
@@ -76,6 +130,8 @@ pub struct StorageSlotView {
     pub pos: GridPos,
     pub interaction_pos: GridPos,
     pub occupant: Option<SampleId>,
+    #[serde(default, skip_serializing_if = "StorageCondition::is_default")]
+    pub storage_condition: StorageCondition,
 }
 
 /// Read-only sample projection in [`crate::WorldView`].
@@ -87,6 +143,16 @@ pub struct SampleView {
     pub location: SampleLocation,
     pub owner_task: Option<TaskId>,
     pub completed_stations: Vec<StationId>,
+    #[serde(default, skip_serializing_if = "ContainerKind::is_default")]
+    pub container: ContainerKind,
+    #[serde(default, skip_serializing_if = "StorageCondition::is_default")]
+    pub storage_condition: StorageCondition,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_ambient_exposure_ticks: Option<u32>,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub ambient_exposure_ticks: u32,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub thermally_compromised: bool,
 }
 
 /// Read-only reagent ledger projection in [`crate::WorldView`].
@@ -118,4 +184,8 @@ pub struct TypedReagentLedgerView {
     pub carried_unconsumed: u32,
     pub total_consumed: u32,
     pub unit_cost_milli: i64,
+    #[serde(default, skip_serializing_if = "ContainerKind::is_default")]
+    pub container: ContainerKind,
+    #[serde(default, skip_serializing_if = "StorageCondition::is_default")]
+    pub storage_condition: StorageCondition,
 }

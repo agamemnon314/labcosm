@@ -1,16 +1,27 @@
 # 项目文档
 
+## 车间地图
+
+在模拟器右上角打开 **车间地图**。默认的 NIBRT 整厂平面图有 26 个工位和 83 件家具。在 **载入参观图** 中切换到含 G032 独立展厅的五区合图，可查看全部 30 个工位和 97 件家具。[五区合图场景](../scenarios/maps/five_suite_lab.json)
+
+点击分区或设备查看详情，使用移动、放设备、砌墙、开门和移除工具调整布局。**保存布局** 写入本机用户目录或当前浏览器的本地存储。**导入 / 导出** 可交换场景 JSON。**返回现场** 可继续原有模拟，**以此图新开模拟** 从布局初始状态开始。[UI3 阶段卡](stages/UI3-facility-map-editor.md)
+
 ## 开始开发
 
 - [开发指南](development.md)：工具链、桌面/WebGL2 构建、CLI、跨端与研究 Harness 命令。
-- [当前进度与范围](status.md)：当前阶段（`S1–S6`）已实现能力与未进入阶段的明确边界。
+- [五维游戏化架构总纲（5M1E）](design-philosophy-5m1e.md)：人·机·料·法·环正交领域模型、`Def`–`State` 分离、叙事性功能美术与路线 A（`S13 → UI2 → S14 → S15 → S16`）总览。
+- [架构契约与单向边界](architecture.md)：四层依赖铁律、单一写入者登记表与体量守卫门禁。
+- [当前进度与范围](status.md)：当前已完成阶段（`S1–S12` + `S13` 路线）与未进入阶段的明确边界。
 - 阶段设计卡（五步研究闭环）：
-  - [S1：单人原地人工设备检查](stages/S1-single-manual-work.md)
-  - [S2：走到设备操作位与空间障碍](stages/S2-walk-to-station.md)
-  - [S3：单人连续完成队列](stages/S3-sequential-task-queue.md)
-  - [S4：途中/工作中靶向取消与统一清场](stages/S4-cancel-and-cleanup.md)
-  - [S5：双人争抢与出发前预约](stages/S5-two-workers-reservation.md)
-  - [S6：人机时间线分离与自主设备](stages/S6-autonomous-station.md)
+  - `S1–S6` 基础闭环：[S1](stages/S1-single-manual-work.md) · [S2](stages/S2-walk-to-station.md) · [S3](stages/S3-sequential-task-queue.md) · [S4](stages/S4-cancel-and-cleanup.md) · [S5](stages/S5-two-workers-reservation.md) · [S6](stages/S6-autonomous-station.md)
+  - `S7–S10.3` 物料、流水线与架构重置：[S7](stages/S7-save-load-replay.md) · [S8](stages/S8-physical-sample-lifecycle.md) · [S9](stages/S9-reagent-consumables.md) · [S10](stages/S10-two-station-pipeline.md) · [S10.1](stages/S10.1-foundation-consolidation.md) · [S10.2](stages/S10.2-navigation-grid-and-detour-bench.md) · [S10.3](stages/S10.3-architecture-reset.md)
+  - `S11–S12` 图排程、批工艺、策略、班次与协同：[S11.1](stages/S11.1-task-graph-and-gpr.md) · [S11.2](stages/S11.2-batch-and-machine-state-cip.md) · [S11.3](stages/S11.3-game-ai-job-engine-and-bioprocess.md) · [S11.4](stages/S11.4-semantics-and-lease-consolidation.md) · [S11.5](stages/S11.5-policy-and-readyset.md) · [S12](stages/S12-cooperative-work-and-shifts.md)
+  - `UI1` 空间布局与 60-FPS 矢量表现：[UI1](stages/UI1-visual-animation-and-hud.md)
+  - `S13`（5M1E 原型目录与多格/多操作位设备）：[S13](stages/S13-catalog-and-multicell-stations.md)
+  - `UI2`（五维原型功能美术与空间 `TaskGraph` DAG）：[UI2](stages/UI2-diegetic-art-and-dag-view.md)
+  - `S14`（多房间隔离、气闸通行与洁净度闭环）：[S14](stages/S14-multiroom-airlocks-and-cleanroom.md)
+  - `S15`（冷链温敏样本暴露与 `SopDef` 标准工艺模板）：[S15](stages/S15-cold-chain-and-sop.md)
+  - `S16`（洁净更衣分段驻留与人员疲劳/休整滞回闭环）：[S16](stages/S16-cleanroom-gowning-and-fatigue.md)
 
 ## 长期研究知识库（Reference Research Harness）
 

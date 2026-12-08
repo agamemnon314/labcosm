@@ -113,7 +113,10 @@ impl BatchController {
         role: FacilityRole,
         family_id: Option<FamilyId>,
     ) -> Result<(), TaskBlockReason> {
-        if role == FacilityRole::CleanInPlace {
+        if matches!(
+            role,
+            FacilityRole::CleanInPlace | FacilityRole::RoomSanitize
+        ) {
             return Ok(());
         }
         match machine_state {
@@ -155,7 +158,11 @@ impl BatchController {
         machine_state: &MachineState,
         spec: &AtomicTaskSpec,
     ) -> u64 {
-        if spec.facility.role == FacilityRole::CleanInPlace || batch_spec.family_setup_ticks == 0 {
+        if matches!(
+            spec.facility.role,
+            FacilityRole::CleanInPlace | FacilityRole::RoomSanitize
+        ) || batch_spec.family_setup_ticks == 0
+        {
             return spec.time.work_ticks;
         }
         let needs_family_setup = match (spec.facility.family_id, machine_state) {

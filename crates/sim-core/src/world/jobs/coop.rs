@@ -15,14 +15,15 @@ impl World {
         station_id: StationId,
         task_id: TaskId,
         worker_count: u8,
-        is_lead: bool,
+        slot_idx: usize,
         work_ticks: u64,
         auto_ticks: u64,
         now: SimTick,
     ) -> Option<JobId> {
+        let is_lead = slot_idx == 0;
         let st_idx = self.station_idx(station_id)?;
         let st_name = self.stations[st_idx].name.clone();
-        let st_inter = self.stations[st_idx].interaction_pos;
+        let st_inter = self.stations[st_idx].interaction_spot_for_slot(slot_idx);
         let (kind, work_toil_name) = if auto_ticks > 0 {
             (JobKind::AutonomousSetup, TOIL_AUTONOMOUS_SETUP)
         } else {
@@ -39,7 +40,7 @@ impl World {
         } else {
             Vec::new()
         };
-        let walk_ticks = steps.len() as u64;
+        let walk_ticks = self.nav.path_ticks(&steps);
         let worker_id = self.workers[w_idx].id;
         let worker_name = self.workers[w_idx].name.clone();
         let job_id = self.ids.alloc_job_id();
@@ -85,9 +86,11 @@ impl World {
         let mut driver = JobDriver::start(&job, toils);
         if consumes.is_empty() && steps.is_empty() {
             self.workers[w_idx].pather.stop_dead();
+            self.workers[w_idx].sync_gowning_with_pather();
             let _ = driver.advance_to_next_toil(now);
         } else if consumes.is_empty() {
             self.workers[w_idx].pather.start_path(st_inter, steps);
+            self.workers[w_idx].sync_gowning_with_pather();
         }
         self.workers[w_idx].cur_job = Some(job);
         self.workers[w_idx].cur_driver = Some(driver);

@@ -1,24 +1,31 @@
 #[cfg(not(target_arch = "wasm32"))]
 mod smoke;
 
-use crate::art;
-use crate::camera::{CameraProjection, MapCamera};
-use crate::hud::{self, HudAction, MainDrawer, ScenarioPreset};
-use crate::theme::{self, SLATE_BG};
+mod commands;
+pub(crate) mod maps;
+mod world_canvas;
+
+use self::world_canvas::{CanvasViewport, WorldCanvas};
+use crate::camera::MapCamera;
+use crate::hud::{self, HudAction, MainDrawer, ScenarioPreset, TasksUiState};
+use crate::theme;
 use crate::tween::{SelectedTarget, VisualStateTracker};
-use eframe::egui::{self, Key, Sense};
-use sim_core::{Command, CommandOutcome, FollowupStep, SimTick, TaskStatus, World, WorldView};
+use eframe::egui::{self, Key};
+use sim_core::{Command, SimTick, World, WorldView};
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 
 pub struct PdLabApp {
+    map_editor: Option<maps::MapEditor>,
+    showing_map: bool,
     preset: ScenarioPreset,
     scenario: sim_core::ScenarioDef,
     world: World,
     speed_multiplier: u32,
     selected: SelectedTarget,
     open_drawer: Option<MainDrawer>,
+    tasks_ui: TasksUiState,
     camera: MapCamera,
     visuals: VisualStateTracker,
     last_time_secs: Option<f64>,
@@ -50,7 +57,7 @@ impl PdLabApp {
 
     fn new_common(cc: &eframe::CreationContext<'_>, font_bytes: Option<Vec<u8>>) -> Self {
         theme::configure_fonts_and_style(&cc.egui_ctx, font_bytes);
-        let preset = ScenarioPreset::S12CoopShift;
+        let preset = ScenarioPreset::S16GowningFatigue;
         let scenario = preset.load_scenario();
         let primary_sid = scenario.station.id;
         let world = World::new(scenario.clone()).expect("valid default scenario");
@@ -59,12 +66,15 @@ impl PdLabApp {
         let mut visuals = VisualStateTracker::default();
         visuals.reset_from_view(&view, now, false);
         Self {
+            map_editor: None,
+            showing_map: false,
             preset,
             scenario,
             world,
             speed_multiplier: 1,
             selected: SelectedTarget::Station(primary_sid),
             open_drawer: Some(MainDrawer::Tasks),
+            tasks_ui: TasksUiState::default(),
             camera: MapCamera::default(),
             visuals,
             last_time_secs: None,
@@ -77,11 +87,23 @@ impl PdLabApp {
     fn select_preset(&mut self, preset: ScenarioPreset, now_secs: f64) {
         let scenario = preset.load_scenario();
         let world = World::new(scenario.clone()).expect("valid built-in preset scenario");
+        self.install_scenario(preset, scenario, world, now_secs);
+    }
+
+    fn install_scenario(
+        &mut self,
+        preset: ScenarioPreset,
+        scenario: sim_core::ScenarioDef,
+        world: World,
+        now_secs: f64,
+    ) {
         let primary_sid = scenario.station.id;
         self.preset = preset;
         self.scenario = scenario;
         self.world = world;
         self.selected = SelectedTarget::Station(primary_sid);
+        self.tasks_ui.selected_task = None;
+        self.tasks_ui.hovered_task = None;
         self.camera.reset_instant();
         let view = self.world.view();
         self.visuals.toasts.clear();
@@ -92,189 +114,6 @@ impl PdLabApp {
             now_secs,
             false,
         );
-    }
-
-    fn run_command(&mut self, cmd: Command, unpause_on_accept: bool, now_secs: f64) {
-        let toast = match self.world.apply_command(cmd) {
-            CommandOutcome::Accepted {
-                job_id,
-                start_tick,
-                expected_end_tick,
-            } => {
-                if unpause_on_accept {
-                    self.world.set_paused(false);
-                }
-                (
-                    format!(
-                        "已启动作业 {job_id}（t={start_tick} 开始，预计 t={expected_end_tick} 完成）"
-                    ),
-                    false,
-                )
-            }
-            CommandOutcome::TaskEnqueued {
-                task_id,
-                started_job_id,
-            } => {
-                if unpause_on_accept {
-                    self.world.set_paused(false);
-                }
-                let msg = match started_job_id {
-                    Some(jid) => format!("已新增待办 {task_id} 并立即开跑 {jid}"),
-                    None => format!("已新增待办 {task_id}（排队等待设备/人员空闲）"),
-                };
-                (msg, false)
-            }
-            CommandOutcome::RequestSubmitted {
-                request_id,
-                granted_job_id,
-            } => (
-                match granted_job_id {
-                    Some(jid) => format!("申请 {request_id} 已核准并启动 {jid}"),
-                    None => format!("申请 {request_id} 已进入等待队列"),
-                },
-                false,
-            ),
-            CommandOutcome::WaitRequestCancelled { request_id } => {
-                (format!("已撤销等待请求 {request_id}"), false)
-            }
-            CommandOutcome::Cancelled {
-                task_id,
-                job_id,
-                cancelled_tick,
-            } => {
-                let target = task_id
-                    .map(|t| t.to_string())
-                    .or_else(|| job_id.map(|j| j.to_string()))
-                    .unwrap_or_else(|| "任务".to_owned());
-                (
-                    format!("已于 t={cancelled_tick} 取消 {target} 并统一清场释放"),
-                    false,
-                )
-            }
-            CommandOutcome::CancelRequested {
-                task_id,
-                current_tick,
-            } => (
-                format!("已于 t={current_tick} 标记 {task_id} 安全撤回/归位（不可中止）"),
-                false,
-            ),
-            CommandOutcome::ReagentRestocked {
-                amount,
-                in_stock,
-                reservable,
-            } => (
-                format!("已补给试剂 +{amount}（库存 {in_stock} / 可预约 {reservable}）"),
-                false,
-            ),
-            CommandOutcome::TaskGraphEnqueued {
-                task_ids,
-                started_jobs,
-            } => {
-                if unpause_on_accept {
-                    self.world.set_paused(false);
-                }
-                (
-                    format!(
-                        "已提交任务图（{} 个节点，立即启动 {} 个作业）",
-                        task_ids.len(),
-                        started_jobs.len()
-                    ),
-                    false,
-                )
-            }
-            CommandOutcome::DispatchPolicyUpdated { policy } => {
-                (format!("已切换中央调度策略：{policy:?}"), false)
-            }
-            CommandOutcome::Rejected { reason } => (format!("命令被拒绝：{reason}"), true),
-        };
-        self.visuals.push_toast(toast.0, toast.1, now_secs, false);
-    }
-
-    fn cancel_most_relevant(&mut self, view: &WorldView, now_secs: f64) {
-        if let Some(t) = view.tasks.iter().find(|t| {
-            !t.cancel_requested
-                && matches!(
-                    t.status,
-                    TaskStatus::InProgress { .. }
-                        | TaskStatus::AutonomousRunning { .. }
-                        | TaskStatus::HoldingForEndGate { .. }
-                        | TaskStatus::AwaitingUnload { .. }
-                )
-        }) {
-            self.run_command(Command::CancelTask { task_id: t.id }, false, now_secs);
-            return;
-        }
-        if let Some(t) = view.tasks.iter().find(|t| {
-            !t.cancel_requested
-                && matches!(t.status, TaskStatus::Pending | TaskStatus::Suspended { .. })
-        }) {
-            self.run_command(Command::CancelTask { task_id: t.id }, false, now_secs);
-            return;
-        }
-        if let Some(jid) = view.workers.iter().find_map(|w| w.active_job_id) {
-            self.run_command(Command::CancelJob { job_id: jid }, false, now_secs);
-            return;
-        }
-        self.visuals.push_toast(
-            "当前无进行中或待办中的可取消任务".to_owned(),
-            true,
-            now_secs,
-            false,
-        );
-    }
-
-    fn reset_world(&mut self, now_secs: f64) {
-        self.world = World::new(self.scenario.clone()).expect("valid scenario");
-        let view = self.world.view();
-        self.visuals.reset_from_view(&view, now_secs, false);
-        self.visuals.push_toast(
-            "场景已重置到 t=0 初始状态（已暂停）".to_owned(),
-            false,
-            now_secs,
-            false,
-        );
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn render_map_canvas(
-        &mut self,
-        ctx: &egui::Context,
-        view: &WorldView,
-        proj: &CameraProjection,
-        hover_cell: Option<sim_core::GridPos>,
-        pointer_over_hud: bool,
-        now_secs: f64,
-        subtick_alpha: f32,
-    ) {
-        egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(SLATE_BG))
-            .show(ctx, |ui| {
-                let avail = ui.available_rect_before_wrap();
-                let resp = ui.allocate_rect(avail, Sense::click());
-                let painter = ui.painter_at(avail);
-                painter.rect_filled(avail, 0.0, SLATE_BG);
-
-                art::draw_world(
-                    &painter,
-                    view,
-                    &self.visuals,
-                    proj,
-                    hover_cell,
-                    self.selected,
-                    now_secs,
-                    subtick_alpha,
-                );
-
-                if resp.clicked()
-                    && !pointer_over_hud
-                    && let Some(cp) = resp.interact_pointer_pos()
-                    && let Some(target) = art::hit_test_entity(view, &self.visuals, proj, cp)
-                    && self.selected != target
-                {
-                    self.selected = target;
-                    self.visuals.notify_selected(now_secs);
-                }
-            });
     }
 
     fn dispatch_hud_actions(
@@ -319,12 +158,30 @@ impl PdLabApp {
                 self.camera.focus_grid_pos(pos, view.room);
             }
             HudAction::SelectPreset(p) => self.select_preset(p, now_secs),
+            HudAction::OpenFacilityMap => {
+                self.map_editor.get_or_insert_with(maps::MapEditor::open);
+                self.showing_map = true;
+            }
             HudAction::SetDispatchPolicy(policy) => {
                 self.run_command(Command::SetDispatchPolicy { policy }, false, now_secs);
             }
             HudAction::EnqueueManualCheck => self.enqueue_station_check(view, false, now_secs),
             HudAction::EnqueueAutonomousCheck => self.enqueue_station_check(view, true, now_secs),
             HudAction::EnqueueSampleProcess => self.enqueue_sample_process(view, now_secs),
+            HudAction::EnqueueRoomSanitize(room_id) => {
+                self.run_command(
+                    Command::EnqueueRoomSanitize {
+                        room_id,
+                        duration_ticks: None,
+                        assigned_worker: None,
+                    },
+                    true,
+                    now_secs,
+                );
+            }
+            HudAction::SubmitNextBatchOrder(sop_id) => {
+                self.submit_next_batch_order(view, sop_id, now_secs);
+            }
             HudAction::RestockReagent => {
                 self.run_command(Command::RestockReagent { amount: 1 }, true, now_secs);
             }
@@ -370,112 +227,39 @@ impl PdLabApp {
             }
         }
     }
-
-    fn enqueue_station_check(&mut self, view: &WorldView, autonomous: bool, now_secs: f64) {
-        let station_id = match self.selected {
-            SelectedTarget::Station(sid) => sid,
-            SelectedTarget::Worker(_) => view.station.id,
-        };
-        let cmd = if autonomous {
-            Command::EnqueueAutonomousSelfCheck {
-                station_id,
-                setup_ticks: None,
-                auto_ticks: None,
-                assigned_worker: None,
-            }
-        } else {
-            Command::EnqueueManualCheck {
-                station_id,
-                duration_ticks: None,
-            }
-        };
-        self.run_command(cmd, true, now_secs);
-    }
-
-    fn enqueue_sample_process(&mut self, view: &WorldView, now_secs: f64) {
-        let chosen = view
-            .samples
-            .iter()
-            .find(|s| s.owner_task.is_none())
-            .or_else(|| view.samples.first());
-        let Some(smp) = chosen else {
-            self.visuals
-                .push_toast("当前场景未配置物理样本".to_owned(), true, now_secs, false);
-            return;
-        };
-        let st1 = &view.station;
-        let followup = view.stations.get(1).map(|st2| FollowupStep {
-            station_id: st2.id,
-            load_ticks: st2.default_auto_setup_ticks,
-            auto_ticks: st2.default_auto_run_ticks,
-            unload_ticks: 1,
-            reagent_cost: 0,
-        });
-        let reagent_cost = u32::from(view.reagent.is_some());
-        self.run_command(
-            Command::EnqueueSampleProcess {
-                station_id: st1.id,
-                sample_id: smp.id,
-                assigned_worker: None,
-                load_ticks: Some(st1.default_auto_setup_ticks),
-                auto_ticks: Some(st1.default_auto_run_ticks),
-                unload_ticks: Some(1),
-                reagent_cost,
-                followup,
-            },
-            true,
-            now_secs,
-        );
-    }
-
-    fn quick_save_snapshot(&mut self, view: &WorldView, now_secs: f64) {
-        match self.world.save_snapshot_json() {
-            Ok(snap_json) => {
-                self.saved_snapshot_json = Some(snap_json);
-                self.visuals.push_toast(
-                    format!("已保存世界状态快照 (t={})", view.now_tick.0),
-                    false,
-                    now_secs,
-                    false,
-                );
-            }
-            Err(e) => {
-                self.visuals
-                    .push_toast(format!("保存快照失败：{e}"), true, now_secs, false);
-            }
-        }
-    }
-
-    fn quick_load_snapshot(&mut self, now_secs: f64) {
-        let Some(snap_json) = &self.saved_snapshot_json else {
-            return;
-        };
-        match self.world.try_replace_from_snapshot_json(snap_json) {
-            Ok(()) => {
-                let restored = self.world.view();
-                self.visuals.reset_from_view(&restored, now_secs, false);
-                self.visuals.push_toast(
-                    format!("已从快照恢复至 t={}", restored.now_tick.0),
-                    false,
-                    now_secs,
-                    false,
-                );
-            }
-            Err(e) => {
-                self.visuals.push_toast(
-                    format!("快照校验失败（原世界不受影响）：{e}"),
-                    true,
-                    now_secs,
-                    false,
-                );
-            }
-        }
-    }
 }
 
 impl eframe::App for PdLabApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let now_secs = ctx.input(|i| i.time);
+        if self.showing_map {
+            self.last_time_secs = Some(now_secs);
+            #[cfg(not(target_arch = "wasm32"))]
+            smoke::tick_smoke_capture(self, ctx);
+            let editor = self.map_editor.as_mut().expect("open map editor");
+            match editor.show(ctx, &self.scenario) {
+                maps::MapAction::Back => self.showing_map = false,
+                maps::MapAction::Run => {
+                    let scenario = editor.scenario().clone();
+                    match World::new(scenario.clone()) {
+                        Ok(world) => {
+                            self.install_scenario(
+                                ScenarioPreset::FacilityMap,
+                                scenario,
+                                world,
+                                now_secs,
+                            );
+                            self.saved_snapshot_json = None;
+                            self.open_drawer = None;
+                            self.showing_map = false;
+                        }
+                        Err(e) => editor.run_error(e.to_string()),
+                    }
+                }
+                maps::MapAction::Stay => {}
+            }
+            return;
+        }
         let dt_secs = match self.last_time_secs {
             Some(prev) => (now_secs - prev).clamp(0.0, 0.25),
             None => 0.016,
@@ -496,6 +280,7 @@ impl eframe::App for PdLabApp {
         let subtick_alpha = self.world.subtick_progress();
         self.visuals
             .step_visuals(&view, subtick_alpha, now_secs, dt_secs as f32);
+        self.tasks_ui.hovered_task = None;
 
         let screen_rect = ctx.screen_rect();
         let proj_pre = self
@@ -512,6 +297,7 @@ impl eframe::App for PdLabApp {
             self.preset,
             self.selected,
             &mut self.open_drawer,
+            &mut self.tasks_ui,
             self.speed_multiplier,
             hover_cell_raw,
             now_secs,
@@ -520,34 +306,29 @@ impl eframe::App for PdLabApp {
             self.saved_snapshot_json.is_some(),
         );
 
-        let hover_cell = if hud_out.pointer_over_hud {
-            None
-        } else {
-            hover_cell_raw
+        let canvas = WorldCanvas {
+            view: &view,
+            visuals: &self.visuals,
+            selected: Some(self.selected),
+            tasks: &self.tasks_ui,
+            now: now_secs,
+            subtick: subtick_alpha,
         };
-        let camera_animating = self.camera.update(
-            ctx,
-            screen_rect,
-            view.room,
-            self.open_drawer.is_some(),
-            hud_out.pointer_over_hud,
-            dt_secs as f32,
-        );
-        let proj = self
-            .camera
-            .projection(screen_rect, view.room, self.open_drawer.is_some());
-        self.render_map_canvas(
-            ctx,
-            &view,
-            &proj,
-            hover_cell,
-            hud_out.pointer_over_hud,
-            now_secs,
-            subtick_alpha,
-        );
+        let space = CanvasViewport::Simulation {
+            viewport: MapCamera::safe_viewport_rect(screen_rect, self.open_drawer.is_some()),
+            over_hud: hud_out.pointer_over_hud,
+        };
+        if let Some(target) = canvas
+            .show(ctx, &mut self.camera, space, |_, _, _| {})
+            .and_then(|click| click.target)
+            && self.selected != target
+        {
+            self.selected = target;
+            self.visuals.notify_selected(now_secs);
+        }
         self.dispatch_hud_actions(ctx, &view, hud_out.actions, now_secs);
 
-        if camera_animating || self.visuals.is_animating(&view, now_secs) {
+        if self.visuals.is_animating(&view, now_secs) {
             ctx.request_repaint();
         }
     }

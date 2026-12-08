@@ -1,0 +1,1667 @@
+{
+  "schema_version": "pd-world-s14-scenario-v1",
+  "id": "nibrt_pilot_plant_study",
+  "title": "NIBRT 五区合图（含独立 G032 展厅）",
+  "room": { "width": 80, "height": 50 },
+  "worker": {
+    "id": 1,
+    "name": "设备工程师",
+    "pos": { "x": 24, "y": 24 }
+  },
+  "station": {
+    "id": 1,
+    "name": "中试反应器 A",
+    "archetype": "pilot_bioreactor",
+    "footprint_pos": { "x": 15, "y": 42 },
+    "footprint_size": { "width": 4, "height": 2 },
+    "interaction_pos": { "x": 15, "y": 44 },
+    "default_check_duration_ticks": 4,
+    "extra_interaction_pos": [
+      { "x": 16, "y": 44 }
+    ]
+  },
+  "extra_stations": [
+    {
+      "id": 2,
+      "name": "中试反应器 B",
+      "archetype": "pilot_bioreactor",
+      "footprint_pos": { "x": 15, "y": 35 },
+      "footprint_size": { "width": 4, "height": 2 },
+      "interaction_pos": { "x": 15, "y": 37 },
+      "default_check_duration_ticks": 4,
+      "extra_interaction_pos": [
+        { "x": 16, "y": 37 }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "小型不锈钢反应器",
+      "archetype": "pilot_bioreactor",
+      "footprint_pos": { "x": 20, "y": 35 },
+      "footprint_size": { "width": 3, "height": 2 },
+      "interaction_pos": { "x": 20, "y": 37 },
+      "default_check_duration_ticks": 4
+    },
+    {
+      "id": 4,
+      "name": "碟片式离心机",
+      "archetype": "disk_stack_centrifuge",
+      "footprint_pos": { "x": 16, "y": 31 },
+      "footprint_size": { "width": 3, "height": 2 },
+      "interaction_pos": { "x": 16, "y": 33 },
+      "default_check_duration_ticks": 4
+    },
+    {
+      "id": 5,
+      "name": "蓝色器具料盒架",
+      "archetype": "parts_bin_rack",
+      "footprint_pos": { "x": 12, "y": 42 },
+      "footprint_size": { "width": 1, "height": 2 },
+      "interaction_pos": { "x": 12, "y": 44 },
+      "default_check_duration_ticks": 4
+    },
+    {
+      "id": 6,
+      "name": "深层过滤撬",
+      "archetype": "filtration_skid",
+      "footprint_pos": { "x": 37, "y": 42 },
+      "footprint_size": { "width": 3, "height": 2 },
+      "interaction_pos": { "x": 37, "y": 44 },
+      "default_check_duration_ticks": 4
+    },
+    {
+      "id": 7,
+      "name": "一次性混合器",
+      "archetype": "mobile_vessel",
+      "footprint_pos": { "x": 47, "y": 32 },
+      "footprint_size": { "width": 2, "height": 2 },
+      "interaction_pos": { "x": 47, "y": 34 },
+      "default_check_duration_ticks": 4
+    },
+    {
+      "id": 8,
+      "name": "窗边层析柱 · 左",
+      "archetype": "chromatography_column",
+      "footprint_pos": { "x": 31, "y": 45 },
+      "footprint_size": { "width": 1, "height": 2 },
+      "interaction_pos": { "x": 31, "y": 44 },
+      "default_check_duration_ticks": 4
+    },
+    {
+      "id": 9,
+      "name": "窗边层析柱 · 中",
+      "archetype": "chromatography_column",
+      "footprint_pos": { "x": 33, "y": 45 },
+      "footprint_size": { "width": 1, "height": 2 },
+      "interaction_pos": { "x": 33, "y": 44 },
+      "default_check_duration_ticks": 4
+    },
+    {
+      "id": 10,
+      "name": "窗边层析柱 · 右",
+      "archetype": "chromatography_column",
+      "footprint_pos": { "x": 35, "y": 45 },
+      "footprint_size": { "width": 1, "height": 2 },
+      "interaction_pos": { "x": 35, "y": 44 },
+      "default_check_duration_ticks": 4
+    },
+    {
+      "id": 11,
+      "name": "层析撬",
+      "archetype": "chromatography_skid",
+      "footprint_pos": { "x": 39, "y": 35 },
+      "footprint_size": { "width": 3, "height": 2 },
+      "interaction_pos": { "x": 39, "y": 37 },
+      "default_check_duration_ticks": 4
+    },
+    {
+      "id": 12,
+      "name": "连续层析系统",
+      "archetype": "chromatography_skid",
+      "footprint_pos": { "x": 43, "y": 45 },
+      "footprint_size": { "width": 4, "height": 2 },
+      "interaction_pos": { "x": 43, "y": 44 },
+      "default_check_duration_ticks": 4
+    },
+    {
+      "id": 13,
+      "name": "一次性离心设备",
+      "archetype": "disposable_centrifuge",
+      "footprint_pos": { "x": 47, "y": 38 },
+      "footprint_size": { "width": 2, "height": 2 },
+      "interaction_pos": { "x": 47, "y": 40 },
+      "default_check_duration_ticks": 4
+    },
+    {
+      "id": 14,
+      "name": "膜层析单元",
+      "archetype": "chromatography_skid",
+      "footprint_pos": { "x": 45, "y": 41 },
+      "footprint_size": { "width": 3, "height": 2 },
+      "interaction_pos": { "x": 45, "y": 43 },
+      "default_check_duration_ticks": 4
+    },
+    {
+      "id": 15,
+      "name": "不锈钢配制罐",
+      "archetype": "mixing_vessel",
+      "footprint_pos": { "x": 13, "y": 4 },
+      "footprint_size": { "width": 2, "height": 2 },
+      "interaction_pos": { "x": 13, "y": 6 },
+      "default_check_duration_ticks": 4
+    },
+    {
+      "id": 16,
+      "name": "白色移动容器",
+      "archetype": "mobile_vessel",
+      "footprint_pos": { "x": 18, "y": 5 },
+      "footprint_size": { "width": 2, "height": 1 },
+      "interaction_pos": { "x": 18, "y": 6 },
+      "default_check_duration_ticks": 4
+    },
+    {
+      "id": 17,
+      "name": "SafeMate 柜",
+      "archetype": "biosafety_cabinet",
+      "footprint_pos": { "x": 16, "y": 2 },
+      "footprint_size": { "width": 3, "height": 1 },
+      "interaction_pos": { "x": 16, "y": 3 },
+      "default_check_duration_ticks": 4
+    },
+    {
+      "id": 18,
+      "name": "沿墙水槽台",
+      "archetype": "sink_bench",
+      "footprint_pos": { "x": 21, "y": 2 },
+      "footprint_size": { "width": 2, "height": 1 },
+      "interaction_pos": { "x": 21, "y": 3 },
+      "default_check_duration_ticks": 4
+    },
+    {
+      "id": 19,
+      "name": "带控制箱的白色容器",
+      "archetype": "mobile_vessel_cabinet",
+      "footprint_pos": { "x": 21, "y": 5 },
+      "footprint_size": { "width": 2, "height": 1 },
+      "interaction_pos": { "x": 21, "y": 6 },
+      "default_check_duration_ticks": 4
+    },
+    {
+      "id": 20,
+      "name": "沿墙物料架",
+      "archetype": "supply_rack",
+      "footprint_pos": { "x": 17, "y": 9 },
+      "footprint_size": { "width": 3, "height": 1 },
+      "interaction_pos": { "x": 17, "y": 8 },
+      "default_check_duration_ticks": 4
+    },
+    {
+      "id": 21,
+      "name": "大型清洗机",
+      "archetype": "parts_washer",
+      "footprint_pos": { "x": 30, "y": 10 },
+      "footprint_size": { "width": 3, "height": 2 },
+      "interaction_pos": { "x": 30, "y": 12 },
+      "default_check_duration_ticks": 4
+    },
+    {
+      "id": 22,
+      "name": "蓝黄托盘架",
+      "archetype": "tray_rack",
+      "footprint_pos": { "x": 31, "y": 14 },
+      "footprint_size": { "width": 3, "height": 1 },
+      "interaction_pos": { "x": 32, "y": 13 },
+      "default_check_duration_ticks": 4
+    },
+    {
+      "id": 23,
+      "name": "器皿陈列架",
+      "archetype": "glassware_rack",
+      "footprint_pos": { "x": 35, "y": 14 },
+      "footprint_size": { "width": 3, "height": 1 },
+      "interaction_pos": { "x": 36, "y": 13 },
+      "default_check_duration_ticks": 4
+    },
+    {
+      "id": 24,
+      "name": "端部水槽台",
+      "archetype": "sink_bench",
+      "footprint_pos": { "x": 39, "y": 10 },
+      "footprint_size": { "width": 2, "height": 2 },
+      "interaction_pos": { "x": 39, "y": 12 },
+      "default_check_duration_ticks": 4
+    },
+    {
+      "id": 25,
+      "name": "独立立式清洗设备",
+      "archetype": "parts_washer",
+      "footprint_pos": { "x": 34, "y": 4 },
+      "footprint_size": { "width": 2, "height": 2 },
+      "interaction_pos": { "x": 34, "y": 6 },
+      "default_check_duration_ticks": 4
+    },
+    {
+      "id": 26,
+      "name": "第一排双面分析台",
+      "archetype": "analytical_bench",
+      "footprint_pos": { "x": 60, "y": 5 },
+      "footprint_size": { "width": 17, "height": 2 },
+      "interaction_pos": { "x": 60, "y": 7 },
+      "default_check_duration_ticks": 4
+    },
+    {
+      "id": 27,
+      "name": "第二排双面分析台",
+      "archetype": "analytical_bench",
+      "footprint_pos": { "x": 59, "y": 10 },
+      "footprint_size": { "width": 15, "height": 2 },
+      "interaction_pos": { "x": 59, "y": 12 },
+      "default_check_duration_ticks": 4
+    },
+    {
+      "id": 28,
+      "name": "第三排双面分析台",
+      "archetype": "analytical_bench",
+      "footprint_pos": { "x": 58, "y": 16 },
+      "footprint_size": { "width": 12, "height": 2 },
+      "interaction_pos": { "x": 58, "y": 18 },
+      "default_check_duration_ticks": 4
+    },
+    {
+      "id": 29,
+      "name": "靠墙分析仪",
+      "archetype": "qc_analyzer",
+      "footprint_pos": { "x": 61, "y": 20 },
+      "footprint_size": { "width": 2, "height": 1 },
+      "interaction_pos": { "x": 61, "y": 21 },
+      "default_check_duration_ticks": 4
+    },
+    {
+      "id": 30,
+      "name": "监控工作站",
+      "archetype": "report_desk",
+      "footprint_pos": { "x": 29, "y": 30 },
+      "footprint_size": { "width": 3, "height": 1 },
+      "interaction_pos": { "x": 30, "y": 29 },
+      "default_check_duration_ticks": 4
+    }
+  ],
+  "extra_workers": [],
+  "obstacles": [
+    { "x": 12, "y": 1 },
+    { "x": 13, "y": 1 },
+    { "x": 14, "y": 1 },
+    { "x": 15, "y": 1 },
+    { "x": 16, "y": 1 },
+    { "x": 17, "y": 1 },
+    { "x": 18, "y": 1 },
+    { "x": 19, "y": 1 },
+    { "x": 20, "y": 1 },
+    { "x": 21, "y": 1 },
+    { "x": 22, "y": 1 },
+    { "x": 23, "y": 1 },
+    { "x": 24, "y": 1 },
+    { "x": 25, "y": 1 },
+    { "x": 26, "y": 1 },
+    { "x": 27, "y": 1 },
+    { "x": 34, "y": 1 },
+    { "x": 35, "y": 1 },
+    { "x": 36, "y": 1 },
+    { "x": 37, "y": 1 },
+    { "x": 38, "y": 1 },
+    { "x": 39, "y": 1 },
+    { "x": 40, "y": 1 },
+    { "x": 41, "y": 1 },
+    { "x": 44, "y": 1 },
+    { "x": 45, "y": 1 },
+    { "x": 46, "y": 1 },
+    { "x": 47, "y": 1 },
+    { "x": 48, "y": 1 },
+    { "x": 49, "y": 1 },
+    { "x": 50, "y": 1 },
+    { "x": 51, "y": 1 },
+    { "x": 52, "y": 1 },
+    { "x": 53, "y": 1 },
+    { "x": 54, "y": 1 },
+    { "x": 55, "y": 1 },
+    { "x": 56, "y": 1 },
+    { "x": 58, "y": 1 },
+    { "x": 59, "y": 1 },
+    { "x": 60, "y": 1 },
+    { "x": 61, "y": 1 },
+    { "x": 62, "y": 1 },
+    { "x": 63, "y": 1 },
+    { "x": 64, "y": 1 },
+    { "x": 65, "y": 1 },
+    { "x": 66, "y": 1 },
+    { "x": 67, "y": 1 },
+    { "x": 68, "y": 1 },
+    { "x": 69, "y": 1 },
+    { "x": 70, "y": 1 },
+    { "x": 71, "y": 1 },
+    { "x": 72, "y": 1 },
+    { "x": 73, "y": 1 },
+    { "x": 74, "y": 1 },
+    { "x": 75, "y": 1 },
+    { "x": 76, "y": 1 },
+    { "x": 77, "y": 1 },
+    { "x": 78, "y": 1 },
+    { "x": 12, "y": 2 },
+    { "x": 24, "y": 2 },
+    { "x": 27, "y": 2 },
+    { "x": 28, "y": 2 },
+    { "x": 29, "y": 2 },
+    { "x": 30, "y": 2 },
+    { "x": 31, "y": 2 },
+    { "x": 32, "y": 2 },
+    { "x": 33, "y": 2 },
+    { "x": 34, "y": 2 },
+    { "x": 41, "y": 2 },
+    { "x": 42, "y": 2 },
+    { "x": 43, "y": 2 },
+    { "x": 44, "y": 2 },
+    { "x": 56, "y": 2 },
+    { "x": 58, "y": 2 },
+    { "x": 78, "y": 2 },
+    { "x": 11, "y": 3 },
+    { "x": 12, "y": 3 },
+    { "x": 24, "y": 3 },
+    { "x": 27, "y": 3 },
+    { "x": 41, "y": 3 },
+    { "x": 44, "y": 3 },
+    { "x": 56, "y": 3 },
+    { "x": 58, "y": 3 },
+    { "x": 78, "y": 3 },
+    { "x": 11, "y": 4 },
+    { "x": 24, "y": 4 },
+    { "x": 27, "y": 4 },
+    { "x": 41, "y": 4 },
+    { "x": 44, "y": 4 },
+    { "x": 56, "y": 4 },
+    { "x": 58, "y": 4 },
+    { "x": 78, "y": 4 },
+    { "x": 11, "y": 5 },
+    { "x": 27, "y": 5 },
+    { "x": 41, "y": 5 },
+    { "x": 44, "y": 5 },
+    { "x": 56, "y": 5 },
+    { "x": 58, "y": 5 },
+    { "x": 78, "y": 5 },
+    { "x": 11, "y": 6 },
+    { "x": 24, "y": 6 },
+    { "x": 41, "y": 6 },
+    { "x": 44, "y": 6 },
+    { "x": 56, "y": 6 },
+    { "x": 58, "y": 6 },
+    { "x": 78, "y": 6 },
+    { "x": 11, "y": 7 },
+    { "x": 25, "y": 7 },
+    { "x": 27, "y": 7 },
+    { "x": 41, "y": 7 },
+    { "x": 56, "y": 7 },
+    { "x": 58, "y": 7 },
+    { "x": 78, "y": 7 },
+    { "x": 11, "y": 8 },
+    { "x": 25, "y": 8 },
+    { "x": 27, "y": 8 },
+    { "x": 41, "y": 8 },
+    { "x": 44, "y": 8 },
+    { "x": 56, "y": 8 },
+    { "x": 57, "y": 8 },
+    { "x": 58, "y": 8 },
+    { "x": 78, "y": 8 },
+    { "x": 11, "y": 9 },
+    { "x": 25, "y": 9 },
+    { "x": 27, "y": 9 },
+    { "x": 28, "y": 9 },
+    { "x": 36, "y": 9 },
+    { "x": 37, "y": 9 },
+    { "x": 38, "y": 9 },
+    { "x": 39, "y": 9 },
+    { "x": 40, "y": 9 },
+    { "x": 41, "y": 9 },
+    { "x": 44, "y": 9 },
+    { "x": 56, "y": 9 },
+    { "x": 57, "y": 9 },
+    { "x": 78, "y": 9 },
+    { "x": 11, "y": 10 },
+    { "x": 12, "y": 10 },
+    { "x": 13, "y": 10 },
+    { "x": 14, "y": 10 },
+    { "x": 15, "y": 10 },
+    { "x": 16, "y": 10 },
+    { "x": 17, "y": 10 },
+    { "x": 18, "y": 10 },
+    { "x": 19, "y": 10 },
+    { "x": 20, "y": 10 },
+    { "x": 21, "y": 10 },
+    { "x": 22, "y": 10 },
+    { "x": 23, "y": 10 },
+    { "x": 24, "y": 10 },
+    { "x": 27, "y": 10 },
+    { "x": 41, "y": 10 },
+    { "x": 44, "y": 10 },
+    { "x": 45, "y": 10 },
+    { "x": 46, "y": 10 },
+    { "x": 47, "y": 10 },
+    { "x": 48, "y": 10 },
+    { "x": 49, "y": 10 },
+    { "x": 50, "y": 10 },
+    { "x": 51, "y": 10 },
+    { "x": 52, "y": 10 },
+    { "x": 53, "y": 10 },
+    { "x": 54, "y": 10 },
+    { "x": 55, "y": 10 },
+    { "x": 56, "y": 10 },
+    { "x": 57, "y": 10 },
+    { "x": 78, "y": 10 },
+    { "x": 11, "y": 11 },
+    { "x": 24, "y": 11 },
+    { "x": 27, "y": 11 },
+    { "x": 41, "y": 11 },
+    { "x": 44, "y": 11 },
+    { "x": 51, "y": 11 },
+    { "x": 56, "y": 11 },
+    { "x": 57, "y": 11 },
+    { "x": 78, "y": 11 },
+    { "x": 11, "y": 12 },
+    { "x": 24, "y": 12 },
+    { "x": 27, "y": 12 },
+    { "x": 41, "y": 12 },
+    { "x": 51, "y": 12 },
+    { "x": 56, "y": 12 },
+    { "x": 57, "y": 12 },
+    { "x": 78, "y": 12 },
+    { "x": 11, "y": 13 },
+    { "x": 24, "y": 13 },
+    { "x": 27, "y": 13 },
+    { "x": 41, "y": 13 },
+    { "x": 44, "y": 13 },
+    { "x": 51, "y": 13 },
+    { "x": 56, "y": 13 },
+    { "x": 78, "y": 13 },
+    { "x": 2, "y": 14 },
+    { "x": 3, "y": 14 },
+    { "x": 4, "y": 14 },
+    { "x": 5, "y": 14 },
+    { "x": 6, "y": 14 },
+    { "x": 7, "y": 14 },
+    { "x": 8, "y": 14 },
+    { "x": 9, "y": 14 },
+    { "x": 11, "y": 14 },
+    { "x": 24, "y": 14 },
+    { "x": 27, "y": 14 },
+    { "x": 41, "y": 14 },
+    { "x": 44, "y": 14 },
+    { "x": 56, "y": 14 },
+    { "x": 78, "y": 14 },
+    { "x": 2, "y": 15 },
+    { "x": 9, "y": 15 },
+    { "x": 11, "y": 15 },
+    { "x": 27, "y": 15 },
+    { "x": 28, "y": 15 },
+    { "x": 29, "y": 15 },
+    { "x": 30, "y": 15 },
+    { "x": 31, "y": 15 },
+    { "x": 32, "y": 15 },
+    { "x": 33, "y": 15 },
+    { "x": 34, "y": 15 },
+    { "x": 35, "y": 15 },
+    { "x": 36, "y": 15 },
+    { "x": 37, "y": 15 },
+    { "x": 38, "y": 15 },
+    { "x": 39, "y": 15 },
+    { "x": 40, "y": 15 },
+    { "x": 41, "y": 15 },
+    { "x": 44, "y": 15 },
+    { "x": 51, "y": 15 },
+    { "x": 56, "y": 15 },
+    { "x": 78, "y": 15 },
+    { "x": 2, "y": 16 },
+    { "x": 9, "y": 16 },
+    { "x": 11, "y": 16 },
+    { "x": 24, "y": 16 },
+    { "x": 27, "y": 16 },
+    { "x": 41, "y": 16 },
+    { "x": 44, "y": 16 },
+    { "x": 51, "y": 16 },
+    { "x": 56, "y": 16 },
+    { "x": 78, "y": 16 },
+    { "x": 2, "y": 17 },
+    { "x": 9, "y": 17 },
+    { "x": 11, "y": 17 },
+    { "x": 24, "y": 17 },
+    { "x": 27, "y": 17 },
+    { "x": 41, "y": 17 },
+    { "x": 44, "y": 17 },
+    { "x": 45, "y": 17 },
+    { "x": 46, "y": 17 },
+    { "x": 47, "y": 17 },
+    { "x": 48, "y": 17 },
+    { "x": 50, "y": 17 },
+    { "x": 51, "y": 17 },
+    { "x": 56, "y": 17 },
+    { "x": 72, "y": 17 },
+    { "x": 73, "y": 17 },
+    { "x": 74, "y": 17 },
+    { "x": 75, "y": 17 },
+    { "x": 76, "y": 17 },
+    { "x": 77, "y": 17 },
+    { "x": 78, "y": 17 },
+    { "x": 2, "y": 18 },
+    { "x": 9, "y": 18 },
+    { "x": 11, "y": 18 },
+    { "x": 12, "y": 18 },
+    { "x": 13, "y": 18 },
+    { "x": 14, "y": 18 },
+    { "x": 15, "y": 18 },
+    { "x": 16, "y": 18 },
+    { "x": 17, "y": 18 },
+    { "x": 18, "y": 18 },
+    { "x": 19, "y": 18 },
+    { "x": 20, "y": 18 },
+    { "x": 21, "y": 18 },
+    { "x": 22, "y": 18 },
+    { "x": 23, "y": 18 },
+    { "x": 24, "y": 18 },
+    { "x": 27, "y": 18 },
+    { "x": 37, "y": 18 },
+    { "x": 38, "y": 18 },
+    { "x": 39, "y": 18 },
+    { "x": 40, "y": 18 },
+    { "x": 41, "y": 18 },
+    { "x": 44, "y": 18 },
+    { "x": 51, "y": 18 },
+    { "x": 56, "y": 18 },
+    { "x": 72, "y": 18 },
+    { "x": 2, "y": 19 },
+    { "x": 3, "y": 19 },
+    { "x": 5, "y": 19 },
+    { "x": 6, "y": 19 },
+    { "x": 7, "y": 19 },
+    { "x": 8, "y": 19 },
+    { "x": 9, "y": 19 },
+    { "x": 10, "y": 19 },
+    { "x": 11, "y": 19 },
+    { "x": 24, "y": 19 },
+    { "x": 27, "y": 19 },
+    { "x": 36, "y": 19 },
+    { "x": 41, "y": 19 },
+    { "x": 44, "y": 19 },
+    { "x": 51, "y": 19 },
+    { "x": 56, "y": 19 },
+    { "x": 72, "y": 19 },
+    { "x": 2, "y": 20 },
+    { "x": 6, "y": 20 },
+    { "x": 11, "y": 20 },
+    { "x": 24, "y": 20 },
+    { "x": 27, "y": 20 },
+    { "x": 36, "y": 20 },
+    { "x": 41, "y": 20 },
+    { "x": 44, "y": 20 },
+    { "x": 51, "y": 20 },
+    { "x": 56, "y": 20 },
+    { "x": 72, "y": 20 },
+    { "x": 2, "y": 21 },
+    { "x": 6, "y": 21 },
+    { "x": 11, "y": 21 },
+    { "x": 24, "y": 21 },
+    { "x": 27, "y": 21 },
+    { "x": 36, "y": 21 },
+    { "x": 41, "y": 21 },
+    { "x": 44, "y": 21 },
+    { "x": 51, "y": 21 },
+    { "x": 56, "y": 21 },
+    { "x": 72, "y": 21 },
+    { "x": 2, "y": 22 },
+    { "x": 6, "y": 22 },
+    { "x": 11, "y": 22 },
+    { "x": 24, "y": 22 },
+    { "x": 27, "y": 22 },
+    { "x": 36, "y": 22 },
+    { "x": 41, "y": 22 },
+    { "x": 44, "y": 22 },
+    { "x": 51, "y": 22 },
+    { "x": 56, "y": 22 },
+    { "x": 57, "y": 22 },
+    { "x": 58, "y": 22 },
+    { "x": 59, "y": 22 },
+    { "x": 60, "y": 22 },
+    { "x": 61, "y": 22 },
+    { "x": 62, "y": 22 },
+    { "x": 63, "y": 22 },
+    { "x": 64, "y": 22 },
+    { "x": 65, "y": 22 },
+    { "x": 66, "y": 22 },
+    { "x": 67, "y": 22 },
+    { "x": 69, "y": 22 },
+    { "x": 70, "y": 22 },
+    { "x": 71, "y": 22 },
+    { "x": 72, "y": 22 },
+    { "x": 2, "y": 23 },
+    { "x": 3, "y": 23 },
+    { "x": 5, "y": 23 },
+    { "x": 6, "y": 23 },
+    { "x": 7, "y": 23 },
+    { "x": 8, "y": 23 },
+    { "x": 10, "y": 23 },
+    { "x": 11, "y": 23 },
+    { "x": 12, "y": 23 },
+    { "x": 13, "y": 23 },
+    { "x": 14, "y": 23 },
+    { "x": 15, "y": 23 },
+    { "x": 16, "y": 23 },
+    { "x": 17, "y": 23 },
+    { "x": 19, "y": 23 },
+    { "x": 20, "y": 23 },
+    { "x": 21, "y": 23 },
+    { "x": 22, "y": 23 },
+    { "x": 23, "y": 23 },
+    { "x": 24, "y": 23 },
+    { "x": 27, "y": 23 },
+    { "x": 28, "y": 23 },
+    { "x": 29, "y": 23 },
+    { "x": 30, "y": 23 },
+    { "x": 31, "y": 23 },
+    { "x": 32, "y": 23 },
+    { "x": 33, "y": 23 },
+    { "x": 35, "y": 23 },
+    { "x": 36, "y": 23 },
+    { "x": 37, "y": 23 },
+    { "x": 39, "y": 23 },
+    { "x": 40, "y": 23 },
+    { "x": 41, "y": 23 },
+    { "x": 44, "y": 23 },
+    { "x": 45, "y": 23 },
+    { "x": 46, "y": 23 },
+    { "x": 47, "y": 23 },
+    { "x": 48, "y": 23 },
+    { "x": 49, "y": 23 },
+    { "x": 50, "y": 23 },
+    { "x": 51, "y": 23 },
+    { "x": 52, "y": 23 },
+    { "x": 53, "y": 23 },
+    { "x": 54, "y": 23 },
+    { "x": 55, "y": 23 },
+    { "x": 56, "y": 23 },
+    { "x": 57, "y": 23 },
+    { "x": 58, "y": 23 },
+    { "x": 59, "y": 23 },
+    { "x": 60, "y": 23 },
+    { "x": 61, "y": 23 },
+    { "x": 62, "y": 23 },
+    { "x": 63, "y": 23 },
+    { "x": 64, "y": 23 },
+    { "x": 65, "y": 23 },
+    { "x": 66, "y": 23 },
+    { "x": 69, "y": 23 },
+    { "x": 2, "y": 24 },
+    { "x": 69, "y": 24 },
+    { "x": 2, "y": 25 },
+    { "x": 44, "y": 25 },
+    { "x": 69, "y": 25 },
+    { "x": 2, "y": 26 },
+    { "x": 3, "y": 26 },
+    { "x": 4, "y": 26 },
+    { "x": 5, "y": 26 },
+    { "x": 9, "y": 26 },
+    { "x": 10, "y": 26 },
+    { "x": 11, "y": 26 },
+    { "x": 12, "y": 26 },
+    { "x": 13, "y": 26 },
+    { "x": 14, "y": 26 },
+    { "x": 15, "y": 26 },
+    { "x": 16, "y": 26 },
+    { "x": 17, "y": 26 },
+    { "x": 19, "y": 26 },
+    { "x": 20, "y": 26 },
+    { "x": 21, "y": 26 },
+    { "x": 22, "y": 26 },
+    { "x": 23, "y": 26 },
+    { "x": 24, "y": 26 },
+    { "x": 25, "y": 26 },
+    { "x": 26, "y": 26 },
+    { "x": 27, "y": 26 },
+    { "x": 28, "y": 26 },
+    { "x": 29, "y": 26 },
+    { "x": 31, "y": 26 },
+    { "x": 32, "y": 26 },
+    { "x": 33, "y": 26 },
+    { "x": 34, "y": 26 },
+    { "x": 35, "y": 26 },
+    { "x": 36, "y": 26 },
+    { "x": 37, "y": 26 },
+    { "x": 38, "y": 26 },
+    { "x": 39, "y": 26 },
+    { "x": 41, "y": 26 },
+    { "x": 42, "y": 26 },
+    { "x": 43, "y": 26 },
+    { "x": 44, "y": 26 },
+    { "x": 45, "y": 26 },
+    { "x": 46, "y": 26 },
+    { "x": 47, "y": 26 },
+    { "x": 48, "y": 26 },
+    { "x": 49, "y": 26 },
+    { "x": 50, "y": 26 },
+    { "x": 51, "y": 26 },
+    { "x": 52, "y": 26 },
+    { "x": 53, "y": 26 },
+    { "x": 54, "y": 26 },
+    { "x": 55, "y": 26 },
+    { "x": 56, "y": 26 },
+    { "x": 57, "y": 26 },
+    { "x": 58, "y": 26 },
+    { "x": 59, "y": 26 },
+    { "x": 60, "y": 26 },
+    { "x": 61, "y": 26 },
+    { "x": 62, "y": 26 },
+    { "x": 63, "y": 26 },
+    { "x": 64, "y": 26 },
+    { "x": 65, "y": 26 },
+    { "x": 66, "y": 26 },
+    { "x": 67, "y": 26 },
+    { "x": 68, "y": 26 },
+    { "x": 69, "y": 26 },
+    { "x": 5, "y": 27 },
+    { "x": 9, "y": 27 },
+    { "x": 12, "y": 27 },
+    { "x": 24, "y": 27 },
+    { "x": 36, "y": 27 },
+    { "x": 51, "y": 27 },
+    { "x": 5, "y": 28 },
+    { "x": 9, "y": 28 },
+    { "x": 12, "y": 28 },
+    { "x": 24, "y": 28 },
+    { "x": 36, "y": 28 },
+    { "x": 51, "y": 28 },
+    { "x": 5, "y": 29 },
+    { "x": 9, "y": 29 },
+    { "x": 10, "y": 29 },
+    { "x": 11, "y": 29 },
+    { "x": 12, "y": 29 },
+    { "x": 24, "y": 29 },
+    { "x": 36, "y": 29 },
+    { "x": 51, "y": 29 },
+    { "x": 5, "y": 30 },
+    { "x": 9, "y": 30 },
+    { "x": 24, "y": 30 },
+    { "x": 36, "y": 30 },
+    { "x": 51, "y": 30 },
+    { "x": 5, "y": 31 },
+    { "x": 6, "y": 31 },
+    { "x": 7, "y": 31 },
+    { "x": 8, "y": 31 },
+    { "x": 9, "y": 31 },
+    { "x": 24, "y": 31 },
+    { "x": 25, "y": 31 },
+    { "x": 26, "y": 31 },
+    { "x": 27, "y": 31 },
+    { "x": 28, "y": 31 },
+    { "x": 29, "y": 31 },
+    { "x": 30, "y": 31 },
+    { "x": 31, "y": 31 },
+    { "x": 32, "y": 31 },
+    { "x": 33, "y": 31 },
+    { "x": 34, "y": 31 },
+    { "x": 35, "y": 31 },
+    { "x": 36, "y": 31 },
+    { "x": 51, "y": 31 },
+    { "x": 9, "y": 32 },
+    { "x": 30, "y": 32 },
+    { "x": 51, "y": 32 },
+    { "x": 9, "y": 33 },
+    { "x": 30, "y": 33 },
+    { "x": 51, "y": 33 },
+    { "x": 9, "y": 34 },
+    { "x": 30, "y": 34 },
+    { "x": 51, "y": 34 },
+    { "x": 9, "y": 35 },
+    { "x": 30, "y": 35 },
+    { "x": 51, "y": 35 },
+    { "x": 9, "y": 36 },
+    { "x": 30, "y": 36 },
+    { "x": 51, "y": 36 },
+    { "x": 9, "y": 37 },
+    { "x": 30, "y": 37 },
+    { "x": 51, "y": 37 },
+    { "x": 9, "y": 38 },
+    { "x": 30, "y": 38 },
+    { "x": 51, "y": 38 },
+    { "x": 9, "y": 39 },
+    { "x": 30, "y": 39 },
+    { "x": 51, "y": 39 },
+    { "x": 9, "y": 40 },
+    { "x": 30, "y": 40 },
+    { "x": 51, "y": 40 },
+    { "x": 9, "y": 41 },
+    { "x": 30, "y": 41 },
+    { "x": 51, "y": 41 },
+    { "x": 9, "y": 42 },
+    { "x": 30, "y": 42 },
+    { "x": 51, "y": 42 },
+    { "x": 9, "y": 43 },
+    { "x": 30, "y": 43 },
+    { "x": 51, "y": 43 },
+    { "x": 9, "y": 44 },
+    { "x": 30, "y": 44 },
+    { "x": 51, "y": 44 },
+    { "x": 9, "y": 45 },
+    { "x": 30, "y": 45 },
+    { "x": 51, "y": 45 },
+    { "x": 9, "y": 46 },
+    { "x": 30, "y": 46 },
+    { "x": 51, "y": 46 },
+    { "x": 9, "y": 47 },
+    { "x": 30, "y": 47 },
+    { "x": 51, "y": 47 },
+    { "x": 9, "y": 48 },
+    { "x": 10, "y": 48 },
+    { "x": 11, "y": 48 },
+    { "x": 12, "y": 48 },
+    { "x": 13, "y": 48 },
+    { "x": 14, "y": 48 },
+    { "x": 15, "y": 48 },
+    { "x": 16, "y": 48 },
+    { "x": 17, "y": 48 },
+    { "x": 18, "y": 48 },
+    { "x": 19, "y": 48 },
+    { "x": 20, "y": 48 },
+    { "x": 21, "y": 48 },
+    { "x": 22, "y": 48 },
+    { "x": 23, "y": 48 },
+    { "x": 24, "y": 48 },
+    { "x": 25, "y": 48 },
+    { "x": 26, "y": 48 },
+    { "x": 27, "y": 48 },
+    { "x": 28, "y": 48 },
+    { "x": 29, "y": 48 },
+    { "x": 30, "y": 48 },
+    { "x": 31, "y": 48 },
+    { "x": 32, "y": 48 },
+    { "x": 33, "y": 48 },
+    { "x": 34, "y": 48 },
+    { "x": 35, "y": 48 },
+    { "x": 36, "y": 48 },
+    { "x": 37, "y": 48 },
+    { "x": 38, "y": 48 },
+    { "x": 39, "y": 48 },
+    { "x": 40, "y": 48 },
+    { "x": 41, "y": 48 },
+    { "x": 42, "y": 48 },
+    { "x": 43, "y": 48 },
+    { "x": 44, "y": 48 },
+    { "x": 45, "y": 48 },
+    { "x": 46, "y": 48 },
+    { "x": 47, "y": 48 },
+    { "x": 48, "y": 48 },
+    { "x": 49, "y": 48 },
+    { "x": 50, "y": 48 },
+    { "x": 51, "y": 48 }
+  ],
+  "doors": [
+    {
+      "id": 1,
+      "name": "上游车间",
+      "pos": { "x": 18, "y": 26 }
+    },
+    {
+      "id": 2,
+      "name": "下游车间",
+      "pos": { "x": 40, "y": 26 }
+    },
+    {
+      "id": 3,
+      "name": "培养基配制间",
+      "pos": { "x": 24, "y": 5 }
+    },
+    {
+      "id": 4,
+      "name": "设备准备间",
+      "pos": { "x": 27, "y": 6 }
+    },
+    {
+      "id": 5,
+      "name": "分析展厅连接（游戏）",
+      "pos": { "x": 68, "y": 22 }
+    },
+    {
+      "id": 6,
+      "name": "控制室",
+      "pos": { "x": 30, "y": 26 }
+    },
+    {
+      "id": 7,
+      "name": "通行门",
+      "pos": { "x": 24, "y": 15 }
+    },
+    {
+      "id": 8,
+      "name": "通行门",
+      "pos": { "x": 18, "y": 23 }
+    },
+    {
+      "id": 9,
+      "name": "通行门",
+      "pos": { "x": 34, "y": 23 }
+    },
+    {
+      "id": 10,
+      "name": "通行门",
+      "pos": { "x": 44, "y": 7 }
+    },
+    {
+      "id": 11,
+      "name": "通行门",
+      "pos": { "x": 44, "y": 12 }
+    },
+    {
+      "id": 12,
+      "name": "通行门",
+      "pos": { "x": 51, "y": 14 }
+    },
+    {
+      "id": 13,
+      "name": "通行门",
+      "pos": { "x": 49, "y": 17 }
+    },
+    {
+      "id": 14,
+      "name": "通行门",
+      "pos": { "x": 4, "y": 19 }
+    },
+    {
+      "id": 15,
+      "name": "通行门",
+      "pos": { "x": 4, "y": 23 }
+    },
+    {
+      "id": 16,
+      "name": "通行门",
+      "pos": { "x": 9, "y": 23 }
+    },
+    {
+      "id": 17,
+      "name": "通行门",
+      "pos": { "x": 38, "y": 23 }
+    },
+    {
+      "id": 18,
+      "name": "展厅连廊（游戏）",
+      "pos": { "x": 44, "y": 24 }
+    }
+  ],
+  "room_zones": [
+    {
+      "id": 1,
+      "name": "上游车间",
+      "seed_pos": { "x": 13, "y": 27 },
+      "furnishings": [
+        {
+          "kind": "chair",
+          "pos": { "x": 26, "y": 34 }
+        },
+        {
+          "kind": "chair",
+          "pos": { "x": 26, "y": 36 }
+        },
+        {
+          "kind": "chair",
+          "pos": { "x": 26, "y": 38 }
+        },
+        {
+          "kind": "chair",
+          "pos": { "x": 28, "y": 34 }
+        },
+        {
+          "kind": "chair",
+          "pos": { "x": 28, "y": 36 }
+        },
+        {
+          "kind": "chair",
+          "pos": { "x": 28, "y": 38 }
+        },
+        {
+          "kind": "display",
+          "pos": { "x": 26, "y": 32 },
+          "size": { "width": 3, "height": 1 }
+        },
+        {
+          "kind": "worktable",
+          "pos": { "x": 20, "y": 42 },
+          "size": { "width": 3, "height": 1 }
+        },
+        {
+          "kind": "cart",
+          "pos": { "x": 20, "y": 39 },
+          "size": { "width": 2, "height": 1 }
+        },
+        {
+          "kind": "cabinet",
+          "pos": { "x": 10, "y": 36 },
+          "size": { "width": 1, "height": 4 }
+        },
+        {
+          "kind": "worktable",
+          "pos": { "x": 14, "y": 27 },
+          "size": { "width": 3, "height": 1 }
+        },
+        {
+          "kind": "cart",
+          "pos": { "x": 11, "y": 33 }
+        }
+      ],
+      "floor_markings": [
+        {
+          "kind": "yellow_outline",
+          "pos": { "x": 13, "y": 36 },
+          "size": { "width": 1, "height": 2 }
+        },
+        {
+          "kind": "yellow_outline",
+          "pos": { "x": 22, "y": 40 },
+          "size": { "width": 2, "height": 1 }
+        },
+        {
+          "kind": "yellow_outline",
+          "pos": { "x": 28, "y": 44 },
+          "size": { "width": 1, "height": 1 }
+        },
+        {
+          "kind": "yellow_outline",
+          "pos": { "x": 17, "y": 45 },
+          "size": { "width": 2, "height": 1 }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "下游车间",
+      "seed_pos": { "x": 37, "y": 27 },
+      "furnishings": [
+        {
+          "kind": "chair",
+          "pos": { "x": 34, "y": 34 }
+        },
+        {
+          "kind": "chair",
+          "pos": { "x": 34, "y": 35 }
+        },
+        {
+          "kind": "chair",
+          "pos": { "x": 34, "y": 36 }
+        },
+        {
+          "kind": "chair",
+          "pos": { "x": 34, "y": 37 }
+        },
+        {
+          "kind": "chair",
+          "pos": { "x": 36, "y": 34 }
+        },
+        {
+          "kind": "chair",
+          "pos": { "x": 36, "y": 35 }
+        },
+        {
+          "kind": "chair",
+          "pos": { "x": 36, "y": 36 }
+        },
+        {
+          "kind": "chair",
+          "pos": { "x": 36, "y": 37 }
+        },
+        {
+          "kind": "worktable",
+          "pos": { "x": 42, "y": 41 },
+          "size": { "width": 2, "height": 1 }
+        },
+        {
+          "kind": "cart",
+          "pos": { "x": 45, "y": 36 }
+        },
+        {
+          "kind": "cart",
+          "pos": { "x": 32, "y": 39 }
+        },
+        {
+          "kind": "console",
+          "pos": { "x": 47, "y": 29 },
+          "size": { "width": 3, "height": 1 }
+        },
+        {
+          "kind": "cabinet",
+          "pos": { "x": 50, "y": 41 },
+          "size": { "width": 1, "height": 3 }
+        },
+        {
+          "kind": "cart",
+          "pos": { "x": 32, "y": 46 }
+        },
+        {
+          "kind": "cart",
+          "pos": { "x": 36, "y": 46 }
+        }
+      ],
+      "floor_markings": [
+        {
+          "kind": "yellow_outline",
+          "pos": { "x": 33, "y": 36 },
+          "size": { "width": 2, "height": 2 }
+        },
+        {
+          "kind": "yellow_outline",
+          "pos": { "x": 36, "y": 42 },
+          "size": { "width": 2, "height": 1 }
+        },
+        {
+          "kind": "yellow_outline",
+          "pos": { "x": 46, "y": 33 },
+          "size": { "width": 3, "height": 1 }
+        },
+        {
+          "kind": "yellow_outline",
+          "pos": { "x": 48, "y": 41 },
+          "size": { "width": 2, "height": 1 }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "培养基配制间",
+      "seed_pos": { "x": 13, "y": 2 },
+      "furnishings": [
+        {
+          "kind": "cart",
+          "pos": { "x": 16, "y": 5 },
+          "size": { "width": 1, "height": 2 }
+        },
+        {
+          "kind": "cart",
+          "pos": { "x": 23, "y": 8 }
+        },
+        {
+          "kind": "cart",
+          "pos": { "x": 14, "y": 7 }
+        },
+        {
+          "kind": "cabinet",
+          "pos": { "x": 12, "y": 7 },
+          "size": { "width": 1, "height": 2 }
+        },
+        {
+          "kind": "counter",
+          "pos": { "x": 13, "y": 9 },
+          "size": { "width": 3, "height": 1 }
+        },
+        {
+          "kind": "bin",
+          "pos": { "x": 20, "y": 2 }
+        }
+      ],
+      "floor_markings": [
+        {
+          "kind": "yellow_outline",
+          "pos": { "x": 15, "y": 8 },
+          "size": { "width": 1, "height": 2 }
+        },
+        {
+          "kind": "yellow_outline",
+          "pos": { "x": 19, "y": 9 },
+          "size": { "width": 1, "height": 1 }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "清洗间",
+      "seed_pos": { "x": 28, "y": 3 },
+      "furnishings": [
+        {
+          "kind": "cart",
+          "pos": { "x": 28, "y": 11 },
+          "size": { "width": 1, "height": 2 }
+        },
+        {
+          "kind": "worktable",
+          "pos": { "x": 37, "y": 10 },
+          "size": { "width": 2, "height": 1 }
+        },
+        {
+          "kind": "console",
+          "pos": { "x": 39, "y": 13 },
+          "size": { "width": 2, "height": 1 }
+        },
+        {
+          "kind": "bin",
+          "pos": { "x": 29, "y": 12 }
+        },
+        {
+          "kind": "cart",
+          "pos": { "x": 32, "y": 4 }
+        },
+        {
+          "kind": "bin",
+          "pos": { "x": 29, "y": 13 }
+        },
+        {
+          "kind": "bin",
+          "pos": { "x": 28, "y": 13 }
+        },
+        {
+          "kind": "worktable",
+          "pos": { "x": 37, "y": 3 },
+          "size": { "width": 3, "height": 1 }
+        },
+        {
+          "kind": "counter",
+          "pos": { "x": 28, "y": 3 },
+          "size": { "width": 1, "height": 3 }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "G032 分析实验室（独立展厅）",
+      "seed_pos": { "x": 59, "y": 2 },
+      "kind": "analytical_lab",
+      "furnishings": [
+        {
+          "kind": "chair",
+          "pos": { "x": 64, "y": 7 }
+        },
+        {
+          "kind": "chair",
+          "pos": { "x": 69, "y": 7 }
+        },
+        {
+          "kind": "chair",
+          "pos": { "x": 62, "y": 9 }
+        },
+        {
+          "kind": "chair",
+          "pos": { "x": 68, "y": 9 }
+        },
+        {
+          "kind": "chair",
+          "pos": { "x": 63, "y": 15 }
+        },
+        {
+          "kind": "stool",
+          "pos": { "x": 61, "y": 19 }
+        },
+        {
+          "kind": "counter",
+          "pos": { "x": 61, "y": 2 },
+          "size": { "width": 9, "height": 1 }
+        },
+        {
+          "kind": "cabinet",
+          "pos": { "x": 59, "y": 2 }
+        },
+        {
+          "kind": "counter",
+          "pos": { "x": 77, "y": 4 },
+          "size": { "width": 1, "height": 5 }
+        },
+        {
+          "kind": "whiteboard",
+          "pos": { "x": 72, "y": 2 },
+          "size": { "width": 2, "height": 1 }
+        },
+        {
+          "kind": "display",
+          "pos": { "x": 75, "y": 2 },
+          "size": { "width": 2, "height": 1 }
+        },
+        {
+          "kind": "cabinet",
+          "pos": { "x": 71, "y": 17 },
+          "size": { "width": 1, "height": 3 }
+        },
+        {
+          "kind": "counter",
+          "pos": { "x": 64, "y": 21 },
+          "size": { "width": 4, "height": 1 }
+        },
+        {
+          "kind": "bin",
+          "pos": { "x": 76, "y": 11 }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "主通廊",
+      "seed_pos": { "x": 10, "y": 24 }
+    },
+    {
+      "id": 7,
+      "name": "控制室",
+      "seed_pos": { "x": 25, "y": 27 },
+      "furnishings": [
+        {
+          "kind": "console",
+          "pos": { "x": 25, "y": 30 },
+          "size": { "width": 4, "height": 1 }
+        },
+        {
+          "kind": "console",
+          "pos": { "x": 32, "y": 30 },
+          "size": { "width": 4, "height": 1 }
+        },
+        {
+          "kind": "chair",
+          "pos": { "x": 25, "y": 28 }
+        },
+        {
+          "kind": "chair",
+          "pos": { "x": 27, "y": 28 }
+        },
+        {
+          "kind": "chair",
+          "pos": { "x": 29, "y": 28 }
+        },
+        {
+          "kind": "chair",
+          "pos": { "x": 32, "y": 28 }
+        },
+        {
+          "kind": "chair",
+          "pos": { "x": 34, "y": 28 }
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "西北中室",
+      "seed_pos": { "x": 12, "y": 11 },
+      "furnishings": [
+        {
+          "kind": "counter",
+          "pos": { "x": 12, "y": 16 },
+          "size": { "width": 2, "height": 1 }
+        },
+        {
+          "kind": "cart",
+          "pos": { "x": 15, "y": 14 }
+        },
+        {
+          "kind": "worktable",
+          "pos": { "x": 17, "y": 17 },
+          "size": { "width": 2, "height": 1 }
+        },
+        {
+          "kind": "cabinet",
+          "pos": { "x": 23, "y": 13 },
+          "size": { "width": 1, "height": 2 }
+        },
+        {
+          "kind": "bin",
+          "pos": { "x": 21, "y": 17 }
+        }
+      ],
+      "floor_markings": [
+        {
+          "kind": "yellow_outline",
+          "pos": { "x": 15, "y": 14 },
+          "size": { "width": 3, "height": 1 }
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "西北南室",
+      "seed_pos": { "x": 12, "y": 19 },
+      "furnishings": [
+        {
+          "kind": "cart",
+          "pos": { "x": 12, "y": 20 }
+        },
+        {
+          "kind": "cabinet",
+          "pos": { "x": 13, "y": 19 },
+          "size": { "width": 2, "height": 1 }
+        },
+        {
+          "kind": "worktable",
+          "pos": { "x": 18, "y": 19 },
+          "size": { "width": 2, "height": 1 }
+        },
+        {
+          "kind": "cart",
+          "pos": { "x": 23, "y": 19 }
+        }
+      ],
+      "floor_markings": [
+        {
+          "kind": "yellow_outline",
+          "pos": { "x": 20, "y": 22 },
+          "size": { "width": 1, "height": 1 }
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "中翼南室",
+      "seed_pos": { "x": 28, "y": 16 },
+      "furnishings": [
+        {
+          "kind": "counter",
+          "pos": { "x": 28, "y": 22 },
+          "size": { "width": 3, "height": 1 }
+        },
+        {
+          "kind": "cabinet",
+          "pos": { "x": 32, "y": 22 },
+          "size": { "width": 2, "height": 1 }
+        },
+        {
+          "kind": "worktable",
+          "pos": { "x": 35, "y": 20 },
+          "size": { "width": 1, "height": 2 }
+        },
+        {
+          "kind": "cart",
+          "pos": { "x": 34, "y": 19 }
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "name": "东北大厅",
+      "seed_pos": { "x": 45, "y": 2 },
+      "furnishings": [
+        {
+          "kind": "worktable",
+          "pos": { "x": 51, "y": 6 },
+          "size": { "width": 3, "height": 1 }
+        },
+        {
+          "kind": "cart",
+          "pos": { "x": 50, "y": 6 }
+        },
+        {
+          "kind": "cabinet",
+          "pos": { "x": 46, "y": 2 },
+          "size": { "width": 2, "height": 1 }
+        },
+        {
+          "kind": "counter",
+          "pos": { "x": 49, "y": 2 },
+          "size": { "width": 2, "height": 1 }
+        },
+        {
+          "kind": "cart",
+          "pos": { "x": 55, "y": 6 }
+        },
+        {
+          "kind": "bin",
+          "pos": { "x": 46, "y": 9 }
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "name": "东翼内室",
+      "seed_pos": { "x": 45, "y": 11 },
+      "furnishings": [
+        {
+          "kind": "worktable",
+          "pos": { "x": 46, "y": 13 },
+          "size": { "width": 2, "height": 1 }
+        },
+        {
+          "kind": "counter",
+          "pos": { "x": 45, "y": 16 },
+          "size": { "width": 2, "height": 1 }
+        },
+        {
+          "kind": "cart",
+          "pos": { "x": 50, "y": 13 }
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "name": "东翼长室",
+      "seed_pos": { "x": 52, "y": 11 },
+      "furnishings": [
+        {
+          "kind": "cabinet",
+          "pos": { "x": 54, "y": 13 },
+          "size": { "width": 2, "height": 1 }
+        },
+        {
+          "kind": "cart",
+          "pos": { "x": 55, "y": 17 }
+        },
+        {
+          "kind": "cabinet",
+          "pos": { "x": 52, "y": 20 },
+          "size": { "width": 1, "height": 2 }
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "name": "东翼南室",
+      "seed_pos": { "x": 45, "y": 18 },
+      "furnishings": [
+        {
+          "kind": "worktable",
+          "pos": { "x": 47, "y": 18 },
+          "size": { "width": 2, "height": 1 }
+        },
+        {
+          "kind": "cart",
+          "pos": { "x": 50, "y": 21 }
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "name": "建筑轮廓外",
+      "seed_pos": { "x": 0, "y": 0 },
+      "kind": "unmapped"
+    },
+    {
+      "id": 16,
+      "name": "西侧附室",
+      "seed_pos": { "x": 3, "y": 15 },
+      "furnishings": [
+        {
+          "kind": "counter",
+          "pos": { "x": 3, "y": 15 },
+          "size": { "width": 3, "height": 1 }
+        },
+        {
+          "kind": "cabinet",
+          "pos": { "x": 8, "y": 16 },
+          "size": { "width": 1, "height": 2 }
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "name": "西翼小间一",
+      "seed_pos": { "x": 3, "y": 20 },
+      "furnishings": [
+        {
+          "kind": "cabinet",
+          "pos": { "x": 3, "y": 20 }
+        }
+      ],
+      "floor_markings": [
+        {
+          "kind": "blue_floor",
+          "pos": { "x": 4, "y": 20 },
+          "size": { "width": 2, "height": 3 }
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "name": "西翼小间二",
+      "seed_pos": { "x": 7, "y": 20 },
+      "furnishings": [
+        {
+          "kind": "counter",
+          "pos": { "x": 7, "y": 22 },
+          "size": { "width": 2, "height": 1 }
+        }
+      ],
+      "floor_markings": [
+        {
+          "kind": "blue_floor",
+          "pos": { "x": 9, "y": 20 },
+          "size": { "width": 2, "height": 3 }
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "name": "中翼东南室",
+      "seed_pos": { "x": 37, "y": 19 },
+      "furnishings": [
+        {
+          "kind": "counter",
+          "pos": { "x": 38, "y": 19 },
+          "size": { "width": 3, "height": 1 }
+        },
+        {
+          "kind": "cart",
+          "pos": { "x": 37, "y": 21 }
+        },
+        {
+          "kind": "cabinet",
+          "pos": { "x": 39, "y": 22 },
+          "size": { "width": 2, "height": 1 }
+        }
+      ],
+      "floor_markings": [
+        {
+          "kind": "yellow_outline",
+          "pos": { "x": 38, "y": 19 },
+          "size": { "width": 2, "height": 1 }
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "name": "展厅连廊（游戏）",
+      "seed_pos": { "x": 45, "y": 24 }
+    },
+    {
+      "id": 21,
+      "name": "西翼外侧凹口",
+      "seed_pos": { "x": 10, "y": 27 },
+      "kind": "unmapped"
+    }
+  ],
+  "storage_slots": [],
+  "samples": [],
+  "reagent": null,
+  "reagents": [],
+  "initial_tasks": [],
+  "task_graph": null
+}

@@ -1,4 +1,5 @@
 use super::super::World;
+use crate::catalog::StorageCondition;
 use crate::ids::{SampleId, StationId, StorageSlotId, TaskId, WorkerId};
 use crate::material::{SampleLocation, SampleState};
 use crate::task::TaskStatus;
@@ -35,6 +36,7 @@ impl World {
                 ));
             }
             self.validate_sample_owner(smp)?;
+            self.validate_sample_thermal(smp)?;
             self.validate_sample_location(smp, seen_stations, seen_slots, &mut counters)?;
         }
         self.validate_station_internal_samples()?;
@@ -84,6 +86,34 @@ impl World {
                     "sample {} owner_task {tid} has no live lease/process/output holder",
                     smp.id
                 ));
+            }
+        }
+        Ok(())
+    }
+
+    fn validate_sample_thermal(&self, smp: &SampleState) -> Result<(), String> {
+        match smp.max_ambient_exposure_ticks {
+            None => {
+                if smp.ambient_exposure_ticks != 0 || smp.thermally_compromised {
+                    return Err(format!(
+                        "sample {} without max_ambient_exposure_ticks has exposure={} compromised={}",
+                        smp.id, smp.ambient_exposure_ticks, smp.thermally_compromised
+                    ));
+                }
+            }
+            Some(limit) => {
+                if limit == 0 || smp.storage_condition == StorageCondition::Ambient {
+                    return Err(format!(
+                        "sample {} invalid thermal limit {limit} on {:?}",
+                        smp.id, smp.storage_condition
+                    ));
+                }
+                if smp.thermally_compromised != (smp.ambient_exposure_ticks >= limit) {
+                    return Err(format!(
+                        "sample {} thermally_compromised={} inconsistent with {}/{limit}",
+                        smp.id, smp.thermally_compromised, smp.ambient_exposure_ticks
+                    ));
+                }
             }
         }
         Ok(())

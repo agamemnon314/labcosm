@@ -286,11 +286,13 @@ fn deadlock_regression_scenario() -> ScenarioDef {
         name: format!("Slot{id}"),
         pos: GridPos { x, y: 2 },
         interaction_pos: GridPos { x, y: 3 },
+        ..StorageSlotDef::default()
     };
     let sample = |id| SampleDef {
         id: SampleId(id),
         name: format!("SMP{id}"),
         home_slot: StorageSlotId(id),
+        ..SampleDef::default()
     };
     ScenarioDef {
         schema_version: SCENARIO_SCHEMA_S10.to_owned(),
@@ -341,6 +343,10 @@ fn deadlock_regression_scenario() -> ScenarioDef {
         reagents: Vec::new(),
         task_graph: None,
         dispatch_policy: Default::default(),
+        sops: Vec::new(),
+        batch_orders: Vec::new(),
+        doors: Vec::new(),
+        room_zones: Vec::new(),
         initial_tasks: vec![
             // T1: SMP1 on S1 -> followup S2 (W1 leaves S1 at t~5 while S1 runs)
             InitialTaskDef {

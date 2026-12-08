@@ -103,6 +103,30 @@ impl WasmWorld {
         Ok(Self { inner: world })
     }
 
+    pub fn default_s13() -> Result<WasmWorld, JsValue> {
+        let world = World::new(ScenarioDef::s13_multicell_bioreactor_lab_default())
+            .map_err(|e| js_err(e.to_string()))?;
+        Ok(Self { inner: world })
+    }
+
+    pub fn default_s14() -> Result<WasmWorld, JsValue> {
+        let world = World::new(ScenarioDef::s14_cleanroom_airlock_lab_default())
+            .map_err(|e| js_err(e.to_string()))?;
+        Ok(Self { inner: world })
+    }
+
+    pub fn default_s15() -> Result<WasmWorld, JsValue> {
+        let world = World::new(ScenarioDef::s15_cold_chain_and_sop_lab_default())
+            .map_err(|e| js_err(e.to_string()))?;
+        Ok(Self { inner: world })
+    }
+
+    pub fn default_s16() -> Result<WasmWorld, JsValue> {
+        let world = World::new(ScenarioDef::s16_gowning_and_fatigue_lab_default())
+            .map_err(|e| js_err(e.to_string()))?;
+        Ok(Self { inner: world })
+    }
+
     pub fn load_snapshot_json(snapshot_json: &str) -> Result<WasmWorld, JsValue> {
         let world = World::load_snapshot_json(snapshot_json).map_err(|e| js_err(e.to_string()))?;
         Ok(Self { inner: world })

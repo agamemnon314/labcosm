@@ -32,6 +32,7 @@ fn s12_workers() -> (WorkerDef, Vec<WorkerDef>) {
         skills,
         tray_capacity: 2,
         shift: day_shift.clone(),
+        ..WorkerDef::default()
     };
     let w2 = WorkerDef {
         id: WorkerId(2),
@@ -40,6 +41,7 @@ fn s12_workers() -> (WorkerDef, Vec<WorkerDef>) {
         skills,
         tray_capacity: 1,
         shift: day_shift,
+        ..WorkerDef::default()
     };
     let w3 = WorkerDef {
         id: WorkerId(3),
@@ -48,6 +50,7 @@ fn s12_workers() -> (WorkerDef, Vec<WorkerDef>) {
         skills,
         tray_capacity: 2,
         shift: night_shift,
+        ..WorkerDef::default()
     };
     (w1, vec![w2, w3])
 }
@@ -62,6 +65,7 @@ fn s12_stations() -> (StationDef, Vec<StationDef>) {
         default_auto_setup_ticks: 2,
         default_auto_run_ticks: 4,
         batch_spec: StationBatchSpec::default(),
+        ..StationDef::default()
     };
     let s2 = StationDef {
         id: StationId(2),
@@ -72,6 +76,7 @@ fn s12_stations() -> (StationDef, Vec<StationDef>) {
         default_auto_setup_ticks: 1,
         default_auto_run_ticks: 2,
         batch_spec: StationBatchSpec::default(),
+        ..StationDef::default()
     };
     (s1, vec![s2])
 }
@@ -257,10 +262,15 @@ impl ScenarioDef {
                 interaction_pos: GridPos { x: 3, y: 4 },
                 initial_stock: 4,
                 unit_cost_milli: 250,
+                ..TypedReagentSupplyDef::default()
             }],
             initial_tasks: Vec::new(),
             task_graph: Some(s12_task_graph()),
             dispatch_policy: crate::job::DispatchPolicy::default(),
+            sops: Vec::new(),
+            batch_orders: Vec::new(),
+            doors: Vec::new(),
+            room_zones: Vec::new(),
         }
     }
 }

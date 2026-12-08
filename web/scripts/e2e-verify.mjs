@@ -95,6 +95,23 @@ try {
     new URL("../dist/src/world-client.js", import.meta.url).href
   );
 
+  // Five-suite map: service every equipment port through the shared corridor.
+  const facilityJson = fs.readFileSync(path.join(distDir, "scenarios", "maps", "five_suite_lab.json"), "utf8");
+  const facility = new WorldClient({ WasmWorld: initMod.WasmWorld }, facilityJson);
+  assert.equal(facility.view.scenario_id, "nibrt_pilot_plant_study");
+  assert.equal(facility.view.stations.length, 30);
+  assert.equal(facility.view.stations.filter(s => s.archetype === "analytical_bench").length, 3);
+  assert.equal(facility.view.rooms.flatMap(room => room.furnishings ?? []).length, 97);
+  assert.equal(facility.view.rooms.flatMap(room => room.floor_markings ?? [])
+    .filter(mark => mark.kind === "blue_floor").length, 2);
+  assert.equal(facility.view.stations.filter(s => s.archetype === "chromatography_column").length, 3);
+  for (const station of facility.view.stations) {
+    facility.applyCommand({ kind: "enqueue_manual_check", station_id: station.id, duration_ticks: 1 });
+  }
+  facility.advanceTo(2400);
+  assert.equal(facility.view.completed_count, 30);
+  facility.dispose();
+
   // S6 autonomous walkthrough
   const s6Json = fs.readFileSync(
     path.join(distDir, "scenarios", "s6_autonomous_check.json"),

@@ -32,6 +32,17 @@ impl NavigationGrid {
     /// 4-neighbor connected components in a single linear pass for O(1) `can_reach`.
     #[must_use]
     pub fn from_blocked(room: RoomRect, blocked: &[GridPos]) -> Self {
+        Self::from_blocked_and_costs(room, blocked, &[])
+    }
+
+    /// Builds a weighted `NavigationGrid` applying custom `extra_costs` (e.g. door/airlock
+    /// traversal ticks) to non-blocked walkable cells (`RimWorld.PathGrid` analog).
+    #[must_use]
+    pub fn from_blocked_and_costs(
+        room: RoomRect,
+        blocked: &[GridPos],
+        extra_costs: &[(GridPos, u16)],
+    ) -> Self {
         let Some(total_cells) = (room.width as usize).checked_mul(room.height as usize) else {
             return Self::default();
         };
@@ -39,6 +50,11 @@ impl NavigationGrid {
             return Self::default();
         }
         let mut cell_cost = vec![1u16; total_cells];
+        for &(pos, cost) in extra_costs {
+            if let Some(idx) = cell_index(room, pos) {
+                cell_cost[idx] = cost.clamp(1, IMPASSABLE_COST - 1);
+            }
+        }
         for &b in blocked {
             if let Some(idx) = cell_index(room, b) {
                 cell_cost[idx] = IMPASSABLE_COST;
@@ -94,6 +110,21 @@ impl NavigationGrid {
     pub fn is_walkable(&self, pos: GridPos) -> bool {
         cell_index(self.room, pos)
             .is_some_and(|idx| self.cell_cost.get(idx).copied() != Some(IMPASSABLE_COST))
+    }
+
+    #[must_use]
+    pub fn cost_at(&self, pos: GridPos) -> u16 {
+        cell_index(self.room, pos)
+            .and_then(|idx| self.cell_cost.get(idx).copied())
+            .unwrap_or(IMPASSABLE_COST)
+    }
+
+    #[must_use]
+    pub fn path_ticks(&self, steps: &[GridPos]) -> u64 {
+        steps
+            .iter()
+            .map(|&p| u64::from(self.cost_at(p).max(1)))
+            .sum()
     }
 
     /// O(1) reachability check via connected component equality (`Reachability.CanReach` analog).

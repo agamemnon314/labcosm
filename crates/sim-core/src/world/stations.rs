@@ -305,6 +305,7 @@ impl World {
             match eval_end_gates(&self.tasks, run.task_id, now) {
                 GateOutcome::Open { soft_penalty_milli } => {
                     self.commit_task_produces(Some(run.task_id), now);
+                    let _ = self.apply_room_sanitize_if_needed(Some(run.task_id), None, now);
                     self.tasks.mark_completed(
                         t_idx,
                         WorkerId(0),

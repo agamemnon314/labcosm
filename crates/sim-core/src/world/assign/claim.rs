@@ -49,11 +49,11 @@ impl World {
             self.advance_reagent_cursor(worker_pos, needs_worker, &spec.material.consumes)?;
         match &spec.facility.target {
             FacilityTarget::Unbound { work_pos } => {
-                if needs_worker
-                    && let Some(pos) = work_pos
-                    && !self.nav.can_reach(cursor, *pos)
-                {
-                    return Err(TaskBlockReason::Unreachable);
+                if let Some(pos) = work_pos {
+                    self.check_room_cleanliness_gate(*pos, spec.facility.role)?;
+                    if needs_worker && !self.nav.can_reach(cursor, *pos) {
+                        return Err(TaskBlockReason::Unreachable);
+                    }
                 }
                 Ok((None, soft_penalty))
             }
@@ -168,6 +168,7 @@ impl World {
             spec.facility.role,
             spec.facility.family_id,
         )?;
+        self.check_room_cleanliness_gate(st.footprint_pos, spec.facility.role)?;
         let source_station = match &spec.material.sample_flow {
             SampleFlowSpec::Single { source_station, .. } => *source_station,
             SampleFlowSpec::None => None,
@@ -249,6 +250,13 @@ impl World {
             return Err(TaskBlockReason::SampleUnavailable { sample_id });
         };
         let smp = &self.samples[s_idx];
+        if smp.thermally_compromised {
+            return Err(TaskBlockReason::SampleThermallyCompromised {
+                sample_id,
+                exposure_ticks: smp.ambient_exposure_ticks,
+                max_exposure_ticks: smp.max_ambient_exposure_ticks.unwrap_or(0),
+            });
+        }
         if smp.owner_task.is_some() {
             return Err(TaskBlockReason::SampleUnavailable { sample_id });
         }
@@ -357,6 +365,13 @@ impl World {
                     next_on_duty_tick: w.next_on_duty_tick(now),
                 });
             }
+            if w.recovering_fatigue {
+                return Some(TaskBlockReason::WorkerFatigued {
+                    worker_id: w.id,
+                    fatigue_permille: w.fatigue_permille,
+                    resume_threshold_permille: w.resume_threshold_permille(),
+                });
+            }
             return None;
         }
         let probe = self
@@ -366,6 +381,7 @@ impl World {
             .filter(|(_, w)| w.skills.satisfies(spec.personnel.required_skills))
             .max_by_key(|(idx, w)| {
                 (
+                    w.is_available_for_work(now),
                     w.is_on_duty(now),
                     w.available_attention_permille(),
                     std::cmp::Reverse(*idx),
@@ -407,7 +423,36 @@ impl World {
                 return Some(TaskBlockReason::WorkerOffShift { next_on_duty_tick });
             }
         }
+        if let Some(reason) = self.check_worker_fatigue_block(spec, now) {
+            return Some(reason);
+        }
+        if req_count > 1 && !self.coop_station_spots_reachable(spec, req_count) {
+            return Some(TaskBlockReason::Unreachable);
+        }
         None
+    }
+
+    fn coop_station_spots_reachable(&self, spec: &AtomicTaskSpec, req_count: usize) -> bool {
+        let cands = spec.candidate_stations();
+        if cands.is_empty() {
+            return true;
+        }
+        cands.iter().any(|&sid| {
+            let Some(st_idx) = self.station_idx(sid) else {
+                return false;
+            };
+            let st = &self.stations[st_idx];
+            if st.extra_interaction_pos.is_empty() {
+                return true;
+            }
+            (0..req_count).all(|slot_idx| {
+                let spot = st.interaction_spot_for_slot(slot_idx);
+                self.workers.iter().any(|w| {
+                    w.skills.satisfies(spec.personnel.required_skills)
+                        && self.nav.can_reach(w.pos, spot)
+                })
+            })
+        })
     }
 
     pub(super) fn eval_claim_time_gate(
@@ -498,9 +543,12 @@ impl World {
                 .min();
             return Some(TaskBlockReason::WorkerOffShift { next_on_duty_tick });
         }
+        if let Some(reason) = self.awaiting_unload_fatigue_block(&reachable, now) {
+            return Some(reason);
+        }
         let max_idle_avail = reachable
             .iter()
-            .filter(|w| w.cur_job.is_none() && w.is_on_duty(now))
+            .filter(|w| w.cur_job.is_none() && w.is_available_for_work(now))
             .map(|w| w.available_attention_permille())
             .max()?;
         if max_idle_avail < UNLOAD_ATTENTION_PERMILLE {

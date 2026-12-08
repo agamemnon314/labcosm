@@ -21,7 +21,9 @@ impl World {
                 self.wait_queue.remove(idx);
                 continue;
             };
-            if self.workers[w_idx].cur_job.is_some() || !self.workers[w_idx].is_on_duty(now) {
+            if self.workers[w_idx].cur_job.is_some()
+                || !self.workers[w_idx].is_available_for_work(now)
+            {
                 idx += 1;
                 continue;
             }

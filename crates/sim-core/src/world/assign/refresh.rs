@@ -17,7 +17,9 @@ impl World {
             .iter()
             .enumerate()
             .filter(|(_, w)| {
-                w.cur_job.is_none() && w.is_on_duty(now) && !waiting_workers.contains(&w.id)
+                w.cur_job.is_none()
+                    && w.is_available_for_work(now)
+                    && !waiting_workers.contains(&w.id)
             })
             .map(|(idx, w)| (w.id, idx))
             .collect();
@@ -50,7 +52,7 @@ impl World {
             .enumerate()
             .filter(|(_, w)| {
                 w.cur_job.is_none()
-                    && w.is_on_duty(now)
+                    && w.is_available_for_work(now)
                     && self
                         .wait_queue
                         .iter()

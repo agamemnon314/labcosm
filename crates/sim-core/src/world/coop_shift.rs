@@ -227,6 +227,7 @@ impl World {
             );
         } else {
             self.commit_task_produces(Some(task_id), now);
+            let _ = self.apply_room_sanitize_if_needed(Some(task_id), None, now);
             self.tasks
                 .mark_completed(t_idx, lead_w, lead_j, end_penalty_milli, now);
             if let Some(sid) = station_id

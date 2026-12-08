@@ -319,4 +319,97 @@ test("S7–S10 parity: snapshot save/load (S7), sample lifecycle (S8), reagent c
     assert.equal(world.state_digest(), cliOut.state_digest);
     world.free();
   }
+
+  // S13 5M1E catalog + multi-cell station + multi-spot coop parity (incl. WasmWorld.default_s13())
+  const s13Path = "scenarios/s13_multicell_bioreactor_lab.json";
+  const s13Json = fs.readFileSync(path.join(repoDir, s13Path), "utf8");
+  for (const untilTick of [7, 15, 80]) {
+    const cliOut = runCli(["run", s13Path, "--until-tick", String(untilTick)]);
+    const fromJson = new WasmWorld(s13Json);
+    const fromDefault = WasmWorld.default_s13();
+    for (const world of [fromJson, fromDefault]) {
+      world.advance_to(untilTick);
+      const wasmView = JSON.parse(world.view_json());
+      assert.equal(wasmView.stations[0].archetype, "bioreactor");
+      assert.deepEqual(wasmView.stations[0].footprint_size, { width: 2, height: 2 });
+      assert.deepEqual(wasmView.stations[0].extra_interaction_pos, [{ x: 4, y: 4 }]);
+      assert.equal(wasmView.workers[0].role, "process_engineer");
+      assert.equal(wasmView.samples[0].container, "well_plate96");
+      assert.equal(world.state_digest(), cliOut.state_digest);
+      world.free();
+    }
+  }
+
+  // S14 multi-room partition, airlock dwell, and cleanliness sanitization parity (incl. WasmWorld.default_s14())
+  const s14Path = "scenarios/s14_cleanroom_airlock_lab.json";
+  const s14Json = fs.readFileSync(path.join(repoDir, s14Path), "utf8");
+  for (const untilTick of [8, 12, 55]) {
+    const cliOut = runCli(["run", s14Path, "--until-tick", String(untilTick)]);
+    const fromJson = new WasmWorld(s14Json);
+    const fromDefault = WasmWorld.default_s14();
+    for (const world of [fromJson, fromDefault]) {
+      world.advance_to(untilTick);
+      const wasmView = JSON.parse(world.view_json());
+      assert.equal(wasmView.rooms.length, 4);
+      assert.equal(wasmView.doors.length, 3);
+      if (untilTick === 8) {
+        assert.equal(wasmView.rooms[0].cleanliness_permille, 750);
+        assert.equal(wasmView.workers[1].airlock_ticks_left, 2);
+      } else if (untilTick === 55) {
+        assert.equal(wasmView.completed_count, 7);
+        assert.ok(wasmView.rooms[0].cleanliness_permille >= 800);
+      }
+      assert.equal(world.state_digest(), cliOut.state_digest);
+      world.free();
+    }
+  }
+
+  // S15 cold-chain thermal exposure + SopDef/BatchOrderDef instantiation parity (incl. WasmWorld.default_s15())
+  const s15Path = "scenarios/s15_cold_chain_and_sop_lab.json";
+  const s15Json = fs.readFileSync(path.join(repoDir, s15Path), "utf8");
+  for (const untilTick of [32, 75, 115]) {
+    const cliOut = runCli(["run", s15Path, "--until-tick", String(untilTick)]);
+    const fromJson = new WasmWorld(s15Json);
+    const fromDefault = WasmWorld.default_s15();
+    for (const world of [fromJson, fromDefault]) {
+      world.advance_to(untilTick);
+      const wasmView = JSON.parse(world.view_json());
+      assert.equal(wasmView.sops.length, 1);
+      assert.equal(wasmView.batch_orders.length, 2);
+      if (untilTick === 75) {
+        assert.ok(wasmView.samples[1].ambient_exposure_ticks > 0);
+      } else if (untilTick === 115) {
+        assert.equal(wasmView.completed_count, 10);
+        assert.ok(wasmView.samples.every((s) => !s.thermally_compromised));
+      }
+      assert.equal(world.state_digest(), cliOut.state_digest);
+      world.free();
+    }
+  }
+
+  // S16 cleanroom gowning dwell & piecewise fatigue / rest-room hysteresis parity (incl. WasmWorld.default_s16())
+  const s16Path = "scenarios/s16_gowning_and_fatigue_lab.json";
+  const s16Json = fs.readFileSync(path.join(repoDir, s16Path), "utf8");
+  for (const untilTick of [7, 30, 180]) {
+    const cliOut = runCli(["run", s16Path, "--until-tick", String(untilTick)]);
+    const fromJson = new WasmWorld(s16Json);
+    const fromDefault = WasmWorld.default_s16();
+    for (const world of [fromJson, fromDefault]) {
+      world.advance_to(untilTick);
+      const wasmView = JSON.parse(world.view_json());
+      assert.equal(wasmView.workers[0].has_ergonomics, true);
+      if (untilTick === 7) {
+        assert.equal(wasmView.workers[0].gown, "sterile_suit_b");
+        assert.equal(wasmView.workers[0].gowning_ticks_left, 4);
+      } else if (untilTick === 30) {
+        assert.equal(wasmView.workers[0].recovering_fatigue, true);
+        assert.equal(wasmView.workers[0].fatigue_permille, 780);
+      } else if (untilTick === 180) {
+        assert.equal(wasmView.completed_count, 10);
+        assert.ok(wasmView.samples.every((s) => !s.thermally_compromised));
+      }
+      assert.equal(world.state_digest(), cliOut.state_digest);
+      world.free();
+    }
+  }
 });

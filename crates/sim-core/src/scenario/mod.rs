@@ -2,18 +2,27 @@ mod presets_s11;
 mod presets_s11_2;
 mod presets_s11_3;
 mod presets_s12;
+mod presets_s13;
+mod presets_s14;
+mod presets_s15;
+mod presets_s16;
 mod presets_s1_s5;
 mod presets_s6_s10;
 mod validate;
+mod validate_env;
 mod validate_graph;
+mod validate_sop_thermal;
 
-use crate::ids::{ReagentId, SampleId, SkillMask, StationId, StorageSlotId, WorkerId};
+use crate::catalog::{EquipmentArchetype, FootprintSize, WorkerRole};
+use crate::ids::{
+    DoorId, ReagentId, RoomId, SampleId, SkillMask, StationId, StorageSlotId, WorkerId,
+};
 use crate::job::DispatchPolicy;
 use crate::material::{
     FollowupStep, ReagentSupplyDef, SampleDef, StorageSlotDef, TypedReagentSupplyDef,
 };
-use crate::task::{StationBatchSpec, TaskGraphDef};
-use crate::worker::ShiftSchedule;
+use crate::task::{BatchOrderDef, SopDef, StationBatchSpec, TaskGraphDef};
+use crate::worker::{ShiftSchedule, WorkerErgonomics};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -39,6 +48,14 @@ pub const SCENARIO_SCHEMA_S9: &str = "pd-world-s9-scenario-v1";
 pub const SCENARIO_SCHEMA_S10: &str = "pd-world-s10-scenario-v1";
 /// Schema version tag for S11 scenarios (`TaskGraph` + 4-class GPR + 5D specs).
 pub const SCENARIO_SCHEMA_S11: &str = "pd-world-s11-scenario-v1";
+/// Schema version tag for S13 scenarios (`catalog` archetypes + multi-cell/multi-spot stations).
+pub const SCENARIO_SCHEMA_S13: &str = "pd-world-s13-scenario-v1";
+/// Schema version tag for S14 scenarios (`environment`: multi-room partitions + airlock traversal + cleanliness).
+pub const SCENARIO_SCHEMA_S14: &str = "pd-world-s14-scenario-v1";
+/// Schema version tag for S15 scenarios (cold-chain exposure + `SopDef` catalog & `BatchOrderDef`).
+pub const SCENARIO_SCHEMA_S15: &str = "pd-world-s15-scenario-v1";
+/// Schema version tag for S16 scenarios (cleanroom gowning + piecewise fatigue / rest-zone recovery).
+pub const SCENARIO_SCHEMA_S16: &str = "pd-world-s16-scenario-v1";
 
 fn default_auto_setup_ticks() -> u64 {
     2
@@ -78,6 +95,8 @@ impl RoomRect {
 pub struct WorkerDef {
     pub id: WorkerId,
     pub name: String,
+    #[serde(default, skip_serializing_if = "WorkerRole::is_default")]
+    pub role: WorkerRole,
     pub pos: GridPos,
     #[serde(default = "SkillMask::all")]
     pub skills: SkillMask,
@@ -85,6 +104,8 @@ pub struct WorkerDef {
     pub tray_capacity: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shift: Option<ShiftSchedule>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ergonomics: Option<WorkerErgonomics>,
 }
 
 impl Default for WorkerDef {
@@ -92,10 +113,12 @@ impl Default for WorkerDef {
         Self {
             id: WorkerId(1),
             name: String::new(),
+            role: WorkerRole::Generalist,
             pos: GridPos::default(),
             skills: SkillMask::ALL,
             tray_capacity: 1,
             shift: None,
+            ergonomics: None,
         }
     }
 }
@@ -105,8 +128,14 @@ impl Default for WorkerDef {
 pub struct StationDef {
     pub id: StationId,
     pub name: String,
+    #[serde(default, skip_serializing_if = "EquipmentArchetype::is_default")]
+    pub archetype: EquipmentArchetype,
     pub footprint_pos: GridPos,
+    #[serde(default, skip_serializing_if = "FootprintSize::is_default")]
+    pub footprint_size: FootprintSize,
     pub interaction_pos: GridPos,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extra_interaction_pos: Vec<GridPos>,
     pub default_check_duration_ticks: u64,
     #[serde(default = "default_auto_setup_ticks")]
     pub default_auto_setup_ticks: u64,
@@ -156,8 +185,12 @@ pub struct ScenarioDef {
     pub station: StationDef,
     #[serde(default)]
     pub extra_stations: Vec<StationDef>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub obstacles: Vec<GridPos>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub doors: Vec<crate::environment::DoorDef>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub room_zones: Vec<crate::environment::RoomZoneDef>,
     #[serde(default)]
     pub storage_slots: Vec<StorageSlotDef>,
     #[serde(default)]
@@ -170,6 +203,10 @@ pub struct ScenarioDef {
     pub initial_tasks: Vec<InitialTaskDef>,
     #[serde(default)]
     pub task_graph: Option<TaskGraphDef>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sops: Vec<SopDef>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub batch_orders: Vec<BatchOrderDef>,
     #[serde(default, skip_serializing_if = "DispatchPolicy::is_default")]
     pub dispatch_policy: DispatchPolicy,
 }
@@ -189,12 +226,16 @@ impl Default for ScenarioDef {
             station: StationDef::default(),
             extra_stations: Vec::new(),
             obstacles: Vec::new(),
+            doors: Vec::new(),
+            room_zones: Vec::new(),
             storage_slots: Vec::new(),
             samples: Vec::new(),
             reagent: None,
             reagents: Vec::new(),
             initial_tasks: Vec::new(),
             task_graph: None,
+            sops: Vec::new(),
+            batch_orders: Vec::new(),
             dispatch_policy: DispatchPolicy::default(),
         }
     }
@@ -255,6 +296,19 @@ pub enum ScenarioError {
     DuplicateStationId {
         station_id: StationId,
     },
+    InvalidFootprintSize {
+        station_id: StationId,
+        width: u8,
+        height: u8,
+    },
+    StationFootprintOverlap {
+        station_id: StationId,
+        pos: GridPos,
+    },
+    DuplicateInteractionSpot {
+        station_id: StationId,
+        pos: GridPos,
+    },
     DuplicateStorageSlotId {
         slot_id: StorageSlotId,
     },
@@ -275,6 +329,44 @@ pub enum ScenarioError {
         reagent_id: ReagentId,
     },
     InvalidTaskGraph {
+        reason: String,
+    },
+    DuplicateDoorId {
+        door_id: DoorId,
+    },
+    DoorOverlap {
+        door_id: DoorId,
+        pos: GridPos,
+    },
+    InvalidDoorTraversalTicks {
+        door_id: DoorId,
+        ticks: u16,
+    },
+    DuplicateRoomId {
+        room_id: RoomId,
+    },
+    InvalidRoomSeed {
+        room_id: RoomId,
+        pos: GridPos,
+    },
+    DuplicateRoomZoneSeed {
+        first: RoomId,
+        second: RoomId,
+        pos: GridPos,
+    },
+    InvalidCleanlinessPermille {
+        room_id: RoomId,
+        value: u16,
+    },
+    InvalidAmbientExposure {
+        sample_id: SampleId,
+        reason: String,
+    },
+    InvalidSopOrOrder {
+        reason: String,
+    },
+    InvalidWorkerErgonomics {
+        worker_id: WorkerId,
         reason: String,
     },
 }
@@ -366,6 +458,24 @@ impl ScenarioError {
             Self::DuplicateStationId { station_id } => {
                 write!(f, "duplicate station ID {station_id}")
             }
+            Self::InvalidFootprintSize {
+                station_id,
+                width,
+                height,
+            } => write!(
+                f,
+                "station {station_id} footprint_size {width}x{height} must be >= 1x1"
+            ),
+            Self::StationFootprintOverlap { station_id, pos } => write!(
+                f,
+                "station {station_id} footprint overlaps another station at ({}, {})",
+                pos.x, pos.y
+            ),
+            Self::DuplicateInteractionSpot { station_id, pos } => write!(
+                f,
+                "station {station_id} declares duplicate interaction spot ({}, {})",
+                pos.x, pos.y
+            ),
             Self::DuplicateStorageSlotId { slot_id } => {
                 write!(f, "duplicate storage slot ID {slot_id}")
             }
@@ -389,6 +499,51 @@ impl ScenarioError {
             }
             Self::InvalidTaskGraph { reason } => {
                 write!(f, "invalid task_graph: {reason}")
+            }
+            Self::DuplicateDoorId { door_id } => {
+                write!(f, "duplicate door ID {door_id}")
+            }
+            Self::DoorOverlap { door_id, pos } => {
+                write!(
+                    f,
+                    "door {door_id} overlaps existing entity/obstacle at ({}, {})",
+                    pos.x, pos.y
+                )
+            }
+            Self::InvalidDoorTraversalTicks { door_id, ticks } => {
+                write!(f, "door {door_id} invalid traversal_ticks {ticks}")
+            }
+            Self::DuplicateRoomId { room_id } => {
+                write!(f, "duplicate room ID {room_id}")
+            }
+            Self::InvalidRoomSeed { room_id, pos } => {
+                write!(
+                    f,
+                    "room {room_id} seed ({}, {}) out of bounds or blocked",
+                    pos.x, pos.y
+                )
+            }
+            Self::DuplicateRoomZoneSeed { first, second, pos } => {
+                write!(
+                    f,
+                    "rooms {first} and {second} share connected partition at ({}, {}) (missing dividing wall/door)",
+                    pos.x, pos.y
+                )
+            }
+            Self::InvalidCleanlinessPermille { room_id, value } => {
+                write!(
+                    f,
+                    "room {room_id} cleanliness permille {value} exceeds 1000"
+                )
+            }
+            Self::InvalidAmbientExposure { sample_id, reason } => {
+                write!(f, "sample {sample_id} thermal exposure invalid: {reason}")
+            }
+            Self::InvalidSopOrOrder { reason } => {
+                write!(f, "invalid SOP/order catalog: {reason}")
+            }
+            Self::InvalidWorkerErgonomics { worker_id, reason } => {
+                write!(f, "worker {worker_id} ergonomics invalid: {reason}")
             }
             _ => unreachable!("handled in Display::fmt"),
         }

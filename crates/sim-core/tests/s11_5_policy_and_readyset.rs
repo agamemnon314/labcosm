@@ -42,6 +42,7 @@ fn base_s11_5_scenario(
                 max_cycles_before_cip,
                 family_setup_ticks: 0,
             },
+            ..StationDef::default()
         },
         extra_stations: Vec::new(),
         obstacles: Vec::new(),
@@ -52,6 +53,10 @@ fn base_s11_5_scenario(
         initial_tasks: Vec::new(),
         task_graph: None,
         dispatch_policy: policy,
+        sops: Vec::new(),
+        batch_orders: Vec::new(),
+        doors: Vec::new(),
+        room_zones: Vec::new(),
     }
 }
 

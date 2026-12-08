@@ -14,6 +14,7 @@ fn make_shift_worker(id: u32, pos: GridPos, shift: Option<ShiftSchedule>) -> Wor
         skills: SkillMask::ALL,
         tray_capacity: 2,
         shift,
+        ..WorkerDef::default()
     }
 }
 
@@ -27,6 +28,7 @@ fn make_station(id: u32, foot: GridPos, inter: GridPos) -> StationDef {
         default_auto_setup_ticks: 1,
         default_auto_run_ticks: 2,
         batch_spec: StationBatchSpec::default(),
+        ..StationDef::default()
     }
 }
 
@@ -98,6 +100,10 @@ fn shift_scenario(id: &str, workers: Vec<WorkerDef>, nodes: Vec<TaskNodeDef>) ->
             edges: Vec::new(),
         }),
         dispatch_policy: DispatchPolicy::default(),
+        sops: Vec::new(),
+        batch_orders: Vec::new(),
+        doors: Vec::new(),
+        room_zones: Vec::new(),
     }
 }
 

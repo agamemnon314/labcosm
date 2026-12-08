@@ -97,6 +97,7 @@ impl World {
         w_idx: usize,
     ) -> Option<Job> {
         self.workers[w_idx].pather.stop_dead();
+        self.workers[w_idx].sync_gowning_with_pather();
         let worker_id = self.workers[w_idx].id;
         let mut job = self.workers[w_idx].cur_job.take()?;
         if let Some(driver) = self.workers[w_idx].cur_driver.as_mut() {
@@ -159,7 +160,7 @@ impl World {
             "launch_station_delay_job called while station reserved"
         );
 
-        let walk_ticks = steps.len() as u64;
+        let walk_ticks = self.nav.path_ticks(&steps);
         let attention_permille = self.task_attention_permille(task_id);
         let job = Job {
             id: job_id,
@@ -198,9 +199,11 @@ impl World {
         let mut driver = JobDriver::start(&job, toils);
         if steps.is_empty() {
             self.workers[w_idx].pather.stop_dead();
+            self.workers[w_idx].sync_gowning_with_pather();
             let _ = driver.advance_to_next_toil(now);
         } else {
             self.workers[w_idx].pather.start_path(st_inter, steps);
+            self.workers[w_idx].sync_gowning_with_pather();
         }
         self.workers[w_idx].cur_job = Some(job);
         self.workers[w_idx].cur_driver = Some(driver);
@@ -317,6 +320,7 @@ impl World {
     ) {
         let was_moving = self.workers[w_idx].pather.moving;
         self.workers[w_idx].pather.stop_dead();
+        self.workers[w_idx].sync_gowning_with_pather();
         let worker_id = self.workers[w_idx].id;
         let worker_name = self.workers[w_idx].name.clone();
 

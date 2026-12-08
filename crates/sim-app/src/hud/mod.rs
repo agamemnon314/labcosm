@@ -6,6 +6,7 @@ mod drawer_schedule;
 mod drawer_tasks;
 mod inspect_pane;
 mod presets;
+mod task_dag;
 mod time_controls;
 mod top_bar;
 mod widgets;
@@ -28,7 +29,23 @@ use crate::theme::{
 };
 use crate::tween::{SelectedTarget, VisualStateTracker};
 use eframe::egui::{self, Key, Margin, Pos2, Rect, Rounding, Stroke, Vec2};
-use sim_core::{DispatchPolicy, GridPos, ReagentId, StationId, TaskId, WorkerId, WorldView};
+use sim_core::{
+    DispatchPolicy, GridPos, ReagentId, RoomId, SopId, StationId, TaskId, WorkerId, WorldView,
+};
+
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum TasksViewMode {
+    #[default]
+    Dag,
+    List,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct TasksUiState {
+    pub mode: TasksViewMode,
+    pub selected_task: Option<TaskId>,
+    pub hovered_task: Option<TaskId>,
+}
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum MainDrawer {
@@ -54,6 +71,7 @@ impl MainDrawer {
 
 #[derive(Clone, Debug)]
 pub enum HudAction {
+    OpenFacilityMap,
     SelectTarget(SelectedTarget),
     FocusWorker(WorkerId),
     FocusStation(StationId),
@@ -62,6 +80,8 @@ pub enum HudAction {
     EnqueueManualCheck,
     EnqueueAutonomousCheck,
     EnqueueSampleProcess,
+    EnqueueRoomSanitize(RoomId),
+    SubmitNextBatchOrder(SopId),
     RestockReagent,
     RestockTypedReagent(ReagentId),
     QuickSaveSnapshot,
@@ -90,6 +110,7 @@ pub fn render_rimworld_hud(
     preset: ScenarioPreset,
     selected: SelectedTarget,
     open_drawer: &mut Option<MainDrawer>,
+    tasks_ui: &mut TasksUiState,
     speed_multiplier: u32,
     hover_cell: Option<GridPos>,
     now_secs: f64,
@@ -143,6 +164,7 @@ pub fn render_rimworld_hud(
         view,
         selected,
         open_drawer,
+        tasks_ui,
         subtick_alpha,
         &mut actions,
         &mut pointer_over_hud,
@@ -183,6 +205,7 @@ fn render_left_cluster(
     view: &WorldView,
     selected: SelectedTarget,
     open_drawer: &mut Option<MainDrawer>,
+    tasks_ui: &mut TasksUiState,
     subtick_alpha: f32,
     actions: &mut Vec<HudAction>,
     pointer_over_hud: &mut bool,
@@ -200,6 +223,7 @@ fn render_left_cluster(
                     view,
                     selected,
                     open_drawer,
+                    tasks_ui,
                     drawer,
                     actions,
                 );
@@ -227,6 +251,7 @@ fn render_drawer_panel(
     view: &WorldView,
     selected: SelectedTarget,
     open_drawer: &mut Option<MainDrawer>,
+    tasks_ui: &mut TasksUiState,
     drawer: MainDrawer,
     actions: &mut Vec<HudAction>,
 ) {
@@ -238,7 +263,7 @@ fn render_drawer_panel(
         .show(ui, |ui| {
             ui.set_width(pane_w - 18.0_f32);
             let drawer_h = if screen.height() >= 820.0_f32 {
-                268.0_f32
+                306.0_f32
             } else {
                 204.0_f32
             };
@@ -276,7 +301,7 @@ fn render_drawer_panel(
                 });
             ui.add_space(4.0_f32);
             match drawer {
-                MainDrawer::Tasks => render_tasks_drawer(ui, view, actions),
+                MainDrawer::Tasks => render_tasks_drawer(ui, view, selected, tasks_ui, actions),
                 MainDrawer::Schedule => render_schedule_drawer(ui, view, actions),
                 MainDrawer::Materials => render_materials_drawer(ui, view, actions),
                 MainDrawer::Logs => render_logs_drawer(ui, view),

@@ -5,6 +5,7 @@ pub mod precedence;
 mod projection;
 mod queries;
 mod ready;
+pub mod sop;
 pub mod spec;
 
 pub(crate) use batch::BatchController;
@@ -18,13 +19,17 @@ pub(crate) use lowering::{
 };
 pub use precedence::{Endpoint, PrecedenceEdge, PrecedenceKind, StnError, WindowPolicy};
 pub use projection::{CompositeTaskView, PrecedenceEdgeView, TaskGraphView, TaskNodeView};
+pub use sop::{
+    BatchOrderDef, BatchOrderRecord, BatchOrderView, SopDef, SopEdgeDef, SopFacilityTarget,
+    SopSampleMode, SopStepDef, SopView, lower_batch_order, validate_sop_catalog,
+};
 pub use spec::{
     AtomicTaskSpec, BatchDemand, CostSpec, FacilityRole, FacilitySpec, FacilityTarget,
     InterruptPolicy, MaterialSpec, PersonnelSpec, ReagentAmount, SampleFlowSpec, StationHoldPolicy,
     TaskCostBreakdown, TimeSpec,
 };
 
-use crate::ids::{JobId, ReagentId, SampleId, SkillMask, StationId, TaskId, WorkerId};
+use crate::ids::{JobId, ReagentId, RoomId, SampleId, SkillMask, StationId, TaskId, WorkerId};
 use crate::material::FollowupStep;
 use crate::time::SimTick;
 use serde::{Deserialize, Serialize};
@@ -318,6 +323,11 @@ pub enum TaskBlockReason {
     WorkerOffShift {
         next_on_duty_tick: Option<SimTick>,
     },
+    WorkerFatigued {
+        worker_id: WorkerId,
+        fatigue_permille: u16,
+        resume_threshold_permille: u16,
+    },
     WaitingBatchFormation {
         station_id: StationId,
         family_id: Option<crate::ids::FamilyId>,
@@ -333,6 +343,16 @@ pub enum TaskBlockReason {
         station_id: StationId,
         current_family: crate::ids::FamilyId,
         required_family: crate::ids::FamilyId,
+    },
+    RoomCleanlinessTooLow {
+        room_id: RoomId,
+        current_permille: u16,
+        required_permille: u16,
+    },
+    SampleThermallyCompromised {
+        sample_id: SampleId,
+        exposure_ticks: u32,
+        max_exposure_ticks: u32,
     },
     Unreachable,
 }

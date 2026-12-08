@@ -190,7 +190,7 @@ impl World {
             u64,
         )> = None;
         for (w_idx, w) in self.workers.iter().enumerate() {
-            if !w.is_on_duty(now) {
+            if !w.is_available_for_work(now) {
                 continue;
             }
             let Some(job) = &w.cur_job else {

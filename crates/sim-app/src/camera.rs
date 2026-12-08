@@ -1,5 +1,5 @@
 use eframe::egui::{self, Key, Pos2, Rect, Vec2};
-use sim_core::{GridPos, RoomRect};
+use sim_core::{FootprintSize, GridPos, RoomRect};
 
 /// Camera projection & interactive pan/zoom controller inspired by `Verse.CameraDriver`.
 #[derive(Clone, Debug)]
@@ -36,6 +36,15 @@ impl CameraProjection {
             ),
             Vec2::splat(self.cell_px),
         )
+    }
+
+    #[must_use]
+    pub fn footprint_rect(&self, pos: GridPos, size: FootprintSize) -> Rect {
+        let w = i32::from(size.width.max(1));
+        let h = i32::from(size.height.max(1));
+        let min = self.cell_rect(pos.x, pos.y).min;
+        let max = self.cell_rect(pos.x + w - 1, pos.y + h - 1).max;
+        Rect::from_min_max(min, max)
     }
 
     #[must_use]
@@ -118,20 +127,24 @@ impl MapCamera {
         room: RoomRect,
         drawer_open: bool,
     ) -> CameraProjection {
-        let safe = Self::safe_viewport_rect(screen_rect, drawer_open);
+        self.projection_in(Self::safe_viewport_rect(screen_rect, drawer_open), room)
+    }
+
+    #[must_use]
+    pub fn projection_in(&self, viewport: Rect, room: RoomRect) -> CameraProjection {
         // Include 1-cell architectural exterior wall ring (+2 tiles horizontally & vertically)
         let total_cols = room.width as f32 + 2.2_f32;
         let total_rows = room.height as f32 + 2.2_f32;
-        let base_cell = (safe.width() / total_cols)
-            .min(safe.height() / total_rows)
-            .clamp(16.0_f32, 92.0_f32);
-        let cell_px = (base_cell * self.zoom).clamp(12.0_f32, 168.0_f32);
+        let base_cell = (viewport.width() / total_cols)
+            .min(viewport.height() / total_rows)
+            .clamp(0.01_f32, 92.0_f32);
+        let cell_px = (base_cell * self.zoom).clamp((base_cell * Self::MIN_ZOOM).min(12.0), 168.0);
 
         let room_center_px = Vec2::new(
             room.width as f32 * 0.5 * cell_px,
             room.height as f32 * 0.5 * cell_px,
         );
-        let board_origin = safe.center() - room_center_px - self.pan_cells * cell_px;
+        let board_origin = viewport.center() - room_center_px - self.pan_cells * cell_px;
 
         CameraProjection {
             board_origin,
@@ -147,6 +160,25 @@ impl MapCamera {
         room: RoomRect,
         drawer_open: bool,
         pointer_over_hud: bool,
+        dt: f32,
+    ) -> bool {
+        self.update_in(
+            ctx,
+            Self::safe_viewport_rect(screen_rect, drawer_open),
+            room,
+            pointer_over_hud,
+            false,
+            dt,
+        )
+    }
+
+    pub(crate) fn update_in(
+        &mut self,
+        ctx: &egui::Context,
+        viewport: Rect,
+        room: RoomRect,
+        pointer_over_hud: bool,
+        primary_drag: bool,
         dt: f32,
     ) -> bool {
         let mut animating = false;
@@ -189,7 +221,7 @@ impl MapCamera {
         }
 
         if !pointer_over_hud {
-            let pre_proj = self.projection(screen_rect, room, drawer_open);
+            let pre_proj = self.projection_in(viewport, room);
             let (scroll_y, pointer_pos, drag_delta, mid_or_right_drag) = ctx.input(|i| {
                 let mid = i.pointer.button_down(egui::PointerButton::Middle)
                     || i.pointer.button_down(egui::PointerButton::Secondary);
@@ -201,7 +233,7 @@ impl MapCamera {
                 )
             });
 
-            if mid_or_right_drag && drag_delta != Vec2::ZERO {
+            if (primary_drag || mid_or_right_drag) && drag_delta != Vec2::ZERO {
                 self.target_pan_cells = None;
                 self.pan_cells -= drag_delta / pre_proj.cell_px;
             }
@@ -214,7 +246,7 @@ impl MapCamera {
                     if let Some(cursor) = pointer_pos {
                         let world_before = pre_proj.screen_to_world(cursor);
                         self.zoom = next_zoom;
-                        let post_proj = self.projection(screen_rect, room, drawer_open);
+                        let post_proj = self.projection_in(viewport, room);
                         let world_after = post_proj.screen_to_world(cursor);
                         self.pan_cells += world_before - world_after;
                     } else {

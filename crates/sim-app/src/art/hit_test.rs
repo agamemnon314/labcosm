@@ -19,7 +19,7 @@ pub fn hit_test_entity(
         }
     }
     for st in &view.stations {
-        let station_rect = proj.cell_rect(st.footprint_pos.x, st.footprint_pos.y);
+        let station_rect = proj.footprint_rect(st.footprint_pos, st.footprint_size);
         if station_rect.contains(click_pos) {
             return Some(SelectedTarget::Station(st.id));
         }
@@ -32,14 +32,89 @@ pub fn hover_cell_summary(view: &WorldView, cell: GridPos) -> String {
     let mut parts = vec![format!("({}, {}) 洁净地面", cell.x, cell.y)];
     if view.obstacles.contains(&cell) {
         parts[0] = format!("({}, {}) 洁净隔断墙体 (不可通行)", cell.x, cell.y);
+    } else if let Some(door) = view.doors.iter().find(|d| d.pos == cell) {
+        let state = if door.is_open { "开启" } else { "关闭" };
+        parts[0] = format!(
+            "({}, {}) {} {} [{} {}t · {state}]",
+            cell.x,
+            cell.y,
+            door.id,
+            door.name,
+            door.kind.label_cn(),
+            door.traversal_ticks
+        );
+    } else if let Some(rm) = view.room_at(cell) {
+        let pct = f32::from(rm.cleanliness_permille) * 0.1_f32;
+        if rm.min_cleanliness_permille > 0 {
+            let req = f32::from(rm.min_cleanliness_permille) * 0.1_f32;
+            parts[0] = format!(
+                "({}, {}) {} {} (洁净 {pct:.1}%/阈值 {req:.0}%)",
+                cell.x, cell.y, rm.id, rm.name
+            );
+        } else {
+            parts[0] = format!(
+                "({}, {}) {} {} ({})",
+                cell.x,
+                cell.y,
+                rm.id,
+                rm.name,
+                rm.kind.label_cn()
+            );
+        }
+    }
+    let furniture = view.room_at(cell).and_then(|r| r.furnishing_at(cell));
+    if let Some(f) = furniture {
+        parts.push(f.kind.label_cn().to_owned());
     }
     for st in &view.stations {
-        if cell == st.footprint_pos {
-            parts.push(format!("{} [设备占地]", st.name));
-        } else if cell == st.interaction_pos {
+        if st.contains_footprint_cell(cell) {
+            let sz = st.footprint_size;
+            parts.push(format!(
+                "{} [{} {}×{}]",
+                st.name,
+                st.archetype.label_cn(),
+                sz.width,
+                sz.height
+            ));
+        } else if st.has_interaction_spot(cell) {
             parts.push(format!("{} 操作位", st.name));
         }
     }
+    describe_storage(view, cell, &mut parts);
+    for w in &view.workers {
+        if w.pos == cell {
+            let state = if w.gowning_ticks_left > 0 {
+                format!("更衣缓冲余 {}t", w.gowning_ticks_left)
+            } else if w.airlock_ticks_left > 0 {
+                format!("气闸缓冲余 {}t", w.airlock_ticks_left)
+            } else if w.recovering_fatigue {
+                format!("疲劳休整中 ({}%)", w.fatigue_permille / 10)
+            } else if w.moving {
+                "移动中".to_owned()
+            } else if w.busy {
+                "操作中".to_owned()
+            } else if !w.on_duty {
+                "休班".to_owned()
+            } else {
+                "空闲".to_owned()
+            };
+            if w.has_ergonomics || !w.gown.is_default() {
+                parts.push(format!(
+                    "{} {} ({state} · {} · 疲劳 {}%)",
+                    w.id,
+                    w.name,
+                    w.gown.short_cn(),
+                    w.fatigue_permille / 10
+                ));
+            } else {
+                parts.push(format!("{} {} ({state})", w.id, w.name));
+            }
+        }
+    }
+    parts.join(" · ")
+}
+
+fn describe_storage(view: &WorldView, cell: GridPos, parts: &mut Vec<String>) {
     for slot in &view.storage_slots {
         if cell == slot.pos {
             parts.push(format!("{} ({})", slot.name, slot.id));
@@ -59,19 +134,4 @@ pub fn hover_cell_summary(view: &WorldView, cell: GridPos) -> String {
     {
         parts.push(format!("{} ({}/{})", r.name, r.in_stock, r.total_received));
     }
-    for w in &view.workers {
-        if w.pos == cell {
-            let state = if w.moving {
-                "移动中"
-            } else if w.busy {
-                "操作中"
-            } else if !w.on_duty {
-                "休班"
-            } else {
-                "空闲"
-            };
-            parts.push(format!("{} {} ({state})", w.id, w.name));
-        }
-    }
-    parts.join(" · ")
 }

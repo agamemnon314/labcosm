@@ -1,21 +1,33 @@
 use super::super::World;
 use crate::scenario::GridPos;
+use crate::spatial::IMPASSABLE_COST;
 use std::collections::HashSet;
 
 impl World {
     pub(super) fn validate_path_invariants(&self) -> Result<(), String> {
         let blocked: HashSet<GridPos> = self.blocked_cells().into_iter().collect();
         for w in &self.workers {
-            if w.pather.moving == w.pather.remaining_steps.is_empty() {
+            if w.pather.step_ticks_left == IMPASSABLE_COST {
                 return Err(format!(
-                    "worker {} pather moving={} inconsistent with remaining_steps len={}",
-                    w.id,
-                    w.pather.moving,
-                    w.pather.remaining_steps.len()
+                    "worker {} pather step_ticks_left={} exceeds walkable cost bound",
+                    w.id, w.pather.step_ticks_left
+                ));
+            }
+            if w.gowning_ticks_left > w.pather.step_ticks_left {
+                return Err(format!(
+                    "worker {} gowning_ticks_left={} exceeds step_ticks_left={}",
+                    w.id, w.gowning_ticks_left, w.pather.step_ticks_left
                 ));
             }
             if w.pather.moving {
-                if w.pather.destination != w.pather.remaining_steps.back().copied() {
+                if w.pather.remaining_steps.is_empty() {
+                    if w.pather.step_ticks_left == 0 || w.pather.destination != Some(w.pos) {
+                        return Err(format!(
+                            "worker {} pather moving with empty steps must be dwelling at destination (left={}, dest={:?}, pos={:?})",
+                            w.id, w.pather.step_ticks_left, w.pather.destination, w.pos
+                        ));
+                    }
+                } else if w.pather.destination != w.pather.remaining_steps.back().copied() {
                     return Err(format!(
                         "worker {} pather destination {:?} mismatches final step {:?}",
                         w.id,
@@ -23,10 +35,16 @@ impl World {
                         w.pather.remaining_steps.back().copied()
                     ));
                 }
-            } else if w.pather.destination.is_some() {
+            } else if w.pather.destination.is_some()
+                || !w.pather.remaining_steps.is_empty()
+                || w.pather.step_ticks_left != 0
+            {
                 return Err(format!(
-                    "worker {} idle pather still holds destination {:?}",
-                    w.id, w.pather.destination
+                    "worker {} idle pather holds destination={:?} steps={} step_ticks_left={}",
+                    w.id,
+                    w.pather.destination,
+                    w.pather.remaining_steps.len(),
+                    w.pather.step_ticks_left
                 ));
             }
             let mut prev_pos = w.pos;

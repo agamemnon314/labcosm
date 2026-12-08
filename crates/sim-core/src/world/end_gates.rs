@@ -76,6 +76,7 @@ impl World {
         now: SimTick,
     ) {
         self.workers[w_idx].pather.stop_dead();
+        self.workers[w_idx].sync_gowning_with_pather();
         let worker_id = self.workers[w_idx].id;
         if let Some(driver) = self.workers[w_idx].cur_driver.as_mut() {
             driver.ended = true;

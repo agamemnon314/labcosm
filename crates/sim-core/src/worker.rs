@@ -1,3 +1,4 @@
+use crate::catalog::{CleanroomGown, FatigueStage, RoomZoneKind, WorkerRole};
 use crate::ids::{ReagentId, SkillMask, TaskId, WorkerId};
 use crate::job::{Job, JobDriver, PawnPather};
 use crate::scenario::GridPos;
@@ -7,6 +8,88 @@ use std::collections::BTreeMap;
 
 fn default_tray_capacity() -> u32 {
     1
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn is_zero_u16(v: &u16) -> bool {
+    *v == 0
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
+/// Deterministic cleanroom gowning and piecewise integer fatigue parameters (`S16+`).
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkerErgonomics {
+    #[serde(default)]
+    pub initial_fatigue_permille: u16,
+    pub work_fatigue_per_tick_permille: u16,
+    pub move_fatigue_per_tick_permille: u16,
+    #[serde(default)]
+    pub sterile_suit_fatigue_bonus_permille: u16,
+    pub idle_recovery_per_tick_permille: u16,
+    pub rest_room_recovery_per_tick_permille: u16,
+    pub rest_threshold_permille: u16,
+    pub resume_threshold_permille: u16,
+    #[serde(default = "default_true")]
+    pub enforce_cleanroom_gown: bool,
+}
+
+impl WorkerErgonomics {
+    pub fn validate_bounds(&self) -> Result<(), String> {
+        if self.initial_fatigue_permille > 1000 {
+            return Err(format!(
+                "initial_fatigue_permille {} exceeds 1000",
+                self.initial_fatigue_permille
+            ));
+        }
+        if self.work_fatigue_per_tick_permille > 1000
+            || self.move_fatigue_per_tick_permille > 1000
+            || self.sterile_suit_fatigue_bonus_permille > 1000
+        {
+            return Err("per-tick fatigue rates must not exceed 1000‰".to_owned());
+        }
+        if self.idle_recovery_per_tick_permille == 0 || self.idle_recovery_per_tick_permille > 1000
+        {
+            return Err(format!(
+                "idle_recovery_per_tick_permille {} must be in 1..=1000",
+                self.idle_recovery_per_tick_permille
+            ));
+        }
+        if self.rest_room_recovery_per_tick_permille < self.idle_recovery_per_tick_permille
+            || self.rest_room_recovery_per_tick_permille > 1000
+        {
+            return Err(format!(
+                "rest_room_recovery_per_tick_permille {} must be in {}..=1000",
+                self.rest_room_recovery_per_tick_permille, self.idle_recovery_per_tick_permille
+            ));
+        }
+        if self.rest_threshold_permille == 0 || self.rest_threshold_permille > 1000 {
+            return Err(format!(
+                "rest_threshold_permille {} must be in 1..=1000",
+                self.rest_threshold_permille
+            ));
+        }
+        if self.resume_threshold_permille >= self.rest_threshold_permille {
+            return Err(format!(
+                "resume_threshold_permille {} must be < rest_threshold_permille {}",
+                self.resume_threshold_permille, self.rest_threshold_permille
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Edge transition emitted by [`WorkerState::tick_fatigue`].
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum FatigueTickOutcome {
+    Unchanged,
+    StartedRest,
+    Recovered,
 }
 
 /// Half-open on-duty window `[start_tick, end_tick)` inside a cyclic [`ShiftSchedule`] (`S12`).
@@ -65,6 +148,8 @@ impl ShiftSchedule {
 pub struct WorkerState {
     pub id: WorkerId,
     pub name: String,
+    #[serde(default, skip_serializing_if = "WorkerRole::is_default")]
+    pub role: WorkerRole,
     pub pos: GridPos,
     #[serde(default = "SkillMask::all")]
     pub skills: SkillMask,
@@ -72,6 +157,16 @@ pub struct WorkerState {
     pub tray_capacity: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shift: Option<ShiftSchedule>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ergonomics: Option<WorkerErgonomics>,
+    #[serde(default, skip_serializing_if = "CleanroomGown::is_default")]
+    pub gown: CleanroomGown,
+    #[serde(default, skip_serializing_if = "is_zero_u16")]
+    pub gowning_ticks_left: u16,
+    #[serde(default, skip_serializing_if = "is_zero_u16")]
+    pub fatigue_permille: u16,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub recovering_fatigue: bool,
     #[serde(default)]
     pub supervising: Vec<(TaskId, u16)>,
     pub pather: PawnPather,
@@ -88,11 +183,128 @@ impl WorkerState {
     }
 
     #[must_use]
+    pub fn is_available_for_work(&self, now: SimTick) -> bool {
+        self.is_on_duty(now) && !self.recovering_fatigue
+    }
+
+    #[must_use]
+    pub fn resume_threshold_permille(&self) -> u16 {
+        self.ergonomics.map_or(0, |e| e.resume_threshold_permille)
+    }
+
+    #[must_use]
+    pub fn rest_threshold_permille(&self) -> u16 {
+        self.ergonomics.map_or(1000, |e| e.rest_threshold_permille)
+    }
+
+    #[must_use]
+    pub fn fatigue_stage(&self) -> FatigueStage {
+        FatigueStage::from_permille(self.fatigue_permille, self.rest_threshold_permille())
+    }
+
+    #[must_use]
     pub fn next_on_duty_tick(&self, now: SimTick) -> Option<SimTick> {
         match &self.shift {
             None => Some(now),
             Some(s) => s.next_on_duty_tick(now),
         }
+    }
+
+    pub fn init_ergonomics(&mut self, initial_room_kind: Option<RoomZoneKind>) {
+        let Some(ergo) = self.ergonomics else {
+            return;
+        };
+        self.fatigue_permille = ergo.initial_fatigue_permille.min(1000);
+        self.recovering_fatigue = self.fatigue_permille >= ergo.rest_threshold_permille;
+        self.gown = if ergo.enforce_cleanroom_gown {
+            initial_room_kind.map_or(CleanroomGown::LabCoat, RoomZoneKind::required_gown)
+        } else {
+            CleanroomGown::LabCoat
+        };
+        self.gowning_ticks_left = 0;
+    }
+
+    pub fn on_enter_room_gowning(
+        &mut self,
+        room_kind: RoomZoneKind,
+    ) -> Option<(CleanroomGown, CleanroomGown, u16)> {
+        if !self.ergonomics.is_some_and(|e| e.enforce_cleanroom_gown) {
+            return None;
+        }
+        let req = room_kind.required_gown();
+        if req.rank() > self.gown.rank() {
+            let old = self.gown;
+            let extra = CleanroomGown::upgrade_ticks(old, req);
+            self.gown = req;
+            self.gowning_ticks_left = extra;
+            Some((old, req, extra))
+        } else if room_kind == RoomZoneKind::OfficeRest && self.gown.rank() > 0 {
+            let old = self.gown;
+            let extra = CleanroomGown::degown_to_lab_coat_ticks(old);
+            self.gown = CleanroomGown::LabCoat;
+            self.gowning_ticks_left = extra;
+            Some((old, CleanroomGown::LabCoat, extra))
+        } else {
+            None
+        }
+    }
+
+    pub fn tick_gowning_dwell(&mut self) {
+        if self.gowning_ticks_left > 0 {
+            self.gowning_ticks_left -= 1;
+        }
+    }
+
+    pub fn sync_gowning_with_pather(&mut self) {
+        if !self.pather.moving || self.pather.step_ticks_left == 0 {
+            self.gowning_ticks_left = 0;
+        } else if self.gowning_ticks_left > self.pather.step_ticks_left {
+            self.gowning_ticks_left = self.pather.step_ticks_left;
+        }
+    }
+
+    pub fn tick_fatigue(&mut self, now: SimTick, in_rest_room: bool) -> FatigueTickOutcome {
+        let Some(ergo) = self.ergonomics else {
+            return FatigueTickOutcome::Unchanged;
+        };
+        let suit_bonus = match self.gown {
+            CleanroomGown::SterileSuitB => ergo.sterile_suit_fatigue_bonus_permille,
+            CleanroomGown::CleanSuitC => ergo.sterile_suit_fatigue_bonus_permille / 2,
+            CleanroomGown::LabCoat => 0,
+        };
+        if self.pather.moving {
+            self.fatigue_permille = self
+                .fatigue_permille
+                .saturating_add(ergo.move_fatigue_per_tick_permille)
+                .saturating_add(suit_bonus)
+                .min(1000);
+        } else if self.cur_job.is_some() {
+            self.fatigue_permille = self
+                .fatigue_permille
+                .saturating_add(ergo.work_fatigue_per_tick_permille)
+                .saturating_add(suit_bonus)
+                .min(1000);
+        } else {
+            let rec = if in_rest_room || !self.is_on_duty(now) {
+                ergo.rest_room_recovery_per_tick_permille
+            } else {
+                ergo.idle_recovery_per_tick_permille
+            };
+            self.fatigue_permille = self.fatigue_permille.saturating_sub(rec);
+        }
+
+        if !self.recovering_fatigue
+            && self.cur_job.is_none()
+            && self.fatigue_permille >= ergo.rest_threshold_permille
+        {
+            self.recovering_fatigue = true;
+            return FatigueTickOutcome::StartedRest;
+        }
+        if self.recovering_fatigue && self.fatigue_permille <= ergo.resume_threshold_permille {
+            self.recovering_fatigue = false;
+            return FatigueTickOutcome::Recovered;
+        }
+        FatigueTickOutcome::Unchanged
     }
 
     #[must_use]
