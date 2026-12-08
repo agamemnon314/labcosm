@@ -289,11 +289,14 @@
     {
       "path": "Verse.AI/Job.cs",
       "stages": [
-        "S1"
+        "S1",
+        "S10.3"
       ],
       "symbols_reviewed": [
         "Job",
-        "Job.MakeDriver"
+        "Job.MakeDriver",
+        "MakeDriver",
+        "Verse.AI.Job.MakeDriver"
       ],
       "bytes": 23101,
       "lines": 768,
@@ -319,16 +322,20 @@
       "path": "Verse.AI/JobDriver.cs",
       "stages": [
         "S1",
+        "S10.3",
         "S4"
       ],
       "symbols_reviewed": [
+        "Cleanup",
         "JobDriver.Cleanup",
         "JobDriver.DriverTick",
         "JobDriver.DriverTickInterval",
         "JobDriver.EndJobWith",
         "JobDriver.ReadyForNextToil",
         "JobDriver.SetupToils",
-        "JobDriver.TryActuallyStartNextToil"
+        "JobDriver.TryActuallyStartNextToil",
+        "MakeNewToils",
+        "Verse.AI.JobDriver.Cleanup"
       ],
       "bytes": 15405,
       "lines": 699,
@@ -377,15 +384,30 @@
       "git_blob_sha1": "98754362eb699ee5cbf349823bd95e23d67b6240"
     },
     {
+      "path": "Verse.AI/PathGrid.cs",
+      "stages": [
+        "S10.2"
+      ],
+      "symbols_reviewed": [
+        "Verse.AI.PathGrid.WalkableFast"
+      ],
+      "bytes": 6738,
+      "lines": 284,
+      "sha256": "80fdab098ef1f6c245a2c3353e6b220d9b73f51c244f79ced0bb9815375752b0",
+      "git_blob_sha1": "271a49b455a7d2663b75b93b69bd2e6d9ffe4eb4"
+    },
+    {
       "path": "Verse.AI/Pawn_JobTracker.cs",
       "stages": [
         "S1",
+        "S10.3",
         "S3",
         "S4",
         "S5",
         "S7"
       ],
       "symbols_reviewed": [
+        "CleanupCurrentJob",
         "ExposeData",
         "Pawn_JobTracker",
         "Pawn_JobTracker.CleanupCurrentJob",
@@ -397,6 +419,7 @@
         "Pawn_JobTracker.StartJob",
         "Pawn_JobTracker.TryFindAndStartJob",
         "TickManager",
+        "Verse.AI.Pawn_JobTracker.CleanupCurrentJob",
         "Verse.AI.Pawn_JobTracker.EndCurrentJob"
       ],
       "bytes": 32032,
@@ -693,6 +716,26 @@
       "git_blob_sha1": "a2c07f430434d220892a8a16be6800b8685fec1a"
     },
     {
+      "path": "Verse/Map.cs",
+      "stages": [
+        "S10.3"
+      ],
+      "symbols_reviewed": [
+        "Verse.Map",
+        "listerThings",
+        "mapPawns",
+        "pathFinder",
+        "reachability",
+        "regionGrid",
+        "reservationManager",
+        "thingGrid"
+      ],
+      "bytes": 37195,
+      "lines": 1404,
+      "sha256": "88452c48f6353930941ed552a99e66e64e536a7171ae78de6a6a97b00cb86daa",
+      "git_blob_sha1": "b8f71ca212860aa6b5d239bed8b6443794cdeeec"
+    },
+    {
       "path": "Verse/Messages.cs",
       "stages": [
         "UI1"
@@ -717,6 +760,19 @@
       "lines": 177,
       "sha256": "08aa4f2a10f50e881d7b808e6c14941f7e8b2a2c5cb90e8089d1f66f7d4377b2",
       "git_blob_sha1": "ddb6e52097f0f7e95ee847ff0bf283d3458df398"
+    },
+    {
+      "path": "Verse/PathFinderJob.cs",
+      "stages": [
+        "S10.2"
+      ],
+      "symbols_reviewed": [
+        "Verse.PathFinderJob.Execute"
+      ],
+      "bytes": 5743,
+      "lines": 238,
+      "sha256": "e4654f0e91af717983f1a7eae7bdcab1cfeb44d67fb8b32faef8c5659f7f0ba2",
+      "git_blob_sha1": "ef89e35c43693f384c7f3dee3207ddcfd8aaaa3a"
     },
     {
       "path": "Verse/Pawn.cs",
@@ -796,13 +852,16 @@
     {
       "path": "Verse/Pawn_CarryTracker.cs",
       "stages": [
+        "S10.3",
         "S8"
       ],
       "symbols_reviewed": [
+        "CarriedThing",
         "Pawn_CarryTracker",
         "ThingOwner",
         "TryDropCarriedThing",
         "TryStartCarry",
+        "Verse.Pawn_CarryTracker.CarriedThing",
         "Verse.Pawn_CarryTracker.TryStartCarry"
       ],
       "bytes": 6034,
@@ -859,11 +918,13 @@
       "path": "Verse/Thing.cs",
       "stages": [
         "S1",
+        "S10.3",
         "S2"
       ],
       "symbols_reviewed": [
         "Thing.DoTick",
-        "Verse.Thing.InteractionCell"
+        "Verse.Thing.InteractionCell",
+        "holdingOwner"
       ],
       "bytes": 57586,
       "lines": 2235,
@@ -873,11 +934,15 @@
     {
       "path": "Verse/ThingOwner.cs",
       "stages": [
+        "S10.3",
         "S8"
       ],
       "symbols_reviewed": [
+        "Remove",
         "ThingOwner",
-        "Verse.ThingOwner.TryTransferToContainer"
+        "Verse.ThingOwner.Remove",
+        "Verse.ThingOwner.TryTransferToContainer",
+        "holdingOwner"
       ],
       "bytes": 28005,
       "lines": 1075,
@@ -955,32 +1020,6 @@
       "lines": 8,
       "sha256": "ecae49009b454851f4741e83649d183a0ef2fea3bf40f28cd8c2d51ed3254e3f",
       "git_blob_sha1": "886403772a28a7eb1e523fc64e031f6bf23e3b2a"
-    },
-    {
-      "path": "Verse.AI/PathGrid.cs",
-      "stages": [
-        "S10.2"
-      ],
-      "symbols_reviewed": [
-        "Verse.AI.PathGrid.WalkableFast"
-      ],
-      "bytes": 6738,
-      "lines": 284,
-      "sha256": "80fdab098ef1f6c245a2c3353e6b220d9b73f51c244f79ced0bb9815375752b0",
-      "git_blob_sha1": "271a49b455a7d2663b75b93b69bd2e6d9ffe4eb4"
-    },
-    {
-      "path": "Verse/PathFinderJob.cs",
-      "stages": [
-        "S10.2"
-      ],
-      "symbols_reviewed": [
-        "Verse.PathFinderJob.Execute"
-      ],
-      "bytes": 5743,
-      "lines": 238,
-      "sha256": "e4654f0e91af717983f1a7eae7bdcab1cfeb44d67fb8b32faef8c5659f7f0ba2",
-      "git_blob_sha1": "ef89e35c43693f384c7f3dee3207ddcfd8aaaa3a"
     }
   ],
   "audited_official_source_files": [
@@ -1145,6 +1184,96 @@
       "caller": "WorkGiver / JobGiver / Reservation / StartPath",
       "failure_path": "Returns false immediately on out-of-bounds or unreachable region without allocating a path.",
       "pd_design_decision": "Precompute 4-neighbor connected component_id: Vec<u32> in NavigationGrid for O(1) can_reach in can_claim_sample_task, compute_task_blocks, and refresh_worker_requests."
+    },
+    {
+      "stage": "S10.3",
+      "kind": "decompiled",
+      "file": "Verse.AI/Job.cs",
+      "method": "Verse.AI.Job.MakeDriver",
+      "lines": [
+        602,
+        609
+      ],
+      "sha256": "482069c606e107ada1923c85eb0df70642f7de7f547900218160ad216b859086",
+      "observed_behavior": "Instantiates job-specific JobDriver via def.driverClass so behavior lives per JobDef rather than in JobTracker switches",
+      "caller": "Pawn_JobTracker.StartJob",
+      "failure_path": "Missing driverClass fails activation",
+      "pd_design_decision": "Replace string JobDefId comparisons (JOB_DEF_*) across 4 call sites with closed Rust JobKind enum dispatched exhaustively in world/jobs/mod.rs"
+    },
+    {
+      "stage": "S10.3",
+      "kind": "decompiled",
+      "file": "Verse.AI/JobDriver.cs",
+      "method": "Verse.AI.JobDriver.Cleanup",
+      "lines": [
+        274,
+        291
+      ],
+      "sha256": "ef859011ed623be3a4a04844d89ee094b41b161f9f9d44fef1edb20d62fe1a35",
+      "observed_behavior": "Executes per-driver globalFinishActions(condition) and active toil Cleanup without central JobDef switching",
+      "caller": "Pawn_JobTracker.CleanupCurrentJob",
+      "failure_path": "Exceptions caught per finish action so subsequent cleanup still runs",
+      "pd_design_decision": "Each JobKind has its own world/jobs/<kind>.rs owning launch, on_end, and cancel_policy hooks"
+    },
+    {
+      "stage": "S10.3",
+      "kind": "decompiled",
+      "file": "Verse.AI/Pawn_JobTracker.cs",
+      "method": "Verse.AI.Pawn_JobTracker.CleanupCurrentJob",
+      "lines": [
+        475,
+        522
+      ],
+      "sha256": "44168aa031a7f9802c334c129ef38abb59db47800989cd463b90c8ba5f9ce267",
+      "observed_behavior": "Generic teardown clears reservations, marks curDriver.ended=true, calls curDriver.Cleanup(condition), nulls curDriver/curJob with ZERO JobDef branches; drops carried thing on floor unless carryThingAfterJobOverride",
+      "caller": "EndCurrentJob",
+      "failure_path": "Explicit PD Lab divergence at lines 510-517: PD never drops samples on floor; routes to SafeReturn",
+      "pd_design_decision": "Split 300-line 5-way cleanup_current_job into generic end_current_job teardown + single JobKind dispatch to per-job on_end handlers"
+    },
+    {
+      "stage": "S10.3",
+      "kind": "decompiled",
+      "file": "Verse/Map.cs",
+      "method": "Verse.Map",
+      "lines": [
+        13,
+        175
+      ],
+      "sha256": "88452c48f6353930941ed552a99e66e64e536a7171ae78de6a6a97b00cb86daa",
+      "observed_behavior": "Map holds distinct subsystem managers (listerThings, mapPawns, reservationManager, thingGrid, regionGrid, pathFinder, reachability) as composed fields rather than one monolithic controller",
+      "caller": "Tick/Game/MapUpdate",
+      "failure_path": "Component initialization order",
+      "pd_design_decision": "World becomes a pure subsystem orchestrator composing TaskBoard, Inventory, ReservationManager, WaitQueue, EventLog, NavigationGrid, and WorkerState/StationState"
+    },
+    {
+      "stage": "S10.3",
+      "kind": "decompiled",
+      "file": "Verse/Pawn_CarryTracker.cs",
+      "method": "Verse.Pawn_CarryTracker.CarriedThing",
+      "lines": [
+        14,
+        26
+      ],
+      "sha256": "ee4797ced9f8c83f9d77ea6dfd7d91073fc696da6e1718b1c6315c04a5c76420",
+      "observed_behavior": "CarriedThing is a derived getter over innerContainer[0] with zero redundant stored field on Pawn",
+      "caller": "Pawn.IsCarrying and haul/carry callers",
+      "failure_path": "Returns null when innerContainer.Count == 0",
+      "pd_design_decision": "Remove redundant WorkerState.carried_sample and StationState.output_sample stored fields; derive both from SampleState.location inside material::inventory"
+    },
+    {
+      "stage": "S10.3",
+      "kind": "decompiled",
+      "file": "Verse/ThingOwner.cs",
+      "method": "Verse.ThingOwner.Remove",
+      "lines": [
+        193,
+        275
+      ],
+      "sha256": "564f1f219bcff3e6b214db69c62abcc252c1095694d9f1d380af6ce9c3f88347",
+      "observed_behavior": "Full-repo find-refs across 9,256 files shows holdingOwner written only inside ThingOwner (lines 73, 193, 269, 814), Thing.DeSpawn (1140), and legacy save converter",
+      "caller": "ThingOwner add/transfer/remove callers",
+      "failure_path": "If item.holdingOwner != this, Remove refuses to clobber foreign owner",
+      "pd_design_decision": "Enforce single-writer rule via scripts/check-architecture.py: SampleState.location/owner_task/reagent writes restricted to material/inventory.rs; TaskStatus to task/board.rs"
     },
     {
       "stage": "S3",
