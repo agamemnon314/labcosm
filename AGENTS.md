@@ -8,14 +8,15 @@ follows the same repeatable five-step loop in [docs/research/workflow.md](docs/r
 1. **Minimal Stage Question**: isolate one new problem per stage card (`docs/stages/Sx-*.md`); do not research unrelated subsystems prematurely.
 2. **Reference Research (`rw_harness.py` + ILSpy)**: trace exact behavior in local `RimWorld 1.7.5028 rev893` (`Assembly-CSharp.dll` decompiled outside the repo via `scripts/research/decompile-rimworld-local.ps1`, official `Source/`, and `Data/*/Defs/*.xml`), resolve `ParentName` XML inheritance, and lock audited file SHA-256 fingerprints into `research/rimworld-1.7.5028.lock.json` via `python scripts/research/rw_harness.py lock-stage`.
 3. **Reference Experiment**: when static C#/XML traces leave a tick-boundary or runtime ambiguity, run a targeted check against the local `RimWorldWin.exe` copy (outside the repo) and record observations.
-4. **Independent Design**: extract the structural invariant ("minimal true shape" that won't force later rewrites), document explicit domain differences/simplifications, and write hand-calculated expected timelines and counterexamples before coding.
-5. **Implement & Verify (stop after stage card)**: implement only the current stage's Rust core, minimal visual runner, and direct state assertions (plus regressions for prior stages), report verified vs unverified bounds, and stop for review before starting the next card.
+11: 4. **Independent Design**: extract the structural invariant ("minimal true shape" that won't force later rewrites), document explicit domain differences/simplifications, fill out the **Architecture Impact** table (state owner / single writer, touched module boundaries, line-budget check `<= 600` lines/file and `<= 100` lines/fn), and write hand-calculated expected timelines and counterexamples before coding.
+12: 5. **Implement & Verify (stop after stage card)**: implement only the current stage's Rust core, minimal visual runner, and direct state assertions (plus regressions for prior stages), report verified vs unverified bounds, and stop for review before starting the next card.
 
 ## Hard rules
 
 - Never fabricate RimWorld or algorithm behavior when sources were not checked; cite exact decompiled/official symbols and locked SHA-256 digests.
 - Keep unauthorized DLLs, decompiled `.cs` files, XML `Defs`, runtime experiment mods, and third-party assets strictly outside tracked repository paths (and local search caches under gitignored `artifacts/research/`).
 - Preserve separation of simulation kernel (`core`), management rules, and client UI (`app`), deterministic integer progression, read-only views, and native/WebGL2 parity.
+- Enforce architecture guardrails continuously: pass `python scripts/check-architecture.py --enforce` (`<= 600` lines/file, single-writer `R2`, domain layering `R3`, root API `R4`, zero allowlists), keep `#![warn(clippy::too_many_lines)]` (`<= 100` lines/fn under `-D warnings`), and register any new persistent state field's single writer in [docs/architecture.md](docs/architecture.md).
 - Do not call `cargo test` green or claim reality calibration from game source code alone; distinguish static code audit, runtime game experiments, and hand-calculated/unit verification.
 
 Read [docs/research/README.md](docs/research/README.md) for the persistent research index and [docs/stages/S1-single-manual-work.md](docs/stages/S1-single-manual-work.md) for the active S1 specification.

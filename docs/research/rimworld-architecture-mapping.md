@@ -16,23 +16,23 @@
 | 取消与恢复 | 条件化中断、可暂停 Job 入队、统一清理、错误等待退避 | 显式结束原因与安全中断策略；不可直接丢弃样品和工具；旧事件需身份/代次校验 |
 | 需求演化 | 需求 tracker 定期更新，JobGiver 读需求决定行为 | 整数分段积分；状态改变前结算旧时间段；数值参数集中并标注为 PD 假设 |
 
-## 当前 Rust 入口
+## 当前 Rust 入口（`S10.3` 模块化重建后）
 
-| 模块 | 实际职责与可以检查的接口 |
-| --- | --- |
-| [think_tree.rs](../../crates/sim-core/src/think_tree.rs) | `ThinkNode::{Priority, PrioritySorter, Conditional, JobGiver}`、只读 `ThinkContext`、`DecisionTuning` 和记录实际尝试的 `DecisionTrace` |
-| [world/decisions.rs](../../crates/sim-core/src/world/decisions.rs) | 个人决策、当前工作重新考虑、共同资格检查与可选集中匹配；`explain_worker_decision` 用相同只读路径说明候选结果 |
-| [world/work_givers.rs](../../crates/sim-core/src/world/work_givers.rs) | `WorkGiver` 提供器契约、工序/清洁提供器和 `work_for_worker`；按个人类别顺序，再在提供器内选择可达目标，检查全部工具/库房候选 |
-| [world/task_board.rs](../../crates/sim-core/src/world/task_board.rs) | 只读任务发现、任务身份和阻塞解释；不分配工作或占用资源 |
-| [world/worker_commands.rs](../../crates/sim-core/src/world/worker_commands.rs) | 替换/追加/清除待执行队列、显式中断请求、返岗意图及失效清理；意图入队不占物理资源 |
-| [world/work_selection.rs](../../crates/sim-core/src/world/work_selection.rs) | 统一复核提议并提交；自主、集中和指派都经相同领取路径 |
-| [jobs.rs](../../crates/sim-core/src/jobs.rs) | 序列化 `JobDriver { toils, cursor, waiting_operation }`、`Toil`、结束原因与中断结果；`AssignmentStep` 为派生展示信息 |
-| [world/job_runtime.rs](../../crates/sim-core/src/world/job_runtime.rs) 与 `world/job_drivers/*` | 共用瞬时动作推进、异步操作等待/完成、工序/清洁/生活动作、终结清理和运行时不变量；领域动作仍需独立定义 |
-| [resources.rs](../../crates/sim-core/src/resources.rs)、[lab.rs](../../crates/sim-core/src/lab.rs) | 多资源事务、owner 与 token 索引、设施席位和物料/样品守恒；到达占位不代替预占 |
-| [needs.rs](../../crates/sim-core/src/needs.rs) | 初始化与参数、状态相关消耗、活动期间恢复、场外恢复、跨排班时间结算；个人选择与生理积分分开 |
-| [rooms.rs](../../crates/sim-core/src/rooms.rs)、[scenario.rs](../../crates/sim-core/src/scenario.rs) | `room_tuning` 显式管理房间假设；专业房间/污染房间速度默认均为 1000，只有场景显式选择才有加成/减速；与需求、活动、决策参数一起验证 |
-| [world/navigation.rs](../../crates/sim-core/src/world/navigation.rs)、[spatial.rs](../../crates/sim-core/src/spatial.rs)、[event.rs](../../crates/sim-core/src/event.rs) | 路径与当前动作绑定；路线代次、动作索引、格索引及到达时刻校验；施工重排保留已开始的物理段并安排新到达事件 |
-| [world/event_validation.rs](../../crates/sim-core/src/world/event_validation.rs) | 操作完成事件同时核对身份、代次、暂停状态与精确完成时刻；恢复时验证未暂停操作有当前完成事件，允许队列保留失效历史事件 |
+> 说明：早先 `legacy-v0.4` 标签中的 `think_tree.rs`、`needs.rs`、`rooms.rs` 已归档；当前主干按 RimWorld `1.7.5028` 证据锁与 [architecture.md](../architecture.md) 分为严格单向的四层职责模块：
+
+| 职责 | 当前 Rust 模块入口 | 说明 |
+| --- | --- | --- |
+| 公共 API 契约 | [crates/sim-core/src/lib.rs](../../crates/sim-core/src/lib.rs) | 精选稳定根导出；外部 crate 与测试不得穿透内部子模块 |
+| 世界容器与编排 | [world/mod.rs](../../crates/sim-core/src/world/mod.rs)、[world/command.rs](../../crates/sim-core/src/world/command.rs)、[world/enqueue.rs](../../crates/sim-core/src/world/enqueue.rs)、[world/cancel.rs](../../crates/sim-core/src/world/cancel.rs)、[world/toil_exec.rs](../../crates/sim-core/src/world/toil_exec.rs)、[world/stations.rs](../../crates/sim-core/src/world/stations.rs)、[world/view.rs](../../crates/sim-core/src/world/view.rs)、[world/persistence.rs](../../crates/sim-core/src/world/persistence.rs) | 对应 `Verse.Map` 与命令/视图/持久化编排，自身不保存第二份事实状态 |
+| 派工与排队仲裁 | [world/assign/](../../crates/sim-core/src/world/assign/)（`claim` / `unload` / `grant` / `refresh`） | 集中 FIFO 与阻塞/卸载仲裁入口（当前仍由调度器驱动，待后续研究阶段接入个体 `JobGiver`） |
+| 两层 Job 清理与多态 | [job/](../../crates/sim-core/src/job/)（`JobKind`、`JobDriver`、`Toil`、`PawnPather`）与 [world/jobs/](../../crates/sim-core/src/world/jobs/)（`mod` + 5 类 Job 独立文件） | 对应 `Pawn_JobTracker.CleanupCurrentJob` + `JobDriver.Cleanup` 两层清理与 `Job.MakeDriver` 唯一派发点 |
+| 任务板（单一写入者） | [task/mod.rs](../../crates/sim-core/src/task/mod.rs)、[task/board.rs](../../crates/sim-core/src/task/board.rs) | `TaskBoard` 统一管理 `TaskRecord.status` 与 `CancelStage` 迁移并带 `debug_assert!` 保护 |
+| 物理样本与试剂（单一写入者） | [material/mod.rs](../../crates/sim-core/src/material/mod.rs)、[material/inventory.rs](../../crates/sim-core/src/material/inventory.rs)、[material/ledger.rs](../../crates/sim-core/src/material/ledger.rs) | `Inventory` 为 `SampleLocation`/`owner_task`/`ReagentLedger` 唯一写入者；手持与输出位样本从 `SampleState` 单源推导 |
+| 预约与等待意图 | [reservation/mod.rs](../../crates/sim-core/src/reservation/mod.rs)、[reservation/wait_queue.rs](../../crates/sim-core/src/reservation/wait_queue.rs) | `ReservationManager` 与 `WaitQueue` 分离物理预约与等待意图 |
+| 空间格网与寻路 | [spatial/mod.rs](../../crates/sim-core/src/spatial/mod.rs)、[spatial/grid.rs](../../crates/sim-core/src/spatial/grid.rs)、[spatial/astar.rs](../../crates/sim-core/src/spatial/astar.rs) | `NavigationGrid`（$O(1)$ 连通分量 `can_reach`）与 `SearchWorkspace` 零分配 A* |
+| 历史与日志 | [record.rs](../../crates/sim-core/src/record.rs) | `EventLog::record` 为仿真日志唯一写入入口 |
+| 快照与结构不变量 | [snapshot.rs](../../crates/sim-core/src/snapshot.rs)（`SNAPSHOT_SCHEMA_V2`）与 [world/invariants/](../../crates/sim-core/src/world/invariants/) | 状态与跨实体双向关系原子校验 |
+| 客户端 HUD 与美术 | [crates/sim-app/src/app/](../../crates/sim-app/src/app/)、[art/](../../crates/sim-app/src/art/)、[hud/](../../crates/sim-app/src/hud/)、[tween.rs](../../crates/sim-app/src/tween.rs) | 纯表现层与只读 `WorldView` 消费端，原生 OpenGL 与 WebGL2 共用 |
 
 这是一套针对现有实验室工作类型的基础运行时，不是完整原版运行时移植。普通工作、自动仪器操作与产物占位各有生命周期；新增领域动作仍需定义对应的前置条件、物理副作用和安全结束方式。路径仍使用四邻接 BFS，尚未加入人员碰撞、动态避让和不同地形成本。
 

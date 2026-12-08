@@ -11,12 +11,14 @@
    - 锁定证据：`python scripts/research/rw_harness.py lock-stage --stage <Sx> --entry <kind>:<path> --symbols ...` 将本轮真实阅读过的文件指纹写入 [rimworld-1.7.5028.lock.json](../../research/rimworld-1.7.5028.lock.json)，并用 `python scripts/research/verify-rimworld-1.7-local.py` 验证退出码 `0`。
 3. **Reference Experiment（必要时原版实机验证）**：
    - 若静态 C#/XML 阅读后对执行先后、同刻边界、UI 响应或异常清理仍有歧义，执行 `python scripts/research/rw_harness.py experiment-init --stage <Sx> --question "..."`，在本地 `RimWorldWin.exe -quicktest` / Dev Mode 中实测并记录 `Player.log` 结果（严禁将临时探针 Mod 放入仓库）。
-4. **Independent Design（最小真结构 + 手算预期）**：
+4. **Independent Design（最小真结构 + 架构影响表 + 手算预期）**：
    - 提炼“最小真结构”：只实现本阶段需要的功能范围，但保留与原版 1.7 一致的职责与所有权边界（避免写出后续阶段必定推翻重写的临时假结构）。
+   - **必填 Architecture Impact 表格**：写明本次新增/修改状态字段的**唯一写入者**、涉及的模块分层与边界（`sim-core` API/编排/领域/基础层或 `sim-app` 模块），以及是否严守单文件 `≤ 600` 行与单函数 `≤ 100` 行上限（参见 [architecture.md](../architecture.md)）。
    - 显式写清 PD 的领域裁剪与自定义假设，先手算预期时间线、状态转移与最小反例，再动 Rust 代码。
    - 阶段设计文档沉淀至 `docs/stages/<Sx>-*.md`（参见 [S1-single-manual-work.md](../stages/S1-single-manual-work.md)）。
-5. **Implement & Verify（Rust 实现、手算验收与停步门禁）**：
+5. **Implement & Verify（Rust 实现、架构护栏与停步门禁）**：
    - 仅实现当前阶段卡片的 `core` 状态转移、极简可运行视觉入口与无头回归测试（绝不提前接入未到阶段的系统；严禁用被测引擎输出反填期望答案）。
+   - 必须通过 `python scripts/check-architecture.py --enforce`（`≤ 600` 行/文件、单一写入者 `R2`、分层 `R3`、根 API `R4`，零白名单）与 `clippy::too_many_lines`（`≤ 100` 行/函数，`-D warnings`）。
    - 如实区分“已运行验证”“仅静态审计”“未测边界”；本卡全部 6 项交付物（可运行小场景、行为规格、源码依据、手算预期、含反例回归测试、实测与边界）满足后**立即停止**，等待下一张卡片启动指令。
 
 ## 版权与安全红线
