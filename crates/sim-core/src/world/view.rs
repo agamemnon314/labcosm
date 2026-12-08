@@ -217,15 +217,15 @@ impl World {
             storage_slots,
             samples,
             reagent,
-            tasks: self.tasks.clone(),
+            tasks: self.tasks.to_vec(),
             task_blocks,
-            wait_queue: self.wait_queue.clone(),
+            wait_queue: self.wait_queue.to_vec(),
             reservations: self.reservations.all().to_vec(),
             completed_count: self.completions.len() as u64,
             completions: self.completions.clone(),
             cancelled_count: self.cancellations.len() as u64,
             cancellations: self.cancellations.clone(),
-            logs: self.logs.clone(),
+            logs: self.logs.to_vec(),
         }
     }
 

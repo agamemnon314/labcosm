@@ -12,7 +12,7 @@ impl World {
         let mut idx = 0;
 
         while idx < self.wait_queue.len() {
-            let req = self.wait_queue[idx].clone();
+            let req = self.wait_queue.get(idx).clone();
             if self.station_is_busy(req.station_id) {
                 idx += 1;
                 continue;
@@ -25,22 +25,22 @@ impl World {
                 idx += 1;
                 continue;
             }
-            let Some(t_idx) = self.tasks.iter().position(|t| t.id == req.task_id) else {
+            let Some(t_idx) = self.tasks.index_of(req.task_id) else {
                 self.wait_queue.remove(idx);
                 continue;
             };
-            if !matches!(self.tasks[t_idx].status, TaskStatus::Pending) {
+            if !matches!(self.tasks.get(t_idx).status, TaskStatus::Pending) {
                 self.wait_queue.remove(idx);
                 continue;
             }
-            if let Some(assigned) = self.tasks[t_idx].assigned_worker
+            if let Some(assigned) = self.tasks.get(t_idx).assigned_worker
                 && assigned != req.worker_id
             {
                 self.wait_queue.remove(idx);
                 continue;
             }
 
-            let kind = self.tasks[t_idx].kind.clone();
+            let kind = self.tasks.get(t_idx).kind.clone();
             if let TaskKind::SampleProcess {
                 sample_id,
                 reagent_cost,
@@ -70,12 +70,9 @@ impl World {
                     Vec::new(),
                     now,
                 );
-                self.tasks[t_idx].status = TaskStatus::InProgress {
-                    worker_id: req.worker_id,
-                    job_id,
-                    started_tick: now,
-                };
-                self.wait_queue.retain(|r| r.task_id != req.task_id);
+                self.tasks
+                    .mark_in_progress(t_idx, req.worker_id, job_id, now);
+                self.wait_queue.remove_by_task(req.task_id);
                 granted.push((req.task_id, job_id));
                 continue;
             }
@@ -94,12 +91,9 @@ impl World {
             self.wait_queue.remove(idx);
             let (job_id, _) =
                 self.launch_task_job(w_idx, req.station_id, Some(req.task_id), kind, steps, now);
-            self.tasks[t_idx].status = TaskStatus::InProgress {
-                worker_id: req.worker_id,
-                job_id,
-                started_tick: now,
-            };
-            self.wait_queue.retain(|r| r.task_id != req.task_id);
+            self.tasks
+                .mark_in_progress(t_idx, req.worker_id, job_id, now);
+            self.wait_queue.remove_by_task(req.task_id);
             granted.push((req.task_id, job_id));
         }
         granted

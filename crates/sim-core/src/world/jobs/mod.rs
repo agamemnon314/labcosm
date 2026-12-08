@@ -7,10 +7,10 @@ use crate::job::{
     TOIL_LOAD_SAMPLE, TOIL_MANUAL_CHECK, TOIL_PICKUP_REAGENT, TOIL_PICKUP_SAMPLE,
     TOIL_PLACE_SAMPLE, TOIL_UNLOAD_SAMPLE, Toil, ToilAction, ToilCompleteMode,
 };
-use crate::record::{CancellationRecord, CompletionRecord, SimLogEntry};
+use crate::record::{CancellationRecord, CompletionRecord};
 use crate::scenario::GridPos;
 use crate::station::AutonomousProcess;
-use crate::task::{TaskKind, TaskStatus};
+use crate::task::{CancelStage, TaskKind};
 use crate::time::SimTick;
 
 impl World {
@@ -131,10 +131,10 @@ impl World {
         } else {
             format!("检查 {work_ticks}")
         };
-        self.logs.push(SimLogEntry {
-            tick: now,
-            kind: "job_start".to_owned(),
-            message: if walk_ticks == 0 {
+        self.logs.record(
+            now,
+            "job_start",
+            if walk_ticks == 0 {
                 format!(
                     "{task_prefix}{worker_name}({worker_id}) 就地开始操作 {st_name}（{job_id}, {phase_desc} ticks，预计 t={expected_end_tick} 完成）"
                 )
@@ -144,7 +144,7 @@ impl World {
                     st_inter.x, st_inter.y
                 )
             },
-        });
+        );
         (job_id, expected_end_tick)
     }
 
@@ -265,13 +265,13 @@ impl World {
         let driver = JobDriver::start(&job, toils);
         self.workers[w_idx].cur_job = Some(job);
         self.workers[w_idx].cur_driver = Some(driver);
-        self.logs.push(SimLogEntry {
-            tick: now,
-            kind: "sample_job_start".to_owned(),
-            message: format!(
+        self.logs.record(
+            now,
+            "sample_job_start",
+            format!(
                 "[{task_id}] {worker_name}({worker_id}) 出发取样 {sample_id} -> {st_name}（{job_id}, 上机 {load_ticks}t + 自动 {auto_ticks}t + 卸载 {unload_ticks}t）"
             ),
-        });
+        );
         if let Some(cond) = self.settle_instant_and_zero_walk_toils(w_idx, now) {
             self.cleanup_current_job(w_idx, cond, now);
         }
@@ -365,11 +365,11 @@ impl World {
         let driver = JobDriver::start(&job, toils);
         self.workers[w_idx].cur_job = Some(job);
         self.workers[w_idx].cur_driver = Some(driver);
-        self.logs.push(SimLogEntry {
-            tick: now,
-            kind: "unload_start".to_owned(),
-            message: format!("[{task_id}] {worker_name}({worker_id}) 前往 {st_name} 卸载 {sample_id} 并送回 {home_slot}"),
-        });
+        self.logs.record(
+            now,
+            "unload_start",
+            format!("[{task_id}] {worker_name}({worker_id}) 前往 {st_name} 卸载 {sample_id} 并送回 {home_slot}"),
+        );
         if let Some(cond) = self.settle_instant_and_zero_walk_toils(w_idx, now) {
             self.cleanup_current_job(w_idx, cond, now);
         }
@@ -401,22 +401,21 @@ impl World {
             // S10/S8/S9 safe-return completion after cancel request
             if job.def_id.0 == JOB_DEF_SAFE_RETURN {
                 if let Some(task_id) = job.task_id
-                    && let Some(t_idx) = self.tasks.iter().position(|t| t.id == task_id)
+                    && let Some(t_idx) = self.tasks.index_of(task_id)
                 {
                     if let Some((src_sid, sample_id)) = self.stranded_upstream_output(t_idx) {
                         if let Some(s_idx) = self.sample_idx(sample_id) {
                             self.samples[s_idx].owner_task = Some(task_id);
                         }
-                        self.tasks[t_idx].status = TaskStatus::Cancelling {
-                            stage: "安全卸载上游滞留样品并归位".to_owned(),
-                        };
-                        self.logs.push(SimLogEntry {
-                            tick: now,
-                            kind: "cancel_requested".to_owned(),
-                            message: format!(
+                        self.tasks
+                            .request_cancel(t_idx, CancelStage::SafeUnloadStrandedUpstream);
+                        self.logs.record(
+                            now,
+                            "cancel_requested",
+                            format!(
                                 "[{task_id}] {worker_name}({worker_id}) 已退回试剂，继续卸载 {src_sid} 上的 {sample_id}"
                             ),
-                        });
+                        );
                         return;
                     }
                     if let Some(smp_id) = job.sample_id
@@ -430,9 +429,7 @@ impl World {
                             }
                         }
                     }
-                    self.tasks[t_idx].status = TaskStatus::Cancelled {
-                        cancelled_tick: now,
-                    };
+                    self.tasks.mark_cancelled(t_idx, now);
                     self.cancellations.push(CancellationRecord {
                         task_id: Some(task_id),
                         job_id: Some(job.id),
@@ -441,13 +438,13 @@ impl World {
                         cancelled_tick: now,
                         was_moving: false,
                     });
-                    self.logs.push(SimLogEntry {
-                        tick: now,
-                        kind: "job_cancelled".to_owned(),
-                        message: format!(
+                    self.logs.record(
+                        now,
+                        "job_cancelled",
+                        format!(
                             "[{task_id}] {worker_name}({worker_id}) 已安全退回携带物料并终结任务"
                         ),
-                    });
+                    );
                 }
                 return;
             }
@@ -455,22 +452,21 @@ impl World {
             // S8/S9/S10 unload-and-return finished
             if job.def_id.0 == JOB_DEF_SAMPLE_UNLOAD_RETURN {
                 if let Some(task_id) = job.task_id
-                    && let Some(t_idx) = self.tasks.iter().position(|t| t.id == task_id)
+                    && let Some(t_idx) = self.tasks.index_of(task_id)
                 {
+                    let cancel_req = self.tasks.get(t_idx).cancel_requested;
                     if let Some(smp_id) = job.sample_id
                         && let Some(s_idx) = self.sample_idx(smp_id)
                     {
                         self.samples[s_idx].owner_task = None;
-                        if !self.tasks[t_idx].cancel_requested {
+                        if !cancel_req {
                             self.samples[s_idx]
                                 .completed_stations
                                 .push(job.target_station);
                         }
                     }
-                    if self.tasks[t_idx].cancel_requested {
-                        self.tasks[t_idx].status = TaskStatus::Cancelled {
-                            cancelled_tick: now,
-                        };
+                    if cancel_req {
+                        self.tasks.mark_cancelled(t_idx, now);
                         self.cancellations.push(CancellationRecord {
                             task_id: Some(task_id),
                             job_id: Some(job.id),
@@ -479,13 +475,13 @@ impl World {
                             cancelled_tick: now,
                             was_moving: false,
                         });
-                        self.logs.push(SimLogEntry {
-                            tick: now,
-                            kind: "job_cancelled".to_owned(),
-                            message: format!("[{task_id}] {worker_name}({worker_id}) 已完成样品归位收尾并取消任务"),
-                        });
+                        self.logs.record(
+                            now,
+                            "job_cancelled",
+                            format!("[{task_id}] {worker_name}({worker_id}) 已完成样品归位收尾并取消任务"),
+                        );
                     } else {
-                        let (auto_ticks, setup_ticks) = match self.tasks[t_idx].kind {
+                        let (auto_ticks, setup_ticks) = match self.tasks.get(t_idx).kind {
                             TaskKind::SampleProcess {
                                 load_ticks,
                                 auto_ticks,
@@ -493,12 +489,8 @@ impl World {
                             } => (auto_ticks, load_ticks),
                             _ => (0, job.duration_ticks),
                         };
-                        let started = self.tasks[t_idx].created_tick;
-                        self.tasks[t_idx].status = TaskStatus::Completed {
-                            worker_id,
-                            job_id: job.id,
-                            completed_tick: now,
-                        };
+                        let started = self.tasks.get(t_idx).created_tick;
+                        self.tasks.mark_completed(t_idx, worker_id, job.id, now);
                         self.completions.push(CompletionRecord {
                             job_id: job.id,
                             task_id: Some(task_id),
@@ -510,13 +502,13 @@ impl World {
                             duration_ticks: setup_ticks,
                             auto_ticks,
                         });
-                        self.logs.push(SimLogEntry {
-                            tick: now,
-                            kind: "sample_complete".to_owned(),
-                            message: format!(
+                        self.logs.record(
+                            now,
+                            "sample_complete",
+                            format!(
                                 "[{task_id}] {worker_name}({worker_id}) 已将样本送回样本架，任务完成（t={now}）"
                             ),
-                        });
+                        );
                     }
                 }
                 return;
@@ -525,20 +517,16 @@ impl World {
             // S8/S9/S10 physical sample load finished -> start unattended autonomous process
             if job.def_id.0 == JOB_DEF_SAMPLE_LOAD {
                 if let Some(task_id) = job.task_id
-                    && let Some(t_idx) = self.tasks.iter().position(|t| t.id == task_id)
+                    && let Some(t_idx) = self.tasks.index_of(task_id)
                     && let TaskKind::SampleProcess {
                         sample_id,
                         load_ticks,
                         auto_ticks,
                         ..
-                    } = self.tasks[t_idx].kind
+                    } = self.tasks.get(t_idx).kind
                 {
-                    if !self.tasks[t_idx].cancel_requested {
-                        self.tasks[t_idx].status = TaskStatus::AutonomousRunning {
-                            started_by: worker_id,
-                            setup_job_id: job.id,
-                            auto_started_tick: now,
-                        };
+                    if !self.tasks.get(t_idx).cancel_requested {
+                        self.tasks.mark_autonomous(t_idx, worker_id, job.id, now);
                     }
                     let st_idx = self
                         .station_idx(job.target_station)
@@ -557,13 +545,13 @@ impl World {
                         total_auto_ticks: auto_ticks,
                         sample_id: Some(sample_id),
                     });
-                    self.logs.push(SimLogEntry {
-                        tick: now,
-                        kind: "auto_start".to_owned(),
-                        message: format!(
+                    self.logs.record(
+                        now,
+                        "auto_start",
+                        format!(
                             "[{task_id}] {worker_name}({worker_id}) 将 {sample_id} 装入 {st_name} 并释放空闲，设备独立推进 {auto_ticks}t"
                         ),
-                    });
+                    );
                 }
                 return;
             }
@@ -571,21 +559,17 @@ impl World {
             // S6 sampleless autonomous setup finished -> start autonomous run
             if job.def_id.0 == JOB_DEF_AUTONOMOUS_SETUP
                 && let Some(task_id) = job.task_id
-                && let Some(t_idx) = self.tasks.iter().position(|t| t.id == task_id)
+                && let Some(t_idx) = self.tasks.index_of(task_id)
                 && let TaskKind::AutonomousSelfCheck {
                     setup_ticks,
                     auto_ticks,
-                } = self.tasks[t_idx].kind
+                } = self.tasks.get(t_idx).kind
             {
                 let st_idx = self
                     .station_idx(job.target_station)
                     .expect("valid target station");
                 let st_name = self.stations[st_idx].name.clone();
-                self.tasks[t_idx].status = TaskStatus::AutonomousRunning {
-                    started_by: worker_id,
-                    setup_job_id: job.id,
-                    auto_started_tick: now,
-                };
+                self.tasks.mark_autonomous(t_idx, worker_id, job.id, now);
                 self.stations[st_idx].autonomous_process = Some(AutonomousProcess {
                     task_id,
                     started_by: worker_id,
@@ -599,26 +583,22 @@ impl World {
                     total_auto_ticks: auto_ticks,
                     sample_id: None,
                 });
-                self.logs.push(SimLogEntry {
-                    tick: now,
-                    kind: "auto_start".to_owned(),
-                    message: format!(
+                self.logs.record(
+                    now,
+                    "auto_start",
+                    format!(
                         "[{task_id}] {worker_name}({worker_id}) 已完成启动并释放；{st_name} 进入独立自动运行（{auto_ticks} ticks，预计 t={} 完工）",
                         SimTick(now.0.saturating_add(auto_ticks))
                     ),
-                });
+                );
                 return;
             }
 
             // Standard manual check finished
             if let Some(task_id) = job.task_id
-                && let Some(task) = self.tasks.iter_mut().find(|t| t.id == task_id)
+                && let Some(t_idx) = self.tasks.index_of(task_id)
             {
-                task.status = TaskStatus::Completed {
-                    worker_id,
-                    job_id: job.id,
-                    completed_tick: now,
-                };
+                self.tasks.mark_completed(t_idx, worker_id, job.id, now);
             }
             let st_name = self.stations
                 [self.station_idx(job.target_station).expect("valid station")]
@@ -635,14 +615,14 @@ impl World {
                 duration_ticks: job.duration_ticks,
                 auto_ticks: 0,
             });
-            self.logs.push(SimLogEntry {
-                tick: now,
-                kind: "job_complete".to_owned(),
-                message: format!(
+            self.logs.record(
+                now,
+                "job_complete",
+                format!(
                     "{worker_name}({worker_id}) 完成检查 {st_name}（{}, {}->{} tick），人员与设备已释放",
                     job.id, job.start_tick, now
                 ),
-            });
+            );
         } else {
             // Interrupted before pickup (clean immediate abort)
             if job.reagent_reserved > 0
@@ -658,11 +638,9 @@ impl World {
                 self.samples[s_idx].owner_task = None;
             }
             if let Some(task_id) = job.task_id
-                && let Some(task) = self.tasks.iter_mut().find(|t| t.id == task_id)
+                && let Some(t_idx) = self.tasks.index_of(task_id)
             {
-                task.status = TaskStatus::Cancelled {
-                    cancelled_tick: now,
-                };
+                self.tasks.mark_cancelled(t_idx, now);
             }
             self.cancellations.push(CancellationRecord {
                 task_id: job.task_id,
@@ -672,14 +650,14 @@ impl World {
                 cancelled_tick: now,
                 was_moving,
             });
-            self.logs.push(SimLogEntry {
-                tick: now,
-                kind: "job_cancelled".to_owned(),
-                message: format!(
+            self.logs.record(
+                now,
+                "job_cancelled",
+                format!(
                     "{worker_name}({worker_id}) 取消任务 {}（原因 {:?}），已释放人员与设备",
                     job.id, condition
                 ),
-            });
+            );
         }
     }
 }

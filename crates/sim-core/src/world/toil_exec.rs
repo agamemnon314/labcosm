@@ -1,7 +1,6 @@
 use super::World;
 use crate::job::{JobCondition, ToilAction, ToilCompleteMode};
 use crate::material::SampleLocation;
-use crate::record::SimLogEntry;
 use crate::time::SimTick;
 
 impl World {
@@ -30,11 +29,11 @@ impl World {
                     .carried_reagent
                     .checked_add(amount)
                     .expect("worker carried_reagent overflow");
-                self.logs.push(SimLogEntry {
-                    tick: now,
-                    kind: "pickup_reagent".to_owned(),
-                    message: format!("{worker_id} 已领取 {amount} 份试剂进入随身携行量"),
-                });
+                self.logs.record(
+                    now,
+                    "pickup_reagent",
+                    format!("{worker_id} 已领取 {amount} 份试剂进入随身携行量"),
+                );
             }
             ToilAction::ReturnReagent { amount } => {
                 self.workers[w_idx].carried_reagent = self.workers[w_idx]
@@ -45,11 +44,11 @@ impl World {
                     reag.try_return_carried(amount)
                         .expect("valid carried reagent return");
                 }
-                self.logs.push(SimLogEntry {
-                    tick: now,
-                    kind: "return_reagent".to_owned(),
-                    message: format!("{worker_id} 已安全退回 {amount} 份未投料试剂至库存"),
-                });
+                self.logs.record(
+                    now,
+                    "return_reagent",
+                    format!("{worker_id} 已安全退回 {amount} 份未投料试剂至库存"),
+                );
             }
             ToilAction::PickupSample {
                 sample_id,
@@ -65,13 +64,11 @@ impl World {
                 {
                     self.stations[src_idx].output_sample = None;
                     station_freed = true;
-                    self.logs.push(SimLogEntry {
-                        tick: now,
-                        kind: "station_output_cleared".to_owned(),
-                        message: format!(
-                            "{worker_id} 从 {src_sid} 拿取 {sample_id}，{src_sid} 输出位释放"
-                        ),
-                    });
+                    self.logs.record(
+                        now,
+                        "station_output_cleared",
+                        format!("{worker_id} 从 {src_sid} 拿取 {sample_id}，{src_sid} 输出位释放"),
+                    );
                 }
             }
             ToilAction::LoadSampleAndStart {
@@ -92,13 +89,11 @@ impl World {
                         reag.try_consume_carried(consume_reagent)
                             .expect("valid carried reagent consume");
                     }
-                    self.logs.push(SimLogEntry {
-                        tick: now,
-                        kind: "reagent_consumed".to_owned(),
-                        message: format!(
-                            "{worker_id} 向 {station_id} 投料消耗 {consume_reagent} 份试剂"
-                        ),
-                    });
+                    self.logs.record(
+                        now,
+                        "reagent_consumed",
+                        format!("{worker_id} 向 {station_id} 投料消耗 {consume_reagent} 份试剂"),
+                    );
                 }
             }
             ToilAction::UnloadSampleFromOutput {
@@ -119,13 +114,11 @@ impl World {
                     self.reservations.release_claimed_by(worker_id, job_id);
                 }
                 station_freed = true;
-                self.logs.push(SimLogEntry {
-                    tick: now,
-                    kind: "sample_unloaded".to_owned(),
-                    message: format!(
-                        "{worker_id} 已从 {station_id} 拿起完成样本 {sample_id}，设备已释放"
-                    ),
-                });
+                self.logs.record(
+                    now,
+                    "sample_unloaded",
+                    format!("{worker_id} 已从 {station_id} 拿起完成样本 {sample_id}，设备已释放"),
+                );
             }
             ToilAction::PlaceSampleHome { sample_id, slot_id } => {
                 self.workers[w_idx].carried_sample = None;

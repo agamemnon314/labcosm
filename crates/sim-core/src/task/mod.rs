@@ -1,3 +1,7 @@
+mod board;
+
+pub(crate) use board::{CancelStage, TaskBoard};
+
 use crate::ids::{JobId, SampleId, StationId, TaskId, WorkerId};
 use crate::material::FollowupStep;
 use crate::time::SimTick;

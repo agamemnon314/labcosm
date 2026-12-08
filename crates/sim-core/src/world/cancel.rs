@@ -5,8 +5,8 @@ use crate::job::{
     TOIL_GOTO_HOME_SLOT, TOIL_GOTO_REAGENT, TOIL_PLACE_SAMPLE, TOIL_RETURN_REAGENT, Toil,
     ToilAction, ToilCompleteMode,
 };
-use crate::record::{CancellationRecord, SimLogEntry};
-use crate::task::{TaskKind, TaskStatus};
+use crate::record::CancellationRecord;
+use crate::task::{CancelStage, TaskKind, TaskStatus};
 use crate::time::SimTick;
 
 impl World {
@@ -18,7 +18,7 @@ impl World {
             sample_id,
             source_station: Some(src_sid),
             ..
-        } = self.tasks[t_idx].kind
+        } = self.tasks.get(t_idx).kind
         else {
             return None;
         };
@@ -32,23 +32,23 @@ impl World {
 
     pub(in crate::world) fn cancel_task(&mut self, task_id: TaskId) -> CommandOutcome {
         let now = self.clock.ticks_game;
-        let Some(idx) = self.tasks.iter().position(|t| t.id == task_id) else {
+        let Some(idx) = self.tasks.index_of(task_id) else {
             return CommandOutcome::Rejected {
                 reason: RejectReason::UnknownTask { task_id },
             };
         };
 
-        let station_id = self.tasks[idx].station_id;
-        let is_sample_task = matches!(self.tasks[idx].kind, TaskKind::SampleProcess { .. });
-        if self.tasks[idx].cancel_requested
-            || matches!(self.tasks[idx].status, TaskStatus::Cancelling { .. })
+        let station_id = self.tasks.get(idx).station_id;
+        let is_sample_task = matches!(self.tasks.get(idx).kind, TaskKind::SampleProcess { .. });
+        if self.tasks.get(idx).cancel_requested
+            || matches!(self.tasks.get(idx).status, TaskStatus::Cancelling { .. })
         {
             return CommandOutcome::Rejected {
                 reason: RejectReason::TaskAlreadyCancelling { task_id },
             };
         }
 
-        match self.tasks[idx].status.clone() {
+        match self.tasks.get(idx).status.clone() {
             TaskStatus::Completed { .. } => CommandOutcome::Rejected {
                 reason: RejectReason::TaskAlreadyCompleted { task_id },
             },
@@ -73,30 +73,26 @@ impl World {
                     };
                 }
                 // S8/S9 safe-return cancellation during non-interruptible device run
-                self.tasks[idx].cancel_requested = true;
-                self.tasks[idx].status = TaskStatus::Cancelling {
-                    stage: "等待设备完成并安全回收样品".to_owned(),
-                };
-                self.logs.push(SimLogEntry {
-                    tick: now,
-                    kind: "cancel_requested".to_owned(),
-                    message: format!("任务 {task_id} 已请求取消：设备将在完成本次运行后强制取样归位（已投试剂不退）"),
-                });
+                self.tasks
+                    .request_cancel(idx, CancelStage::WaitingAutoFinishForRecovery);
+                self.logs.record(
+                    now,
+                    "cancel_requested",
+                    format!("任务 {task_id} 已请求取消：设备将在完成本次运行后强制取样归位（已投试剂不退）"),
+                );
                 CommandOutcome::CancelRequested {
                     task_id,
                     current_tick: now,
                 }
             }
             TaskStatus::AwaitingUnload { .. } => {
-                self.tasks[idx].cancel_requested = true;
-                self.tasks[idx].status = TaskStatus::Cancelling {
-                    stage: "安全卸载并归位样品".to_owned(),
-                };
-                self.logs.push(SimLogEntry {
-                    tick: now,
-                    kind: "cancel_requested".to_owned(),
-                    message: format!("任务 {task_id} 已请求取消：等待人员安全卸载样品并归位"),
-                });
+                self.tasks
+                    .request_cancel(idx, CancelStage::SafeUnloadAndReturn);
+                self.logs.record(
+                    now,
+                    "cancel_requested",
+                    format!("任务 {task_id} 已请求取消：等待人员安全卸载样品并归位"),
+                );
                 self.arbitrate_work(now);
                 CommandOutcome::CancelRequested {
                     task_id,
@@ -104,31 +100,27 @@ impl World {
                 }
             }
             TaskStatus::Pending => {
-                self.wait_queue.retain(|r| r.task_id != task_id);
+                self.wait_queue.remove_by_task(task_id);
                 if let Some((src_sid, sample_id)) = self.stranded_upstream_output(idx) {
                     if let Some(s_idx) = self.sample_idx(sample_id) {
                         self.samples[s_idx].owner_task = Some(task_id);
                     }
-                    self.tasks[idx].cancel_requested = true;
-                    self.tasks[idx].status = TaskStatus::Cancelling {
-                        stage: "安全卸载上游滞留样品并归位".to_owned(),
-                    };
-                    self.logs.push(SimLogEntry {
-                        tick: now,
-                        kind: "cancel_requested".to_owned(),
-                        message: format!(
+                    self.tasks
+                        .request_cancel(idx, CancelStage::SafeUnloadStrandedUpstream);
+                    self.logs.record(
+                        now,
+                        "cancel_requested",
+                        format!(
                             "下游任务 {task_id} 已请求取消：保留安全卸载并归位 {src_sid} 上的滞留样本 {sample_id}"
                         ),
-                    });
+                    );
                     self.arbitrate_work(now);
                     return CommandOutcome::CancelRequested {
                         task_id,
                         current_tick: now,
                     };
                 }
-                self.tasks[idx].status = TaskStatus::Cancelled {
-                    cancelled_tick: now,
-                };
+                self.tasks.mark_cancelled(idx, now);
                 self.cancellations.push(CancellationRecord {
                     task_id: Some(task_id),
                     job_id: None,
@@ -137,11 +129,11 @@ impl World {
                     cancelled_tick: now,
                     was_moving: false,
                 });
-                self.logs.push(SimLogEntry {
-                    tick: now,
-                    kind: "task_cancelled".to_owned(),
-                    message: format!("待办任务 {task_id} 已取消（未占用物理资源）"),
-                });
+                self.logs.record(
+                    now,
+                    "task_cancelled",
+                    format!("待办任务 {task_id} 已取消（未占用物理资源）"),
+                );
                 self.arbitrate_work(now);
                 CommandOutcome::Cancelled {
                     task_id: Some(task_id),
@@ -173,15 +165,13 @@ impl World {
                     .as_ref()
                     .is_some_and(|j| j.def_id.0 == JOB_DEF_SAMPLE_UNLOAD_RETURN);
                 if is_unload {
-                    self.tasks[idx].cancel_requested = true;
-                    self.tasks[idx].status = TaskStatus::Cancelling {
-                        stage: "正在卸载/送回样品归位".to_owned(),
-                    };
-                    self.logs.push(SimLogEntry {
-                        tick: now,
-                        kind: "cancel_requested".to_owned(),
-                        message: format!("任务 {task_id} 已请求取消：完成样品送回存储位后终结"),
-                    });
+                    self.tasks
+                        .request_cancel(idx, CancelStage::UnloadingAndReturning);
+                    self.logs.record(
+                        now,
+                        "cancel_requested",
+                        format!("任务 {task_id} 已请求取消：完成样品送回存储位后终结"),
+                    );
                     return CommandOutcome::CancelRequested {
                         task_id,
                         current_tick: now,
@@ -218,17 +208,15 @@ impl World {
                     if let Some(s_idx) = self.sample_idx(sample_id) {
                         self.samples[s_idx].owner_task = Some(task_id);
                     }
-                    self.tasks[idx].cancel_requested = true;
-                    self.tasks[idx].status = TaskStatus::Cancelling {
-                        stage: "安全卸载上游滞留样品并归位".to_owned(),
-                    };
-                    self.logs.push(SimLogEntry {
-                        tick: now,
-                        kind: "cancel_requested".to_owned(),
-                        message: format!(
+                    self.tasks
+                        .request_cancel(idx, CancelStage::SafeUnloadStrandedUpstream);
+                    self.logs.record(
+                        now,
+                        "cancel_requested",
+                        format!(
                             "下游任务 {task_id} 已于取样前取消：释放目标工位并将卸载归位 {src_sid} 上的 {sample_id}"
                         ),
-                    });
+                    );
                     self.arbitrate_work(now);
                     return CommandOutcome::CancelRequested {
                         task_id,
@@ -253,8 +241,8 @@ impl World {
         w_idx: usize,
         now: SimTick,
     ) {
-        let task_id = self.tasks[t_idx].id;
-        let station_id = self.tasks[t_idx].station_id;
+        let task_id = self.tasks.get(t_idx).id;
+        let station_id = self.tasks.get(t_idx).station_id;
         let worker_id = self.workers[w_idx].id;
 
         if let Some(old_job) = self.workers[w_idx].cur_job.take() {
@@ -273,10 +261,8 @@ impl World {
             }
         }
 
-        self.tasks[t_idx].cancel_requested = true;
-        self.tasks[t_idx].status = TaskStatus::Cancelling {
-            stage: "安全退回手中样品/试剂".to_owned(),
-        };
+        self.tasks
+            .request_cancel(t_idx, CancelStage::ReturningCarriedMaterials);
 
         let has_stranded_upstream = self.stranded_upstream_output(t_idx).is_some();
         if self.workers[w_idx].carried_sample.is_none() && !has_stranded_upstream {
@@ -356,13 +342,11 @@ impl World {
         let driver = JobDriver::start(&job, toils);
         self.workers[w_idx].cur_job = Some(job);
         self.workers[w_idx].cur_driver = Some(driver);
-        self.logs.push(SimLogEntry {
-            tick: now,
-            kind: "cancel_requested".to_owned(),
-            message: format!(
-                "任务 {task_id} 已请求取消：设备已释放，{worker_id} 正在安全退回携带物料"
-            ),
-        });
+        self.logs.record(
+            now,
+            "cancel_requested",
+            format!("任务 {task_id} 已请求取消：设备已释放，{worker_id} 正在安全退回携带物料"),
+        );
         if let Some(cond) = self.settle_instant_and_zero_walk_toils(w_idx, now) {
             self.cleanup_current_job(w_idx, cond, now);
             self.arbitrate_work(now);

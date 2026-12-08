@@ -25,7 +25,7 @@ impl World {
         for (worker_id, w_idx) in worker_order {
             let worker_pos = self.workers[w_idx].pos;
             let mut candidate: Option<(TaskId, StationId)> = None;
-            for t in &self.tasks {
+            for t in self.tasks.iter() {
                 if !matches!(t.status, TaskStatus::Pending)
                     || !t.auto_claim
                     || targeted_tasks.contains(&t.id)
@@ -69,7 +69,7 @@ impl World {
             if let Some((task_id, station_id)) = candidate {
                 let req_id = self.ids.alloc_request_id();
                 targeted_tasks.insert(task_id);
-                self.wait_queue.push(WaitRequest {
+                self.wait_queue.submit(WaitRequest {
                     id: req_id,
                     worker_id,
                     task_id,
@@ -101,7 +101,7 @@ impl World {
         for (worker_id, w_idx) in stalled_workers {
             let worker_pos = self.workers[w_idx].pos;
             let mut ready_candidate: Option<(TaskId, StationId)> = None;
-            for t in &self.tasks {
+            for t in self.tasks.iter() {
                 if !matches!(t.status, TaskStatus::Pending)
                     || !t.auto_claim
                     || targeted_tasks.contains(&t.id)
@@ -144,10 +144,10 @@ impl World {
                 }
             }
             if let Some((task_id, station_id)) = ready_candidate {
-                self.wait_queue.retain(|r| r.worker_id != worker_id);
+                self.wait_queue.remove_by_worker(worker_id);
                 let req_id = self.ids.alloc_request_id();
                 targeted_tasks.insert(task_id);
-                self.wait_queue.push(WaitRequest {
+                self.wait_queue.submit(WaitRequest {
                     id: req_id,
                     worker_id,
                     task_id,

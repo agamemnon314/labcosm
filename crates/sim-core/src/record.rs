@@ -35,3 +35,36 @@ pub struct SimLogEntry {
     pub kind: String,
     pub message: String,
 }
+
+/// Single authoritative writer for simulation trace logs (`R2`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub(crate) struct EventLog {
+    entries: Vec<SimLogEntry>,
+}
+
+impl EventLog {
+    #[must_use]
+    pub(crate) fn with_init(tick: SimTick, kind: &str, message: &str) -> Self {
+        Self {
+            entries: vec![SimLogEntry {
+                tick,
+                kind: kind.to_owned(),
+                message: message.to_owned(),
+            }],
+        }
+    }
+
+    pub(crate) fn record(&mut self, tick: SimTick, kind: &str, message: impl Into<String>) {
+        self.entries.push(SimLogEntry {
+            tick,
+            kind: kind.to_owned(),
+            message: message.into(),
+        });
+    }
+
+    #[must_use]
+    pub(crate) fn to_vec(&self) -> Vec<SimLogEntry> {
+        self.entries.clone()
+    }
+}

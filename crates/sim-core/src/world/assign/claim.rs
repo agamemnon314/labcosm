@@ -81,7 +81,7 @@ impl World {
     pub(in crate::world) fn compute_task_blocks(&self) -> Vec<TaskBlockInfo> {
         let mut out = Vec::new();
         let probe_pos = self.workers[0].pos;
-        for t in &self.tasks {
+        for t in self.tasks.iter() {
             if !matches!(t.status, TaskStatus::Pending) {
                 continue;
             }

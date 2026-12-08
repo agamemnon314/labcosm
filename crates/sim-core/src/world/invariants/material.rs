@@ -24,7 +24,7 @@ impl World {
                 ));
             }
             if let Some(tid) = smp.owner_task {
-                let Some(t) = self.tasks.iter().find(|t| t.id == tid) else {
+                let Some(t) = self.tasks.find(tid) else {
                     return Err(format!(
                         "sample {} owner_task {} does not exist",
                         smp.id, tid

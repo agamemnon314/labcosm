@@ -109,19 +109,15 @@ impl World {
                 continue;
             };
             if drafted_from_wait {
-                self.wait_queue.retain(|r| r.worker_id != w_id);
+                self.wait_queue.remove_by_worker(w_id);
             }
             self.launch_sample_unload_job(w_idx, task_id, st_id, sample_id, unload_ticks, now);
             let job_id = self.workers[w_idx]
                 .cur_job
                 .as_ref()
                 .map_or(JobId(0), |j| j.id);
-            if !self.tasks[t_idx].cancel_requested && job_id.0 != 0 {
-                self.tasks[t_idx].status = TaskStatus::InProgress {
-                    worker_id: w_id,
-                    job_id,
-                    started_tick: now,
-                };
+            if !self.tasks.get(t_idx).cancel_requested && job_id.0 != 0 {
+                self.tasks.mark_in_progress(t_idx, w_id, job_id, now);
             }
         }
     }

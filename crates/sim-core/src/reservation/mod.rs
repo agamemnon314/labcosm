@@ -1,5 +1,6 @@
 pub mod wait_queue;
 
+pub(crate) use wait_queue::WaitQueue;
 pub use wait_queue::WaitRequest;
 
 use crate::ids::{JobId, StationId, TaskId, WorkerId};

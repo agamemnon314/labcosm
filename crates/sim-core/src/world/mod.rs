@@ -15,13 +15,13 @@ pub use view::{StationView, WorkerView, WorldView};
 use crate::ids::{SampleId, StationId, StorageSlotId, UniqueIdsManager, WorkerId};
 use crate::job::PawnPather;
 use crate::material::{ReagentLedger, SampleLocation, SampleState, StorageSlotState};
-use crate::record::{CancellationRecord, CompletionRecord, SimLogEntry};
-use crate::reservation::{ReservationManager, WaitRequest};
+use crate::record::{CancellationRecord, CompletionRecord, EventLog};
+use crate::reservation::{ReservationManager, WaitQueue};
 use crate::scenario::{GridPos, RoomRect, ScenarioDef, ScenarioError};
 use crate::snapshot::RecordedCommand;
 use crate::spatial::{NavigationGrid, SearchWorkspace};
 use crate::station::StationState;
-use crate::task::{TaskKind, TaskRecord, TaskStatus};
+use crate::task::{TaskBoard, TaskKind, TaskRecord, TaskStatus};
 use crate::time::{SimTick, TickManager};
 use crate::worker::WorkerState;
 use serde::{Deserialize, Serialize};
@@ -57,11 +57,11 @@ pub struct World {
     #[serde(default)]
     pub(super) reagent: Option<ReagentLedger>,
     pub(super) reservations: ReservationManager,
-    pub(super) tasks: Vec<TaskRecord>,
-    pub(super) wait_queue: Vec<WaitRequest>,
+    pub(super) tasks: TaskBoard,
+    pub(super) wait_queue: WaitQueue,
     pub(super) completions: Vec<CompletionRecord>,
     pub(super) cancellations: Vec<CancellationRecord>,
-    pub(super) logs: Vec<SimLogEntry>,
+    pub(super) logs: EventLog,
     #[serde(default = "default_next_command_seq")]
     pub(super) next_command_seq: u64,
     #[serde(default)]
@@ -169,15 +169,11 @@ impl World {
             samples,
             reagent,
             reservations: ReservationManager::default(),
-            tasks: Vec::new(),
-            wait_queue: Vec::new(),
+            tasks: TaskBoard::default(),
+            wait_queue: WaitQueue::default(),
             completions: Vec::new(),
             cancellations: Vec::new(),
-            logs: vec![SimLogEntry {
-                tick: SimTick(0),
-                kind: "init".to_owned(),
-                message: "世界初始化完成（准备接受实验指令）".to_owned(),
-            }],
+            logs: EventLog::with_init(SimTick(0), "init", "世界初始化完成（准备接受实验指令）"),
             next_command_seq: 1,
             command_log: Vec::new(),
             nav: NavigationGrid::default(),
@@ -351,14 +347,14 @@ impl World {
                     && pos == self.stations[st_idx].interaction_pos
                 {
                     let st_name = self.stations[st_idx].name.clone();
-                    self.logs.push(SimLogEntry {
-                        tick: now,
-                        kind: "job_arrive".to_owned(),
-                        message: format!(
+                    self.logs.record(
+                        now,
+                        "job_arrive",
+                        format!(
                             "{w_name} 已到达 {st_name} 操作位 ({},{})，开始操作",
                             pos.x, pos.y
                         ),
-                    });
+                    );
                 }
                 let arrival_cond = self.workers[w_idx]
                     .cur_driver

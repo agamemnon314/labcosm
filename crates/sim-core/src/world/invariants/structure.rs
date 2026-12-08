@@ -68,7 +68,7 @@ impl World {
             }
         }
         let mut seen_tasks = HashSet::new();
-        for t in &self.tasks {
+        for t in self.tasks.iter() {
             if !seen_tasks.insert(t.id) {
                 return Err(format!("duplicate task id {}", t.id));
             }

@@ -85,7 +85,7 @@ impl World {
                 ));
             }
             if let Some(tid) = res.task_id {
-                let Some(t) = self.tasks.iter().find(|t| t.id == tid) else {
+                let Some(t) = self.tasks.find(tid) else {
                     return Err(format!("reservation references unknown task {tid}"));
                 };
                 if matches!(
@@ -97,7 +97,7 @@ impl World {
             }
         }
         let mut seen_requests = HashSet::new();
-        for req in &self.wait_queue {
+        for req in self.wait_queue.iter() {
             if !seen_requests.insert(req.id) {
                 return Err(format!("duplicate wait request id {}", req.id));
             }

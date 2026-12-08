@@ -1,8 +1,8 @@
 use super::World;
 use crate::ids::StationId;
 use crate::material::SampleLocation;
-use crate::record::{CompletionRecord, SimLogEntry};
-use crate::task::{TaskKind, TaskRecord, TaskStatus};
+use crate::record::CompletionRecord;
+use crate::task::{CancelStage, TaskKind, TaskRecord, TaskStatus};
 use crate::time::SimTick;
 
 impl World {
@@ -41,20 +41,17 @@ impl World {
                     self.samples[s_idx].location = SampleLocation::StationOutput { station_id };
                 }
 
-                let t_idx = self.tasks.iter().position(|t| t.id == done.task_id);
-                let followup_opt = t_idx.and_then(|ti| match &self.tasks[ti].kind {
+                let t_idx = self.tasks.index_of(done.task_id);
+                let followup_opt = t_idx.and_then(|ti| match &self.tasks.get(ti).kind {
                     TaskKind::SampleProcess { followup, .. } => followup.clone(),
                     _ => None,
                 });
-                let cancel_req = t_idx.is_some_and(|ti| self.tasks[ti].cancel_requested);
+                let cancel_req = t_idx.is_some_and(|ti| self.tasks.get(ti).cancel_requested);
 
                 if !cancel_req && let Some(next_step) = followup_opt {
                     if let Some(ti) = t_idx {
-                        self.tasks[ti].status = TaskStatus::Completed {
-                            worker_id: done.started_by,
-                            job_id: done.setup_job_id,
-                            completed_tick: now,
-                        };
+                        self.tasks
+                            .mark_completed(ti, done.started_by, done.setup_job_id, now);
                     }
                     if let Some(s_idx) = self.sample_idx(sample_id) {
                         self.samples[s_idx].completed_stations.push(station_id);
@@ -92,50 +89,43 @@ impl World {
                         cancel_requested: false,
                         parent_task_id: Some(done.task_id),
                     });
-                    self.logs.push(SimLogEntry {
-                        tick: now,
-                        kind: "step_unlocked".to_owned(),
-                        message: format!(
+                    self.logs.record(
+                        now,
+                        "step_unlocked",
+                        format!(
                             "[{task}] {st_name}({station_id}) 工序完成（{sample_id} 滞留输出位），已解锁下游工序 [{next_task_id}] -> {next_st}",
                             task = done.task_id,
                             next_st = next_step.station_id
                         ),
-                    });
+                    );
                     freed = true;
                 } else {
                     if let Some(ti) = t_idx {
                         if cancel_req {
-                            self.tasks[ti].status = TaskStatus::Cancelling {
-                                stage: "等待卸载并归位样品".to_owned(),
-                            };
+                            self.tasks
+                                .request_cancel(ti, CancelStage::AwaitingUnloadForCancel);
                         } else {
-                            self.tasks[ti].status = TaskStatus::AwaitingUnload {
-                                station_id,
-                                sample_id,
-                                ready_tick: now,
-                            };
+                            self.tasks
+                                .mark_awaiting_unload(ti, station_id, sample_id, now);
                         }
                     }
-                    self.logs.push(SimLogEntry {
-                        tick: now,
-                        kind: "sample_ready".to_owned(),
-                        message: format!(
+                    self.logs.record(
+                        now,
+                        "sample_ready",
+                        format!(
                             "[{}] {st_name} 运行结束，{sample_id} 停留输出位等待取回（设备保持占位）",
                             done.task_id
                         ),
-                    });
+                    );
                     freed = true;
                 }
                 continue;
             }
 
             // Sampleless S6 autonomous process completes and immediately releases station
-            if let Some(task) = self.tasks.iter_mut().find(|t| t.id == done.task_id) {
-                task.status = TaskStatus::Completed {
-                    worker_id: done.started_by,
-                    job_id: done.setup_job_id,
-                    completed_tick: now,
-                };
+            if let Some(ti) = self.tasks.index_of(done.task_id) {
+                self.tasks
+                    .mark_completed(ti, done.started_by, done.setup_job_id, now);
             }
             self.completions.push(CompletionRecord {
                 job_id: done.setup_job_id,
@@ -148,14 +138,14 @@ impl World {
                 duration_ticks: done.setup_ticks,
                 auto_ticks: done.total_auto_ticks,
             });
-            self.logs.push(SimLogEntry {
-                tick: now,
-                kind: "auto_complete".to_owned(),
-                message: format!(
+            self.logs.record(
+                now,
+                "auto_complete",
+                format!(
                     "[{}] {st_name} 自动运行完成并释放（{}->{} tick）",
                     done.task_id, done.auto_start_tick, now
                 ),
-            });
+            );
             freed = true;
         }
         freed

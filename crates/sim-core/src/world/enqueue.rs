@@ -1,7 +1,6 @@
 use super::{CommandOutcome, RejectReason, World};
 use crate::ids::{RequestId, SampleId, StationId, TaskId, WorkerId};
 use crate::material::FollowupStep;
-use crate::record::SimLogEntry;
 use crate::reservation::WaitRequest;
 use crate::station::StationOccupancy;
 use crate::task::{TaskKind, TaskRecord, TaskStatus};
@@ -52,13 +51,11 @@ impl World {
             parent_task_id: None,
         });
         let assign_tag = assigned_worker.map_or_else(String::new, |w| format!(" · 指派 {w}"));
-        self.logs.push(SimLogEntry {
-            tick: now,
-            kind: "task_enqueued".to_owned(),
-            message: format!(
-                "新增待办 {task_id}（人工检查 {st_name}，时长 {duration} ticks{assign_tag}）"
-            ),
-        });
+        self.logs.record(
+            now,
+            "task_enqueued",
+            format!("新增待办 {task_id}（人工检查 {st_name}，时长 {duration} ticks{assign_tag}）"),
+        );
 
         let started_job_id = if auto_dispatch {
             self.arbitrate_work(now)
@@ -126,11 +123,11 @@ impl World {
             cancel_requested: false,
             parent_task_id: None,
         });
-        self.logs.push(SimLogEntry {
-            tick: now,
-            kind: "task_enqueued".to_owned(),
-            message: format!("新增待办 {task_id}（设备自动自检：人工 {setup}t + 自动 {auto}t）"),
-        });
+        self.logs.record(
+            now,
+            "task_enqueued",
+            format!("新增待办 {task_id}（设备自动自检：人工 {setup}t + 自动 {auto}t）"),
+        );
 
         let started_job_id = self
             .arbitrate_work(now)
@@ -226,13 +223,11 @@ impl World {
         } else {
             String::new()
         };
-        self.logs.push(SimLogEntry {
-            tick: now,
-            kind: "task_enqueued".to_owned(),
-            message: format!(
-                "新增样本任务 {task_id}（{sample_id} -> {station_id}：上机 {load}t + 自动 {auto}t + 卸载 {unload}t{reag_desc}）"
-            ),
-        });
+        self.logs.record(
+            now,
+            "task_enqueued",
+            format!("新增样本任务 {task_id}（{sample_id} -> {station_id}：上机 {load}t + 自动 {auto}t + 卸载 {unload}t{reag_desc}）"),
+        );
 
         let started_job_id = self
             .arbitrate_work(now)
@@ -266,13 +261,11 @@ impl World {
         let reservable = reag.reservable();
         let name = reag.name.clone();
         let now = self.clock.ticks_game;
-        self.logs.push(SimLogEntry {
-            tick: now,
-            kind: "reagent_restock".to_owned(),
-            message: format!(
-                "试剂补货 +{amount} 份 {name}（在库 {in_stock}，可预约 {reservable}）"
-            ),
-        });
+        self.logs.record(
+            now,
+            "reagent_restock",
+            format!("试剂补货 +{amount} 份 {name}（在库 {in_stock}，可预约 {reservable}）"),
+        );
         self.arbitrate_work(now);
         CommandOutcome::ReagentRestocked {
             amount,
@@ -299,7 +292,7 @@ impl World {
                 },
             };
         }
-        if let Some(existing) = self.wait_queue.iter().find(|r| r.worker_id == worker_id) {
+        if let Some(existing) = self.wait_queue.find_by_worker(worker_id) {
             return CommandOutcome::Rejected {
                 reason: RejectReason::WorkerAlreadyWaiting {
                     worker_id,
@@ -307,17 +300,17 @@ impl World {
                 },
             };
         }
-        let Some(t_idx) = self.tasks.iter().position(|t| t.id == task_id) else {
+        let Some(t_idx) = self.tasks.index_of(task_id) else {
             return CommandOutcome::Rejected {
                 reason: RejectReason::UnknownTask { task_id },
             };
         };
-        if !matches!(self.tasks[t_idx].status, TaskStatus::Pending) {
+        if !matches!(self.tasks.get(t_idx).status, TaskStatus::Pending) {
             return CommandOutcome::Rejected {
                 reason: RejectReason::TaskNotPending { task_id },
             };
         }
-        if let Some(assigned) = self.tasks[t_idx].assigned_worker
+        if let Some(assigned) = self.tasks.get(t_idx).assigned_worker
             && assigned != worker_id
         {
             return CommandOutcome::Rejected {
@@ -328,7 +321,7 @@ impl World {
             };
         }
 
-        let station_id = self.tasks[t_idx].station_id;
+        let station_id = self.tasks.get(t_idx).station_id;
         let Some(st_idx) = self.station_idx(station_id) else {
             return CommandOutcome::Rejected {
                 reason: RejectReason::UnknownStation { station_id },
@@ -347,18 +340,18 @@ impl World {
 
         let now = self.clock.ticks_game;
         let request_id = self.ids.alloc_request_id();
-        self.wait_queue.push(WaitRequest {
+        self.wait_queue.submit(WaitRequest {
             id: request_id,
             worker_id,
             task_id,
             station_id,
             submitted_tick: now,
         });
-        self.logs.push(SimLogEntry {
-            tick: now,
-            kind: "request_submitted".to_owned(),
-            message: format!("{worker_id} 提交任务申请 {request_id} -> {task_id}"),
-        });
+        self.logs.record(
+            now,
+            "request_submitted",
+            format!("{worker_id} 提交任务申请 {request_id} -> {task_id}"),
+        );
 
         let granted = self.grant_station_requests(now);
         let granted_job_id = granted
@@ -375,21 +368,21 @@ impl World {
         &mut self,
         request_id: RequestId,
     ) -> CommandOutcome {
-        let Some(pos) = self.wait_queue.iter().position(|r| r.id == request_id) else {
+        let Some(pos) = self.wait_queue.index_of(request_id) else {
             return CommandOutcome::Rejected {
                 reason: RejectReason::UnknownRequest { request_id },
             };
         };
         let req = self.wait_queue.remove(pos);
         let now = self.clock.ticks_game;
-        self.logs.push(SimLogEntry {
-            tick: now,
-            kind: "request_cancelled".to_owned(),
-            message: format!(
+        self.logs.record(
+            now,
+            "request_cancelled",
+            format!(
                 "撤销等待请求 {request_id}（{} -> {}）",
                 req.worker_id, req.task_id
             ),
-        });
+        );
         CommandOutcome::WaitRequestCancelled { request_id }
     }
 
