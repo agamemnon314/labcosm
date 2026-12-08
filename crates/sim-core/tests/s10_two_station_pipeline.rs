@@ -1,6 +1,7 @@
 use sim_core::{
-    SampleId, SampleLocation, ScenarioDef, SimTick, StationId, StorageSlotId, TaskBlockReason,
-    TaskId, TaskStatus, WorkerId, World,
+    Command, CommandOutcome, FollowupStep, GridPos, InitialTaskDef, RoomRect, SCENARIO_SCHEMA_S10,
+    SampleDef, SampleId, SampleLocation, ScenarioDef, SimTick, StationDef, StationId,
+    StorageSlotDef, StorageSlotId, TaskBlockReason, TaskId, TaskStatus, WorkerDef, WorkerId, World,
 };
 
 #[test]
@@ -162,4 +163,259 @@ fn s10_03_save_restore_during_backpressure_matches_continuous_cascade() {
 
     assert_eq!(continuous.state_digest(), restored.state_digest());
     assert_eq!(restored.view().completed_count, 5);
+}
+
+#[test]
+fn s10_04_cancel_pending_followup_safely_unloads_upstream_sample_and_frees_station_a() {
+    let mut world = World::new(ScenarioDef::s10_backpressure_default()).unwrap();
+    for _ in 0..8 {
+        world.step_tick();
+        world.validate_invariants().unwrap();
+    }
+    let v8 = world.view();
+    assert_eq!(
+        v8.samples[0].location,
+        SampleLocation::StationOutput {
+            station_id: StationId(1)
+        }
+    );
+    assert!(matches!(v8.tasks[3].status, TaskStatus::Pending));
+
+    // Cancel Pending downstream task T4 while SMP1 is sitting in S1 output!
+    let outcome = world.apply_command(Command::CancelTask { task_id: TaskId(4) });
+    assert!(matches!(
+        outcome,
+        CommandOutcome::CancelRequested {
+            task_id: TaskId(4),
+            ..
+        }
+    ));
+
+    for _ in 8..45 {
+        world.step_tick();
+        world.validate_invariants().unwrap();
+    }
+
+    let end = world.view();
+    assert!(
+        matches!(end.tasks[3].status, TaskStatus::Cancelled { .. }),
+        "T4 should finish safe unload and transition to Cancelled, got {:?}",
+        end.tasks[3].status
+    );
+    assert_eq!(
+        end.samples[0].location,
+        SampleLocation::StorageSlot {
+            slot_id: StorageSlotId(1)
+        }
+    );
+    assert_eq!(
+        end.samples[1].location,
+        SampleLocation::StorageSlot {
+            slot_id: StorageSlotId(2)
+        }
+    );
+    assert!(!end.stations[0].is_busy && !end.stations[1].is_busy);
+    assert_eq!(end.stations[0].output_sample, None);
+    assert_eq!(end.completed_count, 4); // T1, T2, T3, and T3's followup
+}
+
+#[test]
+fn s10_05_cancel_in_progress_followup_before_pickup_also_unloads_upstream_sample() {
+    let mut scenario = ScenarioDef::s10_pipeline_default();
+    // Put W1 at S2 (6,2) and W2 at (1,3), assign T1 to W2, and keep only T1 so W1 is idle at (6,2)
+    // when S1 finishes T1 and must walk 2 cells to S1 to pick up SMP1 for followup T2.
+    scenario.worker.pos = GridPos { x: 6, y: 2 };
+    scenario.extra_workers[0].pos = GridPos { x: 1, y: 3 };
+    scenario.initial_tasks.truncate(1);
+    scenario.initial_tasks[0].assigned_worker = Some(WorkerId(2));
+
+    let mut world = World::new(scenario).unwrap();
+    let mut cancelled_pre_pickup = false;
+    for _ in 0..20 {
+        world.step_tick();
+        world.validate_invariants().unwrap();
+        let v = world.view();
+        if let Some(t2) = v.tasks.iter().find(|t| t.id == TaskId(2))
+            && matches!(t2.status, TaskStatus::InProgress { .. })
+            && v.samples[0].location
+                == (SampleLocation::StationOutput {
+                    station_id: StationId(1),
+                })
+        {
+            assert!(v.workers[0].moving);
+            let outcome = world.apply_command(Command::CancelTask { task_id: TaskId(2) });
+            assert!(matches!(outcome, CommandOutcome::CancelRequested { .. }));
+            cancelled_pre_pickup = true;
+            break;
+        }
+    }
+    assert!(
+        cancelled_pre_pickup,
+        "expected T2 followup to start walking to S1 before picking up SMP1"
+    );
+
+    for _ in 0..40 {
+        world.step_tick();
+        world.validate_invariants().unwrap();
+    }
+
+    let end = world.view();
+    assert!(matches!(
+        end.tasks.iter().find(|t| t.id == TaskId(2)).unwrap().status,
+        TaskStatus::Cancelled { .. }
+    ));
+    assert_eq!(
+        end.samples[0].location,
+        SampleLocation::StorageSlot {
+            slot_id: StorageSlotId(1)
+        }
+    );
+    assert_eq!(
+        end.samples[1].location,
+        SampleLocation::StorageSlot {
+            slot_id: StorageSlotId(2)
+        }
+    );
+    assert!(!end.stations[0].is_busy && !end.stations[1].is_busy);
+    assert_eq!(end.stations[0].output_sample, None);
+}
+
+#[test]
+fn s10_06_workers_waiting_on_blocked_stations_still_unload_and_unblock_without_deadlock() {
+    // Construct a 2-worker, 2-station scenario where both idle workers get parked in wait_queue
+    // on S1/S2 while S1 finishes with output_sample and unlocks followup onto S2 (or awaits unload).
+    let scenario = ScenarioDef {
+        schema_version: SCENARIO_SCHEMA_S10.to_owned(),
+        id: "s10_wait_unload_deadlock_regression".to_owned(),
+        title: "Wait queue vs unload deadlock regression".to_owned(),
+        room: RoomRect {
+            width: 8,
+            height: 6,
+        },
+        worker: WorkerDef {
+            id: WorkerId(1),
+            name: "W1".to_owned(),
+            pos: GridPos { x: 4, y: 2 },
+        },
+        extra_workers: vec![WorkerDef {
+            id: WorkerId(2),
+            name: "W2".to_owned(),
+            pos: GridPos { x: 6, y: 2 },
+        }],
+        station: StationDef {
+            id: StationId(1),
+            name: "S1".to_owned(),
+            footprint_pos: GridPos { x: 4, y: 1 },
+            interaction_pos: GridPos { x: 4, y: 2 },
+            default_check_duration_ticks: 4,
+            default_auto_setup_ticks: 1,
+            default_auto_run_ticks: 4,
+        },
+        extra_stations: vec![StationDef {
+            id: StationId(2),
+            name: "S2".to_owned(),
+            footprint_pos: GridPos { x: 6, y: 1 },
+            interaction_pos: GridPos { x: 6, y: 2 },
+            default_check_duration_ticks: 4,
+            default_auto_setup_ticks: 1,
+            default_auto_run_ticks: 4,
+        }],
+        obstacles: Vec::new(),
+        storage_slots: vec![
+            StorageSlotDef {
+                id: StorageSlotId(1),
+                name: "Slot1".to_owned(),
+                pos: GridPos { x: 1, y: 2 },
+                interaction_pos: GridPos { x: 1, y: 3 },
+            },
+            StorageSlotDef {
+                id: StorageSlotId(2),
+                name: "Slot2".to_owned(),
+                pos: GridPos { x: 2, y: 2 },
+                interaction_pos: GridPos { x: 2, y: 3 },
+            },
+        ],
+        samples: vec![
+            SampleDef {
+                id: SampleId(1),
+                name: "SMP1".to_owned(),
+                home_slot: StorageSlotId(1),
+            },
+            SampleDef {
+                id: SampleId(2),
+                name: "SMP2".to_owned(),
+                home_slot: StorageSlotId(2),
+            },
+        ],
+        reagent: None,
+        initial_tasks: vec![
+            // T1: SMP1 on S1 -> followup S2 (W1 leaves S1 at t~5 while S1 runs)
+            InitialTaskDef {
+                station_id: StationId(1),
+                duration_ticks: Some(1),
+                autonomous: true,
+                auto_ticks: Some(4),
+                sample_id: Some(SampleId(1)),
+                unload_ticks: Some(1),
+                reagent_cost: 0,
+                followup: Some(FollowupStep {
+                    station_id: StationId(2),
+                    load_ticks: 1,
+                    auto_ticks: 2,
+                    unload_ticks: 1,
+                    reagent_cost: 0,
+                }),
+                ..Default::default()
+            },
+            // T2: W2 holds S2 busy briefly (1 + 2 = 3 ticks) then finishes
+            InitialTaskDef {
+                station_id: StationId(2),
+                duration_ticks: Some(1),
+                autonomous: true,
+                auto_ticks: Some(2),
+                ..Default::default()
+            },
+            // T3 & T4 queued on S1: park both idle workers into wait_queue for S1!
+            InitialTaskDef {
+                station_id: StationId(1),
+                duration_ticks: Some(1),
+                autonomous: true,
+                auto_ticks: Some(3),
+                sample_id: Some(SampleId(2)),
+                unload_ticks: Some(1),
+                ..Default::default()
+            },
+            InitialTaskDef {
+                station_id: StationId(1),
+                duration_ticks: Some(2),
+                autonomous: false,
+                ..Default::default()
+            },
+        ],
+    };
+
+    let mut world = World::new(scenario).unwrap();
+    for _ in 0..80 {
+        world.step_tick();
+        world.validate_invariants().unwrap();
+    }
+    let end = world.view();
+    assert_eq!(
+        end.completed_count, 5,
+        "all 5 tasks (T1..T4 + T1 followup) must finish without wait_queue deadlock; tasks={:?}",
+        end.tasks
+    );
+    assert!(!end.stations[0].is_busy && !end.stations[1].is_busy);
+    assert_eq!(
+        end.samples[0].location,
+        SampleLocation::StorageSlot {
+            slot_id: StorageSlotId(1)
+        }
+    );
+    assert_eq!(
+        end.samples[1].location,
+        SampleLocation::StorageSlot {
+            slot_id: StorageSlotId(2)
+        }
+    );
 }

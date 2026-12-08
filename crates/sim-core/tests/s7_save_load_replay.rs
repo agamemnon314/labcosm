@@ -142,3 +142,104 @@ fn s7_05_command_log_replay_reproduces_identical_world_and_events() {
     ));
     assert_eq!(replayed.state_digest(), live.state_digest());
 }
+
+#[test]
+fn s7_06_tampered_valid_json_snapshots_violating_physical_invariants_are_rejected() {
+    let mut base = World::new(ScenarioDef::s9_default()).unwrap();
+    base.advance_to(SimTick(2)).unwrap();
+    let live_snapshot_json = base.save_snapshot_json().unwrap();
+    let before = base.clone();
+
+    let assert_rejected = |mutated_val: serde_json::Value, label: &str| {
+        let mut live = before.clone();
+        let raw = serde_json::to_string(&mutated_val).unwrap();
+        let err = live
+            .try_replace_from_snapshot_json(&raw)
+            .expect_err(&format!("{label} must be rejected by validate_invariants"));
+        assert!(
+            matches!(err, SnapshotError::InvalidState(_)),
+            "{label} expected InvalidState, got {err:?}"
+        );
+        assert_eq!(live, before, "{label} must not mutate live world");
+    };
+
+    // 1. Duplicate reservation on the same capacity-1 station
+    {
+        let mut v: serde_json::Value = serde_json::from_str(&live_snapshot_json).unwrap();
+        let first_res = v["world"]["reservations"]["reservations"][0].clone();
+        v["world"]["reservations"]["reservations"]
+            .as_array_mut()
+            .unwrap()
+            .push(first_res);
+        assert_rejected(v, "duplicate station reservation");
+    }
+
+    // 2. Orphan reservation whose claimant worker has cur_job == null
+    {
+        let mut v: serde_json::Value = serde_json::from_str(&live_snapshot_json).unwrap();
+        v["world"]["workers"][0]["cur_job"] = serde_json::Value::Null;
+        v["world"]["workers"][0]["cur_driver"] = serde_json::Value::Null;
+        assert_rejected(v, "orphan reservation for idle worker");
+    }
+
+    // 3. Discontinuous pather.remaining_steps (teleport jump > 1 cell)
+    {
+        let mut s2 = World::new(ScenarioDef::s2_detour_default()).unwrap();
+        let _ = s2.apply_command(Command::StartManualCheck {
+            worker_id: WorkerId(1),
+            station_id: sim_core::StationId(1),
+            duration_ticks: None,
+        });
+        let s2_json = s2.save_snapshot_json().unwrap();
+        let mut v: serde_json::Value = serde_json::from_str(&s2_json).unwrap();
+        v["world"]["workers"][0]["pather"]["remaining_steps"][0] =
+            serde_json::json!({"x": 3, "y": 2});
+        let mut live_s2 = s2.clone();
+        let raw = serde_json::to_string(&v).unwrap();
+        let err = live_s2.try_replace_from_snapshot_json(&raw).unwrap_err();
+        assert!(matches!(err, SnapshotError::InvalidState(_)));
+        assert_eq!(live_s2, s2);
+    }
+
+    // 4. Two samples occupying the same StorageSlot
+    {
+        let mut v: serde_json::Value = serde_json::from_str(&live_snapshot_json).unwrap();
+        v["world"]["samples"][1]["location"] = serde_json::json!({
+            "kind": "storage_slot",
+            "slot_id": 3
+        });
+        v["world"]["samples"][2]["location"] = serde_json::json!({
+            "kind": "storage_slot",
+            "slot_id": 3
+        });
+        assert_rejected(v, "two samples in same storage slot");
+    }
+
+    // 5. Sample InsideStation while station autonomous_process is null
+    {
+        let mut v: serde_json::Value = serde_json::from_str(&live_snapshot_json).unwrap();
+        v["world"]["samples"][1]["location"] = serde_json::json!({
+            "kind": "inside_station",
+            "station_id": 1
+        });
+        assert_rejected(v, "sample InsideStation without autonomous_process");
+    }
+
+    // 6. Reverse mismatch: worker.carried_sample set while sample claims StorageSlot
+    {
+        let mut v: serde_json::Value = serde_json::from_str(&live_snapshot_json).unwrap();
+        v["world"]["workers"][0]["carried_sample"] = serde_json::json!(2);
+        assert_rejected(v, "worker carried_sample reverse mismatch");
+    }
+
+    // 7. Reagent conservation broken (total_received tampered) & reserved_in_stock > in_stock
+    {
+        let mut v: serde_json::Value = serde_json::from_str(&live_snapshot_json).unwrap();
+        v["world"]["reagent"]["total_received"] = serde_json::json!(99);
+        assert_rejected(v, "reagent conservation mismatch");
+
+        let mut v2: serde_json::Value = serde_json::from_str(&live_snapshot_json).unwrap();
+        v2["world"]["reagent"]["reserved_in_stock"] = serde_json::json!(99);
+        assert_rejected(v2, "reagent reserved_in_stock > in_stock");
+    }
+}

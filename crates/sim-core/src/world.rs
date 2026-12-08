@@ -21,7 +21,7 @@ use crate::snapshot::{
 use crate::spatial::find_shortest_path;
 use crate::time::{MAX_SAFE_SIM_TICK, SimTick, TickManager};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 fn default_next_command_seq() -> u64 {
@@ -862,6 +862,23 @@ impl World {
         self.storage_slots.iter().position(|s| s.id == slot_id)
     }
 
+    fn stranded_upstream_output(&self, t_idx: usize) -> Option<(StationId, SampleId)> {
+        let TaskKind::SampleProcess {
+            sample_id,
+            source_station: Some(src_sid),
+            ..
+        } = self.tasks[t_idx].kind
+        else {
+            return None;
+        };
+        let si = self.station_idx(src_sid)?;
+        if self.stations[si].output_sample == Some(sample_id) {
+            Some((src_sid, sample_id))
+        } else {
+            None
+        }
+    }
+
     fn station_is_busy(&self, station_id: StationId) -> bool {
         self.reservations.is_reserved(station_id)
             || self.station_idx(station_id).is_some_and(|i| {
@@ -1156,8 +1173,12 @@ impl World {
                 reason: RejectReason::NoReagentLedger,
             };
         };
-        reag.total_received = reag.total_received.saturating_add(amount);
-        reag.in_stock = reag.in_stock.saturating_add(amount);
+        if let Err(err) = reag.try_restock(amount) {
+            let _ = err;
+            return CommandOutcome::Rejected {
+                reason: RejectReason::InvalidAmount { amount },
+            };
+        }
         let in_stock = reag.in_stock;
         let reservable = reag.reservable();
         let name = reag.name.clone();
@@ -1358,6 +1379,27 @@ impl World {
             }
             TaskStatus::Pending => {
                 self.wait_queue.retain(|r| r.task_id != task_id);
+                if let Some((src_sid, sample_id)) = self.stranded_upstream_output(idx) {
+                    if let Some(s_idx) = self.sample_idx(sample_id) {
+                        self.samples[s_idx].owner_task = Some(task_id);
+                    }
+                    self.tasks[idx].cancel_requested = true;
+                    self.tasks[idx].status = TaskStatus::Cancelling {
+                        stage: "安全卸载上游滞留样品并归位".to_owned(),
+                    };
+                    self.logs.push(SimLogEntry {
+                        tick: now,
+                        kind: "cancel_requested".to_owned(),
+                        message: format!(
+                            "下游任务 {task_id} 已请求取消：保留安全卸载并归位 {src_sid} 上的滞留样本 {sample_id}"
+                        ),
+                    });
+                    self.arbitrate_work(now);
+                    return CommandOutcome::CancelRequested {
+                        task_id,
+                        current_tick: now,
+                    };
+                }
                 self.tasks[idx].status = TaskStatus::Cancelled {
                     cancelled_tick: now,
                 };
@@ -1429,6 +1471,44 @@ impl World {
                         current_tick: now,
                     };
                 }
+                if is_sample_task
+                    && !carrying_any
+                    && let Some((src_sid, sample_id)) = self.stranded_upstream_output(idx)
+                {
+                    if let Some(old_job) = self.workers[w_idx].cur_job.take() {
+                        self.workers[w_idx].pather.stop_dead();
+                        if let Some(driver) = self.workers[w_idx].cur_driver.as_mut() {
+                            driver.ended = true;
+                        }
+                        self.workers[w_idx].cur_driver = None;
+                        self.reservations.release_claimed_by(worker_id, old_job.id);
+                        if old_job.reagent_reserved > 0
+                            && let Some(reag) = self.reagent.as_mut()
+                        {
+                            reag.try_release_reservation(old_job.reagent_reserved)
+                                .expect("valid reagent reservation on pre-pickup cancel");
+                        }
+                    }
+                    if let Some(s_idx) = self.sample_idx(sample_id) {
+                        self.samples[s_idx].owner_task = Some(task_id);
+                    }
+                    self.tasks[idx].cancel_requested = true;
+                    self.tasks[idx].status = TaskStatus::Cancelling {
+                        stage: "安全卸载上游滞留样品并归位".to_owned(),
+                    };
+                    self.logs.push(SimLogEntry {
+                        tick: now,
+                        kind: "cancel_requested".to_owned(),
+                        message: format!(
+                            "下游任务 {task_id} 已于取样前取消：释放目标工位并将卸载归位 {src_sid} 上的 {sample_id}"
+                        ),
+                    });
+                    self.arbitrate_work(now);
+                    return CommandOutcome::CancelRequested {
+                        task_id,
+                        current_tick: now,
+                    };
+                }
 
                 self.cleanup_current_job(w_idx, JobCondition::InterruptForced, now);
                 self.arbitrate_work(now);
@@ -1457,9 +1537,8 @@ impl World {
             if old_job.reagent_reserved > 0
                 && let Some(reag) = self.reagent.as_mut()
             {
-                reag.reserved_in_stock = reag
-                    .reserved_in_stock
-                    .saturating_sub(old_job.reagent_reserved);
+                reag.try_release_reservation(old_job.reagent_reserved)
+                    .expect("valid reagent reservation on safe return");
             }
         }
 
@@ -1467,6 +1546,15 @@ impl World {
         self.tasks[t_idx].status = TaskStatus::Cancelling {
             stage: "安全退回手中样品/试剂".to_owned(),
         };
+
+        let has_stranded_upstream = self.stranded_upstream_output(t_idx).is_some();
+        if self.workers[w_idx].carried_sample.is_none() && !has_stranded_upstream {
+            for smp in &mut self.samples {
+                if smp.owner_task == Some(task_id) {
+                    smp.owner_task = None;
+                }
+            }
+        }
 
         let mut toils = Vec::new();
         if let Some(smp_id) = self.workers[w_idx].carried_sample
@@ -1546,6 +1634,7 @@ impl World {
         });
         if let Some(cond) = self.settle_instant_and_zero_walk_toils(w_idx, now) {
             self.cleanup_current_job(w_idx, cond, now);
+            self.arbitrate_work(now);
         }
     }
 
@@ -1832,7 +1921,8 @@ impl World {
         if reagent_cost > 0
             && let Some(reag) = self.reagent.as_mut()
         {
-            reag.reserved_in_stock = reag.reserved_in_stock.saturating_add(reagent_cost);
+            reag.try_reserve(reagent_cost)
+                .expect("verified reservable reagent");
         }
 
         let job_id = self.ids.alloc_job_id();
@@ -2037,15 +2127,19 @@ impl World {
             ToilAction::None => {}
             ToilAction::PickupReagent { amount } => {
                 if let Some(reag) = self.reagent.as_mut() {
-                    reag.reserved_in_stock = reag.reserved_in_stock.saturating_sub(amount);
-                    reag.in_stock = reag.in_stock.saturating_sub(amount);
-                    reag.carried_unconsumed = reag.carried_unconsumed.saturating_add(amount);
+                    reag.try_pickup_reserved(amount)
+                        .expect("valid reagent reservation for pickup");
                 }
                 if let Some(job) = self.workers[w_idx].cur_job.as_mut() {
-                    job.reagent_reserved = job.reagent_reserved.saturating_sub(amount);
+                    job.reagent_reserved = job
+                        .reagent_reserved
+                        .checked_sub(amount)
+                        .expect("job reagent_reserved >= pickup amount");
                 }
-                self.workers[w_idx].carried_reagent =
-                    self.workers[w_idx].carried_reagent.saturating_add(amount);
+                self.workers[w_idx].carried_reagent = self.workers[w_idx]
+                    .carried_reagent
+                    .checked_add(amount)
+                    .expect("worker carried_reagent overflow");
                 self.logs.push(SimLogEntry {
                     tick: now,
                     kind: "pickup_reagent".to_owned(),
@@ -2053,16 +2147,18 @@ impl World {
                 });
             }
             ToilAction::ReturnReagent { amount } => {
-                let ret = amount.min(self.workers[w_idx].carried_reagent);
-                self.workers[w_idx].carried_reagent -= ret;
+                self.workers[w_idx].carried_reagent = self.workers[w_idx]
+                    .carried_reagent
+                    .checked_sub(amount)
+                    .expect("worker carried_reagent >= return amount");
                 if let Some(reag) = self.reagent.as_mut() {
-                    reag.carried_unconsumed = reag.carried_unconsumed.saturating_sub(ret);
-                    reag.in_stock = reag.in_stock.saturating_add(ret);
+                    reag.try_return_carried(amount)
+                        .expect("valid carried reagent return");
                 }
                 self.logs.push(SimLogEntry {
                     tick: now,
                     kind: "return_reagent".to_owned(),
-                    message: format!("{worker_id} 已安全退回 {ret} 份未投料试剂至库存"),
+                    message: format!("{worker_id} 已安全退回 {amount} 份未投料试剂至库存"),
                 });
             }
             ToilAction::PickupSample {
@@ -2098,16 +2194,20 @@ impl World {
                     self.samples[s_idx].location = SampleLocation::InsideStation { station_id };
                 }
                 if consume_reagent > 0 {
-                    let spent = consume_reagent.min(self.workers[w_idx].carried_reagent);
-                    self.workers[w_idx].carried_reagent -= spent;
+                    self.workers[w_idx].carried_reagent = self.workers[w_idx]
+                        .carried_reagent
+                        .checked_sub(consume_reagent)
+                        .expect("worker carried_reagent >= consume_reagent");
                     if let Some(reag) = self.reagent.as_mut() {
-                        reag.carried_unconsumed = reag.carried_unconsumed.saturating_sub(spent);
-                        reag.total_consumed = reag.total_consumed.saturating_add(spent);
+                        reag.try_consume_carried(consume_reagent)
+                            .expect("valid carried reagent consume");
                     }
                     self.logs.push(SimLogEntry {
                         tick: now,
                         kind: "reagent_consumed".to_owned(),
-                        message: format!("{worker_id} 向 {station_id} 投料消耗 {spent} 份试剂"),
+                        message: format!(
+                            "{worker_id} 向 {station_id} 投料消耗 {consume_reagent} 份试剂"
+                        ),
                     });
                 }
             }
@@ -2355,23 +2455,48 @@ impl World {
             .iter()
             .enumerate()
             .filter_map(|(idx, t)| {
-                let st_id = t.station_id;
                 let TaskKind::SampleProcess {
                     sample_id,
                     unload_ticks,
+                    source_station,
                     ..
                 } = t.kind
                 else {
                     return None;
                 };
-                let is_awaiting = matches!(t.status, TaskStatus::AwaitingUnload { .. })
-                    || (t.cancel_requested
-                        && matches!(t.status, TaskStatus::Cancelling { .. })
+                if self
+                    .workers
+                    .iter()
+                    .any(|w| w.cur_job.as_ref().and_then(|j| j.task_id) == Some(t.id))
+                {
+                    return None;
+                }
+                let unload_st_id = if matches!(t.status, TaskStatus::AwaitingUnload { .. }) {
+                    t.station_id
+                } else if t.cancel_requested && matches!(t.status, TaskStatus::Cancelling { .. }) {
+                    if self
+                        .station_idx(t.station_id)
+                        .is_some_and(|si| self.stations[si].output_sample == Some(sample_id))
+                    {
+                        t.station_id
+                    } else if let Some(src) = source_station
                         && self
-                            .station_idx(st_id)
-                            .is_some_and(|si| self.stations[si].output_sample == Some(sample_id)));
-                if is_awaiting && !self.reservations.is_reserved(st_id) {
-                    Some((idx, t.id, st_id, sample_id, unload_ticks))
+                            .station_idx(src)
+                            .is_some_and(|si| self.stations[si].output_sample == Some(sample_id))
+                    {
+                        src
+                    } else {
+                        return None;
+                    }
+                } else {
+                    return None;
+                };
+                if self
+                    .station_idx(unload_st_id)
+                    .is_some_and(|si| self.stations[si].output_sample == Some(sample_id))
+                    && !self.reservations.is_reserved(unload_st_id)
+                {
+                    Some((idx, t.id, unload_st_id, sample_id, unload_ticks))
                 } else {
                     None
                 }
@@ -2385,22 +2510,42 @@ impl World {
             }
             let st_inter =
                 self.stations[self.station_idx(st_id).expect("valid station")].interaction_pos;
-            let mut idle_workers: Vec<(u64, WorkerId, usize)> = self
+            let Some(s_idx) = self.sample_idx(sample_id) else {
+                continue;
+            };
+            let home_slot = self.samples[s_idx].home_slot;
+            let Some(sl_idx) = self.slot_idx(home_slot) else {
+                continue;
+            };
+            let home_pos = self.storage_slots[sl_idx].interaction_pos;
+            if find_shortest_path(self.room, &blocked, st_inter, home_pos).is_none() {
+                continue;
+            }
+            let mut idle_workers: Vec<(bool, u64, WorkerId, usize)> = self
                 .workers
                 .iter()
                 .enumerate()
-                .filter(|(_, w)| {
-                    w.cur_job.is_none() && !self.wait_queue.iter().any(|r| r.worker_id == w.id)
-                })
+                .filter(|(_, w)| w.cur_job.is_none())
                 .filter_map(|(w_idx, w)| {
+                    let wait_req = self.wait_queue.iter().find(|r| r.worker_id == w.id);
+                    // Allow drafting a waiting worker only when their waited station is blocked/busy
+                    // (otherwise grant_station_requests would have already served them).
+                    if let Some(req) = wait_req
+                        && !self.station_is_busy(req.station_id)
+                    {
+                        return None;
+                    }
                     find_shortest_path(self.room, &blocked, w.pos, st_inter)
-                        .map(|steps| (steps.len() as u64, w.id, w_idx))
+                        .map(|steps| (wait_req.is_some(), steps.len() as u64, w.id, w_idx))
                 })
                 .collect();
-            idle_workers.sort_by_key(|(dist, wid, _)| (*dist, *wid));
-            let Some((_, w_id, w_idx)) = idle_workers.first().copied() else {
+            idle_workers.sort_by_key(|(in_wait, dist, wid, _)| (*in_wait, *dist, *wid));
+            let Some((drafted_from_wait, _, w_id, w_idx)) = idle_workers.first().copied() else {
                 continue;
             };
+            if drafted_from_wait {
+                self.wait_queue.retain(|r| r.worker_id != w_id);
+            }
             self.launch_sample_unload_job(w_idx, task_id, st_id, sample_id, unload_ticks, now);
             let job_id = self.workers[w_idx]
                 .cur_job
@@ -2574,6 +2719,84 @@ impl World {
                 }
             }
             if let Some((task_id, station_id)) = candidate {
+                let req_id = self.ids.alloc_request_id();
+                targeted_tasks.insert(task_id);
+                self.wait_queue.push(WaitRequest {
+                    id: req_id,
+                    worker_id,
+                    task_id,
+                    station_id,
+                    submitted_tick: now,
+                });
+                added = true;
+            }
+        }
+        // Phase 2 (anti-deadlock): if an idle worker is stalled waiting on a busy station
+        // while another station is FREE and has an immediately claimable Pending task,
+        // release the stalled WaitRequest and switch to the ready task so downstream/parallel
+        // stations never starve when all workers are parked in wait_queue.
+        let mut stalled_workers: Vec<(WorkerId, usize)> = self
+            .workers
+            .iter()
+            .enumerate()
+            .filter(|(_, w)| {
+                w.cur_job.is_none()
+                    && self
+                        .wait_queue
+                        .iter()
+                        .any(|r| r.worker_id == w.id && self.station_is_busy(r.station_id))
+            })
+            .map(|(idx, w)| (w.id, idx))
+            .collect();
+        stalled_workers.sort_by_key(|(wid, _)| *wid);
+
+        for (worker_id, w_idx) in stalled_workers {
+            let worker_pos = self.workers[w_idx].pos;
+            let mut ready_candidate: Option<(TaskId, StationId)> = None;
+            for t in &self.tasks {
+                if !matches!(t.status, TaskStatus::Pending)
+                    || !t.auto_claim
+                    || targeted_tasks.contains(&t.id)
+                    || (t.assigned_worker.is_some() && t.assigned_worker != Some(worker_id))
+                    || self.station_is_busy(t.station_id)
+                {
+                    continue;
+                }
+                match &t.kind {
+                    TaskKind::SampleProcess {
+                        sample_id,
+                        reagent_cost,
+                        source_station,
+                        ..
+                    } => {
+                        if self
+                            .can_claim_sample_task(
+                                worker_pos,
+                                t.station_id,
+                                *sample_id,
+                                *reagent_cost,
+                                *source_station,
+                            )
+                            .is_ok()
+                        {
+                            ready_candidate = Some((t.id, t.station_id));
+                            break;
+                        }
+                    }
+                    TaskKind::ManualCheck { .. } | TaskKind::AutonomousSelfCheck { .. } => {
+                        let Some(st_idx) = self.station_idx(t.station_id) else {
+                            continue;
+                        };
+                        let st_inter = self.stations[st_idx].interaction_pos;
+                        if find_shortest_path(self.room, &blocked, worker_pos, st_inter).is_some() {
+                            ready_candidate = Some((t.id, t.station_id));
+                            break;
+                        }
+                    }
+                }
+            }
+            if let Some((task_id, station_id)) = ready_candidate {
+                self.wait_queue.retain(|r| r.worker_id != worker_id);
                 let req_id = self.ids.alloc_request_id();
                 targeted_tasks.insert(task_id);
                 self.wait_queue.push(WaitRequest {
@@ -2817,6 +3040,7 @@ impl World {
         if state_freed {
             self.arbitrate_work(now);
         }
+        debug_assert_eq!(self.validate_invariants(), Ok(()));
         now
     }
 
@@ -2866,10 +3090,32 @@ impl World {
                 if let Some(task_id) = job.task_id
                     && let Some(t_idx) = self.tasks.iter().position(|t| t.id == task_id)
                 {
+                    if let Some((src_sid, sample_id)) = self.stranded_upstream_output(t_idx) {
+                        if let Some(s_idx) = self.sample_idx(sample_id) {
+                            self.samples[s_idx].owner_task = Some(task_id);
+                        }
+                        self.tasks[t_idx].status = TaskStatus::Cancelling {
+                            stage: "安全卸载上游滞留样品并归位".to_owned(),
+                        };
+                        self.logs.push(SimLogEntry {
+                            tick: now,
+                            kind: "cancel_requested".to_owned(),
+                            message: format!(
+                                "[{task_id}] {worker_name}({worker_id}) 已退回试剂，继续卸载 {src_sid} 上的 {sample_id}"
+                            ),
+                        });
+                        return;
+                    }
                     if let Some(smp_id) = job.sample_id
                         && let Some(s_idx) = self.sample_idx(smp_id)
                     {
                         self.samples[s_idx].owner_task = None;
+                    } else {
+                        for smp in &mut self.samples {
+                            if smp.owner_task == Some(task_id) {
+                                smp.owner_task = None;
+                            }
+                        }
                     }
                     self.tasks[t_idx].status = TaskStatus::Cancelled {
                         cancelled_tick: now,
@@ -3089,8 +3335,8 @@ impl World {
             if job.reagent_reserved > 0
                 && let Some(reag) = self.reagent.as_mut()
             {
-                reag.reserved_in_stock =
-                    reag.reserved_in_stock.saturating_sub(job.reagent_reserved);
+                reag.try_release_reservation(job.reagent_reserved)
+                    .expect("valid reagent reservation on job abort");
             }
             if let Some(smp_id) = job.sample_id
                 && let Some(s_idx) = self.sample_idx(smp_id)
@@ -3324,6 +3570,14 @@ impl World {
                     st.id
                 ));
             }
+            if let Some(proc) = &st.autonomous_process
+                && proc.setup_job_id.0 >= self.ids.next_job_id
+            {
+                return Err(format!(
+                    "autonomous setup job {} exceeds next_job_id {}",
+                    proc.setup_job_id, self.ids.next_job_id
+                ));
+            }
             footprints.insert(st.footprint_pos);
         }
         let blocked: HashSet<GridPos> = self.blocked_cells().into_iter().collect();
@@ -3341,6 +3595,30 @@ impl World {
             if w.cur_job.is_some() != w.cur_driver.is_some() {
                 return Err(format!("worker {} job/driver state mismatch", w.id));
             }
+            if w.pather.moving == w.pather.remaining_steps.is_empty() {
+                return Err(format!(
+                    "worker {} pather moving={} inconsistent with remaining_steps len={}",
+                    w.id,
+                    w.pather.moving,
+                    w.pather.remaining_steps.len()
+                ));
+            }
+            if w.pather.moving {
+                if w.pather.destination != w.pather.remaining_steps.back().copied() {
+                    return Err(format!(
+                        "worker {} pather destination {:?} mismatches final step {:?}",
+                        w.id,
+                        w.pather.destination,
+                        w.pather.remaining_steps.back().copied()
+                    ));
+                }
+            } else if w.pather.destination.is_some() {
+                return Err(format!(
+                    "worker {} idle pather still holds destination {:?}",
+                    w.id, w.pather.destination
+                ));
+            }
+            let mut prev_pos = w.pos;
             for step in &w.pather.remaining_steps {
                 if !self.room.contains(*step) || blocked.contains(step) {
                     return Err(format!(
@@ -3348,8 +3626,50 @@ impl World {
                         w.id, step.x, step.y
                     ));
                 }
+                let manhattan = (step.x - prev_pos.x).abs() + (step.y - prev_pos.y).abs();
+                if manhattan != 1 {
+                    return Err(format!(
+                        "worker {} pather discontinuity from ({},{}) to ({},{})",
+                        w.id, prev_pos.x, prev_pos.y, step.x, step.y
+                    ));
+                }
+                prev_pos = *step;
+            }
+            if let Some(job) = &w.cur_job {
+                if job.id.0 >= self.ids.next_job_id {
+                    return Err(format!(
+                        "worker {} active job {} exceeds next_job_id {}",
+                        w.id, job.id, self.ids.next_job_id
+                    ));
+                }
+                if !seen_stations.contains(&job.target_station) {
+                    return Err(format!(
+                        "worker {} job {} targets unknown station {}",
+                        w.id, job.id, job.target_station
+                    ));
+                }
+                let needs_reservation = match job.def_id.0.as_str() {
+                    JOB_DEF_SAFE_RETURN => false,
+                    JOB_DEF_SAMPLE_UNLOAD_RETURN => w.carried_sample.is_none(),
+                    _ => true,
+                };
+                if needs_reservation {
+                    let Some(res) = self.reservations.reserved_by(job.target_station) else {
+                        return Err(format!(
+                            "worker {} job {} missing reservation on station {}",
+                            w.id, job.id, job.target_station
+                        ));
+                    };
+                    if res.claimant != w.id || res.job_id != job.id {
+                        return Err(format!(
+                            "worker {} job {} reservation mismatch on station {}",
+                            w.id, job.id, job.target_station
+                        ));
+                    }
+                }
             }
         }
+        let mut seen_reserved_stations = HashSet::new();
         for res in self.reservations.all() {
             if !seen_stations.contains(&res.station_id) {
                 return Err(format!(
@@ -3357,21 +3677,152 @@ impl World {
                     res.station_id
                 ));
             }
-            if !seen_workers.contains(&res.claimant) {
+            if !seen_reserved_stations.insert(res.station_id) {
+                return Err(format!(
+                    "duplicate reservation for capacity-1 station {}",
+                    res.station_id
+                ));
+            }
+            if res.job_id.0 >= self.ids.next_job_id {
+                return Err(format!(
+                    "reservation job {} exceeds next_job_id {}",
+                    res.job_id, self.ids.next_job_id
+                ));
+            }
+            let Some(wi) = self.worker_idx(res.claimant) else {
                 return Err(format!(
                     "reservation references unknown worker {}",
                     res.claimant
                 ));
+            };
+            let Some(job) = &self.workers[wi].cur_job else {
+                return Err(format!(
+                    "orphan reservation on station {} for idle worker {}",
+                    res.station_id, res.claimant
+                ));
+            };
+            if job.id != res.job_id || job.target_station != res.station_id {
+                return Err(format!(
+                    "reservation on station {} ({}, {}) mismatches worker active job ({}, {})",
+                    res.station_id, res.claimant, res.job_id, job.target_station, job.id
+                ));
+            }
+            if let Some(tid) = res.task_id {
+                let Some(t) = self.tasks.iter().find(|t| t.id == tid) else {
+                    return Err(format!("reservation references unknown task {tid}"));
+                };
+                if matches!(
+                    t.status,
+                    TaskStatus::Completed { .. } | TaskStatus::Cancelled { .. }
+                ) {
+                    return Err(format!("reservation references terminal task {tid}"));
+                }
             }
         }
+        let mut seen_slots = HashSet::new();
+        for slot in &self.storage_slots {
+            if !seen_slots.insert(slot.id) {
+                return Err(format!("duplicate storage slot id {}", slot.id));
+            }
+            if !self.room.contains(slot.pos) || !self.room.contains(slot.interaction_pos) {
+                return Err(format!("storage slot {} out of room bounds", slot.id));
+            }
+        }
+        let mut seen_tasks = HashSet::new();
+        for t in &self.tasks {
+            if !seen_tasks.insert(t.id) {
+                return Err(format!("duplicate task id {}", t.id));
+            }
+            if t.id.0 >= self.ids.next_task_id {
+                return Err(format!(
+                    "task {} exceeds next_task_id {}",
+                    t.id, self.ids.next_task_id
+                ));
+            }
+            if !seen_stations.contains(&t.station_id) {
+                return Err(format!(
+                    "task {} references unknown station {}",
+                    t.id, t.station_id
+                ));
+            }
+            match &t.status {
+                TaskStatus::InProgress {
+                    worker_id, job_id, ..
+                } => {
+                    let Some(wi) = self.worker_idx(*worker_id) else {
+                        return Err(format!(
+                            "task {} in progress by unknown worker {}",
+                            t.id, worker_id
+                        ));
+                    };
+                    if self.workers[wi].cur_job.as_ref().map(|j| j.id) != Some(*job_id) {
+                        return Err(format!(
+                            "task {} in progress job {} not active on worker {}",
+                            t.id, job_id, worker_id
+                        ));
+                    }
+                }
+                TaskStatus::AutonomousRunning { .. } => {
+                    let Some(si) = self.station_idx(t.station_id) else {
+                        return Err(format!("task {} unknown station {}", t.id, t.station_id));
+                    };
+                    if self.stations[si]
+                        .autonomous_process
+                        .as_ref()
+                        .map(|p| p.task_id)
+                        != Some(t.id)
+                    {
+                        return Err(format!(
+                            "task {} AutonomousRunning without matching station {} process",
+                            t.id, t.station_id
+                        ));
+                    }
+                }
+                TaskStatus::AwaitingUnload {
+                    station_id,
+                    sample_id,
+                    ..
+                } => {
+                    let Some(si) = self.station_idx(*station_id) else {
+                        return Err(format!(
+                            "task {} awaiting unload on unknown station {}",
+                            t.id, station_id
+                        ));
+                    };
+                    if self.stations[si].output_sample != Some(*sample_id) {
+                        return Err(format!(
+                            "task {} awaiting unload sample {} missing from station {} output",
+                            t.id, sample_id, station_id
+                        ));
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut seen_requests = HashSet::new();
         for req in &self.wait_queue {
+            if !seen_requests.insert(req.id) {
+                return Err(format!("duplicate wait request id {}", req.id));
+            }
+            if req.id.0 >= self.ids.next_request_id {
+                return Err(format!(
+                    "wait request {} exceeds next_request_id {}",
+                    req.id, self.ids.next_request_id
+                ));
+            }
             if !seen_workers.contains(&req.worker_id) {
                 return Err(format!(
                     "wait request {} references unknown worker {}",
                     req.id, req.worker_id
                 ));
             }
-            if !self.tasks.iter().any(|t| t.id == req.task_id) {
+            if !seen_stations.contains(&req.station_id) {
+                return Err(format!(
+                    "wait request {} references unknown station {}",
+                    req.id, req.station_id
+                ));
+            }
+            if !seen_tasks.contains(&req.task_id) {
                 return Err(format!(
                     "wait request {} references unknown task {}",
                     req.id, req.task_id
@@ -3379,13 +3830,45 @@ impl World {
             }
         }
         let mut seen_samples = HashSet::new();
+        let mut slot_occupants: HashMap<StorageSlotId, SampleId> = HashMap::new();
         for smp in &self.samples {
             if !seen_samples.insert(smp.id) {
                 return Err(format!("duplicate sample id {}", smp.id));
             }
+            if !seen_slots.contains(&smp.home_slot) {
+                return Err(format!(
+                    "sample {} references unknown home slot {}",
+                    smp.id, smp.home_slot
+                ));
+            }
+            if let Some(tid) = smp.owner_task {
+                let Some(t) = self.tasks.iter().find(|t| t.id == tid) else {
+                    return Err(format!(
+                        "sample {} owner_task {} does not exist",
+                        smp.id, tid
+                    ));
+                };
+                if matches!(
+                    t.status,
+                    TaskStatus::Completed { .. } | TaskStatus::Cancelled { .. }
+                ) {
+                    return Err(format!(
+                        "sample {} owner_task {} is already terminal",
+                        smp.id, tid
+                    ));
+                }
+            }
             match smp.location {
-                SampleLocation::StorageSlot { slot_id } if self.slot_idx(slot_id).is_none() => {
-                    return Err(format!("sample {} in unknown slot {}", smp.id, slot_id));
+                SampleLocation::StorageSlot { slot_id } => {
+                    if !seen_slots.contains(&slot_id) {
+                        return Err(format!("sample {} in unknown slot {}", smp.id, slot_id));
+                    }
+                    if let Some(prev) = slot_occupants.insert(slot_id, smp.id) {
+                        return Err(format!(
+                            "storage slot {} doubly occupied by {} and {}",
+                            slot_id, prev, smp.id
+                        ));
+                    }
                 }
                 SampleLocation::CarriedBy { worker_id } => {
                     let Some(wi) = self.worker_idx(worker_id) else {
@@ -3401,13 +3884,24 @@ impl World {
                         ));
                     }
                 }
-                SampleLocation::InsideStation { station_id }
-                    if !seen_stations.contains(&station_id) =>
-                {
-                    return Err(format!(
-                        "sample {} inside unknown station {}",
-                        smp.id, station_id
-                    ));
+                SampleLocation::InsideStation { station_id } => {
+                    let Some(si) = self.station_idx(station_id) else {
+                        return Err(format!(
+                            "sample {} inside unknown station {}",
+                            smp.id, station_id
+                        ));
+                    };
+                    if self.stations[si]
+                        .autonomous_process
+                        .as_ref()
+                        .and_then(|p| p.sample_id)
+                        != Some(smp.id)
+                    {
+                        return Err(format!(
+                            "sample {} InsideStation({}) without matching autonomous process",
+                            smp.id, station_id
+                        ));
+                    }
                 }
                 SampleLocation::StationOutput { station_id } => {
                     let Some(si) = self.station_idx(station_id) else {
@@ -3423,12 +3917,82 @@ impl World {
                         ));
                     }
                 }
-                _ => {}
+            }
+        }
+        for w in &self.workers {
+            if let Some(sid) = w.carried_sample {
+                let Some(si) = self.sample_idx(sid) else {
+                    return Err(format!("worker {} carries unknown sample {}", w.id, sid));
+                };
+                if self.samples[si].location != (SampleLocation::CarriedBy { worker_id: w.id }) {
+                    return Err(format!(
+                        "worker {} carried_sample {} disagrees with sample location {:?}",
+                        w.id, sid, self.samples[si].location
+                    ));
+                }
+            }
+        }
+        for st in &self.stations {
+            if let Some(proc) = &st.autonomous_process
+                && let Some(sid) = proc.sample_id
+            {
+                let Some(si) = self.sample_idx(sid) else {
+                    return Err(format!(
+                        "station {} autonomous process references unknown sample {}",
+                        st.id, sid
+                    ));
+                };
+                if self.samples[si].location
+                    != (SampleLocation::InsideStation { station_id: st.id })
+                {
+                    return Err(format!(
+                        "station {} internal sample {} disagrees with sample location {:?}",
+                        st.id, sid, self.samples[si].location
+                    ));
+                }
+            }
+            if let Some(sid) = st.output_sample {
+                let Some(si) = self.sample_idx(sid) else {
+                    return Err(format!(
+                        "station {} output references unknown sample {}",
+                        st.id, sid
+                    ));
+                };
+                if self.samples[si].location
+                    != (SampleLocation::StationOutput { station_id: st.id })
+                {
+                    return Err(format!(
+                        "station {} output_sample {} disagrees with sample location {:?}",
+                        st.id, sid, self.samples[si].location
+                    ));
+                }
+            }
+        }
+        for rec in &self.completions {
+            if rec.job_id.0 >= self.ids.next_job_id {
+                return Err(format!(
+                    "completion job {} exceeds next_job_id {}",
+                    rec.job_id, self.ids.next_job_id
+                ));
+            }
+        }
+        for rec in &self.cancellations {
+            if let Some(jid) = rec.job_id
+                && jid.0 >= self.ids.next_job_id
+            {
+                return Err(format!(
+                    "cancellation job {} exceeds next_job_id {}",
+                    jid, self.ids.next_job_id
+                ));
             }
         }
         if let Some(reag) = &self.reagent {
             reag.check_conservation()?;
-            let total_worker_reagent: u32 = self.workers.iter().map(|w| w.carried_reagent).sum();
+            let total_worker_reagent = self
+                .workers
+                .iter()
+                .try_fold(0u32, |acc, w| acc.checked_add(w.carried_reagent))
+                .ok_or_else(|| "worker carried reagent sum overflow".to_owned())?;
             if total_worker_reagent != reag.carried_unconsumed {
                 return Err(format!(
                     "worker carried reagent sum {} != ledger carried_unconsumed {}",

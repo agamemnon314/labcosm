@@ -1,6 +1,6 @@
 use sim_core::{
-    Command, CommandOutcome, RejectReason, SampleId, SampleLocation, ScenarioDef, SimTick,
-    StationId, StorageSlotId, TaskBlockReason, TaskId, TaskStatus, World,
+    Command, CommandOutcome, GridPos, ReagentLedger, RejectReason, SampleId, SampleLocation,
+    ScenarioDef, SimTick, StationId, StorageSlotId, TaskBlockReason, TaskId, TaskStatus, World,
 };
 
 fn assert_conservation(world: &World) {
@@ -186,4 +186,44 @@ fn s9_04_cancel_after_load_does_not_refund_consumed_reagent() {
         }
     );
     assert_ne!(SampleId(1), SampleId(2));
+}
+
+#[test]
+fn s9_05_reagent_ledger_checked_arithmetic_rejects_overflow_and_conserves_every_tick() {
+    let mut ledger = ReagentLedger {
+        name: "Buffer".to_owned(),
+        stock_pos: GridPos { x: 0, y: 0 },
+        interaction_pos: GridPos { x: 0, y: 1 },
+        total_received: u32::MAX,
+        in_stock: u32::MAX,
+        reserved_in_stock: 0,
+        carried_unconsumed: 1,
+        total_consumed: 0,
+    };
+    assert!(
+        ledger.check_conservation().is_err(),
+        "overflowing conservation sum must return Err rather than saturating to u32::MAX"
+    );
+    assert!(
+        ledger.try_restock(1).is_err(),
+        "restock overflow must return Err atomically"
+    );
+    assert_eq!(ledger.total_received, u32::MAX);
+
+    let mut world = World::new(ScenarioDef::s9_default()).unwrap();
+    let before = world.clone();
+    let rejected = world.apply_command(Command::RestockReagent { amount: u32::MAX });
+    assert!(matches!(
+        rejected,
+        CommandOutcome::Rejected {
+            reason: RejectReason::InvalidAmount { amount: u32::MAX }
+        }
+    ));
+    assert_eq!(world, before);
+
+    for _ in 0..45 {
+        world.step_tick();
+        world.validate_invariants().unwrap();
+        assert_conservation(&world);
+    }
 }

@@ -575,7 +575,7 @@ def load_or_init_lock(lock_path: Path, game_dir: Path) -> dict[str, Any]:
         decompiler_info["gui_version"] = meta.get("ilspy_gui_version", decompiler_info["gui_version"])
 
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "verified_on": datetime.now().strftime("%Y-%m-%d"),
         "purpose": "Cryptographic E1 evidence lock for local RimWorld 1.7.5028 rev893 files actually audited by PD World stages. No upstream DLLs, C#, or XML files are copied into git.",
         "game_version": version_txt,
@@ -591,7 +591,15 @@ def load_or_init_lock(lock_path: Path, game_dir: Path) -> dict[str, Any]:
         "audited_decompiled_files": [],
         "audited_official_source_files": [],
         "audited_xml_defs": [],
+        "evidence_claims": [],
     }
+
+
+def symbol_present_in_text(symbol: str, text: str) -> bool:
+    leaf = symbol.split(".")[-1].split("+")[-1].strip()
+    if not leaf:
+        return False
+    return bool(re.search(rf"\b{re.escape(leaf)}\b", text))
 
 
 def cmd_lock_stage(args: argparse.Namespace) -> int:
@@ -599,6 +607,8 @@ def cmd_lock_stage(args: argparse.Namespace) -> int:
     decompiled_dir = Path(args.decompiled_dir).resolve()
     lock_path = Path(args.lock_path).resolve()
     lock = load_or_init_lock(lock_path, game_dir)
+    lock["schema_version"] = 2
+    lock.setdefault("evidence_claims", [])
     lock["verified_on"] = datetime.now().strftime("%Y-%m-%d")
 
     bucket_map = {
@@ -607,16 +617,30 @@ def cmd_lock_stage(args: argparse.Namespace) -> int:
         "xml_def": ("audited_xml_defs", game_dir),
     }
 
-    symbols_for_all = [s.strip() for s in args.symbols.split(",") if s.strip()] if args.symbols else []
+    shared_symbols = [s.strip() for s in args.symbols.split(",") if s.strip()] if args.symbols else []
+    if shared_symbols and len(args.entries) > 1:
+        print(
+            "Refusing to broadcast --symbols across multiple --entry files; "
+            "use per-entry syntax '<kind>:<rel_path>::Sym1,Sym2' or pass one --entry per call.",
+            file=sys.stderr,
+        )
+        return 2
 
     for entry in args.entries:
         if ":" not in entry:
-            print(f"Invalid --entry {entry!r}; expected <decompiled|official_source|xml_def>:<rel_path>", file=sys.stderr)
+            print(f"Invalid --entry {entry!r}; expected <decompiled|official_source|xml_def>:<rel_path>[::Sym1,Sym2]", file=sys.stderr)
             return 2
-        kind, raw_rel = entry.split(":", 1)
+        kind, rest = entry.split(":", 1)
         if kind not in bucket_map:
             print(f"Unknown entry kind {kind!r}; choose from {list(bucket_map)}", file=sys.stderr)
             return 2
+        if "::" in rest:
+            raw_rel, raw_syms = rest.split("::", 1)
+            entry_symbols = [s.strip() for s in raw_syms.split(",") if s.strip()]
+        else:
+            raw_rel = rest
+            entry_symbols = list(shared_symbols)
+
         rel = PurePosixPath(raw_rel.replace("\\", "/"))
         if rel.is_absolute() or ".." in rel.parts or not rel.parts:
             print(f"Invalid relative path {raw_rel!r}", file=sys.stderr)
@@ -627,6 +651,15 @@ def cmd_lock_stage(args: argparse.Namespace) -> int:
         if not full_path.is_relative_to(base_dir.resolve()):
             print(f"Path escapes base dir: {full_path}", file=sys.stderr)
             return 2
+
+        text = full_path.read_text(encoding="utf-8-sig", errors="replace")
+        for sym in entry_symbols:
+            if not symbol_present_in_text(sym, text):
+                print(
+                    f"Symbol {sym!r} not found in {kind}:{rel.as_posix()}; refusing polluted symbol lock.",
+                    file=sys.stderr,
+                )
+                return 2
 
         digest = compute_file_digest(full_path)
         bucket: list[dict[str, Any]] = lock[bucket_name]
@@ -644,8 +677,8 @@ def cmd_lock_stage(args: argparse.Namespace) -> int:
         existing["git_blob_sha1"] = digest["git_blob_sha1"]
         if args.stage not in existing["stages"]:
             existing["stages"] = sorted(existing["stages"] + [args.stage])
-        if symbols_for_all:
-            merged_syms = sorted(set(existing.get("symbols_reviewed", [])) | set(symbols_for_all))
+        if entry_symbols:
+            merged_syms = sorted(set(existing.get("symbols_reviewed", [])) | set(entry_symbols))
             existing["symbols_reviewed"] = merged_syms
 
     for b in ("audited_decompiled_files", "audited_official_source_files", "audited_xml_defs"):
@@ -659,6 +692,97 @@ def cmd_lock_stage(args: argparse.Namespace) -> int:
         f"{len(lock['audited_official_source_files'])} official_source, "
         f"{len(lock['audited_xml_defs'])} xml_defs."
     )
+    return 0
+
+
+def cmd_add_claim(args: argparse.Namespace) -> int:
+    game_dir = Path(args.game_dir).resolve()
+    decompiled_dir = Path(args.decompiled_dir).resolve()
+    lock_path = Path(args.lock_path).resolve()
+    lock = load_or_init_lock(lock_path, game_dir)
+    lock["schema_version"] = 2
+    claims: list[dict[str, Any]] = lock.setdefault("evidence_claims", [])
+
+    bucket_map = {
+        "decompiled": ("audited_decompiled_files", decompiled_dir),
+        "official_source": ("audited_official_source_files", game_dir),
+        "xml_def": ("audited_xml_defs", game_dir),
+    }
+    bucket_name, base_dir = bucket_map[args.kind]
+    rel = PurePosixPath(args.file.replace("\\", "/"))
+    if rel.is_absolute() or ".." in rel.parts or not rel.parts:
+        print(f"Invalid relative path {args.file!r}", file=sys.stderr)
+        return 2
+    full_path = base_dir.joinpath(*rel.parts).resolve(strict=True)
+    if not full_path.is_relative_to(base_dir.resolve()):
+        print(f"Path escapes base dir: {full_path}", file=sys.stderr)
+        return 2
+
+    lines = full_path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+    if args.start_line < 1 or args.end_line < args.start_line or args.end_line > len(lines):
+        print(
+            f"Invalid line range [{args.start_line}, {args.end_line}] for {rel} (total {len(lines)} lines)",
+            file=sys.stderr,
+        )
+        return 2
+    snippet = "\n".join(lines[args.start_line - 1 : args.end_line])
+    if not symbol_present_in_text(args.method, snippet):
+        print(
+            f"Method/symbol {args.method!r} does not appear in {rel}:{args.start_line}-{args.end_line}",
+            file=sys.stderr,
+        )
+        return 2
+
+    digest = compute_file_digest(full_path)
+    bucket: list[dict[str, Any]] = lock[bucket_name]
+    existing_file = next((item for item in bucket if item["path"] == rel.as_posix()), None)
+    if existing_file is None:
+        existing_file = {"path": rel.as_posix(), "stages": [], "symbols_reviewed": []}
+        bucket.append(existing_file)
+    existing_file["bytes"] = digest["bytes"]
+    existing_file["lines"] = digest["lines"]
+    existing_file["sha256"] = digest["sha256"]
+    existing_file["git_blob_sha1"] = digest["git_blob_sha1"]
+    if args.stage not in existing_file["stages"]:
+        existing_file["stages"] = sorted(existing_file["stages"] + [args.stage])
+    if args.method not in existing_file["symbols_reviewed"]:
+        existing_file["symbols_reviewed"] = sorted(set(existing_file["symbols_reviewed"]) | {args.method})
+
+    claim = {
+        "stage": args.stage,
+        "kind": args.kind,
+        "file": rel.as_posix(),
+        "method": args.method,
+        "lines": [args.start_line, args.end_line],
+        "sha256": digest["sha256"],
+        "observed_behavior": args.observed.strip(),
+        "caller": args.caller.strip(),
+        "failure_path": args.failure_path.strip(),
+        "pd_design_decision": args.decision.strip(),
+    }
+    for k in ("observed_behavior", "caller", "failure_path", "pd_design_decision"):
+        if not claim[k]:
+            print(f"Claim field {k} must be non-empty", file=sys.stderr)
+            return 2
+
+    replaced = False
+    for i, c in enumerate(claims):
+        if (
+            c.get("stage") == claim["stage"]
+            and c.get("kind") == claim["kind"]
+            and c.get("file") == claim["file"]
+            and c.get("method") == claim["method"]
+        ):
+            claims[i] = claim
+            replaced = True
+            break
+    if not replaced:
+        claims.append(claim)
+    claims.sort(key=lambda c: (c["stage"], c["file"], c["lines"][0], c["method"]))
+    lock["verified_on"] = datetime.now().strftime("%Y-%m-%d")
+
+    lock_path.write_text(json.dumps(lock, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"[rw_harness] Locked claim {claim['stage']} {claim['file']}:{args.start_line}-{args.end_line} ({claim['method']})")
     return 0
 
 
@@ -738,6 +862,18 @@ def build_parser() -> argparse.ArgumentParser:
     ls.add_argument("--entry", dest="entries", action="append", required=True)
     ls.add_argument("--symbols", default="")
 
+    ac = sub.add_parser("add-claim", help="Lock a method-level E1 evidence claim with line range and design decision")
+    ac.add_argument("--stage", required=True)
+    ac.add_argument("--kind", choices=["decompiled", "official_source", "xml_def"], required=True)
+    ac.add_argument("--file", required=True)
+    ac.add_argument("--method", required=True)
+    ac.add_argument("--start-line", type=int, required=True)
+    ac.add_argument("--end-line", type=int, required=True)
+    ac.add_argument("--observed", required=True)
+    ac.add_argument("--caller", required=True)
+    ac.add_argument("--failure-path", required=True)
+    ac.add_argument("--decision", required=True)
+
     ei = sub.add_parser("experiment-init", help="Create Reference Experiment checklist under artifacts/research/experiments/")
     ei.add_argument("--stage", required=True)
     ei.add_argument("--question", required=True)
@@ -757,6 +893,7 @@ def main() -> int:
         "find-def": cmd_find_def,
         "show-def": cmd_show_def,
         "lock-stage": cmd_lock_stage,
+        "add-claim": cmd_add_claim,
         "experiment-init": cmd_experiment_init,
     }
     try:
