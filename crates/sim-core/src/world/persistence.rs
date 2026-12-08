@@ -1,0 +1,76 @@
+use super::World;
+use crate::scenario::ScenarioDef;
+use crate::snapshot::{
+    RecordedCommand, ReplayError, SNAPSHOT_SCHEMA_V1, SnapshotError, WorldSnapshot,
+};
+use crate::time::SimTick;
+
+impl World {
+    pub fn save_snapshot(&self) -> WorldSnapshot {
+        WorldSnapshot {
+            schema_version: SNAPSHOT_SCHEMA_V1.to_owned(),
+            world: self.clone(),
+        }
+    }
+
+    pub fn save_snapshot_json(&self) -> Result<String, SnapshotError> {
+        serde_json::to_string_pretty(&self.save_snapshot())
+            .map_err(|e| SnapshotError::Parse(e.to_string()))
+    }
+
+    /// Validates schema version and world invariants before returning a restored [`World`].
+    pub fn load_snapshot(mut snapshot: WorldSnapshot) -> Result<Self, SnapshotError> {
+        if snapshot.schema_version != SNAPSHOT_SCHEMA_V1 {
+            return Err(SnapshotError::UnsupportedSchema {
+                found: snapshot.schema_version,
+                expected: SNAPSHOT_SCHEMA_V1,
+            });
+        }
+        snapshot.world.clock.real_time_accum_secs = 0.0;
+        snapshot
+            .world
+            .validate_invariants()
+            .map_err(SnapshotError::InvalidState)?;
+        snapshot.world.rebuild_nav_grid();
+        Ok(snapshot.world)
+    }
+
+    pub fn load_snapshot_json(json: &str) -> Result<Self, SnapshotError> {
+        let snapshot: WorldSnapshot =
+            serde_json::from_str(json).map_err(|e| SnapshotError::Parse(e.to_string()))?;
+        Self::load_snapshot(snapshot)
+    }
+
+    /// Atomically replaces `self` only if the snapshot parses, matches schema, and passes invariant checks.
+    pub fn try_replace_from_snapshot_json(&mut self, json: &str) -> Result<(), SnapshotError> {
+        let restored = Self::load_snapshot_json(json)?;
+        *self = restored;
+        Ok(())
+    }
+
+    /// Deterministically replays a scenario + ordered command log up to `target_tick`.
+    pub fn replay(
+        scenario: ScenarioDef,
+        commands: &[RecordedCommand],
+        target_tick: SimTick,
+    ) -> Result<Self, ReplayError> {
+        let mut world = Self::new(scenario).map_err(ReplayError::Scenario)?;
+        let mut last_seq = 0u64;
+        for entry in commands {
+            if entry.seq <= last_seq || entry.tick < world.now_tick() {
+                return Err(ReplayError::UnorderedCommand {
+                    seq: entry.seq,
+                    command_tick: entry.tick,
+                    current_tick: world.now_tick(),
+                });
+            }
+            last_seq = entry.seq;
+            world.advance_to(entry.tick).map_err(ReplayError::Sim)?;
+            let _ = world.apply_command(entry.command.clone());
+        }
+        if target_tick > world.now_tick() {
+            world.advance_to(target_tick).map_err(ReplayError::Sim)?;
+        }
+        Ok(world)
+    }
+}

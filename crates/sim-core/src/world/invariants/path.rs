@@ -1,0 +1,52 @@
+use super::super::World;
+use crate::scenario::GridPos;
+use std::collections::HashSet;
+
+impl World {
+    pub(super) fn validate_path_invariants(&self) -> Result<(), String> {
+        let blocked: HashSet<GridPos> = self.blocked_cells().into_iter().collect();
+        for w in &self.workers {
+            if w.pather.moving == w.pather.remaining_steps.is_empty() {
+                return Err(format!(
+                    "worker {} pather moving={} inconsistent with remaining_steps len={}",
+                    w.id,
+                    w.pather.moving,
+                    w.pather.remaining_steps.len()
+                ));
+            }
+            if w.pather.moving {
+                if w.pather.destination != w.pather.remaining_steps.back().copied() {
+                    return Err(format!(
+                        "worker {} pather destination {:?} mismatches final step {:?}",
+                        w.id,
+                        w.pather.destination,
+                        w.pather.remaining_steps.back().copied()
+                    ));
+                }
+            } else if w.pather.destination.is_some() {
+                return Err(format!(
+                    "worker {} idle pather still holds destination {:?}",
+                    w.id, w.pather.destination
+                ));
+            }
+            let mut prev_pos = w.pos;
+            for step in &w.pather.remaining_steps {
+                if !self.room.contains(*step) || blocked.contains(step) {
+                    return Err(format!(
+                        "worker {} pather step ({},{}) out of bounds or blocked",
+                        w.id, step.x, step.y
+                    ));
+                }
+                let manhattan = (step.x - prev_pos.x).abs() + (step.y - prev_pos.y).abs();
+                if manhattan != 1 {
+                    return Err(format!(
+                        "worker {} pather discontinuity from ({},{}) to ({},{})",
+                        w.id, prev_pos.x, prev_pos.y, step.x, step.y
+                    ));
+                }
+                prev_pos = *step;
+            }
+        }
+        Ok(())
+    }
+}

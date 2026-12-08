@@ -273,3 +273,81 @@ impl fmt::Display for SimError {
 }
 
 impl std::error::Error for SimError {}
+
+use super::World;
+use crate::snapshot::RecordedCommand;
+
+impl World {
+    /// Applies an external command atomically at `now_tick()`.
+    /// Rejected commands never mutate world state or append to the command log.
+    pub fn apply_command(&mut self, cmd: Command) -> CommandOutcome {
+        let now = self.clock.ticks_game;
+        let outcome = match cmd.clone() {
+            Command::StartManualCheck {
+                worker_id,
+                station_id,
+                duration_ticks,
+            } => self.start_manual_check(worker_id, station_id, duration_ticks),
+            Command::EnqueueManualCheck {
+                station_id,
+                duration_ticks,
+            } => self.enqueue_assigned_manual_check(station_id, None, duration_ticks, true),
+            Command::EnqueueAssignedManualCheck {
+                station_id,
+                assigned_worker,
+                duration_ticks,
+                auto_dispatch,
+            } => self.enqueue_assigned_manual_check(
+                station_id,
+                assigned_worker,
+                duration_ticks,
+                auto_dispatch,
+            ),
+            Command::EnqueueAutonomousSelfCheck {
+                station_id,
+                setup_ticks,
+                auto_ticks,
+                assigned_worker,
+            } => self.enqueue_autonomous_self_check(
+                station_id,
+                setup_ticks,
+                auto_ticks,
+                assigned_worker,
+            ),
+            Command::EnqueueSampleProcess {
+                station_id,
+                sample_id,
+                load_ticks,
+                auto_ticks,
+                unload_ticks,
+                reagent_cost,
+                assigned_worker,
+                followup,
+            } => self.enqueue_sample_process(
+                station_id,
+                sample_id,
+                load_ticks,
+                auto_ticks,
+                unload_ticks,
+                reagent_cost,
+                assigned_worker,
+                followup,
+            ),
+            Command::RestockReagent { amount } => self.restock_reagent(amount),
+            Command::RequestTask { worker_id, task_id } => self.request_task(worker_id, task_id),
+            Command::CancelWaitRequest { request_id } => self.cancel_wait_request(request_id),
+            Command::CancelTask { task_id } => self.cancel_task(task_id),
+            Command::CancelJob { job_id } => self.cancel_job(job_id),
+        };
+        if !matches!(outcome, CommandOutcome::Rejected { .. }) {
+            let seq = self.next_command_seq;
+            self.next_command_seq = self.next_command_seq.saturating_add(1);
+            self.command_log.push(RecordedCommand {
+                seq,
+                tick: now,
+                command: cmd,
+            });
+        }
+        outcome
+    }
+}

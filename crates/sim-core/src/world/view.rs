@@ -66,3 +66,183 @@ pub struct WorldView {
     pub cancellations: Vec<CancellationRecord>,
     pub logs: Vec<SimLogEntry>,
 }
+
+use super::World;
+use crate::job::ToilCompleteMode;
+use crate::material::SampleLocation;
+use crate::snapshot::RecordedCommand;
+use crate::station::StationState;
+use crate::worker::WorkerState;
+
+impl World {
+    pub(in crate::world) fn project_worker(w: &WorkerState) -> WorkerView {
+        let (active_job_id, cur_toil_kind, ticks_spent, ticks_remaining, total_duration) =
+            match (&w.cur_job, &w.cur_driver) {
+                (Some(job), Some(driver)) if !driver.ended => {
+                    let toil_opt = driver.cur_toil();
+                    let toil_name = toil_opt.map(|t| t.debug_name.clone());
+                    let is_delay =
+                        toil_opt.is_some_and(|t| t.complete_mode == ToilCompleteMode::Delay);
+                    if is_delay {
+                        (
+                            Some(job.id),
+                            toil_name,
+                            driver.ticks_spent_this_toil,
+                            driver.ticks_left_this_toil,
+                            job.duration_ticks,
+                        )
+                    } else {
+                        (
+                            Some(job.id),
+                            toil_name,
+                            0,
+                            job.duration_ticks,
+                            job.duration_ticks,
+                        )
+                    }
+                }
+                _ => (None, None, 0, 0, 0),
+            };
+        WorkerView {
+            id: w.id,
+            name: w.name.clone(),
+            pos: w.pos,
+            busy: active_job_id.is_some(),
+            moving: w.pather.moving,
+            cur_toil_kind,
+            path_remaining: w.pather.remaining_steps.iter().copied().collect(),
+            active_job_id,
+            ticks_spent,
+            ticks_remaining,
+            total_duration,
+            carried_sample: w.carried_sample,
+            carried_reagent: w.carried_reagent,
+        }
+    }
+
+    pub(in crate::world) fn project_station(&self, st: &StationState) -> StationView {
+        let occupied_by = self
+            .reservations
+            .reserved_by(st.id)
+            .map(|r| StationOccupancy {
+                worker_id: r.claimant,
+                job_id: r.job_id,
+            });
+        let autonomous = st.autonomous_process.clone();
+        let is_busy = occupied_by.is_some() || autonomous.is_some() || st.output_sample.is_some();
+        StationView {
+            id: st.id,
+            name: st.name.clone(),
+            footprint_pos: st.footprint_pos,
+            interaction_pos: st.interaction_pos,
+            default_check_duration_ticks: st.default_check_duration_ticks,
+            default_auto_setup_ticks: st.default_auto_setup_ticks,
+            default_auto_run_ticks: st.default_auto_run_ticks,
+            occupied_by,
+            autonomous,
+            output_sample: st.output_sample,
+            is_busy,
+        }
+    }
+
+    /// Pure read-only view for UI, CLI, and WASM inspection (zero mutation).
+    #[must_use]
+    pub fn view(&self) -> WorldView {
+        let worker_views: Vec<WorkerView> = self.workers.iter().map(Self::project_worker).collect();
+        let primary_worker = worker_views[0].clone();
+        let station_views: Vec<StationView> = self
+            .stations
+            .iter()
+            .map(|s| self.project_station(s))
+            .collect();
+        let primary_station = station_views[0].clone();
+
+        let storage_slots: Vec<StorageSlotView> = self
+            .storage_slots
+            .iter()
+            .map(|slot| {
+                let occupant = self
+                    .samples
+                    .iter()
+                    .find(|smp| smp.location == SampleLocation::StorageSlot { slot_id: slot.id })
+                    .map(|smp| smp.id);
+                StorageSlotView {
+                    id: slot.id,
+                    name: slot.name.clone(),
+                    pos: slot.pos,
+                    interaction_pos: slot.interaction_pos,
+                    occupant,
+                }
+            })
+            .collect();
+
+        let samples: Vec<SampleView> = self
+            .samples
+            .iter()
+            .map(|smp| SampleView {
+                id: smp.id,
+                name: smp.name.clone(),
+                home_slot: smp.home_slot,
+                location: smp.location,
+                owner_task: smp.owner_task,
+                completed_stations: smp.completed_stations.clone(),
+            })
+            .collect();
+
+        let reagent = self.reagent.as_ref().map(|r| ReagentLedgerView {
+            name: r.name.clone(),
+            stock_pos: r.stock_pos,
+            interaction_pos: r.interaction_pos,
+            total_received: r.total_received,
+            in_stock: r.in_stock,
+            reserved_in_stock: r.reserved_in_stock,
+            reservable: r.reservable(),
+            carried_unconsumed: r.carried_unconsumed,
+            total_consumed: r.total_consumed,
+        });
+
+        let task_blocks = self.compute_task_blocks();
+
+        WorldView {
+            scenario_id: self.scenario_id.clone(),
+            scenario_title: self.scenario_title.clone(),
+            room: self.room,
+            obstacles: self.obstacles.clone(),
+            now_tick: self.clock.ticks_game,
+            paused: self.clock.paused,
+            worker: primary_worker,
+            workers: worker_views,
+            station: primary_station,
+            stations: station_views,
+            storage_slots,
+            samples,
+            reagent,
+            tasks: self.tasks.clone(),
+            task_blocks,
+            wait_queue: self.wait_queue.clone(),
+            reservations: self.reservations.all().to_vec(),
+            completed_count: self.completions.len() as u64,
+            completions: self.completions.clone(),
+            cancelled_count: self.cancellations.len() as u64,
+            cancellations: self.cancellations.clone(),
+            logs: self.logs.clone(),
+        }
+    }
+
+    /// Deterministic auxiliary FNV-1a 64-bit hex digest of the canonical `WorldView` JSON.
+    #[must_use]
+    pub fn state_digest(&self) -> String {
+        let bytes = serde_json::to_vec(&self.view()).unwrap_or_default();
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in bytes {
+            hash ^= u64::from(b);
+            hash = hash.wrapping_mul(0x0100_0000_01b3);
+        }
+        format!("{hash:016x}")
+    }
+
+    #[must_use]
+    pub fn command_log(&self) -> &[RecordedCommand] {
+        &self.command_log
+    }
+}
