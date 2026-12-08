@@ -16,7 +16,9 @@ impl World {
             .workers
             .iter()
             .enumerate()
-            .filter(|(_, w)| w.cur_job.is_none() && !waiting_workers.contains(&w.id))
+            .filter(|(_, w)| {
+                w.cur_job.is_none() && w.is_on_duty(now) && !waiting_workers.contains(&w.id)
+            })
             .map(|(idx, w)| (w.id, idx))
             .collect();
         worker_order.sort_by_key(|(wid, _)| *wid);
@@ -48,6 +50,7 @@ impl World {
             .enumerate()
             .filter(|(_, w)| {
                 w.cur_job.is_none()
+                    && w.is_on_duty(now)
                     && self
                         .wait_queue
                         .iter()
@@ -106,7 +109,7 @@ impl World {
             if matches!(spec.facility.target, FacilityTarget::Unbound { .. })
                 || !matches!(status, TaskStatus::Pending | TaskStatus::Suspended { .. })
                 || !*auto_claim
-                || spec.personnel.worker_count == 0
+                || spec.personnel.worker_count != 1
                 || targeted_tasks.contains(&id)
                 || (assigned_worker.is_some() && *assigned_worker != Some(worker_id))
                 || (spec.facility.role == crate::task::FacilityRole::Process

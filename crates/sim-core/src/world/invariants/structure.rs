@@ -209,17 +209,18 @@ impl World {
                 )?;
             }
             TaskStatus::InProgress {
-                worker_id, job_id, ..
+                worker_id,
+                job_id,
+                co_workers,
+                ..
             } => {
-                let Some(wi) = self.worker_idx(*worker_id) else {
-                    return Err(format!(
-                        "task {task_id} in progress by unknown worker {worker_id}"
-                    ));
-                };
-                if self.workers[wi].cur_job.as_ref().map(|j| j.id) != Some(*job_id) {
-                    return Err(format!(
-                        "task {task_id} in progress job {job_id} not active on worker {worker_id}"
-                    ));
+                self.validate_active_participant(task_id, *worker_id, *job_id, "in progress")?;
+                let mut seen_cw = HashSet::from([*worker_id]);
+                for &(cw_id, cw_jid) in co_workers {
+                    if !seen_cw.insert(cw_id) {
+                        return Err(format!("task {task_id} duplicate co-worker {cw_id}"));
+                    }
+                    self.validate_active_participant(task_id, cw_id, cw_jid, "co-worker")?;
                 }
             }
             TaskStatus::AutonomousRunning { .. } => {
@@ -252,9 +253,16 @@ impl World {
                 station_id,
                 worker_id,
                 job_id,
+                co_workers,
                 ..
             } => {
-                self.validate_holding_task_link(task_id, *station_id, *worker_id, *job_id)?;
+                self.validate_holding_task_link(
+                    task_id,
+                    *station_id,
+                    *worker_id,
+                    *job_id,
+                    co_workers,
+                )?;
             }
             TaskStatus::AwaitingUnload {
                 station_id,
@@ -310,19 +318,36 @@ impl World {
         Ok(())
     }
 
+    fn validate_active_participant(
+        &self,
+        task_id: TaskId,
+        worker_id: WorkerId,
+        job_id: crate::ids::JobId,
+        role: &str,
+    ) -> Result<(), String> {
+        let Some(wi) = self.worker_idx(worker_id) else {
+            return Err(format!("task {task_id} {role} unknown worker {worker_id}"));
+        };
+        if self.workers[wi].cur_job.as_ref().map(|j| j.id) != Some(job_id) {
+            return Err(format!(
+                "task {task_id} {role} job {job_id} not active on worker {worker_id}"
+            ));
+        }
+        Ok(())
+    }
+
     fn validate_holding_task_link(
         &self,
         task_id: TaskId,
         station_id: Option<StationId>,
         worker_id: Option<crate::ids::WorkerId>,
         job_id: Option<crate::ids::JobId>,
+        co_workers: &[(crate::ids::WorkerId, crate::ids::JobId)],
     ) -> Result<(), String> {
         if let (Some(wid), Some(jid)) = (worker_id, job_id) {
-            let Some(wi) = self.worker_idx(wid) else {
-                return Err(format!("holding task {task_id} unknown worker {wid}"));
-            };
-            if self.workers[wi].cur_job.as_ref().map(|j| j.id) != Some(jid) {
-                return Err(format!("holding task {task_id} missing job {jid} on {wid}"));
+            self.validate_active_participant(task_id, wid, jid, "holding")?;
+            for &(cw_id, cw_jid) in co_workers {
+                self.validate_active_participant(task_id, cw_id, cw_jid, "holding co-worker")?;
             }
         } else if let Some(sid) = station_id {
             let Some(si) = self.station_idx(sid) else {

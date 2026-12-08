@@ -1,5 +1,6 @@
 use super::precedence::{
-    GateOutcome, PrecedenceEdge, WindowPolicy, eval_resume_gates, eval_start_gates,
+    GateOutcome, PrecedenceEdge, StnError, WindowPolicy, eval_resume_gates, eval_start_gates,
+    validate_graph_stn,
 };
 use super::{FacilityTarget, TaskGraph, TaskNode, TaskStatus};
 use crate::ids::TaskId;
@@ -548,4 +549,48 @@ fn node_has_hard_expire(
         cur = id_to_idx.get(&tid).and_then(|&idx| nodes[idx].parent_id());
     }
     false
+}
+
+impl TaskGraph {
+    pub(crate) fn from_validated(nodes: Vec<TaskNode>, edges: Vec<PrecedenceEdge>) -> Self {
+        let mut graph = Self {
+            nodes,
+            edges,
+            ready_set: BTreeSet::new(),
+            index: ReadyIndex::default(),
+        };
+        graph.ensure_index();
+        graph
+    }
+
+    pub(crate) fn push_node(&mut self, node: TaskNode) {
+        self.nodes.push(node);
+        self.index.invalidate_all();
+    }
+
+    pub(crate) fn push_edge(&mut self, edge: PrecedenceEdge) {
+        self.edges.push(edge);
+        self.index.invalidate_all();
+    }
+
+    pub(crate) fn try_merge_subgraph(
+        &mut self,
+        new_nodes: Vec<TaskNode>,
+        new_edges: Vec<PrecedenceEdge>,
+    ) -> Result<(), StnError> {
+        let mut combined_nodes = self.nodes.clone();
+        combined_nodes.extend(new_nodes);
+        let mut combined_edges = self.edges.clone();
+        combined_edges.extend(new_edges);
+        validate_graph_stn(&combined_nodes, &combined_edges)?;
+        self.nodes = combined_nodes;
+        self.edges = combined_edges;
+        self.index.invalidate_all();
+        self.ensure_index();
+        Ok(())
+    }
+
+    pub(crate) fn validate_stn(&self) -> Result<(), StnError> {
+        validate_graph_stn(&self.nodes, &self.edges)
+    }
 }

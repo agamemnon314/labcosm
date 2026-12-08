@@ -2,6 +2,7 @@ use sim_core::ScenarioDef;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ScenarioPreset {
+    S12CoopShift,
     S11_3Bioprocess,
     S11_2BatchCip,
     S11TaskGraph,
@@ -20,7 +21,8 @@ pub enum ScenarioPreset {
 }
 
 impl ScenarioPreset {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
+        Self::S12CoopShift,
         Self::S11_3Bioprocess,
         Self::S11_2BatchCip,
         Self::S11TaskGraph,
@@ -41,6 +43,7 @@ impl ScenarioPreset {
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
+            Self::S12CoopShift => "S12 协同与班次",
             Self::S11_3Bioprocess => "S11.3 生物工艺旗舰",
             Self::S11_2BatchCip => "S11.2 批与 CIP",
             Self::S11TaskGraph => "S11.1 任务图",
@@ -62,6 +65,10 @@ impl ScenarioPreset {
     #[must_use]
     pub fn load_scenario(self) -> ScenarioDef {
         match self {
+            Self::S12CoopShift => serde_json::from_str(include_str!(
+                "../../../../scenarios/s12_coop_shift_lab.json"
+            ))
+            .unwrap_or_else(|_| ScenarioDef::s12_coop_shift_lab_default()),
             Self::S11_3Bioprocess => serde_json::from_str(include_str!(
                 "../../../../scenarios/s11_3_bioprocess_flagship.json"
             ))

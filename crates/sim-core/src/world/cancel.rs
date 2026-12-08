@@ -1,9 +1,10 @@
 use super::{CommandOutcome, RejectReason, World};
-use crate::ids::{JobId, SampleId, StationId, TaskId};
+use crate::ids::{JobId, SampleId, StationId, TaskId, WorkerId};
 use crate::job::JobCondition;
 use crate::material::Inventory;
 use crate::record::CancellationRecord;
 use crate::task::{CancelStage, SampleFlowSpec, TaskNode, TaskStatus};
+use crate::time::SimTick;
 
 impl World {
     pub(in crate::world) fn stranded_upstream_output(
@@ -80,16 +81,9 @@ impl World {
             TaskStatus::HoldingForEndGate {
                 worker_id: Some(wid),
                 job_id: Some(jid),
+                co_workers,
                 ..
-            } => {
-                if let Some(w_idx) = self.worker_idx(wid) {
-                    self.cancel_in_progress_job(idx, w_idx, wid, task_id, jid, now)
-                } else {
-                    CommandOutcome::Rejected {
-                        reason: RejectReason::JobNotActive { job_id: jid },
-                    }
-                }
-            }
+            } => self.cancel_holding_with_worker(idx, task_id, wid, jid, &co_workers, now),
             TaskStatus::HoldingForEndGate { station_id, .. } => {
                 self.cancel_holding_end_gate(idx, task_id, station_id, now)
             }
@@ -111,25 +105,64 @@ impl World {
                 self.cancel_pending_task(idx, task_id, station_opt, now)
             }
             TaskStatus::InProgress {
-                worker_id, job_id, ..
+                worker_id,
+                job_id,
+                co_workers,
+                ..
             } => {
-                let Some(w_idx) = self.worker_idx(worker_id) else {
-                    return CommandOutcome::Rejected {
-                        reason: RejectReason::JobNotActive { job_id },
-                    };
-                };
-                if !self.workers[w_idx]
-                    .cur_job
-                    .as_ref()
-                    .is_some_and(|j| j.id == job_id)
-                {
-                    return CommandOutcome::Rejected {
-                        reason: RejectReason::JobNotActive { job_id },
-                    };
-                }
-                self.cancel_in_progress_job(idx, w_idx, worker_id, task_id, job_id, now)
+                self.cancel_in_progress_dispatch(idx, task_id, worker_id, job_id, &co_workers, now)
             }
         }
+    }
+
+    fn cancel_holding_with_worker(
+        &mut self,
+        idx: usize,
+        task_id: TaskId,
+        wid: WorkerId,
+        jid: JobId,
+        co_workers: &[(WorkerId, JobId)],
+        now: SimTick,
+    ) -> CommandOutcome {
+        if !co_workers.is_empty() {
+            return self.cancel_coop_in_progress(idx, task_id, wid, jid, co_workers, now);
+        }
+        if let Some(w_idx) = self.worker_idx(wid) {
+            self.cancel_in_progress_job(idx, w_idx, wid, task_id, jid, now)
+        } else {
+            CommandOutcome::Rejected {
+                reason: RejectReason::JobNotActive { job_id: jid },
+            }
+        }
+    }
+
+    fn cancel_in_progress_dispatch(
+        &mut self,
+        idx: usize,
+        task_id: TaskId,
+        worker_id: WorkerId,
+        job_id: JobId,
+        co_workers: &[(WorkerId, JobId)],
+        now: SimTick,
+    ) -> CommandOutcome {
+        if !co_workers.is_empty() {
+            return self.cancel_coop_in_progress(idx, task_id, worker_id, job_id, co_workers, now);
+        }
+        let Some(w_idx) = self.worker_idx(worker_id) else {
+            return CommandOutcome::Rejected {
+                reason: RejectReason::JobNotActive { job_id },
+            };
+        };
+        if !self.workers[w_idx]
+            .cur_job
+            .as_ref()
+            .is_some_and(|j| j.id == job_id)
+        {
+            return CommandOutcome::Rejected {
+                reason: RejectReason::JobNotActive { job_id },
+            };
+        }
+        self.cancel_in_progress_job(idx, w_idx, worker_id, task_id, job_id, now)
     }
 
     fn cancel_autonomous_running(
@@ -274,7 +307,16 @@ impl World {
                 .cur_job
                 .as_ref()
                 .is_some_and(|j| j.leased_tasks().len() > 1);
+            let is_coop = matches!(
+                self.tasks.find_node(task_id),
+                Some(TaskNode::Atomic {
+                    status: TaskStatus::InProgress { co_workers, .. }
+                        | TaskStatus::HoldingForEndGate { co_workers, .. },
+                    ..
+                }) if !co_workers.is_empty()
+            );
             if has_batch
+                || is_coop
                 || matches!(
                     self.tasks.find_node(task_id),
                     Some(TaskNode::Atomic { spec, .. })

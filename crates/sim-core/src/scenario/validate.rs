@@ -252,6 +252,25 @@ impl ScenarioDef {
                     pos: w.pos,
                 });
             }
+            if let Some(sched) = &w.shift {
+                if sched.cycle_ticks == 0 || sched.on_duty.is_empty() {
+                    return Err(ScenarioError::InvalidShiftSchedule {
+                        worker_id: w.id,
+                        reason: "cycle_ticks must be >= 1 and on_duty windows non-empty".to_owned(),
+                    });
+                }
+                for win in &sched.on_duty {
+                    if win.start_tick >= win.end_tick || win.end_tick > sched.cycle_ticks {
+                        return Err(ScenarioError::InvalidShiftSchedule {
+                            worker_id: w.id,
+                            reason: format!(
+                                "window [{}, {}) out of cycle range 0..{}",
+                                win.start_tick, win.end_tick, sched.cycle_ticks
+                            ),
+                        });
+                    }
+                }
+            }
         }
         Ok(worker_ids)
     }

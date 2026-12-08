@@ -109,6 +109,7 @@ fn carry_tray_scenario(tray_capacity: u32) -> ScenarioDef {
             pos: GridPos { x: 1, y: 4 },
             skills: SkillMask::ALL,
             tray_capacity,
+            shift: None,
         },
         extra_workers: Vec::new(),
         station: StationDef {

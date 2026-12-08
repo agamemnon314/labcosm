@@ -411,6 +411,73 @@
       }
     },
     {
+      "scenario": "s12_coop_shift_lab.json",
+      "mode": "normal",
+      "seed": 0,
+      "final_tick": 29,
+      "chain": "3981dcf8c57d2924",
+      "final_digest": "651c2245dfa8d851",
+      "checkpoints": {
+        "0": "147c5d19130b3924",
+        "10": "0d10248bea11fe42",
+        "25": "8067e649ad1e4128"
+      }
+    },
+    {
+      "scenario": "s12_coop_shift_lab.json",
+      "mode": "fuzz_1",
+      "seed": 11249497381829892553,
+      "final_tick": 800,
+      "chain": "9690ddd5a1c0edc9",
+      "final_digest": "1128dde294c27fd5",
+      "checkpoints": {
+        "0": "147c5d19130b3924",
+        "10": "0d10248bea11fe42",
+        "25": "096811e5181e9cb3",
+        "50": "08e1f0294ccfa77c",
+        "100": "0d05bbc567eeb1f6",
+        "200": "760e1ec7f3a72185",
+        "400": "1a0fca0cf49c6e36",
+        "800": "1128dde294c27fd5"
+      }
+    },
+    {
+      "scenario": "s12_coop_shift_lab.json",
+      "mode": "fuzz_2",
+      "seed": 11249497381829892554,
+      "final_tick": 800,
+      "chain": "ddb53a8d6710bf36",
+      "final_digest": "d86abdd35458020e",
+      "checkpoints": {
+        "0": "147c5d19130b3924",
+        "10": "0c4d8213343b51a6",
+        "25": "e8bcdddf4ecd8db4",
+        "50": "cb50c29ba0718443",
+        "100": "59a43f2713586e83",
+        "200": "7c9648c3f9c082de",
+        "400": "fd181d3f34741be1",
+        "800": "d86abdd35458020e"
+      }
+    },
+    {
+      "scenario": "s12_coop_shift_lab.json",
+      "mode": "fuzz_3",
+      "seed": 11249497381829892555,
+      "final_tick": 800,
+      "chain": "31b5ac240eafa003",
+      "final_digest": "d543c94ea93730cf",
+      "checkpoints": {
+        "0": "147c5d19130b3924",
+        "10": "0d10248bea11fe42",
+        "25": "f17261e52b9f5f27",
+        "50": "77ac87f2fbcce2aa",
+        "100": "762d90561ca3c3ea",
+        "200": "3f2ec4d45f232d2c",
+        "400": "e21e119763bda8f4",
+        "800": "d543c94ea93730cf"
+      }
+    },
+    {
       "scenario": "s1_manual_check.json",
       "mode": "normal",
       "seed": 0,

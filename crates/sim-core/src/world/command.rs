@@ -157,6 +157,10 @@ pub enum RejectReason {
     StationReservationRequired {
         task_id: TaskId,
     },
+    WorkerOffShift {
+        worker_id: WorkerId,
+        next_on_duty_tick: Option<SimTick>,
+    },
 }
 
 impl fmt::Display for RejectReason {
@@ -240,6 +244,13 @@ impl fmt::Display for RejectReason {
             Self::StationReservationRequired { task_id } => {
                 write!(f, "任务 {task_id} 未绑定工位，无需工位预约申请")
             }
+            Self::WorkerOffShift {
+                worker_id,
+                next_on_duty_tick,
+            } => match next_on_duty_tick {
+                Some(t) => write!(f, "人员 {worker_id} 当前休班，下一班次开始于 t={t}"),
+                None => write!(f, "人员 {worker_id} 当前休班且无后续排班"),
+            },
         }
     }
 }

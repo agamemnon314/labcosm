@@ -1,4 +1,5 @@
 pub(super) mod claim;
+mod coop;
 pub(super) mod grant;
 pub(super) mod refresh;
 mod unified;

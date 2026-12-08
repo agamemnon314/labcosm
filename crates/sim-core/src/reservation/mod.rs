@@ -7,8 +7,16 @@ use crate::ids::{JobId, StationId, TaskId, WorkerId};
 use crate::time::SimTick;
 use serde::{Deserialize, Serialize};
 
-/// Authoritative exclusive reservation record for a capacity-1 station
-/// (mirrors `Verse.AI.ReservationManager.Reservation`).
+fn default_one_u8() -> u8 {
+    1
+}
+
+fn is_one_u8(v: &u8) -> bool {
+    *v == 1
+}
+
+/// Authoritative reservation record for a station (`max_claimants = 1` exclusive or
+/// `> 1` cooperative gang bound to one shared `TaskId`, mirroring `Verse.AI.ReservationManager`).
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StationReservation {
     pub station_id: StationId,
@@ -16,10 +24,11 @@ pub struct StationReservation {
     pub job_id: JobId,
     pub task_id: Option<TaskId>,
     pub reserved_tick: SimTick,
+    #[serde(default = "default_one_u8", skip_serializing_if = "is_one_u8")]
+    pub max_claimants: u8,
 }
 
 /// Centralized reservation ledger (mirrors `Verse.AI.ReservationManager`).
-/// Stations with capacity 1 permit at most one active `StationReservation` at a time.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReservationManager {
     reservations: Vec<StationReservation>,
@@ -33,10 +42,36 @@ impl ReservationManager {
 
     #[must_use]
     pub fn can_reserve(&self, station_id: StationId, claimant: WorkerId) -> bool {
-        match self.reserved_by(station_id) {
-            None => true,
-            Some(existing) => existing.claimant == claimant,
+        self.can_reserve_for_task(station_id, claimant, None, 1)
+    }
+
+    #[must_use]
+    pub fn can_reserve_for_task(
+        &self,
+        station_id: StationId,
+        claimant: WorkerId,
+        task_id: Option<TaskId>,
+        max_claimants: u8,
+    ) -> bool {
+        let mut count = 0usize;
+        for r in self
+            .reservations
+            .iter()
+            .filter(|r| r.station_id == station_id)
+        {
+            if r.claimant == claimant {
+                return true;
+            }
+            if max_claimants <= 1
+                || task_id.is_none()
+                || r.max_claimants != max_claimants
+                || r.task_id != task_id
+            {
+                return false;
+            }
+            count += 1;
         }
+        count < usize::from(max_claimants.max(1))
     }
 
     #[must_use]
@@ -47,6 +82,27 @@ impl ReservationManager {
             .find(|r| r.station_id == station_id)
     }
 
+    #[must_use]
+    pub fn reserved_by_claimant(
+        &self,
+        station_id: StationId,
+        claimant: WorkerId,
+    ) -> Option<StationReservation> {
+        self.reservations
+            .iter()
+            .copied()
+            .find(|r| r.station_id == station_id && r.claimant == claimant)
+    }
+
+    pub fn reservations_on(
+        &self,
+        station_id: StationId,
+    ) -> impl Iterator<Item = &StationReservation> {
+        self.reservations
+            .iter()
+            .filter(move |r| r.station_id == station_id)
+    }
+
     pub fn reserve(
         &mut self,
         station_id: StationId,
@@ -55,8 +111,26 @@ impl ReservationManager {
         task_id: Option<TaskId>,
         now: SimTick,
     ) -> bool {
-        if let Some(existing) = self.reserved_by(station_id) {
-            return existing.claimant == claimant && existing.job_id == job_id;
+        self.reserve_multi(station_id, claimant, job_id, task_id, 1, now)
+    }
+
+    pub fn reserve_multi(
+        &mut self,
+        station_id: StationId,
+        claimant: WorkerId,
+        job_id: JobId,
+        task_id: Option<TaskId>,
+        max_claimants: u8,
+        now: SimTick,
+    ) -> bool {
+        let max_c = max_claimants.max(1);
+        if let Some(existing) = self.reserved_by_claimant(station_id, claimant) {
+            return existing.job_id == job_id
+                && existing.task_id == task_id
+                && existing.max_claimants == max_c;
+        }
+        if !self.can_reserve_for_task(station_id, claimant, task_id, max_c) {
+            return false;
         }
         self.reservations.push(StationReservation {
             station_id,
@@ -64,6 +138,7 @@ impl ReservationManager {
             job_id,
             task_id,
             reserved_tick: now,
+            max_claimants: max_c,
         });
         true
     }

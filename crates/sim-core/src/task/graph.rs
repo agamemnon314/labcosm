@@ -1,4 +1,4 @@
-use super::precedence::{PrecedenceEdge, PrecedenceKind, StnError, validate_graph_stn};
+use super::precedence::{PrecedenceEdge, PrecedenceKind};
 use super::ready::ReadyIndex;
 use super::{CancelStage, FacilityTarget, TaskNode, TaskStatus};
 use crate::ids::{JobId, SampleId, StationId, TaskId, WorkerId};
@@ -19,48 +19,6 @@ pub(crate) struct TaskGraph {
 }
 
 impl TaskGraph {
-    pub(crate) fn from_validated(nodes: Vec<TaskNode>, edges: Vec<PrecedenceEdge>) -> Self {
-        let mut graph = Self {
-            nodes,
-            edges,
-            ready_set: BTreeSet::new(),
-            index: ReadyIndex::default(),
-        };
-        graph.ensure_index();
-        graph
-    }
-
-    pub(crate) fn push_node(&mut self, node: TaskNode) {
-        self.nodes.push(node);
-        self.index.invalidate_all();
-    }
-
-    pub(crate) fn push_edge(&mut self, edge: PrecedenceEdge) {
-        self.edges.push(edge);
-        self.index.invalidate_all();
-    }
-
-    pub(crate) fn try_merge_subgraph(
-        &mut self,
-        new_nodes: Vec<TaskNode>,
-        new_edges: Vec<PrecedenceEdge>,
-    ) -> Result<(), StnError> {
-        let mut combined_nodes = self.nodes.clone();
-        combined_nodes.extend(new_nodes);
-        let mut combined_edges = self.edges.clone();
-        combined_edges.extend(new_edges);
-        validate_graph_stn(&combined_nodes, &combined_edges)?;
-        self.nodes = combined_nodes;
-        self.edges = combined_edges;
-        self.index.invalidate_all();
-        self.ensure_index();
-        Ok(())
-    }
-
-    pub(crate) fn validate_stn(&self) -> Result<(), StnError> {
-        validate_graph_stn(&self.nodes, &self.edges)
-    }
-
     pub(crate) fn suspend_for_preemption(
         &mut self,
         idx: usize,
@@ -113,6 +71,28 @@ impl TaskGraph {
         start_penalty_milli: i64,
         started_tick: SimTick,
     ) {
+        self.mark_in_progress_coop(
+            idx,
+            worker_id,
+            job_id,
+            Vec::new(),
+            bound_station,
+            start_penalty_milli,
+            started_tick,
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn mark_in_progress_coop(
+        &mut self,
+        idx: usize,
+        worker_id: WorkerId,
+        job_id: JobId,
+        co_workers: Vec<(WorkerId, JobId)>,
+        bound_station: Option<StationId>,
+        start_penalty_milli: i64,
+        started_tick: SimTick,
+    ) {
         let (tid, parent_id) = match &mut self.nodes[idx] {
             TaskNode::Atomic {
                 id,
@@ -161,6 +141,7 @@ impl TaskGraph {
                 *status = TaskStatus::InProgress {
                     worker_id,
                     job_id,
+                    co_workers,
                     started_tick,
                 };
                 (*id, *parent_id)
@@ -234,6 +215,18 @@ impl TaskGraph {
         job_id: Option<JobId>,
         since_tick: SimTick,
     ) {
+        self.mark_holding_end_gate_coop(idx, station_id, worker_id, job_id, Vec::new(), since_tick);
+    }
+
+    pub(crate) fn mark_holding_end_gate_coop(
+        &mut self,
+        idx: usize,
+        station_id: Option<StationId>,
+        worker_id: Option<WorkerId>,
+        job_id: Option<JobId>,
+        co_workers: Vec<(WorkerId, JobId)>,
+        since_tick: SimTick,
+    ) {
         let mut changed_id = None;
         if let TaskNode::Atomic {
             id,
@@ -255,6 +248,7 @@ impl TaskGraph {
                 station_id,
                 worker_id,
                 job_id,
+                co_workers,
                 since_tick,
             };
             changed_id = Some(*id);

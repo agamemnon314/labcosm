@@ -1,0 +1,322 @@
+{
+  "schema_version": "pd-world-s11-scenario-v1",
+  "id": "s12-coop-shift-lab",
+  "title": "S12 多人协同装配与双班次交接实验室",
+  "room": {
+    "width": 12,
+    "height": 8
+  },
+  "worker": {
+    "id": 1,
+    "name": "白班主责陈澄",
+    "pos": {
+      "x": 3,
+      "y": 3
+    },
+    "skills": 10,
+    "tray_capacity": 2,
+    "shift": {
+      "cycle_ticks": 20,
+      "on_duty": [
+        {
+          "start_tick": 0,
+          "end_tick": 12
+        }
+      ]
+    }
+  },
+  "extra_workers": [
+    {
+      "id": 2,
+      "name": "白班协同林岚",
+      "pos": {
+        "x": 2,
+        "y": 3
+      },
+      "skills": 10,
+      "tray_capacity": 1,
+      "shift": {
+        "cycle_ticks": 20,
+        "on_duty": [
+          {
+            "start_tick": 0,
+            "end_tick": 12
+          }
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "name": "夜班专员周舟",
+      "pos": {
+        "x": 6,
+        "y": 4
+      },
+      "skills": 10,
+      "tray_capacity": 2,
+      "shift": {
+        "cycle_ticks": 20,
+        "on_duty": [
+          {
+            "start_tick": 12,
+            "end_tick": 20
+          }
+        ]
+      }
+    }
+  ],
+  "station": {
+    "id": 1,
+    "name": "200L 生物反应器",
+    "footprint_pos": {
+      "x": 3,
+      "y": 2
+    },
+    "interaction_pos": {
+      "x": 3,
+      "y": 3
+    },
+    "default_check_duration_ticks": 4,
+    "default_auto_setup_ticks": 2,
+    "default_auto_run_ticks": 4,
+    "batch_spec": {
+      "mode": {
+        "mode": "single"
+      },
+      "capacity_units": 1,
+      "max_cycles_before_cip": 0,
+      "family_setup_ticks": 0
+    }
+  },
+  "extra_stations": [
+    {
+      "id": 2,
+      "name": "QC 复核与交接台",
+      "footprint_pos": {
+        "x": 6,
+        "y": 2
+      },
+      "interaction_pos": {
+        "x": 6,
+        "y": 3
+      },
+      "default_check_duration_ticks": 4,
+      "default_auto_setup_ticks": 1,
+      "default_auto_run_ticks": 2,
+      "batch_spec": {
+        "mode": {
+          "mode": "single"
+        },
+        "capacity_units": 1,
+        "max_cycles_before_cip": 0,
+        "family_setup_ticks": 0
+      }
+    }
+  ],
+  "obstacles": [],
+  "storage_slots": [],
+  "samples": [],
+  "reagent": null,
+  "reagents": [
+    {
+      "id": 1,
+      "name": "无菌装配缓冲液",
+      "stock_pos": {
+        "x": 3,
+        "y": 5
+      },
+      "interaction_pos": {
+        "x": 3,
+        "y": 4
+      },
+      "initial_stock": 4,
+      "unit_cost_milli": 250
+    }
+  ],
+  "initial_tasks": [],
+  "task_graph": {
+    "nodes": [
+      {
+        "node_kind": "composite",
+        "id": 100,
+        "name": "S12 多人协同与双班次交接",
+        "parent_id": null,
+        "children": [1, 2, 3],
+        "optional": false
+      },
+      {
+        "node_kind": "atomic",
+        "id": 1,
+        "name": "双人生物反应器装配与投料",
+        "parent_id": 100,
+        "optional": false,
+        "assigned_worker": null,
+        "auto_claim": true,
+        "spec": {
+          "facility": {
+            "target": {
+              "kind": "station",
+              "station_id": 1
+            },
+            "hold_policy": "release_on_end",
+            "family_id": null,
+            "role": "process",
+            "batch": {
+              "units": 1,
+              "min_batch_units": 1,
+              "max_wait_ticks": null
+            }
+          },
+          "personnel": {
+            "worker_count": 2,
+            "required_skills": 2,
+            "attention_permille": 1000
+          },
+          "material": {
+            "consumes": [
+              {
+                "reagent_id": 1,
+                "amount": 1
+              }
+            ],
+            "produces": [],
+            "sample_flow": {
+              "kind": "none"
+            }
+          },
+          "time": {
+            "work_ticks": 4,
+            "auto_ticks": 4,
+            "unload_ticks": 1,
+            "release_tick": 0,
+            "due_tick": null,
+            "interrupt_policy": "non_preemptive"
+          },
+          "cost": {
+            "fixed_cost_milli": 1000,
+            "facility_rate_milli_per_tick": 100,
+            "labor_rate_milli_per_tick": 50,
+            "tardiness_penalty_milli_per_tick": 0,
+            "priority": 200
+          }
+        }
+      },
+      {
+        "node_kind": "atomic",
+        "id": 2,
+        "name": "跨班次连续复核记录",
+        "parent_id": 100,
+        "optional": false,
+        "assigned_worker": null,
+        "auto_claim": true,
+        "spec": {
+          "facility": {
+            "target": {
+              "kind": "station",
+              "station_id": 2
+            },
+            "hold_policy": "release_on_end",
+            "family_id": null,
+            "role": "process",
+            "batch": {
+              "units": 1,
+              "min_batch_units": 1,
+              "max_wait_ticks": null
+            }
+          },
+          "personnel": {
+            "worker_count": 1,
+            "required_skills": 8,
+            "attention_permille": 1000
+          },
+          "material": {
+            "consumes": [],
+            "produces": [],
+            "sample_flow": {
+              "kind": "none"
+            }
+          },
+          "time": {
+            "work_ticks": 7,
+            "auto_ticks": 0,
+            "unload_ticks": 1,
+            "release_tick": 7,
+            "due_tick": null,
+            "interrupt_policy": "preempt_resume"
+          },
+          "cost": {
+            "fixed_cost_milli": 0,
+            "facility_rate_milli_per_tick": 0,
+            "labor_rate_milli_per_tick": 40,
+            "tardiness_penalty_milli_per_tick": 0,
+            "priority": 100
+          }
+        }
+      },
+      {
+        "node_kind": "atomic",
+        "id": 3,
+        "name": "双人罐体复检与清场",
+        "parent_id": 100,
+        "optional": false,
+        "assigned_worker": null,
+        "auto_claim": true,
+        "spec": {
+          "facility": {
+            "target": {
+              "kind": "station",
+              "station_id": 1
+            },
+            "hold_policy": "release_on_end",
+            "family_id": null,
+            "role": "process",
+            "batch": {
+              "units": 1,
+              "min_batch_units": 1,
+              "max_wait_ticks": null
+            }
+          },
+          "personnel": {
+            "worker_count": 2,
+            "required_skills": 2,
+            "attention_permille": 1000
+          },
+          "material": {
+            "consumes": [],
+            "produces": [],
+            "sample_flow": {
+              "kind": "none"
+            }
+          },
+          "time": {
+            "work_ticks": 4,
+            "auto_ticks": 0,
+            "unload_ticks": 1,
+            "release_tick": 14,
+            "due_tick": null,
+            "interrupt_policy": "non_preemptive"
+          },
+          "cost": {
+            "fixed_cost_milli": 0,
+            "facility_rate_milli_per_tick": 80,
+            "labor_rate_milli_per_tick": 50,
+            "tardiness_penalty_milli_per_tick": 0,
+            "priority": 180
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": 1,
+        "to": 3,
+        "kind": "end_to_start",
+        "min_lag": 0,
+        "max_lag": null,
+        "window_policy": {
+          "policy": "hard_expire"
+        }
+      }
+    ]
+  }
+}

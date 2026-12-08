@@ -73,64 +73,116 @@ impl ScenarioDef {
             else {
                 continue;
             };
-            if let Some(wid) = assigned_worker
-                && !worker_ids.contains(wid)
-            {
-                return Err(ScenarioError::UnknownAssignedWorker { worker_id: *wid });
-            }
-            self.validate_atomic_facility(&spec.facility.target, station_ids, station_footprints)?;
-            self.validate_atomic_batch(*id, spec, &station_map)?;
-            if spec.personnel.worker_count > 1 {
-                return Err(ScenarioError::InvalidTaskGraph {
-                    reason: "worker_count > 1 multi-worker cooperative tasks are deferred to S12"
-                        .to_owned(),
-                });
-            }
-            if spec.time.work_ticks == 0
-                && !(spec.personnel.worker_count == 0 && spec.time.auto_ticks > 0)
-            {
-                return Err(ScenarioError::InvalidDuration { duration_ticks: 0 });
-            }
-            for r in spec
-                .material
-                .consumes
-                .iter()
-                .chain(spec.material.produces.iter())
-            {
-                if !reagent_ids.contains(&r.reagent_id) {
-                    return Err(ScenarioError::UnknownTaskReagent {
-                        reagent_id: r.reagent_id,
-                    });
-                }
-            }
-            if let SampleFlowSpec::Single {
-                sample_id,
-                followup,
-                ..
-            } = &spec.material.sample_flow
-            {
-                if !sample_ids.contains(sample_id) {
-                    return Err(ScenarioError::UnknownTaskSample {
-                        sample_id: *sample_id,
-                    });
-                }
-                if let Some(f) = followup {
-                    if !station_ids.contains(&f.station_id) {
-                        return Err(ScenarioError::UnknownTaskStation {
-                            station_id: f.station_id,
-                        });
-                    }
-                    if f.load_ticks == 0 || f.auto_ticks == 0 || f.unload_ticks == 0 {
-                        return Err(ScenarioError::InvalidDuration { duration_ticks: 0 });
-                    }
-                }
-            }
+            self.validate_atomic_node(
+                *id,
+                spec,
+                *assigned_worker,
+                station_ids,
+                station_footprints,
+                &station_map,
+                worker_ids,
+                sample_ids,
+                reagent_ids,
+            )?;
         }
         build_from_task_graph_def(graph.clone()).map_err(|err| {
             ScenarioError::InvalidTaskGraph {
                 reason: err.to_string(),
             }
         })?;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn validate_atomic_node(
+        &self,
+        id: crate::ids::TaskId,
+        spec: &crate::task::AtomicTaskSpec,
+        assigned_worker: Option<WorkerId>,
+        station_ids: &HashSet<StationId>,
+        station_footprints: &HashSet<GridPos>,
+        station_map: &HashMap<StationId, &crate::scenario::StationDef>,
+        worker_ids: &HashSet<WorkerId>,
+        sample_ids: &HashSet<SampleId>,
+        reagent_ids: &HashSet<ReagentId>,
+    ) -> Result<(), ScenarioError> {
+        if let Some(wid) = assigned_worker
+            && !worker_ids.contains(&wid)
+        {
+            return Err(ScenarioError::UnknownAssignedWorker { worker_id: wid });
+        }
+        self.validate_atomic_facility(&spec.facility.target, station_ids, station_footprints)?;
+        self.validate_atomic_batch(id, spec, station_map)?;
+        if spec.personnel.worker_count > 1 {
+            if usize::from(spec.personnel.worker_count) > worker_ids.len() {
+                return Err(ScenarioError::InvalidTaskGraph {
+                    reason: format!(
+                        "task {id} requires worker_count={} > total workers {}",
+                        spec.personnel.worker_count,
+                        worker_ids.len()
+                    ),
+                });
+            }
+            if !matches!(spec.material.sample_flow, SampleFlowSpec::None) {
+                return Err(ScenarioError::InvalidTaskGraph {
+                    reason: format!(
+                        "cooperative task {id} (worker_count > 1) cannot carry Single sample flow"
+                    ),
+                });
+            }
+            if spec.facility.role == crate::task::FacilityRole::Process
+                && spec.candidate_stations().iter().any(|sid| {
+                    station_map
+                        .get(sid)
+                        .is_some_and(|st| !matches!(st.batch_spec.mode, BatchProcessMode::Single))
+                })
+            {
+                return Err(ScenarioError::InvalidTaskGraph {
+                    reason: format!(
+                        "cooperative task {id} (worker_count > 1) cannot target batch Process station"
+                    ),
+                });
+            }
+        }
+        if spec.time.work_ticks == 0
+            && !(spec.personnel.worker_count == 0 && spec.time.auto_ticks > 0)
+        {
+            return Err(ScenarioError::InvalidDuration { duration_ticks: 0 });
+        }
+        for r in spec
+            .material
+            .consumes
+            .iter()
+            .chain(spec.material.produces.iter())
+        {
+            if !reagent_ids.contains(&r.reagent_id) {
+                return Err(ScenarioError::UnknownTaskReagent {
+                    reagent_id: r.reagent_id,
+                });
+            }
+        }
+        if let SampleFlowSpec::Single {
+            sample_id,
+            followup,
+            ..
+        } = &spec.material.sample_flow
+        {
+            if !sample_ids.contains(sample_id) {
+                return Err(ScenarioError::UnknownTaskSample {
+                    sample_id: *sample_id,
+                });
+            }
+            if let Some(f) = followup {
+                if !station_ids.contains(&f.station_id) {
+                    return Err(ScenarioError::UnknownTaskStation {
+                        station_id: f.station_id,
+                    });
+                }
+                if f.load_ticks == 0 || f.auto_ticks == 0 || f.unload_ticks == 0 {
+                    return Err(ScenarioError::InvalidDuration { duration_ticks: 0 });
+                }
+            }
+        }
         Ok(())
     }
 

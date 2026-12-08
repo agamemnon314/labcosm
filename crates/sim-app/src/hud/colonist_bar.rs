@@ -85,6 +85,8 @@ fn draw_worker_card(
         INFO_BLUE
     } else if w.busy {
         WORK_EMERALD
+    } else if !w.on_duty {
+        Color32::from_rgb(180, 132, 74)
     } else if is_waiting {
         WARN_YELLOW
     } else {
@@ -112,6 +114,8 @@ fn draw_worker_card(
         "行走"
     } else if w.busy {
         "操作"
+    } else if !w.on_duty {
+        "休班"
     } else if is_waiting {
         "等候"
     } else {

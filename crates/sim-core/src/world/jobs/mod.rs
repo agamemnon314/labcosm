@@ -1,5 +1,6 @@
 mod autonomous_setup;
 pub(in crate::world) mod batch_load;
+mod coop;
 mod manual_check;
 mod reagents;
 mod safe_return;
@@ -89,6 +90,28 @@ impl World {
             attention_permille,
             now,
         );
+    }
+
+    pub(in crate::world) fn release_worker_job_without_task_mutation(
+        &mut self,
+        w_idx: usize,
+    ) -> Option<Job> {
+        self.workers[w_idx].pather.stop_dead();
+        let worker_id = self.workers[w_idx].id;
+        let mut job = self.workers[w_idx].cur_job.take()?;
+        if let Some(driver) = self.workers[w_idx].cur_driver.as_mut() {
+            driver.ended = true;
+            driver.holding_end_gate = false;
+        }
+        self.workers[w_idx].cur_driver = None;
+        self.reservations.release_claimed_by(worker_id, job.id);
+        self.release_job_reagent_reservations(&mut job);
+        for &smp_id in &job.lease.samples {
+            for &tid in &job.lease.tasks {
+                Inventory::clear_owner_matching_task(&mut self.samples, smp_id, Some(tid));
+            }
+        }
+        Some(job)
     }
 
     #[allow(clippy::too_many_arguments)]

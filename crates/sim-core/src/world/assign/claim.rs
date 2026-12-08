@@ -94,7 +94,7 @@ impl World {
         }
     }
 
-    fn check_reagent_availability(
+    pub(super) fn check_reagent_availability(
         &self,
         consumes: &[crate::task::ReagentAmount],
         legacy_kind: Option<&TaskKind>,
@@ -282,28 +282,11 @@ impl World {
             };
             match status {
                 TaskStatus::Pending | TaskStatus::Suspended { .. } => {
-                    let probe = assigned_worker
-                        .and_then(|wid| self.worker_idx(wid))
-                        .or_else(|| {
-                            self.workers
-                                .iter()
-                                .enumerate()
-                                .filter(|(_, w)| w.skills.satisfies(spec.personnel.required_skills))
-                                .max_by_key(|(idx, w)| {
-                                    (w.available_attention_permille(), std::cmp::Reverse(*idx))
-                                })
-                                .map(|(idx, _)| idx)
-                        })
-                        .unwrap_or(0);
-                    let w = &self.workers[probe];
-                    if let Err(reason) = self.check_task_preconditions(
-                        w.pos,
-                        w.skills,
-                        w.available_attention_permille(),
-                        false,
+                    if let Some(reason) = self.pending_or_suspended_block_reason(
                         *id,
                         spec,
                         legacy_kind.as_ref(),
+                        *assigned_worker,
                         now,
                     ) {
                         out.push(TaskBlockInfo {
@@ -330,7 +313,7 @@ impl World {
                     ..
                 } => {
                     if let Some(reason) =
-                        self.awaiting_unload_block_reason(*id, *station_id, *sample_id)
+                        self.awaiting_unload_block_reason(*id, *station_id, *sample_id, now)
                     {
                         out.push(TaskBlockInfo {
                             task_id: *id,
@@ -344,7 +327,90 @@ impl World {
         out
     }
 
-    fn eval_claim_time_gate(
+    fn pending_or_suspended_block_reason(
+        &self,
+        task_id: TaskId,
+        spec: &AtomicTaskSpec,
+        legacy_kind: Option<&TaskKind>,
+        assigned_worker: Option<crate::ids::WorkerId>,
+        now: SimTick,
+    ) -> Option<TaskBlockReason> {
+        let req_count = usize::from(spec.personnel.worker_count);
+        if let Some(wid) = assigned_worker
+            && let Some(wi) = self.worker_idx(wid)
+        {
+            let w = &self.workers[wi];
+            if let Err(reason) = self.check_task_preconditions(
+                w.pos,
+                w.skills,
+                w.available_attention_permille(),
+                false,
+                task_id,
+                spec,
+                legacy_kind,
+                now,
+            ) {
+                return Some(reason);
+            }
+            if !w.is_on_duty(now) {
+                return Some(TaskBlockReason::WorkerOffShift {
+                    next_on_duty_tick: w.next_on_duty_tick(now),
+                });
+            }
+            return None;
+        }
+        let probe = self
+            .workers
+            .iter()
+            .enumerate()
+            .filter(|(_, w)| w.skills.satisfies(spec.personnel.required_skills))
+            .max_by_key(|(idx, w)| {
+                (
+                    w.is_on_duty(now),
+                    w.available_attention_permille(),
+                    std::cmp::Reverse(*idx),
+                )
+            })
+            .map(|(idx, _)| idx)
+            .unwrap_or(0);
+        let w = &self.workers[probe];
+        if let Err(reason) = self.check_task_preconditions(
+            w.pos,
+            w.skills,
+            w.available_attention_permille(),
+            false,
+            task_id,
+            spec,
+            legacy_kind,
+            now,
+        ) {
+            return Some(reason);
+        }
+        if req_count > 0 {
+            let on_duty_qual = self
+                .workers
+                .iter()
+                .filter(|w| w.skills.satisfies(spec.personnel.required_skills) && w.is_on_duty(now))
+                .count();
+            if on_duty_qual < req_count {
+                let needed_more = req_count - on_duty_qual;
+                let mut wake_ticks: Vec<SimTick> = self
+                    .workers
+                    .iter()
+                    .filter(|w| {
+                        w.skills.satisfies(spec.personnel.required_skills) && !w.is_on_duty(now)
+                    })
+                    .filter_map(|w| w.next_on_duty_tick(now))
+                    .collect();
+                wake_ticks.sort();
+                let next_on_duty_tick = wake_ticks.get(needed_more - 1).copied();
+                return Some(TaskBlockReason::WorkerOffShift { next_on_duty_tick });
+            }
+        }
+        None
+    }
+
+    pub(super) fn eval_claim_time_gate(
         &self,
         task_id: TaskId,
         spec: &AtomicTaskSpec,
@@ -396,6 +462,7 @@ impl World {
         task_id: TaskId,
         station_id: StationId,
         sample_id: SampleId,
+        now: SimTick,
     ) -> Option<TaskBlockReason> {
         if self.reservations.is_reserved(station_id)
             || !Inventory::output_samples_of(&self.samples, station_id).contains(&sample_id)
@@ -416,11 +483,25 @@ impl World {
         if !self.nav.can_reach(st_inter, home_pos) {
             return Some(TaskBlockReason::Unreachable);
         }
-        let max_idle_avail = self
+        let reachable: Vec<&crate::WorkerState> = self
             .workers
             .iter()
-            .filter(|w| w.cur_job.is_none() && self.nav.can_reach(w.pos, st_inter))
-            .map(crate::WorkerState::available_attention_permille)
+            .filter(|w| self.nav.can_reach(w.pos, st_inter))
+            .collect();
+        if reachable.is_empty() {
+            return Some(TaskBlockReason::Unreachable);
+        }
+        if !reachable.iter().any(|w| w.is_on_duty(now)) {
+            let next_on_duty_tick = reachable
+                .iter()
+                .filter_map(|w| w.next_on_duty_tick(now))
+                .min();
+            return Some(TaskBlockReason::WorkerOffShift { next_on_duty_tick });
+        }
+        let max_idle_avail = reachable
+            .iter()
+            .filter(|w| w.cur_job.is_none() && w.is_on_duty(now))
+            .map(|w| w.available_attention_permille())
             .max()?;
         if max_idle_avail < UNLOAD_ATTENTION_PERMILLE {
             Some(TaskBlockReason::WorkerAttentionExceeded {

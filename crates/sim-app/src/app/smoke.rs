@@ -25,6 +25,15 @@ struct SmokePresetSpec {
 
 fn spec_for_mode(mode: &str) -> SmokePresetSpec {
     match mode {
+        "s12" => SmokePresetSpec {
+            preset: ScenarioPreset::S12CoopShift,
+            advance_ticks: 6,
+            enqueue_manual_first: false,
+            select_worker_1: false,
+            open_tab: Some(InspectTab::Bills),
+            toast: "S12 多人协同装配（W1+W2 到齐屏障同步扣减）+ 夜班休班排班",
+            file_name: "s12_native_exe.png",
+        },
         "s11_3" => SmokePresetSpec {
             preset: ScenarioPreset::S11_3Bioprocess,
             advance_ticks: 18,
@@ -61,6 +70,12 @@ fn spec_for_mode(mode: &str) -> SmokePresetSpec {
             toast: "S10.2 多区迷宫绕障（36×22 · t=18：4名研究员跨区绕障与O(1)连通判别）",
             file_name: "s10_maze_native_exe.png",
         },
+        other => legacy_smoke_spec(other),
+    }
+}
+
+fn legacy_smoke_spec(mode: &str) -> SmokePresetSpec {
+    match mode {
         "s10" => SmokePresetSpec {
             preset: ScenarioPreset::S10Backpressure,
             advance_ticks: 9,

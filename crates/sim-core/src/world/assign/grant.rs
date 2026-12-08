@@ -21,7 +21,7 @@ impl World {
                 self.wait_queue.remove(idx);
                 continue;
             };
-            if self.workers[w_idx].cur_job.is_some() {
+            if self.workers[w_idx].cur_job.is_some() || !self.workers[w_idx].is_on_duty(now) {
                 idx += 1;
                 continue;
             }
@@ -41,7 +41,7 @@ impl World {
                 continue;
             };
             if !matches!(status, TaskStatus::Pending | TaskStatus::Suspended { .. })
-                || spec.personnel.worker_count == 0
+                || spec.personnel.worker_count != 1
             {
                 self.wait_queue.remove(idx);
                 continue;

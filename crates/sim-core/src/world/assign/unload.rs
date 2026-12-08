@@ -28,7 +28,7 @@ impl World {
             if !self.nav.can_reach(st_inter, home_pos) {
                 continue;
             }
-            let Some((drafted_from_wait, w_id, w_idx)) = self.pick_unload_worker(st_inter, 0)
+            let Some((drafted_from_wait, w_id, w_idx)) = self.pick_unload_worker(st_inter, 0, None)
             else {
                 continue;
             };
@@ -113,13 +113,16 @@ impl World {
         &mut self,
         st_inter: GridPos,
         required_attention: u16,
+        require_on_duty_at: Option<SimTick>,
     ) -> Option<(bool, WorkerId, usize)> {
         let candidate_workers: Vec<(bool, WorkerId, usize, GridPos)> = self
             .workers
             .iter()
             .enumerate()
             .filter(|(_, w)| {
-                w.cur_job.is_none() && w.available_attention_permille() >= required_attention
+                w.cur_job.is_none()
+                    && w.available_attention_permille() >= required_attention
+                    && require_on_duty_at.is_none_or(|now| w.is_on_duty(now))
             })
             .filter_map(|(w_idx, w)| {
                 let wait_req = self.wait_queue.iter().find(|r| r.worker_id == w.id);

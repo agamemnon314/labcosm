@@ -462,6 +462,7 @@ impl ScenarioDef {
                 pos: GridPos { x: 1, y: 4 },
                 skills: SkillMask::UPSTREAM.with(SkillMask::PURIFICATION),
                 tray_capacity: 3,
+                shift: None,
             },
             extra_workers: vec![WorkerDef {
                 id: WorkerId(2),
@@ -471,6 +472,7 @@ impl ScenarioDef {
                     .with(SkillMask::ANALYTICAL)
                     .with(SkillMask::DOCUMENTATION),
                 tray_capacity: 3,
+                shift: None,
             }],
             station,
             extra_stations,

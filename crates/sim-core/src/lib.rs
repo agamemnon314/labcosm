@@ -55,7 +55,7 @@ pub use task::{
     TaskRecord, TaskStatus, TimeSpec, WindowPolicy,
 };
 pub use time::{MAX_SAFE_SIM_TICK, SimTick, TickManager};
-pub use worker::WorkerState;
+pub use worker::{ShiftSchedule, ShiftWindow, WorkerState};
 pub use world::{
     Command, CommandOutcome, RejectReason, SimError, StationView, WorkerView, World, WorldView,
 };

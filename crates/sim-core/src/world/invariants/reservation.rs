@@ -77,13 +77,13 @@ impl World {
                         w.id, job.id
                     ));
                 }
-                let Some(res) = self.reservations.reserved_by(st_id) else {
+                let Some(res) = self.reservations.reserved_by_claimant(st_id, w.id) else {
                     return Err(format!(
                         "worker {} job {} lease holds station {st_id} without reservation",
                         w.id, job.id
                     ));
                 };
-                if res.claimant != w.id || res.job_id != job.id {
+                if res.job_id != job.id {
                     return Err(format!(
                         "worker {} job {} reservation mismatch on station {st_id}",
                         w.id, job.id
@@ -124,17 +124,13 @@ impl World {
         &self,
         seen_stations: &HashSet<StationId>,
     ) -> Result<(), String> {
-        let mut seen_reserved_stations = HashSet::new();
+        use std::collections::HashMap;
+        let mut per_station: HashMap<StationId, Vec<&crate::reservation::StationReservation>> =
+            HashMap::new();
         for res in self.reservations.all() {
             if !seen_stations.contains(&res.station_id) {
                 return Err(format!(
                     "reservation references unknown station {}",
-                    res.station_id
-                ));
-            }
-            if !seen_reserved_stations.insert(res.station_id) {
-                return Err(format!(
-                    "duplicate reservation for capacity-1 station {}",
                     res.station_id
                 ));
             }
@@ -176,6 +172,47 @@ impl World {
                 };
                 if node.is_terminal() {
                     return Err(format!("reservation references terminal task {tid}"));
+                }
+            }
+            per_station.entry(res.station_id).or_default().push(res);
+        }
+        for (sid, list) in per_station {
+            let max_c = list[0].max_claimants.max(1);
+            if list.len() > usize::from(max_c) {
+                return Err(format!(
+                    "station {sid} reservations {} exceed max_claimants {max_c}",
+                    list.len()
+                ));
+            }
+            let mut claimants = HashSet::new();
+            for r in &list {
+                if !claimants.insert(r.claimant) {
+                    return Err(format!(
+                        "duplicate claimant {} on station {sid}",
+                        r.claimant
+                    ));
+                }
+                if r.max_claimants != max_c || r.task_id != list[0].task_id {
+                    return Err(format!(
+                        "mismatched multi-claimant reservation on station {sid}"
+                    ));
+                }
+            }
+            if max_c > 1 {
+                let Some(tid) = list[0].task_id else {
+                    return Err(format!(
+                        "multi-claimant reservation on station {sid} requires task_id"
+                    ));
+                };
+                let Some(crate::task::TaskNode::Atomic { spec, .. }) = self.tasks.find_node(tid)
+                else {
+                    return Err(format!("multi-claimant task {tid} missing atomic node"));
+                };
+                if spec.personnel.worker_count != max_c {
+                    return Err(format!(
+                        "station {sid} max_claimants {max_c} != task {tid} worker_count {}",
+                        spec.personnel.worker_count
+                    ));
                 }
             }
         }

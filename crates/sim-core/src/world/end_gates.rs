@@ -115,7 +115,14 @@ impl World {
         let max_iters = self.tasks.len().saturating_add(1);
         for _ in 0..max_iters {
             let mut progressed = false;
-            let candidates: Vec<(usize, TaskId, Option<StationId>, Option<WorkerId>)> = self
+            struct EndGateCandidate {
+                t_idx: usize,
+                task_id: TaskId,
+                station_id: Option<StationId>,
+                worker_id: Option<WorkerId>,
+                is_coop: bool,
+            }
+            let candidates: Vec<EndGateCandidate> = self
                 .tasks
                 .iter_nodes()
                 .enumerate()
@@ -126,39 +133,56 @@ impl World {
                             TaskStatus::HoldingForEndGate {
                                 station_id,
                                 worker_id,
+                                co_workers,
                                 ..
                             },
                         ..
-                    } => Some((idx, *id, *station_id, *worker_id)),
+                    } => Some(EndGateCandidate {
+                        t_idx: idx,
+                        task_id: *id,
+                        station_id: *station_id,
+                        worker_id: *worker_id,
+                        is_coop: !co_workers.is_empty(),
+                    }),
                     _ => None,
                 })
                 .collect();
 
-            for (t_idx, task_id, station_id, worker_id) in candidates {
+            for c in candidates {
+                let (t_idx, task_id, station_id, worker_id, is_coop) =
+                    (c.t_idx, c.task_id, c.station_id, c.worker_id, c.is_coop);
                 match eval_end_gates(&self.tasks, task_id, now) {
                     GateOutcome::Wait(_) => {}
                     GateOutcome::HardExpired { predecessor, kind } => {
-                        self.expire_holding_candidate(
-                            t_idx,
-                            task_id,
-                            station_id,
-                            worker_id,
-                            predecessor,
-                            kind,
-                            now,
-                        );
+                        if is_coop {
+                            self.expire_coop_gang(t_idx, task_id, predecessor, kind, now);
+                        } else {
+                            self.expire_holding_candidate(
+                                t_idx,
+                                task_id,
+                                station_id,
+                                worker_id,
+                                predecessor,
+                                kind,
+                                now,
+                            );
+                        }
                         progressed = true;
                         any_settled = true;
                     }
                     GateOutcome::Open { soft_penalty_milli } => {
-                        self.complete_holding_candidate(
-                            t_idx,
-                            task_id,
-                            station_id,
-                            worker_id,
-                            soft_penalty_milli,
-                            now,
-                        );
+                        if is_coop {
+                            self.complete_coop_gang(t_idx, task_id, soft_penalty_milli, now);
+                        } else {
+                            self.complete_holding_candidate(
+                                t_idx,
+                                task_id,
+                                station_id,
+                                worker_id,
+                                soft_penalty_milli,
+                                now,
+                            );
+                        }
                         progressed = true;
                         any_settled = true;
                     }

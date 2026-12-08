@@ -51,19 +51,19 @@ fn task_status_style(t: &TaskRecord) -> (&'static str, egui::Color32, bool) {
     match t.status {
         TaskStatus::Pending => ("待办排队", TEXT_MUTED, true),
         TaskStatus::Suspended { .. } => ("已挂起", WARN_YELLOW, !t.cancel_requested),
-        TaskStatus::InProgress { worker_id, .. } => (
-            if worker_id.0 > 1 {
-                "W2执行中"
+        TaskStatus::InProgress {
+            worker_id,
+            ref co_workers,
+            ..
+        } => {
+            if !co_workers.is_empty() {
+                ("多人协同", WORK_EMERALD, true)
+            } else if worker_id.0 > 1 {
+                ("W2执行中", W2_CORAL, true)
             } else {
-                "人工执行"
-            },
-            if worker_id.0 > 1 {
-                W2_CORAL
-            } else {
-                WORK_EMERALD
-            },
-            true,
-        ),
+                ("人工执行", WORK_EMERALD, true)
+            }
+        }
         TaskStatus::AutonomousRunning { .. } => ("自动运行", AUTO_CYAN, !t.cancel_requested),
         TaskStatus::HoldingForEndGate { .. } => ("终点保持", WARN_YELLOW, !t.cancel_requested),
         TaskStatus::AwaitingUnload { .. } => ("待卸载", AUTO_CYAN, !t.cancel_requested),
@@ -225,6 +225,10 @@ fn format_task_block_reason(reason: &TaskBlockReason) -> String {
         } => {
             format!("注意力配额不足：需 {required_permille}‰ / 余 {available_permille}‰")
         }
+        TaskBlockReason::WorkerOffShift { next_on_duty_tick } => match next_on_duty_tick {
+            Some(t) => format!("在岗人数不足（休班等待至 t={t}）"),
+            None => "在岗人数不足（相关人员无在岗班次）".to_owned(),
+        },
         TaskBlockReason::WaitingBatchFormation {
             station_id,
             ready_units,

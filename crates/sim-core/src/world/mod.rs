@@ -3,6 +3,7 @@ mod batch_exec;
 mod batch_tick;
 mod cancel;
 pub mod command;
+mod coop_shift;
 mod end_gates;
 mod enqueue;
 mod enqueue_graph;
@@ -32,7 +33,7 @@ use crate::task::{TaskGraph, build_from_task_graph_def, lower_initial_task};
 use crate::time::{SimTick, TickManager};
 use crate::worker::WorkerState;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 fn default_next_command_seq() -> u64 {
     1
@@ -105,6 +106,7 @@ fn build_workers(
             pos: w.pos,
             skills: w.skills,
             tray_capacity: w.tray_capacity.max(1),
+            shift: w.shift,
             supervising: Vec::new(),
             pather: PawnPather::idle(),
             cur_job: None,
@@ -341,15 +343,20 @@ impl World {
         let mut state_freed = self.tick_unattended_unbound(now);
         state_freed |= self.tick_autonomous_stations(now);
         state_freed |= self.tick_batch_stations(now);
+        let frozen_coop_jobs = self.compute_frozen_coop_jobs(now);
         for w_idx in 0..self.workers.len() {
-            if self.step_worker_tick(w_idx, now) {
+            if self.step_worker_tick(w_idx, now, &frozen_coop_jobs) {
                 state_freed = true;
             }
         }
         if self.settle_holding_end_gates(now) {
             state_freed = true;
         }
-        if state_freed || self.any_time_gated_task_ready(now) {
+        if self.suspend_off_shift_preemptible_tasks(now) {
+            state_freed = true;
+        }
+        let shift_entered = self.any_worker_entered_shift(now);
+        if state_freed || shift_entered || self.any_time_gated_task_ready(now) {
             self.arbitrate_work(now);
             if self.settle_holding_end_gates(now) {
                 self.arbitrate_work(now);
@@ -361,7 +368,12 @@ impl World {
         now
     }
 
-    fn step_worker_tick(&mut self, w_idx: usize, now: SimTick) -> bool {
+    fn step_worker_tick(
+        &mut self,
+        w_idx: usize,
+        now: SimTick,
+        frozen_coop_jobs: &HashSet<crate::ids::JobId>,
+    ) -> bool {
         let arrived = {
             let w = &mut self.workers[w_idx];
             w.pather.pather_tick(&mut w.pos)
@@ -378,6 +390,13 @@ impl World {
             if let Some(cond) = self.settle_instant_and_zero_walk_toils(w_idx, now) {
                 return self.finish_or_hold_worker_job(w_idx, cond, now);
             }
+            return false;
+        }
+        if self.workers[w_idx]
+            .cur_job
+            .as_ref()
+            .is_some_and(|j| frozen_coop_jobs.contains(&j.id))
+        {
             return false;
         }
 
@@ -409,6 +428,9 @@ impl World {
         cond: JobCondition,
         now: SimTick,
     ) -> bool {
+        if let Some(coop_tid) = self.worker_active_coop_task(w_idx) {
+            return self.handle_coop_worker_job_end(w_idx, coop_tid, cond, now);
+        }
         if cond == JobCondition::Succeeded {
             if let Some(penalty) = self.try_complete_worker_job(w_idx, now) {
                 self.cleanup_current_job_with_penalty(w_idx, JobCondition::Succeeded, penalty, now);

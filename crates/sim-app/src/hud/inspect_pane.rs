@@ -225,6 +225,11 @@ fn render_worker_inspect(ui: &mut egui::Ui, view: &WorldView, wid: WorkerId, sub
         }
     } else if view.wait_queue.iter().any(|r| r.worker_id == w.id) {
         ui.colored_label(WARN_YELLOW, "状态: 等候设备释放中（FIFO 请求排队）");
+    } else if !w.on_duty {
+        ui.colored_label(
+            WARN_YELLOW,
+            "状态: 休班待命（当前处于非执勤时段，不接新派工）",
+        );
     } else {
         ui.colored_label(TEXT_MUTED, "状态: 空闲（已释放，随时可接下一件工作）");
     }

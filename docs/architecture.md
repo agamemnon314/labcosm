@@ -26,15 +26,16 @@ flowchart TD
 
 | 核心状态 | 归属模块（唯一写入者） | 唯一允许变更的接口 | 其余模块权限 |
 | --- | --- | --- | --- |
-| `TaskNode.status` / `cancel_requested` / `accrued_cost` / `work_progress_ticks` / `ready_set` | `crates/sim-core/src/task/graph.rs`（`ReadyIndex` 派生索引维护在 `task/ready.rs`） | `TaskGraph` 的具名状态迁移、`suspend_for_preemption`、`refresh_ready_set` 与成本记账方法（写禁令 `RE_WORK_PROGRESS_WRITE`） | 只读查询 |
+| `TaskNode.status` / `co_workers` / `cancel_requested` / `accrued_cost` / `work_progress_ticks` / `ready_set` | `crates/sim-core/src/task/graph.rs`（`ReadyIndex` 派生索引维护在 `task/ready.rs`） | `TaskGraph` 的具名状态迁移（含 `mark_in_progress_coop` / `mark_holding_end_gate_coop`）、`suspend_for_preemption`、`refresh_ready_set` 与成本记账方法（写禁令 `RE_WORK_PROGRESS_WRITE`） | 只读查询 |
 | `StationState.machine_state`（批家族状态与 CIP 清洁状态） | `crates/sim-core/src/task/batch.rs` | `BatchController::record_cycles_completed` / `complete_cip`（写禁令 `RE_MACHINE_STATE_WRITE`） | 只读兼容性检查与成本投影 |
 | 多品类 `ReagentLedger` / `SampleState.location` / `owner_task` / 随身试剂 | `crates/sim-core/src/material/inventory.rs` + `ledger.rs` | `Inventory` 原子转移与 `ReagentLedger` `checked_*`（含产耗守恒）接口 | 只读查询 |
 | 工人手持样品集合（`CarryTray`）/ 设备输出位 | **不存储独立样品缓存字段** | 由 `Inventory::carried_samples_of` / `output_samples_of` 从 `SampleLocation` 唯一推导；容量与兼职注意力预算（`tray_capacity`、`supervising`）由 `WorkerState` 持有 | `WorldView` 只读投影 |
-| 工位预约 / 等待队列 / `JobLease` | `crates/sim-core/src/reservation/{mod,wait_queue}.rs` + `job/lease.rs` + `world/jobs/` | `ReservationManager`、`WaitQueue` 与唯一持有权威 `Job.lease: JobLease`（与工位预约、库存预留及 `SampleState.owner_task` 强双向双射守恒） | 只读查询 |
+| 工位预约（含 `max_claimants` 多人槽位）/ 等待队列 / `JobLease` | `crates/sim-core/src/reservation/{mod,wait_queue}.rs` + `job/lease.rs` + `world/jobs/` | `ReservationManager`（`reserve` / `reserve_multi` / `release_claimant`）、`WaitQueue` 与唯一持有权威 `Job.lease: JobLease`（与工位预约、库存预留及 `SampleState.owner_task` 强双向双射守恒） | 只读查询 |
 | 仿真日志 / 完工取消记录 | `crates/sim-core/src/record.rs` | `EventLog::push`、`HistoryLog` 记录方法 | 只读切片 |
 | Job 生命周期语义（启动 / 收尾 / 取消） | `crates/sim-core/src/world/jobs/<kind>.rs` | `world/jobs/mod.rs` 通用清理 + 全仓唯一 `match job.kind` 穷尽派发 | 禁止外部按 `JobKind` 分支 |
 | `NavigationGrid` 与 `SearchWorkspace` | `crates/sim-core/src/spatial/` | `NavigationGrid::from_blocked` 与 `find_path` | 只读 `can_reach` 查询 |
 | `World.dispatch_policy`（中央策略切换） | `crates/sim-core/src/job/policy.rs` + `crates/sim-core/src/world/mind_exec.rs` | `Command::SetDispatchPolicy`（`World::set_dispatch_policy`）与场景初始配置 | 候选排名与抢占判定只读查询 |
+| `WorkerState.shift`（确定性循环班次日历） | `crates/sim-core/src/worker.rs`（由 `world/mod.rs` 从 `WorkerDef.shift` 装配） | 场景启动校验（`scenario/validate.rs`）与只读 `is_on_duty` / `next_on_duty_tick` 时窗查询 | 调度/指令/视图层只读 |
 
 ---
 

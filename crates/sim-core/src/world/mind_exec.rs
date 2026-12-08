@@ -190,6 +190,9 @@ impl World {
             u64,
         )> = None;
         for (w_idx, w) in self.workers.iter().enumerate() {
+            if !w.is_on_duty(now) {
+                continue;
+            }
             let Some(job) = &w.cur_job else {
                 continue;
             };
@@ -215,7 +218,9 @@ impl World {
             let TaskNode::Atomic { spec, .. } = self.tasks.get(cur_t_idx) else {
                 continue;
             };
-            if spec.time.interrupt_policy != InterruptPolicy::PreemptResume {
+            if spec.personnel.worker_count > 1
+                || spec.time.interrupt_policy != InterruptPolicy::PreemptResume
+            {
                 continue;
             }
             let cur_meta = self.task_policy_meta(cur_tid, vec![cur_tid], now);

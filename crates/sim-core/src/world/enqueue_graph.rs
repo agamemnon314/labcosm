@@ -1,5 +1,5 @@
 use super::{CommandOutcome, RejectReason, World};
-use crate::ids::{ReagentId, TaskId};
+use crate::ids::{ReagentId, TaskId, WorkerId};
 use crate::task::{
     FacilityTarget, SampleFlowSpec, TaskGraphDef, TaskNodeDef, nodes_from_graph_def,
 };
@@ -73,88 +73,128 @@ impl World {
             else {
                 continue;
             };
-            if let Some(wid) = assigned_worker
-                && self.worker_idx(*wid).is_none()
-            {
-                return Err(RejectReason::UnknownWorker { worker_id: *wid });
-            }
-            match &spec.facility.target {
-                FacilityTarget::Unbound { work_pos: Some(p) } => {
-                    if !self.room.contains(*p)
-                        || self.obstacles.contains(p)
-                        || self.stations.iter().any(|s| s.footprint_pos == *p)
-                    {
-                        return Err(RejectReason::InvalidTaskGraph {
-                            reason: format!(
-                                "unbound work_pos ({},{}) is blocked or out of bounds",
-                                p.x, p.y
-                            ),
-                        });
-                    }
-                }
-                FacilityTarget::Unbound { work_pos: None } => {}
-                FacilityTarget::Station { station_id } => {
-                    if self.station_idx(*station_id).is_none() {
-                        return Err(RejectReason::UnknownStation {
-                            station_id: *station_id,
-                        });
-                    }
-                }
-                FacilityTarget::CandidateStations { station_ids } => {
-                    if station_ids.is_empty() {
-                        return Err(RejectReason::InvalidTaskGraph {
-                            reason: "candidate_stations pool cannot be empty".to_owned(),
-                        });
-                    }
-                    for &sid in station_ids {
-                        if self.station_idx(sid).is_none() {
-                            return Err(RejectReason::UnknownStation { station_id: sid });
-                        }
-                    }
+            self.validate_runtime_atomic_node(spec, *assigned_worker)?;
+        }
+        Ok(())
+    }
+
+    fn validate_runtime_atomic_node(
+        &self,
+        spec: &crate::task::AtomicTaskSpec,
+        assigned_worker: Option<WorkerId>,
+    ) -> Result<(), RejectReason> {
+        if let Some(wid) = assigned_worker
+            && self.worker_idx(wid).is_none()
+        {
+            return Err(RejectReason::UnknownWorker { worker_id: wid });
+        }
+        match &spec.facility.target {
+            FacilityTarget::Unbound { work_pos: Some(p) } => {
+                if !self.room.contains(*p)
+                    || self.obstacles.contains(p)
+                    || self.stations.iter().any(|s| s.footprint_pos == *p)
+                {
+                    return Err(RejectReason::InvalidTaskGraph {
+                        reason: format!(
+                            "unbound work_pos ({},{}) is blocked or out of bounds",
+                            p.x, p.y
+                        ),
+                    });
                 }
             }
-            if spec.personnel.worker_count > 1 {
+            FacilityTarget::Unbound { work_pos: None } => {}
+            FacilityTarget::Station { station_id } => {
+                if self.station_idx(*station_id).is_none() {
+                    return Err(RejectReason::UnknownStation {
+                        station_id: *station_id,
+                    });
+                }
+            }
+            FacilityTarget::CandidateStations { station_ids } => {
+                if station_ids.is_empty() {
+                    return Err(RejectReason::InvalidTaskGraph {
+                        reason: "candidate_stations pool cannot be empty".to_owned(),
+                    });
+                }
+                for &sid in station_ids {
+                    if self.station_idx(sid).is_none() {
+                        return Err(RejectReason::UnknownStation { station_id: sid });
+                    }
+                }
+            }
+        }
+        self.validate_runtime_coop_and_material(spec)
+    }
+
+    fn validate_runtime_coop_and_material(
+        &self,
+        spec: &crate::task::AtomicTaskSpec,
+    ) -> Result<(), RejectReason> {
+        if spec.personnel.worker_count > 1 {
+            if usize::from(spec.personnel.worker_count) > self.workers.len() {
                 return Err(RejectReason::InvalidTaskGraph {
-                    reason: "worker_count > 1 is not supported in S11.1".to_owned(),
+                    reason: format!(
+                        "cooperative task requires worker_count={} > workers {}",
+                        spec.personnel.worker_count,
+                        self.workers.len()
+                    ),
                 });
             }
-            if spec.time.work_ticks == 0
-                && !(spec.personnel.worker_count == 0 && spec.time.auto_ticks > 0)
-            {
-                return Err(RejectReason::InvalidDuration { duration_ticks: 0 });
+            if !matches!(spec.material.sample_flow, SampleFlowSpec::None) {
+                return Err(RejectReason::InvalidTaskGraph {
+                    reason: "cooperative task (worker_count > 1) cannot carry Single sample flow"
+                        .to_owned(),
+                });
             }
-            for item in spec
-                .material
-                .consumes
-                .iter()
-                .chain(spec.material.produces.iter())
+            if spec.facility.role == crate::task::FacilityRole::Process
+                && spec
+                    .candidate_stations()
+                    .iter()
+                    .any(|&sid| self.is_batch_station(sid))
             {
-                if !self.reagents.contains_key(&item.reagent_id) {
-                    return Err(RejectReason::UnknownReagent {
-                        reagent_id: item.reagent_id,
+                return Err(RejectReason::InvalidTaskGraph {
+                    reason:
+                        "cooperative task (worker_count > 1) cannot target batch Process station"
+                            .to_owned(),
+                });
+            }
+        }
+        if spec.time.work_ticks == 0
+            && !(spec.personnel.worker_count == 0 && spec.time.auto_ticks > 0)
+        {
+            return Err(RejectReason::InvalidDuration { duration_ticks: 0 });
+        }
+        for item in spec
+            .material
+            .consumes
+            .iter()
+            .chain(spec.material.produces.iter())
+        {
+            if !self.reagents.contains_key(&item.reagent_id) {
+                return Err(RejectReason::UnknownReagent {
+                    reagent_id: item.reagent_id,
+                });
+            }
+        }
+        if let SampleFlowSpec::Single {
+            sample_id,
+            followup,
+            ..
+        } = &spec.material.sample_flow
+        {
+            if self.sample_idx(*sample_id).is_none() {
+                return Err(RejectReason::UnknownSample {
+                    sample_id: *sample_id,
+                });
+            }
+            if let Some(f) = followup {
+                if self.station_idx(f.station_id).is_none() {
+                    return Err(RejectReason::UnknownStation {
+                        station_id: f.station_id,
                     });
                 }
-            }
-            if let SampleFlowSpec::Single {
-                sample_id,
-                followup,
-                ..
-            } = &spec.material.sample_flow
-            {
-                if self.sample_idx(*sample_id).is_none() {
-                    return Err(RejectReason::UnknownSample {
-                        sample_id: *sample_id,
-                    });
-                }
-                if let Some(f) = followup {
-                    if self.station_idx(f.station_id).is_none() {
-                        return Err(RejectReason::UnknownStation {
-                            station_id: f.station_id,
-                        });
-                    }
-                    if f.load_ticks == 0 || f.auto_ticks == 0 || f.unload_ticks == 0 {
-                        return Err(RejectReason::InvalidDuration { duration_ticks: 0 });
-                    }
+                if f.load_ticks == 0 || f.auto_ticks == 0 || f.unload_ticks == 0 {
+                    return Err(RejectReason::InvalidDuration { duration_ticks: 0 });
                 }
             }
         }

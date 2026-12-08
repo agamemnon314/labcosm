@@ -126,21 +126,22 @@ impl World {
             return None;
         }
 
-        let (drafted, w_id, w_idx) =
-            if let Some(idle) = self.pick_unload_worker(st_inter, UNLOAD_ATTENTION_PERMILLE) {
-                idle
-            } else {
-                let (p_idx, cur_tid, cur_t_idx, delta) = self.find_preempt_target(
-                    cand_meta,
-                    |world, wi, freed_att, _| {
-                        freed_att >= UNLOAD_ATTENTION_PERMILLE
-                            && world.nav.can_reach(world.workers[wi].pos, st_inter)
-                    },
-                    now,
-                )?;
-                self.suspend_worker_for_preemption(p_idx, cur_tid, cur_t_idx, delta, now);
-                (false, self.workers[p_idx].id, p_idx)
-            };
+        let (drafted, w_id, w_idx) = if let Some(idle) =
+            self.pick_unload_worker(st_inter, UNLOAD_ATTENTION_PERMILLE, Some(now))
+        {
+            idle
+        } else {
+            let (p_idx, cur_tid, cur_t_idx, delta) = self.find_preempt_target(
+                cand_meta,
+                |world, wi, freed_att, _| {
+                    freed_att >= UNLOAD_ATTENTION_PERMILLE
+                        && world.nav.can_reach(world.workers[wi].pos, st_inter)
+                },
+                now,
+            )?;
+            self.suspend_worker_for_preemption(p_idx, cur_tid, cur_t_idx, delta, now);
+            (false, self.workers[p_idx].id, p_idx)
+        };
         if drafted {
             self.wait_queue.remove_by_worker(w_id);
         }
@@ -189,7 +190,7 @@ impl World {
         let first_target = self.first_physical_target_for_batch(&plan, st_inter);
 
         let (drafted, w_idx, w_id) = if let Some(idle) =
-            self.pick_idle_worker_for_batch(&plan, req_att, st_inter, first_target)
+            self.pick_idle_worker_for_batch(&plan, req_att, st_inter, first_target, now)
         {
             idle
         } else if let Some((p_idx, cur_tid, cur_t_idx, delta)) = self.find_preempt_target(
@@ -252,6 +253,9 @@ impl World {
         };
         if !matches!(status, TaskStatus::Pending | TaskStatus::Suspended { .. }) {
             return None;
+        }
+        if spec.personnel.worker_count > 1 {
+            return self.try_launch_coop_station_task(cand_meta, t_idx, task_id, now);
         }
         let (drafted, w_id, w_idx, sid_opt, soft_penalty) = self.select_worker_for_atomic_task(
             cand_meta,
@@ -317,6 +321,9 @@ impl World {
         if !matches!(status, TaskStatus::Pending | TaskStatus::Suspended { .. }) {
             return None;
         }
+        if spec.personnel.worker_count > 1 {
+            return self.try_launch_coop_unbound_task(cand_meta, t_idx, task_id, now);
+        }
         let work_pos = match spec.facility.target {
             FacilityTarget::Unbound { work_pos } => work_pos,
             _ => return None,
@@ -367,7 +374,10 @@ impl World {
         let mut eligible: Vec<(bool, u64, WorkerId, usize, Option<StationId>, i64)> = Vec::new();
         for w_idx in 0..self.workers.len() {
             let w = &self.workers[w_idx];
-            if w.cur_job.is_some() || assigned_worker.is_some_and(|aw| aw != w.id) {
+            if w.cur_job.is_some()
+                || !w.is_on_duty(now)
+                || assigned_worker.is_some_and(|aw| aw != w.id)
+            {
                 continue;
             }
             let wait_req = self.wait_queue.iter().find(|r| r.worker_id == w.id);
@@ -452,11 +462,13 @@ impl World {
         req_attention: u16,
         st_inter: GridPos,
         first_target: GridPos,
+        now: SimTick,
     ) -> Option<(bool, usize, WorkerId)> {
         let mut eligible: Vec<(bool, u64, WorkerId, usize)> = Vec::new();
         for w_idx in 0..self.workers.len() {
             let w = &self.workers[w_idx];
             if w.cur_job.is_some()
+                || !w.is_on_duty(now)
                 || !w.skills.satisfies(plan.required_skills)
                 || w.available_attention_permille() < req_attention
                 || plan.assigned_worker.is_some_and(|aw| aw != w.id)

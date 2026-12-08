@@ -17,10 +17,37 @@ pub(in crate::world) fn launch(
     duration_ticks: u64,
     now: SimTick,
 ) -> (JobId, SimTick) {
+    launch_with_reagents(world, w_idx, task_id, work_pos, duration_ticks, true, now)
+}
+
+pub(in crate::world) fn launch_coop_coworker(
+    world: &mut World,
+    w_idx: usize,
+    task_id: TaskId,
+    work_pos: Option<GridPos>,
+    duration_ticks: u64,
+    now: SimTick,
+) -> (JobId, SimTick) {
+    launch_with_reagents(world, w_idx, task_id, work_pos, duration_ticks, false, now)
+}
+
+fn launch_with_reagents(
+    world: &mut World,
+    w_idx: usize,
+    task_id: TaskId,
+    work_pos: Option<GridPos>,
+    duration_ticks: u64,
+    consume_reagents: bool,
+    now: SimTick,
+) -> (JobId, SimTick) {
     let worker_id = world.workers[w_idx].id;
     let worker_name = world.workers[w_idx].name.clone();
     let dest = work_pos.unwrap_or(world.workers[w_idx].pos);
-    let (consumes, _) = world.task_consumes_and_produces(Some(task_id));
+    let consumes = if consume_reagents {
+        world.task_consumes_and_produces(Some(task_id)).0
+    } else {
+        Vec::new()
+    };
     let reserved_reagents = world.reserve_job_reagents(&consumes);
     let attention_permille = world.task_attention_permille(Some(task_id));
     let job_id = world.ids.alloc_job_id();

@@ -163,9 +163,11 @@
     {
       "path": "RimWorld/JobGiver_Work.cs",
       "stages": [
+        "S12",
         "S5"
       ],
       "symbols_reviewed": [
+        "GetPriority",
         "RimWorld.JobGiver_Work.TryIssueJobPackage"
       ],
       "bytes": 10825,
@@ -215,6 +217,33 @@
       "lines": 380,
       "sha256": "48b91b80c49162eb9c035160be3c634aad85db7dad37c2188b995e20b96c1ab6",
       "git_blob_sha1": "80da970d3c8f6f313e22995964ca4c7c230b66dc"
+    },
+    {
+      "path": "RimWorld/Pawn_TimetableTracker.cs",
+      "stages": [
+        "S12"
+      ],
+      "symbols_reviewed": [
+        "GetAssignment"
+      ],
+      "bytes": 1247,
+      "lines": 60,
+      "sha256": "6e19a5eb712626b6660180f54b7b2b41752d0307af8c55a0c396f14bd1b1c987",
+      "git_blob_sha1": "0752cb03593b7c5b9891a4320e7a833c9ef04de4"
+    },
+    {
+      "path": "RimWorld/Pawn_WorkSettings.cs",
+      "stages": [
+        "S11.5"
+      ],
+      "symbols_reviewed": [
+        "CacheWorkGiversInOrder",
+        "GetPriority"
+      ],
+      "bytes": 7284,
+      "lines": 280,
+      "sha256": "a22fee2a3f23dba91ff0289885034868159c25b4cf9e21cd61842bd2840fc8b9",
+      "git_blob_sha1": "022560cb4303e554b5f0c0d5681e761151b99b90"
     },
     {
       "path": "RimWorld/SelectionDrawer.cs",
@@ -489,9 +518,11 @@
     {
       "path": "Verse.AI/ReservationManager.cs",
       "stages": [
+        "S12",
         "S5"
       ],
       "symbols_reviewed": [
+        "CanReserve",
         "Verse.AI.ReservationManager",
         "Verse.AI.ReservationManager.CanReserve",
         "Verse.AI.ReservationManager.Release",
@@ -1046,20 +1077,6 @@
       "lines": 8,
       "sha256": "ecae49009b454851f4741e83649d183a0ef2fea3bf40f28cd8c2d51ed3254e3f",
       "git_blob_sha1": "886403772a28a7eb1e523fc64e031f6bf23e3b2a"
-    },
-    {
-      "path": "RimWorld/Pawn_WorkSettings.cs",
-      "stages": [
-        "S11.5"
-      ],
-      "symbols_reviewed": [
-        "CacheWorkGiversInOrder",
-        "GetPriority"
-      ],
-      "bytes": 7284,
-      "lines": 280,
-      "sha256": "a22fee2a3f23dba91ff0289885034868159c25b4cf9e21cd61842bd2840fc8b9",
-      "git_blob_sha1": "022560cb4303e554b5f0c0d5681e761151b99b90"
     }
   ],
   "audited_official_source_files": [
@@ -1125,6 +1142,20 @@
       "lines": 576,
       "sha256": "0c2cc583de4ad306681c1dcd65763539461adedf33a5360fe716a36deddef2a1",
       "git_blob_sha1": "f96539cf8e208d62159624ecedb4902d8bc72cd0"
+    },
+    {
+      "path": "Data/Core/Defs/Misc/TimeAssignmentDefs/TimeAssignments.xml",
+      "stages": [
+        "S12"
+      ],
+      "symbols_reviewed": [
+        "Sleep",
+        "Work"
+      ],
+      "bytes": 694,
+      "lines": 30,
+      "sha256": "6a71e2ea22bd716f57c282936966ef8ac2add222652b1cc5e46ec650c0d9202b",
+      "git_blob_sha1": "1272d67a93df9f6fd838962290543d43257733fd"
     },
     {
       "path": "Data/Core/Defs/ThingDefs_Buildings/Buildings_Base.xml",
@@ -1434,6 +1465,51 @@
       "caller": "Pawn_WorkSettings.WorkGiversInOrderNormal and WorkGiversInOrderEmergency",
       "failure_path": "Uninitialized priorities map is caught by ConfirmInitializedDebug.",
       "pd_design_decision": "Benchmark full-scan ReadySet first on 100/500/1000-node DAGs, then maintain #[serde(skip)] O(1) node/edge adjacency + dirty-node ReadySet verified bit-for-bit against full scan via debug_assert_eq!."
+    },
+    {
+      "stage": "S12",
+      "kind": "decompiled",
+      "file": "RimWorld/JobGiver_Work.cs",
+      "method": "GetPriority",
+      "lines": [
+        19,
+        47
+      ],
+      "sha256": "023df11f3406889374c344f52845686ff1878182a677965bf8424f14fda799f1",
+      "observed_behavior": "Gates new work dispatch priority by pawn.timetable.CurrentAssignment (Work -> 9f, Anything -> 5.5f, Sleep -> 3f, Joy/Meditate -> 2f) at think-tree evaluation boundaries without breaking active driver state.",
+      "caller": "ThinkNode_PrioritySorter before JobGiver_Work.TryIssueJobPackage",
+      "failure_path": "EverWork == false returns 0f so pawns with disabled work settings never enter work scan.",
+      "pd_design_decision": "Gate Layer-1 and WaitQueue claiming on WorkerState::is_on_duty(now) (reporting TaskBlockReason::WorkerOffShift), let NonPreemptive/material jobs finish safely across shift end plus 0‰ Cancelling/SafeReturn recovery, and cleanly suspend PreemptResume jobs at shift end."
+    },
+    {
+      "stage": "S12",
+      "kind": "decompiled",
+      "file": "RimWorld/Pawn_TimetableTracker.cs",
+      "method": "GetAssignment",
+      "lines": [
+        12,
+        55
+      ],
+      "sha256": "6e19a5eb712626b6660180f54b7b2b41752d0307af8c55a0c396f14bd1b1c987",
+      "observed_behavior": "Maps cyclic local hour-of-day (0..24) to TimeAssignmentDef (Anything, Work, Sleep, Joy, Meditate), defaulting unscheduled or non-colonist pawns to Anything.",
+      "caller": "JobGiver_Work.GetPriority",
+      "failure_path": "Out-of-range hour index if not modulo-wrapped; Meditate sanitized to Anything when Royalty is inactive.",
+      "pd_design_decision": "Model optional cyclic integer ShiftSchedule { cycle_ticks, on_duty: Vec<ShiftWindow> } (None = 24/7 on-duty default) evaluated via phase = now.0 % cycle_ticks over half-open [start_tick, end_tick) windows."
+    },
+    {
+      "stage": "S12",
+      "kind": "decompiled",
+      "file": "Verse.AI/ReservationManager.cs",
+      "method": "CanReserve",
+      "lines": [
+        157,
+        236
+      ],
+      "sha256": "61fddca3dabcd050a8265c537f42195d9d01f511e2afb3e8d5a925adaa757750",
+      "observed_behavior": "Permits multiple distinct Claimant pawns to reserve the same target concurrently only when maxPawns > 1, every existing reservation matches reservation.MaxPawns == maxPawns, and active distinct reserver count num3 < maxPawns.",
+      "caller": "ReservationManager.Reserve and WorkGiver candidate scans",
+      "failure_path": "Returns false when an exclusive (maxPawns == 1) or mismatched-maxPawns reservation exists or num3 >= maxPawns.",
+      "pd_design_decision": "Extend StationReservation with max_claimants: u8 (default = 1) and ReservationManager::reserve_multi so k co-workers share a station lease iff all share the same Some(task_id) and max_claimants == k via all-or-nothing gang claim."
     },
     {
       "stage": "S3",

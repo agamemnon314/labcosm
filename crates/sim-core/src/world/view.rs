@@ -10,11 +10,20 @@ use crate::task::{
     TaskGraphView, TaskRecord,
 };
 use crate::time::SimTick;
+use crate::worker::ShiftSchedule;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 fn default_tray_capacity() -> u32 {
     1
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn is_true(v: &bool) -> bool {
+    *v
 }
 
 /// Read-only UI/headless projection of [`crate::World`] state (`view()` has zero side effects).
@@ -41,6 +50,10 @@ pub struct WorkerView {
     pub active_attention_permille: u16,
     pub carried_reagent: u32,
     pub carried_reagents: BTreeMap<ReagentId, u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shift: Option<ShiftSchedule>,
+    #[serde(default = "default_true", skip_serializing_if = "is_true")]
+    pub on_duty: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -157,6 +170,8 @@ impl World {
             active_attention_permille: w.active_attention_permille(),
             carried_reagent: w.carried_reagent_amount(ReagentId(1)),
             carried_reagents: w.carried_reagents.clone(),
+            shift: w.shift.clone(),
+            on_duty: w.is_on_duty(self.clock.ticks_game),
         }
     }
 

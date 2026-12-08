@@ -273,76 +273,10 @@ impl World {
         worker_id: WorkerId,
         task_id: TaskId,
     ) -> CommandOutcome {
-        let Some(w_idx) = self.worker_idx(worker_id) else {
-            return CommandOutcome::Rejected {
-                reason: RejectReason::UnknownWorker { worker_id },
-            };
+        let station_id = match self.validate_request_task(worker_id, task_id) {
+            Ok(sid) => sid,
+            Err(reason) => return CommandOutcome::Rejected { reason },
         };
-        if let Some(active) = &self.workers[w_idx].cur_job {
-            return CommandOutcome::Rejected {
-                reason: RejectReason::WorkerBusy {
-                    worker_id,
-                    active_job_id: active.id,
-                },
-            };
-        }
-        if let Some(existing) = self.wait_queue.find_by_worker(worker_id) {
-            return CommandOutcome::Rejected {
-                reason: RejectReason::WorkerAlreadyWaiting {
-                    worker_id,
-                    existing_request_id: existing.id,
-                },
-            };
-        }
-        let Some(t_idx) = self.tasks.index_of(task_id) else {
-            return CommandOutcome::Rejected {
-                reason: RejectReason::UnknownTask { task_id },
-            };
-        };
-        let (assigned_worker, station_opt) = match self.tasks.get(t_idx) {
-            TaskNode::Atomic {
-                assigned_worker,
-                status: TaskStatus::Pending | TaskStatus::Suspended { .. },
-                ..
-            } => (*assigned_worker, self.tasks.get(t_idx).effective_station()),
-            _ => {
-                return CommandOutcome::Rejected {
-                    reason: RejectReason::TaskNotPending { task_id },
-                };
-            }
-        };
-        if let Some(assigned) = assigned_worker
-            && assigned != worker_id
-        {
-            return CommandOutcome::Rejected {
-                reason: RejectReason::TaskAssignedToOtherWorker {
-                    task_id,
-                    assigned_worker: assigned,
-                },
-            };
-        }
-
-        let Some(station_id) = station_opt else {
-            return CommandOutcome::Rejected {
-                reason: RejectReason::StationReservationRequired { task_id },
-            };
-        };
-        let Some(st_idx) = self.station_idx(station_id) else {
-            return CommandOutcome::Rejected {
-                reason: RejectReason::UnknownStation { station_id },
-            };
-        };
-        let worker_pos = self.workers[w_idx].pos;
-        let st_inter = self.stations[st_idx].interaction_pos;
-        if !self.nav.can_reach(worker_pos, st_inter) {
-            return CommandOutcome::Rejected {
-                reason: RejectReason::UnreachableInteractionPos {
-                    worker_pos,
-                    interaction_pos: st_inter,
-                },
-            };
-        }
-
         let now = self.clock.ticks_game;
         let request_id = self.ids.alloc_request_id();
         self.wait_queue.submit(WaitRequest {
@@ -367,6 +301,80 @@ impl World {
             request_id,
             granted_job_id,
         }
+    }
+
+    fn validate_request_task(
+        &self,
+        worker_id: WorkerId,
+        task_id: TaskId,
+    ) -> Result<StationId, RejectReason> {
+        let w_idx = self
+            .worker_idx(worker_id)
+            .ok_or(RejectReason::UnknownWorker { worker_id })?;
+        if let Some(active) = &self.workers[w_idx].cur_job {
+            return Err(RejectReason::WorkerBusy {
+                worker_id,
+                active_job_id: active.id,
+            });
+        }
+        if let Some(existing) = self.wait_queue.find_by_worker(worker_id) {
+            return Err(RejectReason::WorkerAlreadyWaiting {
+                worker_id,
+                existing_request_id: existing.id,
+            });
+        }
+        let t_idx = self
+            .tasks
+            .index_of(task_id)
+            .ok_or(RejectReason::UnknownTask { task_id })?;
+        let (assigned_worker, worker_count, station_opt) = match self.tasks.get(t_idx) {
+            TaskNode::Atomic {
+                spec,
+                assigned_worker,
+                status: TaskStatus::Pending | TaskStatus::Suspended { .. },
+                ..
+            } => (
+                *assigned_worker,
+                spec.personnel.worker_count,
+                self.tasks.get(t_idx).effective_station(),
+            ),
+            _ => return Err(RejectReason::TaskNotPending { task_id }),
+        };
+        if worker_count > 1 {
+            return Err(RejectReason::InvalidTaskGraph {
+                reason: format!(
+                    "cooperative task {task_id} (worker_count={worker_count}) requires automatic gang dispatch"
+                ),
+            });
+        }
+        let now = self.clock.ticks_game;
+        if !self.workers[w_idx].is_on_duty(now) {
+            return Err(RejectReason::WorkerOffShift {
+                worker_id,
+                next_on_duty_tick: self.workers[w_idx].next_on_duty_tick(now),
+            });
+        }
+        if let Some(assigned) = assigned_worker
+            && assigned != worker_id
+        {
+            return Err(RejectReason::TaskAssignedToOtherWorker {
+                task_id,
+                assigned_worker: assigned,
+            });
+        }
+        let station_id = station_opt.ok_or(RejectReason::StationReservationRequired { task_id })?;
+        let st_idx = self
+            .station_idx(station_id)
+            .ok_or(RejectReason::UnknownStation { station_id })?;
+        let worker_pos = self.workers[w_idx].pos;
+        let st_inter = self.stations[st_idx].interaction_pos;
+        if !self.nav.can_reach(worker_pos, st_inter) {
+            return Err(RejectReason::UnreachableInteractionPos {
+                worker_pos,
+                interaction_pos: st_inter,
+            });
+        }
+        Ok(station_id)
     }
 
     pub(in crate::world) fn cancel_wait_request(
@@ -407,6 +415,15 @@ impl World {
                 reason: RejectReason::UnknownStation { station_id },
             };
         };
+        let now = self.clock.ticks_game;
+        if !self.workers[w_idx].is_on_duty(now) {
+            return CommandOutcome::Rejected {
+                reason: RejectReason::WorkerOffShift {
+                    worker_id,
+                    next_on_duty_tick: self.workers[w_idx].next_on_duty_tick(now),
+                },
+            };
+        }
         let duration = duration_ticks.unwrap_or(self.stations[st_idx].default_check_duration_ticks);
         if duration == 0 {
             return CommandOutcome::Rejected {
@@ -465,7 +482,6 @@ impl World {
             };
         };
 
-        let now = self.clock.ticks_game;
         let (job_id, expected_end_tick) = self.launch_task_job(
             w_idx,
             station_id,

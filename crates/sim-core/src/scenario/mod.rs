@@ -1,6 +1,7 @@
 mod presets_s11;
 mod presets_s11_2;
 mod presets_s11_3;
+mod presets_s12;
 mod presets_s1_s5;
 mod presets_s6_s10;
 mod validate;
@@ -12,6 +13,7 @@ use crate::material::{
     FollowupStep, ReagentSupplyDef, SampleDef, StorageSlotDef, TypedReagentSupplyDef,
 };
 use crate::task::{StationBatchSpec, TaskGraphDef};
+use crate::worker::ShiftSchedule;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -81,6 +83,8 @@ pub struct WorkerDef {
     pub skills: SkillMask,
     #[serde(default = "default_tray_capacity")]
     pub tray_capacity: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shift: Option<ShiftSchedule>,
 }
 
 impl Default for WorkerDef {
@@ -91,6 +95,7 @@ impl Default for WorkerDef {
             pos: GridPos::default(),
             skills: SkillMask::ALL,
             tray_capacity: 1,
+            shift: None,
         }
     }
 }
@@ -230,6 +235,10 @@ pub enum ScenarioError {
         worker_id: WorkerId,
         tray_capacity: u32,
     },
+    InvalidShiftSchedule {
+        worker_id: WorkerId,
+        reason: String,
+    },
     UnknownAssignedWorker {
         worker_id: WorkerId,
     },
@@ -326,6 +335,9 @@ impl fmt::Display for ScenarioError {
                 f,
                 "worker {worker_id} tray_capacity must be >= 1, got {tray_capacity}"
             ),
+            Self::InvalidShiftSchedule { worker_id, reason } => {
+                write!(f, "worker {worker_id} invalid shift schedule: {reason}")
+            }
             Self::UnknownAssignedWorker { worker_id } => {
                 write!(f, "initial task assigns unknown worker {worker_id}")
             }
@@ -340,6 +352,14 @@ impl fmt::Display for ScenarioError {
             Self::InvalidDuration { duration_ticks } => {
                 write!(f, "check duration_ticks must be >= 1, got {duration_ticks}")
             }
+            _ => self.fmt_entity_and_graph_error(f),
+        }
+    }
+}
+
+impl ScenarioError {
+    fn fmt_entity_and_graph_error(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
             Self::UnknownTaskStation { station_id } => {
                 write!(f, "initial task references unknown station {station_id}")
             }
@@ -370,6 +390,7 @@ impl fmt::Display for ScenarioError {
             Self::InvalidTaskGraph { reason } => {
                 write!(f, "invalid task_graph: {reason}")
             }
+            _ => unreachable!("handled in Display::fmt"),
         }
     }
 }

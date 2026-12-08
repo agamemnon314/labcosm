@@ -96,6 +96,8 @@ pub enum TaskStatus {
     InProgress {
         worker_id: WorkerId,
         job_id: JobId,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        co_workers: Vec<(WorkerId, JobId)>,
         started_tick: SimTick,
     },
     AutonomousRunning {
@@ -107,6 +109,8 @@ pub enum TaskStatus {
         station_id: Option<StationId>,
         worker_id: Option<WorkerId>,
         job_id: Option<JobId>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        co_workers: Vec<(WorkerId, JobId)>,
         since_tick: SimTick,
     },
     AwaitingUnload {
@@ -163,6 +167,7 @@ pub enum CompositeStatus {
 /// Runtime node inside [`TaskGraph`]: either a nested `Composite` span or an indivisible `Atomic` event.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "node_kind", rename_all = "snake_case")]
+#[allow(clippy::large_enum_variant)]
 pub enum TaskNode {
     Composite {
         id: TaskId,
@@ -309,6 +314,9 @@ pub enum TaskBlockReason {
     WorkerAttentionExceeded {
         required_permille: u16,
         available_permille: u16,
+    },
+    WorkerOffShift {
+        next_on_duty_tick: Option<SimTick>,
     },
     WaitingBatchFormation {
         station_id: StationId,
