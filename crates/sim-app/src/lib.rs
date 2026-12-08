@@ -1,3 +1,5 @@
+#![warn(clippy::too_many_lines)]
+
 pub mod app;
 pub mod art;
 pub mod camera;

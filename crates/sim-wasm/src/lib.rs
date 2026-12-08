@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+#![warn(clippy::too_many_lines)]
 
 use sim_core::{Command, MAX_SAFE_SIM_TICK, ScenarioDef, SimTick, StationId, WorkerId, World};
 use wasm_bindgen::prelude::*;

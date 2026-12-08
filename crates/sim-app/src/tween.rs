@@ -250,16 +250,28 @@ impl VisualStateTracker {
         }
 
         let dt = dt.clamp(0.0_f32, 0.1_f32);
+        let station_center = cell_center(
+            view.stations
+                .iter()
+                .find(|s| s.autonomous.is_some())
+                .unwrap_or(&view.station)
+                .footprint_pos,
+        );
+        let any_human_working = self.step_pawns(view, subtick_alpha, dt);
+        self.emit_ambient_motes(view, station_center, any_human_working, now_secs);
+
+        for m in &mut self.motes {
+            m.pos += m.vel * dt;
+        }
+        self.motes.retain(|m| now_secs - m.born_secs < m.ttl_secs);
+        self.toasts
+            .retain(|t| t.sticky || (now_secs - t.created_secs) < 7.5);
+    }
+
+    fn step_pawns(&mut self, view: &WorldView, subtick_alpha: f32, dt: f32) -> bool {
         let spring_k = 1.0_f32 - (-18.0_f32 * dt.max(0.016_f32)).exp();
         let lean_k = 1.0_f32 - (-10.0_f32 * dt.max(0.016_f32)).exp();
-
         let mut any_human_working = false;
-        let primary_auto_station = view
-            .stations
-            .iter()
-            .find(|s| s.autonomous.is_some())
-            .unwrap_or(&view.station);
-        let station_center = cell_center(primary_auto_station.footprint_pos);
 
         for (pv, w) in self.pawns.iter_mut().zip(view.workers.iter()) {
             let facing = desired_facing(w, view);
@@ -300,7 +312,16 @@ impl VisualStateTracker {
                 pv.work_phase = (pv.work_phase + dt * 7.5_f32) % std::f32::consts::TAU;
             }
         }
+        any_human_working
+    }
 
+    fn emit_ambient_motes(
+        &mut self,
+        view: &WorldView,
+        station_center: Vec2,
+        any_human_working: bool,
+        now_secs: f64,
+    ) {
         // Emit subtle ambient calibration sparks when a worker operates a bench
         if any_human_working && now_secs - self.last_spark_secs >= 0.42 {
             self.last_spark_secs = now_secs;
@@ -367,13 +388,6 @@ impl VisualStateTracker {
                 kind: MoteKind::TaskCancelRipple,
             });
         }
-
-        for m in &mut self.motes {
-            m.pos += m.vel * dt;
-        }
-        self.motes.retain(|m| now_secs - m.born_secs < m.ttl_secs);
-        self.toasts
-            .retain(|t| t.sticky || (now_secs - t.created_secs) < 7.5);
     }
 
     #[must_use]
