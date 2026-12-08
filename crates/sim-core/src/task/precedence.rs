@@ -483,7 +483,7 @@ pub(crate) fn eval_start_gates(graph: &TaskGraph, task_id: TaskId, now: SimTick)
     }
 }
 
-pub(crate) fn eval_end_gates(graph: &TaskGraph, task_id: TaskId, now: SimTick) -> GateOutcome {
+fn collect_end_gate_targets(graph: &TaskGraph, task_id: TaskId) -> Vec<TaskId> {
     let mut targets = vec![task_id];
     let mut child_done_check = task_id;
     while let Some(pid) = graph
@@ -497,8 +497,12 @@ pub(crate) fn eval_end_gates(graph: &TaskGraph, task_id: TaskId, now: SimTick) -
             break;
         }
     }
+    targets
+}
+
+pub(crate) fn eval_end_gates(graph: &TaskGraph, task_id: TaskId, now: SimTick) -> GateOutcome {
     let mut total_penalty = 0i64;
-    for target_id in targets {
+    for target_id in collect_end_gate_targets(graph, task_id) {
         for edge in graph.incoming_edges(target_id) {
             if !matches!(
                 edge.kind,
@@ -514,5 +518,45 @@ pub(crate) fn eval_end_gates(graph: &TaskGraph, task_id: TaskId, now: SimTick) -
     }
     GateOutcome::Open {
         soft_penalty_milli: total_penalty,
+    }
+}
+
+pub(crate) fn eval_resume_gates(
+    graph: &TaskGraph,
+    task_id: TaskId,
+    remaining_min_ticks: u64,
+    now: SimTick,
+) -> GateOutcome {
+    let projected_end = now.0.saturating_add(remaining_min_ticks) as i64;
+    for target_id in collect_end_gate_targets(graph, task_id) {
+        for edge in graph.incoming_edges(target_id) {
+            if !matches!(
+                edge.kind,
+                PrecedenceKind::EndToEnd | PrecedenceKind::StartToEnd
+            ) || !matches!(edge.window_policy, WindowPolicy::HardExpire)
+            {
+                continue;
+            }
+            if graph.find_node(edge.from).is_some_and(TaskNode::is_skipped) {
+                continue;
+            }
+            let Some(max_u) = edge.max_lag else {
+                continue;
+            };
+            let (src_ep, _) = edge.kind.endpoints();
+            let Some(base_t) = resolve_source_timestamp(graph, edge.from, src_ep, edge.min_lag)
+            else {
+                continue;
+            };
+            if projected_end > base_t.saturating_add(max_u) {
+                return GateOutcome::HardExpired {
+                    predecessor: edge.from,
+                    kind: edge.kind,
+                };
+            }
+        }
+    }
+    GateOutcome::Open {
+        soft_penalty_milli: 0,
     }
 }

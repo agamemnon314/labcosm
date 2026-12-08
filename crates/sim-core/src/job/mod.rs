@@ -7,6 +7,7 @@ pub mod toil;
 
 pub use driver::JobDriver;
 pub use lease::JobLease;
+pub use mind::{PREEMPT_HYSTERESIS, UNLOAD_ATTENTION_PERMILLE, UNLOAD_UTILITY};
 pub use pather::PawnPather;
 pub use toil::{
     TOIL_AUTONOMOUS_SETUP, TOIL_BATCH_RUN, TOIL_CONSUME_REAGENT, TOIL_GOTO_HOME_SLOT,
@@ -17,7 +18,6 @@ pub use toil::{
 };
 
 use crate::ids::{JobId, SampleId, StationId, TaskId};
-use crate::task::ReagentAmount;
 use crate::time::SimTick;
 use serde::{Deserialize, Serialize};
 
@@ -86,15 +86,17 @@ pub struct Job {
     pub duration_ticks: u64,
     pub start_tick: SimTick,
     #[serde(default)]
-    pub sample_id: Option<SampleId>,
-    #[serde(default)]
-    pub reagent_reserved: u32,
-    #[serde(default)]
-    pub reagent_cost: u32,
-    #[serde(default)]
-    pub reserved_reagents: Vec<ReagentAmount>,
-    #[serde(default)]
-    pub batch_tasks: Vec<TaskId>,
-    #[serde(default)]
     pub lease: JobLease,
+}
+
+impl Job {
+    #[must_use]
+    pub fn primary_sample(&self) -> Option<SampleId> {
+        self.lease.samples.first().copied()
+    }
+
+    #[must_use]
+    pub fn leased_tasks(&self) -> &[TaskId] {
+        &self.lease.tasks
+    }
 }

@@ -174,18 +174,23 @@ impl Inventory {
                 .expect("valid reagent reservation for pickup");
         }
         if let Some(j) = job {
-            if let Some(entry) = j
+            if let Some(pos) = j
+                .lease
                 .reserved_reagents
-                .iter_mut()
-                .find(|r| r.reagent_id == reagent_id)
+                .iter()
+                .position(|r| r.reagent_id == reagent_id)
             {
-                entry.amount = entry
+                let rem = j.lease.reserved_reagents[pos]
                     .amount
                     .checked_sub(amount)
-                    .expect("job typed reagent_reserved >= pickup amount");
-            }
-            if reagent_id == ReagentId(1) {
-                j.reagent_reserved = j.reagent_reserved.saturating_sub(amount);
+                    .expect("job lease reserved_reagents >= pickup amount");
+                if rem == 0 {
+                    j.lease.reserved_reagents.remove(pos);
+                } else {
+                    j.lease.reserved_reagents[pos].amount = rem;
+                }
+            } else {
+                panic!("pickup_reagent_for missing lease reservation for {reagent_id}");
             }
         }
         let next = worker

@@ -82,7 +82,8 @@ impl ScenarioDef {
             self.validate_atomic_batch(*id, spec, &station_map)?;
             if spec.personnel.worker_count > 1 {
                 return Err(ScenarioError::InvalidTaskGraph {
-                    reason: "worker_count > 1 is not supported in S11.1".to_owned(),
+                    reason: "worker_count > 1 multi-worker cooperative tasks are deferred to S12"
+                        .to_owned(),
                 });
             }
             if spec.time.work_ticks == 0

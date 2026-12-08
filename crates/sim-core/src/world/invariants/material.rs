@@ -1,6 +1,7 @@
 use super::super::World;
 use crate::ids::{SampleId, StationId, StorageSlotId, TaskId, WorkerId};
 use crate::material::{SampleLocation, SampleState};
+use crate::task::TaskStatus;
 use std::collections::{HashMap, HashSet};
 
 struct MaterialCounters {
@@ -52,6 +53,36 @@ impl World {
                 return Err(format!(
                     "sample {} owner_task {} is already terminal",
                     smp.id, tid
+                ));
+            }
+            let held_by_job = self
+                .workers
+                .iter()
+                .filter_map(|w| w.cur_job.as_ref())
+                .any(|j| j.lease.samples.contains(&smp.id) && j.lease.tasks.contains(&tid));
+            let held_by_auto = self
+                .stations
+                .iter()
+                .filter_map(|s| s.autonomous_process.as_ref())
+                .any(|p| p.task_id == tid && p.sample_id == Some(smp.id));
+            let held_by_batch = self
+                .stations
+                .iter()
+                .filter_map(|s| s.active_batch.as_ref())
+                .any(|b| {
+                    b.members
+                        .iter()
+                        .any(|m| !m.released && m.task_id == tid && m.sample_id == Some(smp.id))
+                });
+            let held_at_output = matches!(smp.location, SampleLocation::StationOutput { .. })
+                && matches!(
+                    node.atomic_status(),
+                    Some(TaskStatus::AwaitingUnload { .. } | TaskStatus::Cancelling { .. })
+                );
+            if !held_by_job && !held_by_auto && !held_by_batch && !held_at_output {
+                return Err(format!(
+                    "sample {} owner_task {tid} has no live lease/process/output holder",
+                    smp.id
                 ));
             }
         }
@@ -114,7 +145,7 @@ impl World {
                     .reserved_by(station_id)
                     .and_then(|r| self.worker_idx(r.claimant))
                     .and_then(|wi| self.workers[wi].cur_job.as_ref())
-                    .is_some_and(|j| smp.owner_task.is_some_and(|t| j.batch_tasks.contains(&t)));
+                    .is_some_and(|j| smp.owner_task.is_some_and(|t| j.lease.tasks.contains(&t)));
                 if !in_auto && !in_batch && !in_staging {
                     return Err(format!(
                         "sample {} InsideStation({}) without matching process",
@@ -196,6 +227,22 @@ impl World {
                     return Err(format!("worker {} carries unknown reagent {rid}", w.id));
                 }
             }
+            if let Some(job) = &w.cur_job {
+                for item in &job.lease.reserved_reagents {
+                    if item.amount == 0 {
+                        return Err(format!(
+                            "worker {} job {} lease contains zero reagent reservation {}",
+                            w.id, job.id, item.reagent_id
+                        ));
+                    }
+                    if !self.reagents.contains_key(&item.reagent_id) {
+                        return Err(format!(
+                            "worker {} job {} lease reserves unknown reagent {}",
+                            w.id, job.id, item.reagent_id
+                        ));
+                    }
+                }
+            }
         }
         for (&reagent_id, reag) in &self.reagents {
             reag.check_conservation()?;
@@ -210,6 +257,20 @@ impl World {
                 return Err(format!(
                     "worker carried reagent {reagent_id} sum {} != ledger carried_unconsumed {}",
                     total_worker_reagent, reag.carried_unconsumed
+                ));
+            }
+            let total_leased_reserved = self
+                .workers
+                .iter()
+                .filter_map(|w| w.cur_job.as_ref())
+                .flat_map(|j| j.lease.reserved_reagents.iter())
+                .filter(|item| item.reagent_id == reagent_id)
+                .try_fold(0u32, |acc, item| acc.checked_add(item.amount))
+                .ok_or_else(|| "leased reagent reservation sum overflow".to_owned())?;
+            if total_leased_reserved != reag.reserved_in_stock {
+                return Err(format!(
+                    "leased reserved reagent {reagent_id} sum {total_leased_reserved} != ledger reserved_in_stock {}",
+                    reag.reserved_in_stock
                 ));
             }
         }

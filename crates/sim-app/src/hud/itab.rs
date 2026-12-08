@@ -50,6 +50,7 @@ fn format_task_kind(t: &TaskRecord) -> String {
 fn task_status_style(t: &TaskRecord) -> (&'static str, egui::Color32, bool) {
     match t.status {
         TaskStatus::Pending => ("待办排队", TEXT_MUTED, true),
+        TaskStatus::Suspended { .. } => ("已挂起", WARN_YELLOW, !t.cancel_requested),
         TaskStatus::InProgress { worker_id, .. } => (
             if worker_id.0 > 1 {
                 "W2执行中"

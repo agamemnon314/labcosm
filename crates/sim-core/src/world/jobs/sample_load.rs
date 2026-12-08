@@ -147,15 +147,6 @@ pub(super) fn launch(
         walk_ticks: 0,
         duration_ticks: load_ticks,
         start_tick: now,
-        sample_id: Some(sample_id),
-        reagent_reserved: consumes
-            .iter()
-            .filter(|r| r.reagent_id == ReagentId(1))
-            .map(|r| r.amount)
-            .sum(),
-        reagent_cost,
-        reserved_reagents: reserved_reagents.clone(),
-        batch_tasks: Vec::new(),
         lease: JobLease {
             tasks: vec![task_id],
             station: Some(station_id),
@@ -187,13 +178,13 @@ pub(super) fn on_end(
     world: &mut World,
     worker_id: WorkerId,
     worker_name: &str,
-    job: Job,
+    mut job: Job,
     condition: JobCondition,
     was_moving: bool,
     now: SimTick,
 ) {
     if condition != JobCondition::Succeeded {
-        world.abort_job_before_pickup(worker_id, worker_name, &job, condition, was_moving, now);
+        world.abort_job_before_pickup(worker_id, worker_name, &mut job, condition, was_moving, now);
         return;
     }
 
@@ -266,14 +257,14 @@ pub(super) fn cancel_in_progress(
         };
     }
     if let Some((src_sid, sample_id)) = world.stranded_upstream_output(t_idx) {
-        if let Some(old_job) = world.workers[w_idx].cur_job.take() {
+        if let Some(mut old_job) = world.workers[w_idx].cur_job.take() {
             world.workers[w_idx].pather.stop_dead();
             if let Some(driver) = world.workers[w_idx].cur_driver.as_mut() {
                 driver.ended = true;
             }
             world.workers[w_idx].cur_driver = None;
             world.reservations.release_claimed_by(worker_id, old_job.id);
-            world.release_job_reagent_reservations(&old_job);
+            world.release_job_reagent_reservations(&mut old_job);
         }
         Inventory::bind_owner(&mut world.samples, sample_id, task_id);
         world

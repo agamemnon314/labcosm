@@ -70,11 +70,6 @@ pub(in crate::world) fn launch(
         walk_ticks: 0,
         duration_ticks: setup_ticks,
         start_tick: now,
-        sample_id: None,
-        reagent_reserved: 0,
-        reagent_cost: 0,
-        reserved_reagents: reserved_reagents.clone(),
-        batch_tasks: plan.member_tasks.clone(),
         lease: JobLease {
             tasks: plan.member_tasks.clone(),
             station: Some(station_id),
@@ -156,13 +151,13 @@ pub(super) fn on_end(
     world: &mut World,
     worker_id: WorkerId,
     worker_name: &str,
-    job: Job,
+    mut job: Job,
     condition: JobCondition,
     was_moving: bool,
     now: SimTick,
 ) {
     if condition != JobCondition::Succeeded {
-        abort_batch_setup(world, worker_id, &job, condition, was_moving, now);
+        abort_batch_setup(world, worker_id, &mut job, condition, was_moving, now);
         return;
     }
 
@@ -174,7 +169,7 @@ pub(super) fn on_end(
     let mut members = Vec::new();
     let mut family_id = None;
     let mut total_auto_ticks = 0u64;
-    for &tid in &job.batch_tasks {
+    for &tid in job.leased_tasks() {
         let Some((fam_opt, smp_flow, auto_raw, units_raw)) =
             world.tasks.find_node(tid).and_then(|n| match n {
                 TaskNode::Atomic { spec, .. } => Some((
@@ -238,7 +233,7 @@ pub(super) fn on_end(
         "batch_auto_start",
         format!(
             "{worker_name}({worker_id}) 完成装机并启动 {st_name}({station_id}) 批运行（{} 项，预计总历时 {total_auto_ticks}t）",
-            job.batch_tasks.len()
+            job.leased_tasks().len()
         ),
     );
 }
@@ -246,13 +241,13 @@ pub(super) fn on_end(
 fn abort_batch_setup(
     world: &mut World,
     worker_id: WorkerId,
-    job: &Job,
+    job: &mut Job,
     condition: JobCondition,
     was_moving: bool,
     now: SimTick,
 ) {
     world.release_job_reagent_reservations(job);
-    for &tid in &job.batch_tasks {
+    for &tid in &job.lease.tasks {
         let keep_for_unload = world
             .tasks
             .find_node(tid)
@@ -305,7 +300,7 @@ pub(super) fn cancel_in_progress(
     let batch_tasks = world.workers[w_idx]
         .cur_job
         .as_ref()
-        .map(|j| j.batch_tasks.clone())
+        .map(|j| j.leased_tasks().to_vec())
         .unwrap_or_else(|| vec![task_id]);
     let stranded = collect_and_eject_staged_samples(world, station_id);
     let carried_samples = Inventory::carried_samples_of(&world.samples, worker_id);

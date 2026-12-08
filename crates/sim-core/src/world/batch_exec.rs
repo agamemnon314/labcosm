@@ -1,5 +1,5 @@
 use super::World;
-use crate::ids::{FamilyId, JobId, ReagentId, SampleId, SkillMask, StationId, TaskId, WorkerId};
+use crate::ids::{FamilyId, ReagentId, SampleId, SkillMask, StationId, TaskId, WorkerId};
 use crate::material::ReagentLedger;
 use crate::task::precedence::{GateOutcome, eval_start_gates};
 use crate::task::{
@@ -243,91 +243,10 @@ impl World {
         true
     }
 
-    pub(in crate::world) fn dispatch_batch_stations(
-        &mut self,
-        now: SimTick,
-    ) -> Vec<(TaskId, JobId)> {
-        let mut launched = Vec::new();
-        let station_ids: Vec<StationId> = {
-            let mut ids: Vec<StationId> = self
-                .stations
-                .iter()
-                .filter(|s| !matches!(s.batch_spec.mode, BatchProcessMode::Single))
-                .map(|s| s.id)
-                .collect();
-            ids.sort();
-            ids
-        };
-
-        for sid in station_ids {
-            if self.station_is_busy(sid) {
-                continue;
-            }
-            let mut scored_families: Vec<(i64, Option<FamilyId>, BatchCohortPlan)> = self
-                .pending_families_for_station(sid)
-                .into_iter()
-                .filter_map(|fam| {
-                    let st_idx = self.station_idx(sid).expect("valid station");
-                    BatchController::check_machine_compatibility(
-                        sid,
-                        &self.stations[st_idx].machine_state,
-                        FacilityRole::Process,
-                        fam,
-                    )
-                    .ok()?;
-                    let plan = self.evaluate_batch_cohort(sid, fam, now);
-                    if !plan.is_ready_to_launch {
-                        return None;
-                    }
-                    let count = plan.member_tasks.len();
-                    let util = plan
-                        .member_tasks
-                        .iter()
-                        .map(|&tid| self.task_utility(tid, count, now))
-                        .max()
-                        .unwrap_or(0);
-                    Some((util, fam, plan))
-                })
-                .collect();
-            scored_families.sort_by_key(|(u, fam, _)| (std::cmp::Reverse(*u), *fam));
-            for (_, _, plan) in scored_families {
-                let req_att = plan
-                    .member_tasks
-                    .first()
-                    .and_then(|&tid| self.tasks.find_node(tid))
-                    .and_then(|n| match n {
-                        TaskNode::Atomic { spec, .. } => {
-                            Some(spec.personnel.attention_permille.min(1000))
-                        }
-                        TaskNode::Composite { .. } => None,
-                    })
-                    .unwrap_or(1000);
-                let Some((drafted, w_idx, w_id)) = self.pick_batch_worker(&plan, req_att) else {
-                    continue;
-                };
-                if drafted {
-                    self.wait_queue.remove_by_worker(w_id);
-                }
-                let (job_id, member_ids) = super::jobs::batch_load::launch(self, w_idx, &plan, now);
-                for tid in member_ids {
-                    self.wait_queue.remove_by_task(tid);
-                    if let Some(ti) = self.tasks.index_of(tid) {
-                        let soft = match eval_start_gates(&self.tasks, tid, now) {
-                            GateOutcome::Open { soft_penalty_milli } => soft_penalty_milli,
-                            _ => 0,
-                        };
-                        self.tasks
-                            .mark_in_progress(ti, w_id, job_id, Some(sid), soft, now);
-                    }
-                    launched.push((tid, job_id));
-                }
-                break;
-            }
-        }
-        launched
-    }
-
-    fn pending_families_for_station(&self, station_id: StationId) -> Vec<Option<FamilyId>> {
+    pub(in crate::world) fn pending_families_for_station(
+        &self,
+        station_id: StationId,
+    ) -> Vec<Option<FamilyId>> {
         let mut seen = Vec::new();
         for node in self.tasks.iter_nodes() {
             if let TaskNode::Atomic {
@@ -346,47 +265,14 @@ impl World {
         seen
     }
 
-    fn pick_batch_worker(
-        &mut self,
-        plan: &BatchCohortPlan,
-        req_attention: u16,
-    ) -> Option<(bool, usize, WorkerId)> {
-        let st_inter = self.stations[self.station_idx(plan.station_id)?].interaction_pos;
-        let mut eligible: Vec<(bool, u64, WorkerId, usize)> = Vec::new();
-        for w_idx in 0..self.workers.len() {
-            let w = &self.workers[w_idx];
-            if w.cur_job.is_some()
-                || !w.skills.satisfies(plan.required_skills)
-                || w.available_attention_permille() < req_attention
-            {
-                continue;
-            }
-            if let Some(aw) = plan.assigned_worker
-                && aw != w.id
-            {
-                continue;
-            }
-            let wait_req = self.wait_queue.iter().find(|r| r.worker_id == w.id);
-            if let Some(req) = wait_req
-                && !self.station_is_busy(req.station_id)
-            {
-                continue;
-            }
-            if !self.nav.can_reach(w.pos, st_inter) {
-                continue;
-            }
-            let dist = self
-                .nav
-                .find_path(&mut self.path_ws.0, w.pos, st_inter)
-                .map_or(u64::MAX, |p| p.len() as u64);
-            if dist == u64::MAX {
-                continue;
-            }
-            eligible.push((wait_req.is_some(), dist, w.id, w_idx));
-        }
-        eligible.sort_by_key(|(in_wait, dist, wid, _)| (*in_wait, *dist, *wid));
-        eligible
+    pub(in crate::world) fn batch_cohort_attention_permille(&self, plan: &BatchCohortPlan) -> u16 {
+        plan.member_tasks
             .first()
-            .map(|&(in_wait, _, wid, w_idx)| (in_wait, w_idx, wid))
+            .and_then(|&tid| self.tasks.find_node(tid))
+            .and_then(|n| match n {
+                TaskNode::Atomic { spec, .. } => Some(spec.personnel.attention_permille.min(1000)),
+                TaskNode::Composite { .. } => None,
+            })
+            .unwrap_or(1000)
     }
 }

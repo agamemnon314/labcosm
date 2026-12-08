@@ -82,10 +82,10 @@ impl World {
             driver.holding_end_gate = false;
         }
         self.workers[w_idx].cur_driver = None;
-        if let Some(job) = self.workers[w_idx].cur_job.take() {
+        if let Some(mut job) = self.workers[w_idx].cur_job.take() {
             self.reservations.release_claimed_by(worker_id, job.id);
-            self.release_job_reagent_reservations(&job);
-            if let Some(smp_id) = job.sample_id {
+            self.release_job_reagent_reservations(&mut job);
+            for &smp_id in &job.lease.samples {
                 Inventory::clear_owner_matching_task(&mut self.samples, smp_id, Some(task_id));
             }
             self.cancellations.push(CancellationRecord {

@@ -22,7 +22,7 @@ impl World {
             return None;
         };
         let _ = self.station_idx(src_sid)?;
-        if Inventory::output_sample_of(&self.samples, src_sid) == Some(sample_id) {
+        if Inventory::output_samples_of(&self.samples, src_sid).contains(&sample_id) {
             Some((src_sid, sample_id))
         } else {
             None
@@ -107,7 +107,9 @@ impl World {
                     current_tick: now,
                 }
             }
-            TaskStatus::Pending => self.cancel_pending_task(idx, task_id, station_opt, now),
+            TaskStatus::Pending | TaskStatus::Suspended { .. } => {
+                self.cancel_pending_task(idx, task_id, station_opt, now)
+            }
             TaskStatus::InProgress {
                 worker_id, job_id, ..
             } => {
@@ -268,10 +270,10 @@ impl World {
             };
         };
         if let Some(task_id) = self.workers[w_idx].cur_job.as_ref().and_then(|j| j.task_id) {
-            let has_batch = !self.workers[w_idx]
+            let has_batch = self.workers[w_idx]
                 .cur_job
                 .as_ref()
-                .is_some_and(|j| j.batch_tasks.is_empty());
+                .is_some_and(|j| j.leased_tasks().len() > 1);
             if has_batch
                 || matches!(
                     self.tasks.find_node(task_id),

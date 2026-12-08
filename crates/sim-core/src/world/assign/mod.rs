@@ -1,13 +1,15 @@
 pub(super) mod claim;
 pub(super) mod grant;
 pub(super) mod refresh;
+mod unified;
+mod unified_collect;
 pub(super) mod unload;
 
 use super::{UnattendedUnboundRun, World};
 use crate::ids::{JobId, SkillMask, TaskId, WorkerId};
 use crate::station::AutonomousProcess;
-use crate::task::precedence::{GateOutcome, eval_start_gates};
-use crate::task::{FacilityTarget, TaskNode, TaskStatus};
+use crate::task::precedence::{GateOutcome, eval_resume_gates, eval_start_gates};
+use crate::task::{TaskNode, TaskStatus};
 use crate::time::SimTick;
 
 impl World {
@@ -15,16 +17,14 @@ impl World {
         self.sweep_expired_pending_tasks(now);
         self.tasks.refresh_ready_set(now);
         let mut granted = self.grant_station_requests(now);
-        self.dispatch_awaiting_unloads(now);
-        self.preempt_for_urgent_work(now);
-        self.tasks.refresh_ready_set(now);
-        granted.extend(self.dispatch_batch_stations(now));
+        self.dispatch_cancelling_unloads(now);
         self.dispatch_unattended_tasks(now);
+        granted.extend(self.dispatch_unified_candidates(now));
         let added = self.refresh_worker_requests(now);
         if added {
             granted.extend(self.grant_station_requests(now));
         }
-        granted.extend(self.dispatch_unbound_tasks(now));
+        self.tasks.refresh_ready_set(now);
         granted
     }
 
@@ -36,14 +36,38 @@ impl World {
             .filter_map(|(idx, node)| match node {
                 TaskNode::Atomic {
                     id,
+                    spec,
                     status: TaskStatus::Pending,
                     ..
-                } => match eval_start_gates(&self.tasks, *id, now) {
-                    GateOutcome::HardExpired { predecessor, kind } => {
-                        Some((idx, *id, predecessor, kind))
+                } => {
+                    let _ = spec;
+                    match eval_start_gates(&self.tasks, *id, now) {
+                        GateOutcome::HardExpired { predecessor, kind } => {
+                            Some((idx, *id, predecessor, kind))
+                        }
+                        _ => None,
                     }
-                    _ => None,
-                },
+                }
+                TaskNode::Atomic {
+                    id,
+                    spec,
+                    status: TaskStatus::Suspended { .. },
+                    work_progress_ticks,
+                    ..
+                } => {
+                    let rem = spec
+                        .time
+                        .work_ticks
+                        .saturating_sub(*work_progress_ticks)
+                        .saturating_add(spec.time.auto_ticks)
+                        .max(1);
+                    match eval_resume_gates(&self.tasks, *id, rem, now) {
+                        GateOutcome::HardExpired { predecessor, kind } => {
+                            Some((idx, *id, predecessor, kind))
+                        }
+                        _ => None,
+                    }
+                }
                 _ => None,
             })
             .collect();
@@ -170,138 +194,5 @@ impl World {
                 format!("[{task_id}] 独立计时任务启动（{total_ticks}t）"),
             );
         }
-    }
-
-    fn dispatch_unbound_tasks(&mut self, now: SimTick) -> Vec<(TaskId, JobId)> {
-        let mut launched = Vec::new();
-        let mut candidates: Vec<(i64, TaskId, usize)> = self
-            .tasks
-            .ready_set()
-            .iter()
-            .filter_map(|&id| {
-                let idx = self.tasks.index_of(id)?;
-                match self.tasks.get(idx) {
-                    TaskNode::Atomic {
-                        spec,
-                        auto_claim: true,
-                        status: TaskStatus::Pending,
-                        ..
-                    } if spec.personnel.worker_count > 0
-                        && matches!(spec.facility.target, FacilityTarget::Unbound { .. }) =>
-                    {
-                        Some((self.task_utility(id, 1, now), id, idx))
-                    }
-                    _ => None,
-                }
-            })
-            .collect();
-        candidates.sort_by_key(|(util, tid, _)| (std::cmp::Reverse(*util), *tid));
-
-        for (_, task_id, t_idx) in candidates {
-            let (spec, legacy_kind, assigned_worker, work_progress_ticks) =
-                match self.tasks.get(t_idx) {
-                    TaskNode::Atomic {
-                        spec,
-                        legacy_kind,
-                        assigned_worker,
-                        work_progress_ticks,
-                        ..
-                    } => (
-                        spec.clone(),
-                        legacy_kind.clone(),
-                        *assigned_worker,
-                        *work_progress_ticks,
-                    ),
-                    TaskNode::Composite { .. } => continue,
-                };
-            let work_pos = match spec.facility.target {
-                FacilityTarget::Unbound { work_pos } => work_pos,
-                _ => continue,
-            };
-            let Some((drafted, w_id, w_idx, soft_penalty)) = self.pick_unbound_worker(
-                task_id,
-                &spec,
-                legacy_kind.as_ref(),
-                assigned_worker,
-                work_pos,
-                now,
-            ) else {
-                continue;
-            };
-            if drafted {
-                self.wait_queue.remove_by_worker(w_id);
-            }
-            let remaining_ticks = spec
-                .time
-                .work_ticks
-                .saturating_sub(work_progress_ticks)
-                .max(1);
-            let (job_id, _) = super::jobs::unbound_work::launch(
-                self,
-                w_idx,
-                task_id,
-                work_pos,
-                remaining_ticks,
-                now,
-            );
-            self.tasks
-                .mark_in_progress(t_idx, w_id, job_id, None, soft_penalty, now);
-            launched.push((task_id, job_id));
-        }
-        launched
-    }
-
-    fn pick_unbound_worker(
-        &mut self,
-        task_id: TaskId,
-        spec: &crate::task::AtomicTaskSpec,
-        legacy_kind: Option<&crate::task::TaskKind>,
-        assigned_worker: Option<WorkerId>,
-        work_pos: Option<crate::GridPos>,
-        now: SimTick,
-    ) -> Option<(bool, WorkerId, usize, i64)> {
-        let mut eligible: Vec<(bool, u64, WorkerId, usize, i64)> = Vec::new();
-        for w_idx in 0..self.workers.len() {
-            let w = &self.workers[w_idx];
-            if w.cur_job.is_some() {
-                continue;
-            }
-            if let Some(aw) = assigned_worker
-                && aw != w.id
-            {
-                continue;
-            }
-            let wait_req = self.wait_queue.iter().find(|r| r.worker_id == w.id);
-            if let Some(req) = wait_req
-                && !self.station_is_busy(req.station_id)
-            {
-                continue;
-            }
-            let Ok((_, soft_penalty)) = self.check_task_preconditions(
-                w.pos,
-                w.skills,
-                w.available_attention_permille(),
-                false,
-                task_id,
-                spec,
-                legacy_kind,
-                now,
-            ) else {
-                continue;
-            };
-            let dist = work_pos.map_or(0, |dest| {
-                self.nav
-                    .find_path(&mut self.path_ws.0, w.pos, dest)
-                    .map_or(u64::MAX, |p| p.len() as u64)
-            });
-            if dist == u64::MAX {
-                continue;
-            }
-            eligible.push((wait_req.is_some(), dist, w.id, w_idx, soft_penalty));
-        }
-        eligible.sort_by_key(|(in_wait, dist, wid, _, _)| (*in_wait, *dist, *wid));
-        eligible
-            .first()
-            .map(|&(in_wait, _, wid, w_idx, soft_penalty)| (in_wait, wid, w_idx, soft_penalty))
     }
 }

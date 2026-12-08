@@ -87,6 +87,11 @@ pub enum TaskKind {
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum TaskStatus {
     Pending,
+    Suspended {
+        last_worker_id: WorkerId,
+        suspended_tick: SimTick,
+        work_progress_ticks: u64,
+    },
     InProgress {
         worker_id: WorkerId,
         job_id: JobId,

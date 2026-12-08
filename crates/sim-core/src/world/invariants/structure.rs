@@ -5,6 +5,7 @@ use crate::ids::{StationId, StorageSlotId, TaskId, WorkerId};
 use crate::material::Inventory;
 use crate::task::{TaskNode, TaskStatus};
 use crate::time::MAX_SAFE_SIM_TICK;
+use crate::time::SimTick;
 use std::collections::HashSet;
 
 impl World {
@@ -165,8 +166,20 @@ impl World {
             {
                 return Err(format!("task {tid} references unknown station {sid}"));
             }
-            if let TaskNode::Atomic { status, .. } = n {
-                self.validate_task_status_links(tid, n.effective_station(), status)?;
+            if let TaskNode::Atomic {
+                spec,
+                started_tick,
+                status,
+                ..
+            } = n
+            {
+                self.validate_task_status_links(
+                    tid,
+                    n.effective_station(),
+                    *started_tick,
+                    spec.time.work_ticks,
+                    status,
+                )?;
             }
         }
         self.tasks.validate_stn().map_err(|e| e.to_string())?;
@@ -177,9 +190,24 @@ impl World {
         &self,
         task_id: TaskId,
         bound_station: Option<StationId>,
+        started_tick: Option<SimTick>,
+        max_work_ticks: u64,
         status: &TaskStatus,
     ) -> Result<(), String> {
         match status {
+            TaskStatus::Suspended {
+                last_worker_id,
+                work_progress_ticks,
+                ..
+            } => {
+                self.validate_suspended_task_link(
+                    task_id,
+                    started_tick,
+                    max_work_ticks,
+                    *last_worker_id,
+                    *work_progress_ticks,
+                )?;
+            }
             TaskStatus::InProgress {
                 worker_id, job_id, ..
             } => {
@@ -226,28 +254,7 @@ impl World {
                 job_id,
                 ..
             } => {
-                if let (Some(wid), Some(jid)) = (worker_id, job_id) {
-                    let Some(wi) = self.worker_idx(*wid) else {
-                        return Err(format!("holding task {task_id} unknown worker {wid}"));
-                    };
-                    if self.workers[wi].cur_job.as_ref().map(|j| j.id) != Some(*jid) {
-                        return Err(format!("holding task {task_id} missing job {jid} on {wid}"));
-                    }
-                } else if let Some(sid) = station_id {
-                    let Some(si) = self.station_idx(*sid) else {
-                        return Err(format!("holding task {task_id} unknown station {sid}"));
-                    };
-                    if self.stations[si]
-                        .autonomous_process
-                        .as_ref()
-                        .map(|p| p.task_id)
-                        != Some(task_id)
-                    {
-                        return Err(format!(
-                            "holding task {task_id} missing autonomous on {sid}"
-                        ));
-                    }
-                }
+                self.validate_holding_task_link(task_id, *station_id, *worker_id, *job_id)?;
             }
             TaskStatus::AwaitingUnload {
                 station_id,
@@ -266,6 +273,71 @@ impl World {
                 }
             }
             _ => {}
+        }
+        Ok(())
+    }
+
+    fn validate_suspended_task_link(
+        &self,
+        task_id: TaskId,
+        started_tick: Option<SimTick>,
+        max_work_ticks: u64,
+        last_worker_id: WorkerId,
+        work_progress_ticks: u64,
+    ) -> Result<(), String> {
+        if self.worker_idx(last_worker_id).is_none() {
+            return Err(format!(
+                "suspended task {task_id} references unknown worker {last_worker_id}"
+            ));
+        }
+        if started_tick.is_none() {
+            return Err(format!("suspended task {task_id} missing started_tick"));
+        }
+        if work_progress_ticks > max_work_ticks {
+            return Err(format!(
+                "suspended task {task_id} work_progress_ticks {work_progress_ticks} > {max_work_ticks}"
+            ));
+        }
+        if self.workers.iter().any(|w| {
+            w.cur_job
+                .as_ref()
+                .is_some_and(|j| j.lease.tasks.contains(&task_id))
+        }) {
+            return Err(format!(
+                "suspended task {task_id} still leased by active job"
+            ));
+        }
+        Ok(())
+    }
+
+    fn validate_holding_task_link(
+        &self,
+        task_id: TaskId,
+        station_id: Option<StationId>,
+        worker_id: Option<crate::ids::WorkerId>,
+        job_id: Option<crate::ids::JobId>,
+    ) -> Result<(), String> {
+        if let (Some(wid), Some(jid)) = (worker_id, job_id) {
+            let Some(wi) = self.worker_idx(wid) else {
+                return Err(format!("holding task {task_id} unknown worker {wid}"));
+            };
+            if self.workers[wi].cur_job.as_ref().map(|j| j.id) != Some(jid) {
+                return Err(format!("holding task {task_id} missing job {jid} on {wid}"));
+            }
+        } else if let Some(sid) = station_id {
+            let Some(si) = self.station_idx(sid) else {
+                return Err(format!("holding task {task_id} unknown station {sid}"));
+            };
+            if self.stations[si]
+                .autonomous_process
+                .as_ref()
+                .map(|p| p.task_id)
+                != Some(task_id)
+            {
+                return Err(format!(
+                    "holding task {task_id} missing autonomous on {sid}"
+                ));
+            }
         }
         Ok(())
     }

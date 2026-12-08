@@ -30,7 +30,7 @@ flowchart TD
 | `StationState.machine_state`（批家族状态与 CIP 清洁状态） | `crates/sim-core/src/task/batch.rs` | `BatchController::record_cycles_completed` / `complete_cip`（写禁令 `RE_MACHINE_STATE_WRITE`） | 只读兼容性检查与成本投影 |
 | 多品类 `ReagentLedger` / `SampleState.location` / `owner_task` / 随身试剂 | `crates/sim-core/src/material/inventory.rs` + `ledger.rs` | `Inventory` 原子转移与 `ReagentLedger` `checked_*`（含产耗守恒）接口 | 只读查询 |
 | 工人手持样品集合（`CarryTray`）/ 设备输出位 | **不存储独立样品缓存字段** | 由 `Inventory::carried_samples_of` / `output_samples_of` 从 `SampleLocation` 唯一推导；容量与兼职注意力预算（`tray_capacity`、`supervising`）由 `WorkerState` 持有 | `WorldView` 只读投影 |
-| 工位预约 / 等待队列 / `JobLease` | `crates/sim-core/src/reservation/{mod,wait_queue}.rs` + `job/lease.rs` + `world/jobs/` | `ReservationManager`、`WaitQueue` 与 `Job.lease` 生命周期接管与 `JobCondition::Preempted` 干净释放 | 只读查询 |
+| 工位预约 / 等待队列 / `JobLease` | `crates/sim-core/src/reservation/{mod,wait_queue}.rs` + `job/lease.rs` + `world/jobs/` | `ReservationManager`、`WaitQueue` 与唯一持有权威 `Job.lease: JobLease`（与工位预约、库存预留及 `SampleState.owner_task` 强双向双射守恒） | 只读查询 |
 | 仿真日志 / 完工取消记录 | `crates/sim-core/src/record.rs` | `EventLog::push`、`HistoryLog` 记录方法 | 只读切片 |
 | Job 生命周期语义（启动 / 收尾 / 取消） | `crates/sim-core/src/world/jobs/<kind>.rs` | `world/jobs/mod.rs` 通用清理 + 全仓唯一 `match job.kind` 穷尽派发 | 禁止外部按 `JobKind` 分支 |
 | `NavigationGrid` 与 `SearchWorkspace` | `crates/sim-core/src/spatial/` | `NavigationGrid::from_blocked` 与 `find_path` | 只读 `can_reach` 查询 |

@@ -21,6 +21,13 @@ impl World {
         seen_tasks: &HashSet<TaskId>,
     ) -> Result<(), String> {
         for w in &self.workers {
+            if w.active_attention_permille() > 1000 {
+                return Err(format!(
+                    "worker {} total attention {} exceeds 1000‰",
+                    w.id,
+                    w.active_attention_permille()
+                ));
+            }
             let Some(job) = &w.cur_job else {
                 continue;
             };
@@ -28,12 +35,6 @@ impl World {
                 return Err(format!(
                     "worker {} active job {} exceeds next_job_id {}",
                     w.id, job.id, self.ids.next_job_id
-                ));
-            }
-            if job.lease.attention_permille > 1000 {
-                return Err(format!(
-                    "worker {} job {} lease attention {} exceeds 1000‰",
-                    w.id, job.id, job.lease.attention_permille
                 ));
             }
             for tid in &job.lease.tasks {
@@ -44,20 +45,41 @@ impl World {
                     ));
                 }
             }
-            let Some(st_id) = job.target_station else {
-                continue;
-            };
-            if !seen_stations.contains(&st_id) {
-                return Err(format!(
-                    "worker {} job {} targets unknown station {st_id}",
-                    w.id, job.id
-                ));
+            for &smp_id in &job.lease.samples {
+                let Some(si) = self.sample_idx(smp_id) else {
+                    return Err(format!(
+                        "worker {} job {} lease references unknown sample {smp_id}",
+                        w.id, job.id
+                    ));
+                };
+                if !self.samples[si]
+                    .owner_task
+                    .is_some_and(|tid| job.lease.tasks.contains(&tid))
+                {
+                    return Err(format!(
+                        "worker {} job {} lease sample {smp_id} owner mismatch",
+                        w.id, job.id
+                    ));
+                }
             }
             let carrying_sample = Inventory::carried_sample_of(&self.samples, w.id).is_some();
-            if job.kind.requires_station_reservation(carrying_sample) {
+            let should_hold_station = job.kind.requires_station_reservation(carrying_sample);
+            if let Some(st_id) = job.lease.station {
+                if !seen_stations.contains(&st_id) {
+                    return Err(format!(
+                        "worker {} job {} lease references unknown station {st_id}",
+                        w.id, job.id
+                    ));
+                }
+                if job.target_station != Some(st_id) || !should_hold_station {
+                    return Err(format!(
+                        "worker {} job {} lease station {st_id} violates target/kind state",
+                        w.id, job.id
+                    ));
+                }
                 let Some(res) = self.reservations.reserved_by(st_id) else {
                     return Err(format!(
-                        "worker {} job {} missing reservation on station {st_id}",
+                        "worker {} job {} lease holds station {st_id} without reservation",
                         w.id, job.id
                     ));
                 };
@@ -67,6 +89,32 @@ impl World {
                         w.id, job.id
                     ));
                 }
+            } else {
+                if should_hold_station {
+                    return Err(format!(
+                        "worker {} job {} requires station lease while holding none",
+                        w.id, job.id
+                    ));
+                }
+                if let Some(res) = self
+                    .reservations
+                    .all()
+                    .iter()
+                    .find(|r| r.claimant == w.id && r.job_id == job.id)
+                {
+                    return Err(format!(
+                        "worker {} job {} holds orphan reservation on station {}",
+                        w.id, job.id, res.station_id
+                    ));
+                }
+            }
+            if let Some(st_id) = job.target_station
+                && !seen_stations.contains(&st_id)
+            {
+                return Err(format!(
+                    "worker {} job {} targets unknown station {st_id}",
+                    w.id, job.id
+                ));
             }
         }
         Ok(())
@@ -108,10 +156,18 @@ impl World {
                     res.station_id, res.claimant
                 ));
             };
-            if job.id != res.job_id || job.target_station != Some(res.station_id) {
+            if job.id != res.job_id
+                || job.target_station != Some(res.station_id)
+                || job.lease.station != Some(res.station_id)
+            {
                 return Err(format!(
-                    "reservation on station {} ({}, {}) mismatches worker active job ({:?}, {})",
-                    res.station_id, res.claimant, res.job_id, job.target_station, job.id
+                    "reservation on station {} ({}, {}) mismatches worker active job ({:?}, {:?}, {})",
+                    res.station_id,
+                    res.claimant,
+                    res.job_id,
+                    job.target_station,
+                    job.lease.station,
+                    job.id
                 ));
             }
             if let Some(tid) = res.task_id {

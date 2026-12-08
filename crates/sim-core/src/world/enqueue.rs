@@ -302,7 +302,7 @@ impl World {
         let (assigned_worker, station_opt) = match self.tasks.get(t_idx) {
             TaskNode::Atomic {
                 assigned_worker,
-                status: TaskStatus::Pending,
+                status: TaskStatus::Pending | TaskStatus::Suspended { .. },
                 ..
             } => (*assigned_worker, self.tasks.get(t_idx).effective_station()),
             _ => {

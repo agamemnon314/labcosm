@@ -104,7 +104,7 @@ impl World {
                 continue;
             };
             if matches!(spec.facility.target, FacilityTarget::Unbound { .. })
-                || !matches!(status, TaskStatus::Pending)
+                || !matches!(status, TaskStatus::Pending | TaskStatus::Suspended { .. })
                 || !*auto_claim
                 || spec.personnel.worker_count == 0
                 || targeted_tasks.contains(&id)

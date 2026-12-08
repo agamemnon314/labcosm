@@ -160,13 +160,13 @@ impl World {
     ) {
         if let Some(smp_id) = member.sample_id {
             Inventory::move_to_station_output(&mut self.samples, smp_id, station_id);
+            self.release_task_supervision(member.task_id);
             let t_idx = self.tasks.index_of(member.task_id);
             let (followup_opt, cancel_req) = self.member_followup_and_cancel(t_idx);
             let has_downstream = followup_opt.is_some()
                 || self.has_pending_downstream_sample_consumer(station_id, smp_id);
             if !cancel_req && has_downstream {
                 self.commit_task_produces(Some(member.task_id), now);
-                self.release_task_supervision(member.task_id);
                 if let Some(ti) = t_idx {
                     self.tasks
                         .mark_completed(ti, batch.started_by, batch.setup_job_id, 0, now);

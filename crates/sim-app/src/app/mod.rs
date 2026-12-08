@@ -201,11 +201,10 @@ impl PdLabApp {
             self.run_command(Command::CancelTask { task_id: t.id }, false, now_secs);
             return;
         }
-        if let Some(t) = view
-            .tasks
-            .iter()
-            .find(|t| !t.cancel_requested && matches!(t.status, TaskStatus::Pending))
-        {
+        if let Some(t) = view.tasks.iter().find(|t| {
+            !t.cancel_requested
+                && matches!(t.status, TaskStatus::Pending | TaskStatus::Suspended { .. })
+        }) {
             self.run_command(Command::CancelTask { task_id: t.id }, false, now_secs);
             return;
         }

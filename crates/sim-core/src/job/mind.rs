@@ -6,6 +6,9 @@ pub const PREEMPT_HYSTERESIS: i64 = 5_000;
 /// Baseline utility awarded to unloading an occupied station output slot.
 pub const UNLOAD_UTILITY: i64 = 20_000;
 
+/// Attention budget (in permille) consumed by a normal `AwaitingUnload` sample return job.
+pub const UNLOAD_ATTENTION_PERMILLE: u16 = 200;
+
 /// Pure deterministic integer utility inputs for ranking ready tasks (`S11.3+`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UtilityEvalInput {

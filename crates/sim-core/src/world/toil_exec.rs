@@ -57,7 +57,7 @@ impl World {
                 from_station_output,
             } => {
                 let cleared_station = from_station_output.filter(|&src_sid| {
-                    Inventory::output_sample_of(&self.samples, src_sid) == Some(sample_id)
+                    Inventory::output_samples_of(&self.samples, src_sid).contains(&sample_id)
                 });
                 Inventory::pickup_sample(&mut self.samples, sample_id, worker_id);
                 if let Some(src_sid) = cleared_station {
@@ -95,22 +95,36 @@ impl World {
                 sample_id,
                 station_id,
             } => {
-                Inventory::unload_from_output(&mut self.samples, sample_id, station_id, worker_id);
-                if let Some(job_id) = self.workers[w_idx].cur_job.as_ref().map(|j| j.id) {
-                    self.reservations.release_claimed_by(worker_id, job_id);
-                }
+                self.unload_sample_from_output_toil(w_idx, sample_id, station_id, now);
                 station_freed = true;
-                self.logs.record(
-                    now,
-                    "sample_unloaded",
-                    format!("{worker_id} 已从 {station_id} 拿起完成样本 {sample_id}，设备已释放"),
-                );
             }
             ToilAction::PlaceSampleHome { sample_id, slot_id } => {
                 Inventory::place_sample_home(&mut self.samples, sample_id, slot_id);
             }
         }
         station_freed
+    }
+
+    fn unload_sample_from_output_toil(
+        &mut self,
+        w_idx: usize,
+        sample_id: crate::ids::SampleId,
+        station_id: crate::ids::StationId,
+        now: SimTick,
+    ) {
+        let worker_id = self.workers[w_idx].id;
+        Inventory::unload_from_output(&mut self.samples, sample_id, station_id, worker_id);
+        if let Some(job_id) = self.workers[w_idx].cur_job.as_ref().map(|j| j.id) {
+            self.reservations.release_claimed_by(worker_id, job_id);
+        }
+        if let Some(job) = self.workers[w_idx].cur_job.as_mut() {
+            job.lease.station = None;
+        }
+        self.logs.record(
+            now,
+            "sample_unloaded",
+            format!("{worker_id} 已从 {station_id} 拿起完成样本 {sample_id}，设备已释放"),
+        );
     }
 
     fn commit_reagent_consumption(&mut self, w_idx: usize, reagent_id: ReagentId, amount: u32) {

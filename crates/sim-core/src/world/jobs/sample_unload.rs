@@ -10,6 +10,7 @@ use crate::task::{CancelStage, TaskNode};
 use crate::time::SimTick;
 use crate::world::CommandOutcome;
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn launch(
     world: &mut World,
     w_idx: usize,
@@ -17,6 +18,7 @@ pub(super) fn launch(
     station_id: StationId,
     sample_id: SampleId,
     unload_ticks: u64,
+    attention_permille: u16,
     now: SimTick,
 ) {
     let worker_id = world.workers[w_idx].id;
@@ -87,17 +89,12 @@ pub(super) fn launch(
         walk_ticks: 0,
         duration_ticks: unload_ticks,
         start_tick: now,
-        sample_id: Some(sample_id),
-        reagent_reserved: 0,
-        reagent_cost: 0,
-        reserved_reagents: Vec::new(),
-        batch_tasks: Vec::new(),
         lease: JobLease {
             tasks: vec![task_id],
             station: Some(station_id),
             samples: vec![sample_id],
             reserved_reagents: Vec::new(),
-            attention_permille: 0,
+            attention_permille: attention_permille.min(1000),
         },
     };
     let driver = JobDriver::start(&job, toils);
@@ -118,14 +115,14 @@ pub(super) fn on_end(
     world: &mut World,
     worker_id: WorkerId,
     worker_name: &str,
-    job: Job,
+    mut job: Job,
     condition: JobCondition,
     was_moving: bool,
     end_penalty_milli: i64,
     now: SimTick,
 ) {
     if condition != JobCondition::Succeeded {
-        world.abort_job_before_pickup(worker_id, worker_name, &job, condition, was_moving, now);
+        world.abort_job_before_pickup(worker_id, worker_name, &mut job, condition, was_moving, now);
         return;
     }
 
@@ -138,7 +135,7 @@ pub(super) fn on_end(
             } => *cancel_requested,
             TaskNode::Composite { .. } => false,
         };
-        if let Some(smp_id) = job.sample_id {
+        if let Some(smp_id) = job.primary_sample() {
             let completed = if !cancel_req {
                 job.target_station
             } else {

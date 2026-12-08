@@ -1,11 +1,10 @@
 use super::World;
 use crate::ids::{StationId, TaskId, WorkerId};
-use crate::job::mind::{PREEMPT_HYSTERESIS, UNLOAD_UTILITY, UtilityEvalInput, score_task_utility};
-use crate::job::{JobCondition, ToilCompleteMode};
+use crate::job::ToilCompleteMode;
+use crate::job::mind::{PREEMPT_HYSTERESIS, UtilityEvalInput, score_task_utility};
 use crate::material::{Inventory, SampleLocation};
 use crate::task::{
     FacilityRole, InterruptPolicy, MachineState, PrecedenceKind, SampleFlowSpec, TaskNode,
-    TaskStatus,
 };
 use crate::time::SimTick;
 
@@ -76,8 +75,21 @@ impl World {
         remaining_duration: u64,
         now: SimTick,
     ) -> Option<i64> {
+        let already_started = self
+            .tasks
+            .find_node(task_id)
+            .and_then(TaskNode::started_tick)
+            .is_some();
         let mut min_slack: Option<i64> = None;
         for edge in self.tasks.incoming_edges(task_id) {
+            if already_started
+                && matches!(
+                    edge.kind,
+                    PrecedenceKind::EndToStart | PrecedenceKind::StartToStart
+                )
+            {
+                continue;
+            }
             let Some(max_lag) = edge.max_lag else {
                 continue;
             };
@@ -102,139 +114,34 @@ impl World {
         min_slack
     }
 
-    /// Suspends the lowest-utility `PreemptResume` worker when urgent unload or high-utility ready work cannot find an idle worker.
-    pub(in crate::world) fn preempt_for_urgent_work(&mut self, now: SimTick) {
-        if let Some((unload_pos, unload_st)) = self.find_waiting_unload_needing_worker()
-            && self.try_preempt_worker_for(UNLOAD_UTILITY, None, Some(unload_pos), unload_st, now)
-        {
-            self.dispatch_awaiting_unloads(now);
-            return;
-        }
-        let mut ready_ranked: Vec<(i64, TaskId)> = self
-            .tasks
-            .ready_set()
-            .iter()
-            .filter_map(|&tid| {
-                let util = self.task_utility(tid, 1, now);
-                if util <= PREEMPT_HYSTERESIS {
-                    return None;
-                }
-                Some((util, tid))
-            })
-            .collect();
-        ready_ranked.sort_by_key(|(u, tid)| (std::cmp::Reverse(*u), *tid));
-
-        for (cand_util, cand_tid) in ready_ranked {
-            if self.has_idle_qualified_worker_for(cand_tid, now) {
-                continue;
-            }
-            if self.try_preempt_worker_for(cand_util, Some(cand_tid), None, None, now) {
-                break;
-            }
-        }
-    }
-
-    fn find_waiting_unload_needing_worker(&self) -> Option<(crate::GridPos, Option<StationId>)> {
-        for node in self.tasks.iter_nodes() {
-            let TaskNode::Atomic {
-                id,
-                spec,
-                status,
-                cancel_requested,
-                ..
-            } = node
-            else {
-                continue;
-            };
-            let SampleFlowSpec::Single {
-                sample_id,
-                source_station,
-                ..
-            } = spec.material.sample_flow
-            else {
-                continue;
-            };
-            let Some(bound_st) = node.effective_station() else {
-                continue;
-            };
-            if self
-                .workers
-                .iter()
-                .any(|w| w.cur_job.as_ref().and_then(|j| j.task_id) == Some(*id))
-            {
-                continue;
-            }
-            let st_id = if matches!(status, TaskStatus::AwaitingUnload { .. }) {
-                bound_st
-            } else if *cancel_requested && matches!(status, TaskStatus::Cancelling { .. }) {
-                if Inventory::output_samples_of(&self.samples, bound_st).contains(&sample_id) {
-                    bound_st
-                } else if let Some(src) = source_station
-                    && Inventory::output_samples_of(&self.samples, src).contains(&sample_id)
-                {
-                    src
-                } else {
-                    continue;
-                }
-            } else {
-                continue;
-            };
-            if Inventory::output_samples_of(&self.samples, st_id).contains(&sample_id)
-                && !self.reservations.is_reserved(st_id)
-                && let Some(st_idx) = self.station_idx(st_id)
-            {
-                return Some((self.stations[st_idx].interaction_pos, Some(st_id)));
-            }
-        }
-        None
-    }
-
-    fn has_idle_qualified_worker_for(&self, task_id: TaskId, now: SimTick) -> bool {
-        let Some(TaskNode::Atomic {
-            spec,
-            legacy_kind,
-            assigned_worker,
-            ..
-        }) = self.tasks.find_node(task_id)
-        else {
+    pub(in crate::world) fn station_only_reserved_by_worker(&self, station_id: StationId) -> bool {
+        let Some(st_idx) = self.station_idx(station_id) else {
             return false;
         };
-        if spec.personnel.worker_count == 0 {
-            return true;
-        }
-        self.workers.iter().any(|w| {
-            w.cur_job.is_none()
-                && assigned_worker.is_none_or(|aw| aw == w.id)
-                && self
-                    .check_task_preconditions(
-                        w.pos,
-                        w.skills,
-                        w.available_attention_permille(),
-                        false,
-                        task_id,
-                        spec,
-                        legacy_kind.as_ref(),
-                        now,
-                    )
-                    .is_ok()
-        })
+        let st = &self.stations[st_idx];
+        st.autonomous_process.is_none()
+            && st.active_batch.is_none()
+            && Inventory::output_sample_of(&self.samples, station_id).is_none()
     }
 
-    fn try_preempt_worker_for(
-        &mut self,
+    /// Finds the lowest-utility `PreemptResume` worker that would qualify once freed,
+    /// without releasing the worker until the caller atomically launches the replacement job.
+    pub(in crate::world) fn find_preempt_target<F>(
+        &self,
         cand_util: i64,
-        cand_task: Option<TaskId>,
-        unload_pos: Option<crate::GridPos>,
-        unload_st: Option<StationId>,
+        qualifies_fn: F,
         now: SimTick,
-    ) -> bool {
+    ) -> Option<(usize, TaskId, usize, u64)>
+    where
+        F: Fn(&Self, usize, u16, Option<StationId>) -> bool,
+    {
         let mut best: Option<(i64, WorkerId, usize, TaskId, usize, u64)> = None;
         for (w_idx, w) in self.workers.iter().enumerate() {
             let Some(job) = &w.cur_job else {
                 continue;
             };
             if !job.kind.supports_preempt_resume()
-                || !job.batch_tasks.is_empty()
+                || job.lease.tasks.len() > 1
                 || w.total_carried_reagents() > 0
                 || Inventory::carried_sample_of(&self.samples, w.id).is_some()
             {
@@ -263,35 +170,11 @@ impl World {
                 continue;
             }
             let freed_avail_att = 1000u16.saturating_sub(w.supervision_attention_permille());
-            let qualifies = if let Some(pos) = unload_pos {
-                let _ = unload_st;
-                self.nav.can_reach(w.pos, pos)
-            } else if let Some(tid) = cand_task
-                && let Some(TaskNode::Atomic {
-                    spec: cspec,
-                    legacy_kind: cleg,
-                    assigned_worker: caw,
-                    ..
-                }) = self.tasks.find_node(tid)
-            {
-                caw.is_none_or(|aw| aw == w.id)
-                    && self
-                        .check_task_preconditions(
-                            w.pos,
-                            w.skills,
-                            freed_avail_att,
-                            job.target_station.is_some()
-                                && job.target_station == cspec.primary_station_hint(),
-                            tid,
-                            cspec,
-                            cleg.as_ref(),
-                            now,
-                        )
-                        .is_ok()
-            } else {
-                false
-            };
-            if !qualifies {
+            let freed_station = job
+                .lease
+                .station
+                .filter(|&sid| self.station_only_reserved_by_worker(sid));
+            if !qualifies_fn(self, w_idx, freed_avail_att, freed_station) {
                 continue;
             }
             let delta = if driver
@@ -306,12 +189,22 @@ impl World {
                 best = Some((cur_util, w.id, w_idx, cur_tid, cur_t_idx, delta));
             }
         }
-        let Some((_, w_id, w_idx, cur_tid, cur_t_idx, delta)) = best else {
-            return false;
-        };
+        best.map(|(_, _, w_idx, cur_tid, cur_t_idx, delta)| (w_idx, cur_tid, cur_t_idx, delta))
+    }
+
+    pub(in crate::world) fn suspend_worker_for_preemption(
+        &mut self,
+        w_idx: usize,
+        cur_tid: TaskId,
+        cur_t_idx: usize,
+        delta: u64,
+        now: SimTick,
+    ) {
+        let w_id = self.workers[w_idx].id;
         let w_name = self.workers[w_idx].name.clone();
-        self.tasks.suspend_for_preemption(cur_t_idx, delta);
-        self.cleanup_current_job(w_idx, JobCondition::Preempted, now);
+        self.tasks
+            .suspend_for_preemption(cur_t_idx, w_id, delta, now);
+        self.cleanup_current_job(w_idx, crate::job::JobCondition::Preempted, now);
         self.logs.record(
             now,
             "job_preempted",
@@ -319,6 +212,5 @@ impl World {
                 "[{cur_tid}] {w_name}({w_id}) 响应高优先级任务并无损挂起（已保留工时 {delta}t）"
             ),
         );
-        true
     }
 }

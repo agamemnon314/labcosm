@@ -43,6 +43,7 @@ pub(super) fn render_gizmo_bar(
         matches!(
             t.status,
             TaskStatus::Pending
+                | TaskStatus::Suspended { .. }
                 | TaskStatus::InProgress { .. }
                 | TaskStatus::AutonomousRunning { .. }
                 | TaskStatus::HoldingForEndGate { .. }

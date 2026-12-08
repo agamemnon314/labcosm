@@ -35,13 +35,13 @@ pub(super) fn on_end(
     world: &mut World,
     worker_id: WorkerId,
     worker_name: &str,
-    job: Job,
+    mut job: Job,
     condition: JobCondition,
     was_moving: bool,
     now: SimTick,
 ) {
     if condition != JobCondition::Succeeded {
-        world.abort_job_before_pickup(worker_id, worker_name, &job, condition, was_moving, now);
+        world.abort_job_before_pickup(worker_id, worker_name, &mut job, condition, was_moving, now);
         return;
     }
 

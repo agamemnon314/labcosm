@@ -8,7 +8,7 @@ mod sample_unload;
 pub(in crate::world) mod unbound_work;
 
 use super::{CommandOutcome, World};
-use crate::ids::{JobId, ReagentId, SampleId, StationId, TaskId, WorkerId};
+use crate::ids::{JobId, SampleId, StationId, TaskId, WorkerId};
 use crate::job::{
     Job, JobCondition, JobDriver, JobKind, JobLease, TOIL_GOTO_INTERACTION, Toil, ToilAction,
     ToilCompleteMode,
@@ -68,6 +68,7 @@ impl World {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(in crate::world) fn launch_sample_unload_job(
         &mut self,
         w_idx: usize,
@@ -75,6 +76,7 @@ impl World {
         station_id: StationId,
         sample_id: SampleId,
         unload_ticks: u64,
+        attention_permille: u16,
         now: SimTick,
     ) {
         sample_unload::launch(
@@ -84,6 +86,7 @@ impl World {
             station_id,
             sample_id,
             unload_ticks,
+            attention_permille,
             now,
         );
     }
@@ -143,11 +146,6 @@ impl World {
             walk_ticks,
             duration_ticks: work_ticks,
             start_tick: now,
-            sample_id: None,
-            reagent_reserved: 0,
-            reagent_cost: 0,
-            reserved_reagents: Vec::new(),
-            batch_tasks: Vec::new(),
             lease: JobLease {
                 tasks: task_id.into_iter().collect(),
                 station: Some(station_id),
@@ -393,21 +391,14 @@ impl World {
         }
     }
 
-    pub(super) fn release_job_reagent_reservations(&mut self, job: &Job) {
-        if !job.reserved_reagents.is_empty() {
-            for item in &job.reserved_reagents {
-                if item.amount > 0
-                    && let Some(reag) = self.reagents.get_mut(&item.reagent_id)
-                {
-                    reag.try_release_reservation(item.amount)
-                        .expect("valid typed reagent reservation on release");
-                }
+    pub(super) fn release_job_reagent_reservations(&mut self, job: &mut Job) {
+        for item in std::mem::take(&mut job.lease.reserved_reagents) {
+            if item.amount > 0
+                && let Some(reag) = self.reagents.get_mut(&item.reagent_id)
+            {
+                reag.try_release_reservation(item.amount)
+                    .expect("valid typed reagent reservation on release");
             }
-        } else if job.reagent_reserved > 0
-            && let Some(reag) = self.reagents.get_mut(&ReagentId(1))
-        {
-            reag.try_release_reservation(job.reagent_reserved)
-                .expect("valid legacy reagent reservation on release");
         }
     }
 
@@ -415,14 +406,19 @@ impl World {
         &mut self,
         worker_id: WorkerId,
         worker_name: &str,
-        job: &Job,
+        job: &mut Job,
         condition: JobCondition,
         was_moving: bool,
         now: SimTick,
     ) {
         self.release_job_reagent_reservations(job);
-        if let Some(smp_id) = job.sample_id {
-            Inventory::clear_owner_matching_task(&mut self.samples, smp_id, job.task_id);
+        for &smp_id in &job.lease.samples {
+            for &tid in &job.lease.tasks {
+                Inventory::clear_owner_matching_task(&mut self.samples, smp_id, Some(tid));
+            }
+            if let Some(tid) = job.task_id {
+                Inventory::clear_owner_matching_task(&mut self.samples, smp_id, Some(tid));
+            }
         }
         if condition == JobCondition::Preempted {
             for &tid in &job.lease.tasks {

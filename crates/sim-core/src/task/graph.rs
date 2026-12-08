@@ -1,5 +1,6 @@
 use super::precedence::{
-    GateOutcome, PrecedenceEdge, PrecedenceKind, StnError, eval_start_gates, validate_graph_stn,
+    GateOutcome, PrecedenceEdge, PrecedenceKind, StnError, eval_resume_gates, eval_start_gates,
+    validate_graph_stn,
 };
 use super::{CancelStage, FacilityTarget, TaskNode, TaskStatus};
 use crate::ids::{JobId, SampleId, StationId, TaskId, WorkerId};
@@ -60,22 +61,48 @@ impl TaskGraph {
                 id,
                 spec,
                 auto_claim: true,
-                status: TaskStatus::Pending,
+                status,
+                work_progress_ticks,
                 ..
             } = node
             else {
                 continue;
             };
-            if now >= spec.time.release_tick
-                && matches!(eval_start_gates(self, *id, now), GateOutcome::Open { .. })
-            {
-                ready.insert(*id);
+            match status {
+                TaskStatus::Pending => {
+                    if now >= spec.time.release_tick
+                        && matches!(eval_start_gates(self, *id, now), GateOutcome::Open { .. })
+                    {
+                        ready.insert(*id);
+                    }
+                }
+                TaskStatus::Suspended { .. } => {
+                    let rem = spec
+                        .time
+                        .work_ticks
+                        .saturating_sub(*work_progress_ticks)
+                        .saturating_add(spec.time.auto_ticks)
+                        .max(1);
+                    if matches!(
+                        eval_resume_gates(self, *id, rem, now),
+                        GateOutcome::Open { .. }
+                    ) {
+                        ready.insert(*id);
+                    }
+                }
+                _ => {}
             }
         }
         self.ready_set = ready;
     }
 
-    pub(crate) fn suspend_for_preemption(&mut self, idx: usize, delta_work_ticks: u64) {
+    pub(crate) fn suspend_for_preemption(
+        &mut self,
+        idx: usize,
+        worker_id: WorkerId,
+        delta_work_ticks: u64,
+        now: SimTick,
+    ) {
         let tid = match &mut self.nodes[idx] {
             TaskNode::Atomic {
                 id,
@@ -99,7 +126,11 @@ impl TaskGraph {
                     _ => None,
                 };
                 *estimated_end_tick = None;
-                *status = TaskStatus::Pending;
+                *status = TaskStatus::Suspended {
+                    last_worker_id: worker_id,
+                    suspended_tick: now,
+                    work_progress_ticks: *work_progress_ticks,
+                };
                 *id
             }
             TaskNode::Composite { .. } => unreachable!("composite cannot be preempted"),
@@ -132,7 +163,9 @@ impl TaskGraph {
                 debug_assert!(
                     matches!(
                         status,
-                        TaskStatus::Pending | TaskStatus::AwaitingUnload { .. }
+                        TaskStatus::Pending
+                            | TaskStatus::Suspended { .. }
+                            | TaskStatus::AwaitingUnload { .. }
                     ),
                     "invalid transition to InProgress from {:?}",
                     status
@@ -149,7 +182,7 @@ impl TaskGraph {
                 if bound_station.is_some() {
                     *bs = bound_station;
                 }
-                if matches!(status, TaskStatus::Pending) {
+                if matches!(status, TaskStatus::Pending | TaskStatus::Suspended { .. }) {
                     let remaining_min = spec
                         .time
                         .work_ticks
@@ -381,6 +414,7 @@ impl TaskGraph {
                     matches!(
                         status,
                         TaskStatus::Pending
+                            | TaskStatus::Suspended { .. }
                             | TaskStatus::InProgress { .. }
                             | TaskStatus::HoldingForEndGate { .. }
                             | TaskStatus::Cancelling { .. }

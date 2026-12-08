@@ -53,14 +53,14 @@ pub(super) fn launch_for_tasks(
     let station_id = world.tasks.get(t_idx).effective_station();
     let worker_id = world.workers[w_idx].id;
 
-    if let Some(old_job) = world.workers[w_idx].cur_job.take() {
+    if let Some(mut old_job) = world.workers[w_idx].cur_job.take() {
         world.workers[w_idx].pather.stop_dead();
         if let Some(driver) = world.workers[w_idx].cur_driver.as_mut() {
             driver.ended = true;
         }
         world.workers[w_idx].cur_driver = None;
         world.reservations.release_claimed_by(worker_id, old_job.id);
-        world.release_job_reagent_reservations(&old_job);
+        world.release_job_reagent_reservations(&mut old_job);
     }
 
     let already_awaiting_unload = matches!(
@@ -79,19 +79,32 @@ pub(super) fn launch_for_tasks(
     }
 
     let carried_samples = Inventory::carried_samples_of(&world.samples, worker_id);
-    let carried_sample = carried_samples.first().copied();
-    let has_stranded_upstream = world.stranded_upstream_output(t_idx).is_some();
-    if carried_samples.is_empty() && !has_stranded_upstream && !already_awaiting_unload {
-        Inventory::clear_owner_for_task(&mut world.samples, task_id);
+    let lease_tasks = if batch_tasks.is_empty() {
+        vec![task_id]
+    } else {
+        batch_tasks
+    };
+    let unpicked_storage_owners: Vec<(SampleId, TaskId)> = world
+        .samples
+        .iter()
+        .filter(|s| {
+            matches!(
+                s.location,
+                crate::material::SampleLocation::StorageSlot { .. }
+            )
+        })
+        .filter_map(|s| {
+            s.owner_task
+                .filter(|tid| lease_tasks.contains(tid))
+                .map(|tid| (s.id, tid))
+        })
+        .collect();
+    for (smp_id, tid) in unpicked_storage_owners {
+        Inventory::clear_owner_matching_task(&mut world.samples, smp_id, Some(tid));
     }
 
     let toils = build_safe_return_toils(world, w_idx, station_id, &carried_samples);
     let job_id = world.ids.alloc_job_id();
-    let lease_tasks = if batch_tasks.is_empty() {
-        vec![task_id]
-    } else {
-        batch_tasks.clone()
-    };
     let job = Job {
         id: job_id,
         kind: JobKind::SafeReturn,
@@ -100,14 +113,9 @@ pub(super) fn launch_for_tasks(
         walk_ticks: 0,
         duration_ticks: 0,
         start_tick: now,
-        sample_id: carried_sample,
-        reagent_reserved: 0,
-        reagent_cost: 0,
-        reserved_reagents: Vec::new(),
-        batch_tasks,
         lease: JobLease {
             tasks: lease_tasks,
-            station: station_id,
+            station: None,
             samples: carried_samples,
             reserved_reagents: Vec::new(),
             attention_permille: 0,
@@ -131,21 +139,17 @@ pub(super) fn on_end(
     world: &mut World,
     worker_id: WorkerId,
     worker_name: &str,
-    job: Job,
+    mut job: Job,
     condition: JobCondition,
     was_moving: bool,
     now: SimTick,
 ) {
     if condition != JobCondition::Succeeded {
-        world.abort_job_before_pickup(worker_id, worker_name, &job, condition, was_moving, now);
+        world.abort_job_before_pickup(worker_id, worker_name, &mut job, condition, was_moving, now);
         return;
     }
 
-    let mut affected = if job.batch_tasks.is_empty() {
-        job.task_id.map_or_else(Vec::new, |t| vec![t])
-    } else {
-        job.batch_tasks.clone()
-    };
+    let mut affected = job.leased_tasks().to_vec();
     if let Some(lead) = job.task_id
         && !affected.contains(&lead)
     {

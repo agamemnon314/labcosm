@@ -158,11 +158,6 @@ impl World {
             walk_ticks: 0,
             duration_ticks: work_ticks,
             start_tick: now,
-            sample_id: None,
-            reagent_reserved: 0,
-            reagent_cost: 0,
-            reserved_reagents: reserved_reagents.clone(),
-            batch_tasks: Vec::new(),
             lease: JobLease {
                 tasks: task_id.into_iter().collect(),
                 station: Some(station_id),

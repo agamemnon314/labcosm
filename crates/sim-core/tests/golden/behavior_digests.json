@@ -5,17 +5,17 @@
       "scenario": "s10_complex_detour_lab.json",
       "mode": "normal",
       "seed": 0,
-      "final_tick": 599,
-      "chain": "6070ebda0524e5ad",
-      "final_digest": "c1aad62a9998ca72",
+      "final_tick": 567,
+      "chain": "6ecde16dd77df46b",
+      "final_digest": "3597b776c558824f",
       "checkpoints": {
-        "0": "8b1542505b29820c",
-        "10": "abadf02966025444",
-        "25": "278953a6bbab891b",
-        "50": "3d28e34928575896",
-        "100": "86579bb585e56df2",
-        "200": "b3d50897c97a294b",
-        "400": "17031465eb8bbb64"
+        "0": "ca3a10cebbcd90b9",
+        "10": "54a3413f697772cf",
+        "25": "b1fd0744f91f909c",
+        "50": "1c5e58e75bff9537",
+        "100": "352e418d02c414ae",
+        "200": "1a2d971194f57fad",
+        "400": "f6494baadef8098f"
       }
     },
     {
@@ -23,17 +23,17 @@
       "mode": "fuzz_1",
       "seed": 6059382231264258101,
       "final_tick": 800,
-      "chain": "b65eb3c56bb95d19",
-      "final_digest": "00a8640c1ae5d42a",
+      "chain": "2ffc8845af97e8c1",
+      "final_digest": "dd353f5d3d74afd3",
       "checkpoints": {
-        "0": "8b1542505b29820c",
-        "10": "c5065184c3fc05f8",
-        "25": "0679239211eb420d",
-        "50": "2f46e959d4075e65",
-        "100": "2c777c08501fadb3",
-        "200": "87d83fae6471ec32",
-        "400": "4bfbdc60abcde119",
-        "800": "00a8640c1ae5d42a"
+        "0": "ca3a10cebbcd90b9",
+        "10": "e1688efc58533b96",
+        "25": "3f5012efe13c1283",
+        "50": "64eb93061d1893d8",
+        "100": "d75d1c76698cc7f4",
+        "200": "04f4baead6269d25",
+        "400": "9efc1568e83d6c6e",
+        "800": "dd353f5d3d74afd3"
       }
     },
     {
@@ -41,17 +41,17 @@
       "mode": "fuzz_2",
       "seed": 6059382231264258102,
       "final_tick": 800,
-      "chain": "6925d89445d1e31f",
-      "final_digest": "e5929b2dd73cefa4",
+      "chain": "5b7b7d19dd0ee768",
+      "final_digest": "3892ce28cf59c8f3",
       "checkpoints": {
-        "0": "8b1542505b29820c",
-        "10": "0769aec065afa264",
-        "25": "608bd83c47835a43",
-        "50": "fabe43a4165791fe",
-        "100": "87fd60927ba27348",
-        "200": "41550f4eca235a3c",
-        "400": "ccd09c82ba84cb22",
-        "800": "e5929b2dd73cefa4"
+        "0": "ca3a10cebbcd90b9",
+        "10": "10520b6d8f38db76",
+        "25": "3e5dd4f63f5f8505",
+        "50": "fe670e177af4a08b",
+        "100": "2850bb12483c7e01",
+        "200": "5e5448f65b758114",
+        "400": "f4238bc579b77f23",
+        "800": "3892ce28cf59c8f3"
       }
     },
     {
@@ -59,30 +59,30 @@
       "mode": "fuzz_3",
       "seed": 6059382231264258103,
       "final_tick": 800,
-      "chain": "a86a6c0d4737e4af",
-      "final_digest": "2862a43fcd9bab2e",
+      "chain": "b9aacf840687704f",
+      "final_digest": "9799b21a906e9188",
       "checkpoints": {
-        "0": "8b1542505b29820c",
-        "10": "abadf02966025444",
-        "25": "278953a6bbab891b",
-        "50": "e76c48f0ce8c6580",
-        "100": "53d91a93b54cecf1",
-        "200": "984c72015680ebce",
-        "400": "886a33cb6a77c8ea",
-        "800": "2862a43fcd9bab2e"
+        "0": "ca3a10cebbcd90b9",
+        "10": "ba9c601a937a5058",
+        "25": "e112a4cca018f6a9",
+        "50": "586a5682aa1fcd1b",
+        "100": "0b0b54a4bf13d87b",
+        "200": "a21775b312d96efd",
+        "400": "598bc9a02112b597",
+        "800": "9799b21a906e9188"
       }
     },
     {
       "scenario": "s10_downstream_backpressure.json",
       "mode": "normal",
       "seed": 0,
-      "final_tick": 39,
-      "chain": "e12888d2eee41794",
-      "final_digest": "eb4899ff2c3518bd",
+      "final_tick": 36,
+      "chain": "e25679dee03b7844",
+      "final_digest": "0fbcf20f85ac5515",
       "checkpoints": {
-        "0": "2b1b3b3c2cc9dff5",
+        "0": "1488953171f69304",
         "10": "50694f942f11cc54",
-        "25": "ca686a902979383c"
+        "25": "56bdb0ee67be84d0"
       }
     },
     {
@@ -90,17 +90,17 @@
       "mode": "fuzz_1",
       "seed": 2283578950088350886,
       "final_tick": 800,
-      "chain": "5729059f046fb156",
-      "final_digest": "fce6d1a25de00123",
+      "chain": "28c43cdf37f35cf5",
+      "final_digest": "2c68b29967a3345c",
       "checkpoints": {
-        "0": "2b1b3b3c2cc9dff5",
+        "0": "1488953171f69304",
         "10": "50694f942f11cc54",
-        "25": "ca686a902979383c",
-        "50": "d49b26563eeb1f10",
-        "100": "501852d02c8f298c",
-        "200": "b38d4783525e5020",
-        "400": "b0d8065c9b1f394f",
-        "800": "fce6d1a25de00123"
+        "25": "56bdb0ee67be84d0",
+        "50": "64598799f54ea8f9",
+        "100": "ab05d57d5e660865",
+        "200": "c662fc9e6c9921a7",
+        "400": "006f2dd24cc82bbd",
+        "800": "2c68b29967a3345c"
       }
     },
     {
@@ -108,17 +108,17 @@
       "mode": "fuzz_2",
       "seed": 2283578950088350885,
       "final_tick": 800,
-      "chain": "a58462ce8bf475e4",
-      "final_digest": "bd403bd78fdb202a",
+      "chain": "8b43f7a0751fa16e",
+      "final_digest": "f2ac9018cc067bcc",
       "checkpoints": {
-        "0": "2b1b3b3c2cc9dff5",
+        "0": "1488953171f69304",
         "10": "50694f942f11cc54",
-        "25": "ca686a902979383c",
-        "50": "c64b9818b51fce2f",
-        "100": "cc8f5b6c7f791ffb",
-        "200": "63b354fe650e653b",
-        "400": "69ddeaa35cce1ae2",
-        "800": "bd403bd78fdb202a"
+        "25": "56bdb0ee67be84d0",
+        "50": "6a57941bf11fff24",
+        "100": "f22bb38383d59b38",
+        "200": "7194c16ce05650b5",
+        "400": "dcbf2c8b011ad26a",
+        "800": "f2ac9018cc067bcc"
       }
     },
     {
@@ -126,30 +126,30 @@
       "mode": "fuzz_3",
       "seed": 2283578950088350884,
       "final_tick": 800,
-      "chain": "cc0a5eca81d0d355",
-      "final_digest": "8f5a10d172e10980",
+      "chain": "922923cd1a6c1963",
+      "final_digest": "c17ffec954e18fb3",
       "checkpoints": {
-        "0": "2b1b3b3c2cc9dff5",
+        "0": "1488953171f69304",
         "10": "50694f942f11cc54",
-        "25": "b0206aa2bc3ba3ea",
-        "50": "fe23ac10224d8f5a",
-        "100": "0c4cb90d81b6c7a6",
-        "200": "27761a55a97d319e",
-        "400": "5f2404c54183f061",
-        "800": "8f5a10d172e10980"
+        "25": "5a96d7eee7f4a3c6",
+        "50": "6841ca442825f7b6",
+        "100": "d836e9a74c797ea2",
+        "200": "4a0697b496dfaa3d",
+        "400": "96793362f93954b4",
+        "800": "c17ffec954e18fb3"
       }
     },
     {
       "scenario": "s10_two_station_pipeline.json",
       "mode": "normal",
       "seed": 0,
-      "final_tick": 39,
-      "chain": "8b81fa824a168a4e",
-      "final_digest": "384ddd58f0777fd0",
+      "final_tick": 32,
+      "chain": "f809e72d1f85284c",
+      "final_digest": "458b833878e39bcb",
       "checkpoints": {
-        "0": "c8852863aa44df81",
-        "10": "6b16fa7adbbb04e0",
-        "25": "cbef7ab99cba6931"
+        "0": "25acea3e0a01caad",
+        "10": "6bcb70bf6a9f96c4",
+        "25": "53edd29b75ea8978"
       }
     },
     {
@@ -157,17 +157,17 @@
       "mode": "fuzz_1",
       "seed": 5270408379206855033,
       "final_tick": 800,
-      "chain": "e6d85c10f2c105e1",
-      "final_digest": "ab04669d49b11dd8",
+      "chain": "81cd7e0f08ec0e76",
+      "final_digest": "e38f8f6273a919a7",
       "checkpoints": {
-        "0": "c8852863aa44df81",
-        "10": "2618b09d7459b9f8",
-        "25": "0c4269b6a65ab436",
-        "50": "e3adc88e0dd36425",
-        "100": "2f12e5b622808ec5",
-        "200": "259a1ed591c8934f",
-        "400": "3ec006971abae9a2",
-        "800": "ab04669d49b11dd8"
+        "0": "25acea3e0a01caad",
+        "10": "86ca83cf7442244c",
+        "25": "e4294fa0f9b449b3",
+        "50": "b838ecf33d950179",
+        "100": "5d789093e1649f5e",
+        "200": "d3eb7283cb51792c",
+        "400": "d4ebd5eb9a229c7a",
+        "800": "e38f8f6273a919a7"
       }
     },
     {
@@ -175,17 +175,17 @@
       "mode": "fuzz_2",
       "seed": 5270408379206855034,
       "final_tick": 800,
-      "chain": "4b037053d66a38a6",
-      "final_digest": "3e1384f357403da8",
+      "chain": "9448164cc2370b8e",
+      "final_digest": "3ae9d46b1f77539b",
       "checkpoints": {
-        "0": "c8852863aa44df81",
-        "10": "6b16fa7adbbb04e0",
-        "25": "32a8010c10250b19",
-        "50": "cda0475545183623",
-        "100": "d4952346316163fd",
-        "200": "b9ab2fb3f966c1a0",
-        "400": "d09bf41df76a679f",
-        "800": "3e1384f357403da8"
+        "0": "25acea3e0a01caad",
+        "10": "6bcb70bf6a9f96c4",
+        "25": "830194a21010d992",
+        "50": "95a333c72aadc53a",
+        "100": "6c39e317860f78dd",
+        "200": "575c20aa80b14f4a",
+        "400": "513f57c3f18ba3de",
+        "800": "3ae9d46b1f77539b"
       }
     },
     {
@@ -193,17 +193,17 @@
       "mode": "fuzz_3",
       "seed": 5270408379206855035,
       "final_tick": 800,
-      "chain": "7d1558bc81391fff",
-      "final_digest": "9d040dc7e940355a",
+      "chain": "8f9c7c735aaef836",
+      "final_digest": "7d5d8710b0db3063",
       "checkpoints": {
-        "0": "c8852863aa44df81",
-        "10": "6b16fa7adbbb04e0",
-        "25": "199ad70496dba686",
-        "50": "1bb157b7f7601c5a",
-        "100": "2ea2e07f596a5df0",
-        "200": "799084d87cf4a91d",
-        "400": "5b1c900f49db13e5",
-        "800": "9d040dc7e940355a"
+        "0": "25acea3e0a01caad",
+        "10": "41d1cf934ebc4fea",
+        "25": "03f86f06001abf63",
+        "50": "f1b84830a3851d61",
+        "100": "d061353dcee67d85",
+        "200": "98b78cdea9c14279",
+        "400": "d63edc0d92bc85f0",
+        "800": "7d5d8710b0db3063"
       }
     },
     {
@@ -211,12 +211,12 @@
       "mode": "normal",
       "seed": 0,
       "final_tick": 38,
-      "chain": "bf7b4cbedded88d5",
+      "chain": "1dde4aecdf813992",
       "final_digest": "5df836deecf89e3e",
       "checkpoints": {
         "0": "6048f984d62c6857",
         "10": "30612d0fe72b4d10",
-        "25": "58d180558dd99bc7"
+        "25": "e2a1af9f78ae17f7"
       }
     },
     {
@@ -224,8 +224,8 @@
       "mode": "fuzz_1",
       "seed": 16017559687372005664,
       "final_tick": 800,
-      "chain": "ddfa17ebef64c327",
-      "final_digest": "98a40e00ac992cd0",
+      "chain": "9fb6b64cf5e516d2",
+      "final_digest": "8081f4a8c2df325f",
       "checkpoints": {
         "0": "6048f984d62c6857",
         "10": "a99b17ae1c99b1da",
@@ -234,7 +234,7 @@
         "100": "27e282e2a0ca208f",
         "200": "a6d2a5b25811c177",
         "400": "517af0da523517c2",
-        "800": "98a40e00ac992cd0"
+        "800": "8081f4a8c2df325f"
       }
     },
     {
@@ -242,17 +242,17 @@
       "mode": "fuzz_2",
       "seed": 16017559687372005667,
       "final_tick": 800,
-      "chain": "08eae612b995a909",
-      "final_digest": "243906847c408bec",
+      "chain": "64bbb2aac00600b6",
+      "final_digest": "98d1a5638325350d",
       "checkpoints": {
         "0": "6048f984d62c6857",
         "10": "30612d0fe72b4d10",
-        "25": "58d180558dd99bc7",
+        "25": "e2a1af9f78ae17f7",
         "50": "814d0e3cf51dc18a",
         "100": "a8aba2c1d3143ed3",
         "200": "e155bf18a67180e2",
         "400": "c78a9c7f498a9718",
-        "800": "243906847c408bec"
+        "800": "98d1a5638325350d"
       }
     },
     {
@@ -260,17 +260,17 @@
       "mode": "fuzz_3",
       "seed": 16017559687372005666,
       "final_tick": 800,
-      "chain": "f7d1f26a666669f5",
-      "final_digest": "1e464b2172b9edb8",
+      "chain": "62244035424421d3",
+      "final_digest": "8ab580dc11b4e9cc",
       "checkpoints": {
         "0": "6048f984d62c6857",
         "10": "30612d0fe72b4d10",
-        "25": "58d180558dd99bc7",
+        "25": "e2a1af9f78ae17f7",
         "50": "2f31177af8d7f87e",
         "100": "98151f08c6bd57eb",
         "200": "9c167ba811928c56",
         "400": "fb42ba69399dff78",
-        "800": "1e464b2172b9edb8"
+        "800": "8ab580dc11b4e9cc"
       }
     },
     {
@@ -278,13 +278,13 @@
       "mode": "normal",
       "seed": 0,
       "final_tick": 67,
-      "chain": "fe9e917016c94903",
+      "chain": "ca73e117afa7758f",
       "final_digest": "075dee4ba41dc4bb",
       "checkpoints": {
         "0": "d5f5343c1fd80949",
         "10": "fb5e09ce042ee91f",
         "25": "18c8b600a54d8786",
-        "50": "b093941f4387c046"
+        "50": "25ce92ec70d3fcdc"
       }
     },
     {
@@ -292,13 +292,13 @@
       "mode": "fuzz_1",
       "seed": 2174334113073049556,
       "final_tick": 800,
-      "chain": "335066e76b7eea0b",
+      "chain": "51846b912b06ffe9",
       "final_digest": "7ba94fd5c4e43216",
       "checkpoints": {
         "0": "d5f5343c1fd80949",
         "10": "fb5e09ce042ee91f",
         "25": "18c8b600a54d8786",
-        "50": "c788d69f09aa51d2",
+        "50": "13ef3ebc02ad5600",
         "100": "4b0991efecd24494",
         "200": "a60c7fadd2cae880",
         "400": "776351e4ed6498e3",
@@ -310,14 +310,14 @@
       "mode": "fuzz_2",
       "seed": 2174334113073049559,
       "final_tick": 800,
-      "chain": "edaa8a98c30e7da9",
+      "chain": "23073176583a5af8",
       "final_digest": "6ec380391bf4e2a6",
       "checkpoints": {
         "0": "d5f5343c1fd80949",
         "10": "fb5e09ce042ee91f",
         "25": "656ae240e6df41ac",
         "50": "6847937220136eb4",
-        "100": "34ff07fc995ca4f8",
+        "100": "d47a3dcb19608620",
         "200": "237f2cba98bfdebd",
         "400": "ec90b22c85e73806",
         "800": "6ec380391bf4e2a6"
@@ -328,13 +328,13 @@
       "mode": "fuzz_3",
       "seed": 2174334113073049558,
       "final_tick": 800,
-      "chain": "0cbac328e68e8609",
+      "chain": "210519986593ebe2",
       "final_digest": "d19869ef1c34fe05",
       "checkpoints": {
         "0": "d5f5343c1fd80949",
         "10": "fb5e09ce042ee91f",
         "25": "18c8b600a54d8786",
-        "50": "ae8f2da48d0dd079",
+        "50": "065d50dbc088082f",
         "100": "ea681f8cf791ee9e",
         "200": "29c4a55b2990afb7",
         "400": "70a11f4e1a48b85f",
@@ -346,14 +346,14 @@
       "mode": "normal",
       "seed": 0,
       "final_tick": 107,
-      "chain": "fdc7b7cc28f04e30",
-      "final_digest": "a266760583642ddb",
+      "chain": "483c68c3ac6c2efc",
+      "final_digest": "6c7dcc87e2a50d01",
       "checkpoints": {
         "0": "4806b51a5b4e7009",
         "10": "9c86dcc70ce52006",
-        "25": "5031268afc65adce",
-        "50": "adfb2b3473f5bad5",
-        "100": "dfe60625e466f0fc"
+        "25": "27b77df19f662ca4",
+        "50": "a8a10dd7853cd00f",
+        "100": "ebbc19ed9aad028a"
       }
     },
     {
@@ -361,17 +361,17 @@
       "mode": "fuzz_1",
       "seed": 8400284380750329546,
       "final_tick": 800,
-      "chain": "e9b123257d8c1683",
-      "final_digest": "97c5a718e4d1d91a",
+      "chain": "3afc2c80dffd6973",
+      "final_digest": "c48a4e1830b29262",
       "checkpoints": {
         "0": "4806b51a5b4e7009",
         "10": "9c86dcc70ce52006",
-        "25": "5e1c5e4b07b08ec8",
-        "50": "489932bc451e086b",
-        "100": "d6910a2f520ce0bd",
-        "200": "e47dcee71a6ce659",
-        "400": "951430826f77962d",
-        "800": "97c5a718e4d1d91a"
+        "25": "ec00a0f928ef0b4a",
+        "50": "5673bac8dfbe0bfa",
+        "100": "aec31094873302bb",
+        "200": "edcefdc0d265ddef",
+        "400": "7584090c1e3726aa",
+        "800": "c48a4e1830b29262"
       }
     },
     {
@@ -379,17 +379,17 @@
       "mode": "fuzz_2",
       "seed": 8400284380750329545,
       "final_tick": 800,
-      "chain": "5f361fd90e638be4",
-      "final_digest": "3f691e68d774712e",
+      "chain": "c2ac9a5e3d2747d4",
+      "final_digest": "f0df1b03aff5f5ac",
       "checkpoints": {
         "0": "4806b51a5b4e7009",
         "10": "d8bc706e005aca78",
-        "25": "2cb48b0090c03847",
-        "50": "c9e392704881403c",
-        "100": "669cabfc247e5b39",
-        "200": "fbe437db6b5daf82",
-        "400": "28d9e009e7701aeb",
-        "800": "3f691e68d774712e"
+        "25": "e7e125b81f4793d3",
+        "50": "60454df68301af3e",
+        "100": "8be7446f661ac457",
+        "200": "53721be1aa778364",
+        "400": "c4380cd66b9496e0",
+        "800": "f0df1b03aff5f5ac"
       }
     },
     {
@@ -397,17 +397,17 @@
       "mode": "fuzz_3",
       "seed": 8400284380750329544,
       "final_tick": 800,
-      "chain": "60bb698b9343ed70",
-      "final_digest": "e0c348d75ae81c29",
+      "chain": "dbffa59c6b448772",
+      "final_digest": "9496507ab3c7bd55",
       "checkpoints": {
         "0": "4806b51a5b4e7009",
         "10": "ad5141a1d65675d1",
-        "25": "a022f4caa8b62b61",
-        "50": "8abc046a6731f9a3",
-        "100": "0ab262afdeaf8c8b",
-        "200": "570179bc1c57c274",
-        "400": "0495d433cca4b74f",
-        "800": "e0c348d75ae81c29"
+        "25": "eedf284527efcf3f",
+        "50": "b8aa0ecf7a7c0cf3",
+        "100": "addd6ba05fd090af",
+        "200": "5a3a27b8ba60a0b6",
+        "400": "1333c6532b63ed3d",
+        "800": "9496507ab3c7bd55"
       }
     },
     {
@@ -451,7 +451,7 @@
       "mode": "fuzz_2",
       "seed": 5055786611219215047,
       "final_tick": 800,
-      "chain": "c577d6202bfb7d15",
+      "chain": "0f35c16dd7b6f879",
       "final_digest": "469fc81a4a125cd2",
       "checkpoints": {
         "0": "84570b854bb0c167",
@@ -649,7 +649,7 @@
       "mode": "fuzz_1",
       "seed": 18069223325725108072,
       "final_tick": 800,
-      "chain": "5ae628ff7c22e003",
+      "chain": "eeb65d8989fe95ae",
       "final_digest": "8860d1686ea52329",
       "checkpoints": {
         "0": "2f30bd9e1cb4b290",
@@ -703,10 +703,10 @@
       "mode": "normal",
       "seed": 0,
       "final_tick": 10,
-      "chain": "695bcc3c43697c1c",
+      "chain": "2b8d36eb58d1a767",
       "final_digest": "712ebe1b5c830ee7",
       "checkpoints": {
-        "0": "d8631507f64a37da",
+        "0": "3ebba6313429ad97",
         "10": "712ebe1b5c830ee7"
       }
     },
@@ -715,10 +715,10 @@
       "mode": "fuzz_1",
       "seed": 1573305878707548496,
       "final_tick": 800,
-      "chain": "81a7bef380805a81",
+      "chain": "f6b583064cbfa9d2",
       "final_digest": "e8efe8804c9b96be",
       "checkpoints": {
-        "0": "d8631507f64a37da",
+        "0": "3ebba6313429ad97",
         "10": "712ebe1b5c830ee7",
         "25": "13261e108899d8b7",
         "50": "6f0e078a935da482",
@@ -733,10 +733,10 @@
       "mode": "fuzz_2",
       "seed": 1573305878707548499,
       "final_tick": 800,
-      "chain": "c56c6eac88e462cf",
+      "chain": "180238a2ea7b7980",
       "final_digest": "17a10a82f2fee730",
       "checkpoints": {
-        "0": "d8631507f64a37da",
+        "0": "3ebba6313429ad97",
         "10": "712ebe1b5c830ee7",
         "25": "13261e108899d8b7",
         "50": "c09b96d6adaf004d",
@@ -751,10 +751,10 @@
       "mode": "fuzz_3",
       "seed": 1573305878707548498,
       "final_tick": 800,
-      "chain": "c3e1816bd3879158",
+      "chain": "885a2b1a0eb189a4",
       "final_digest": "497666883b757a10",
       "checkpoints": {
-        "0": "d8631507f64a37da",
+        "0": "3ebba6313429ad97",
         "10": "c987b1582adfa748",
         "25": "3d4af7fe16305518",
         "50": "3e0ed9afe1ff1ab8",
@@ -817,7 +817,7 @@
       "mode": "fuzz_3",
       "seed": 9907820021742157003,
       "final_tick": 800,
-      "chain": "3ecb2682a2ab9a32",
+      "chain": "30a46d97c09e5473",
       "final_digest": "889565be318bb84f",
       "checkpoints": {
         "0": "562b54a24fba96cd",
@@ -835,10 +835,10 @@
       "mode": "normal",
       "seed": 0,
       "final_tick": 10,
-      "chain": "0d19335a8023ca57",
+      "chain": "0e567df0353eda7d",
       "final_digest": "005dde0056209aa0",
       "checkpoints": {
-        "0": "50573775c57e8d22",
+        "0": "37eea4c2ef0eb74b",
         "10": "005dde0056209aa0"
       }
     },
@@ -847,10 +847,10 @@
       "mode": "fuzz_1",
       "seed": 6114515610058425225,
       "final_tick": 800,
-      "chain": "052fe5bf7b5fa1bb",
+      "chain": "5920142a3bcebd05",
       "final_digest": "49f9192ebec8123f",
       "checkpoints": {
-        "0": "50573775c57e8d22",
+        "0": "37eea4c2ef0eb74b",
         "10": "005dde0056209aa0",
         "25": "6ae2d0fbbbf94c98",
         "50": "c4916a5951213d36",
@@ -865,10 +865,10 @@
       "mode": "fuzz_2",
       "seed": 6114515610058425226,
       "final_tick": 800,
-      "chain": "1fbd8dd94173960e",
+      "chain": "b5b624d0eeab0f98",
       "final_digest": "9fe09503cbee2b97",
       "checkpoints": {
-        "0": "50573775c57e8d22",
+        "0": "37eea4c2ef0eb74b",
         "10": "fba2179bc8dbc51c",
         "25": "d20b937544bf20ec",
         "50": "97d5644acc770fb8",
@@ -883,10 +883,10 @@
       "mode": "fuzz_3",
       "seed": 6114515610058425227,
       "final_tick": 800,
-      "chain": "b65cd71312c8c4dd",
+      "chain": "eee2bd53b12625ef",
       "final_digest": "009a1ba01b8fc65c",
       "checkpoints": {
-        "0": "50573775c57e8d22",
+        "0": "37eea4c2ef0eb74b",
         "10": "005dde0056209aa0",
         "25": "5ec1b36f9d1bec30",
         "50": "90a7a49717bd3d64",
@@ -901,10 +901,10 @@
       "mode": "normal",
       "seed": 0,
       "final_tick": 15,
-      "chain": "5a923f49fae93757",
+      "chain": "00f12f55fc21df4b",
       "final_digest": "fe9e57e0e7dcb97c",
       "checkpoints": {
-        "0": "3bfd70c5f9aad376",
+        "0": "be8fbd4208fa98cf",
         "10": "1bfcc04fb813fb39"
       }
     },
@@ -913,10 +913,10 @@
       "mode": "fuzz_1",
       "seed": 5355027034029498929,
       "final_tick": 800,
-      "chain": "017752beff8a2aa9",
+      "chain": "3eb792ccf79a5cf0",
       "final_digest": "97c007af814baa0e",
       "checkpoints": {
-        "0": "3bfd70c5f9aad376",
+        "0": "be8fbd4208fa98cf",
         "10": "0fe1170fc9afb0e8",
         "25": "c7ccf797263a1c18",
         "50": "00cb598e844f22f2",
@@ -931,10 +931,10 @@
       "mode": "fuzz_2",
       "seed": 5355027034029498930,
       "final_tick": 800,
-      "chain": "f1dd633db4d897dc",
+      "chain": "a2493b9ae07f8810",
       "final_digest": "c66909483f29510e",
       "checkpoints": {
-        "0": "3bfd70c5f9aad376",
+        "0": "be8fbd4208fa98cf",
         "10": "1bfcc04fb813fb39",
         "25": "7efcece44e1dbc31",
         "50": "4916fd69f9112005",
@@ -949,10 +949,10 @@
       "mode": "fuzz_3",
       "seed": 5355027034029498931,
       "final_tick": 800,
-      "chain": "df628ff08d0c9fd9",
+      "chain": "8484024816557d80",
       "final_digest": "33ca8d528f71c155",
       "checkpoints": {
-        "0": "3bfd70c5f9aad376",
+        "0": "be8fbd4208fa98cf",
         "10": "f153b42a0604d85e",
         "25": "363b755294869bee",
         "50": "753e54c36a4b224a",
@@ -1033,11 +1033,11 @@
       "mode": "normal",
       "seed": 0,
       "final_tick": 19,
-      "chain": "17514fdb33cdc5d8",
+      "chain": "dcbfc145aebc516f",
       "final_digest": "5f712cfe2af3681a",
       "checkpoints": {
-        "0": "9b7f103956b3f3bc",
-        "10": "136fc05a2bfe18da"
+        "0": "9300a2dc40f103d1",
+        "10": "b91f43646bc506ff"
       }
     },
     {
@@ -1045,11 +1045,11 @@
       "mode": "fuzz_1",
       "seed": 9477746474193576489,
       "final_tick": 800,
-      "chain": "31242af6aaaf2d22",
+      "chain": "7619ed39749b6b9d",
       "final_digest": "bd1b46934472d14e",
       "checkpoints": {
-        "0": "9b7f103956b3f3bc",
-        "10": "136fc05a2bfe18da",
+        "0": "9300a2dc40f103d1",
+        "10": "b91f43646bc506ff",
         "25": "123b5afa8ca68ac5",
         "50": "9293bc78e6530ef6",
         "100": "a89db5dbf8764eee",
@@ -1063,11 +1063,11 @@
       "mode": "fuzz_2",
       "seed": 9477746474193576490,
       "final_tick": 800,
-      "chain": "982f920b3ae929d2",
+      "chain": "bfa4b37eb01227e1",
       "final_digest": "8e5d351275217abf",
       "checkpoints": {
-        "0": "9b7f103956b3f3bc",
-        "10": "136fc05a2bfe18da",
+        "0": "9300a2dc40f103d1",
+        "10": "b91f43646bc506ff",
         "25": "ef2826bb6df6fe62",
         "50": "3f7fb1274dcae85e",
         "100": "0d5e5ae8f4150860",
@@ -1081,11 +1081,11 @@
       "mode": "fuzz_3",
       "seed": 9477746474193576491,
       "final_tick": 800,
-      "chain": "87161579055538ac",
+      "chain": "b092d3930a1aa1b0",
       "final_digest": "5e9e1496f6062ea0",
       "checkpoints": {
-        "0": "9b7f103956b3f3bc",
-        "10": "e67571f2a5d9d84e",
+        "0": "9300a2dc40f103d1",
+        "10": "7e92bcdd7c9c892e",
         "25": "5ee6e6af45940f4d",
         "50": "75e486814245e5d3",
         "100": "536093fa09c20295",
@@ -1099,11 +1099,11 @@
       "mode": "normal",
       "seed": 0,
       "final_tick": 15,
-      "chain": "7c01e4b1252f7f9a",
+      "chain": "7c21fea3c2bdabd1",
       "final_digest": "d8460f7bfa28e3e0",
       "checkpoints": {
         "0": "ca52636b8fa0ed1c",
-        "10": "b73e8a9ddfd0f769"
+        "10": "2076a6560326b6b1"
       }
     },
     {
@@ -1111,11 +1111,11 @@
       "mode": "fuzz_1",
       "seed": 961153003000283179,
       "final_tick": 800,
-      "chain": "ebf70df1ce7ad578",
+      "chain": "357e3321df1dd971",
       "final_digest": "0dafc241efdbd1f1",
       "checkpoints": {
         "0": "ca52636b8fa0ed1c",
-        "10": "b73e8a9ddfd0f769",
+        "10": "2076a6560326b6b1",
         "25": "255ab6b0d16c31d1",
         "50": "ebb50eaf1d1e86a5",
         "100": "4ecd71db87f7c7b7",
@@ -1129,11 +1129,11 @@
       "mode": "fuzz_2",
       "seed": 961153003000283176,
       "final_tick": 800,
-      "chain": "fc30019a40918a97",
+      "chain": "75722c126aef20ec",
       "final_digest": "5e914a1411c61392",
       "checkpoints": {
         "0": "ca52636b8fa0ed1c",
-        "10": "b73e8a9ddfd0f769",
+        "10": "2076a6560326b6b1",
         "25": "255ab6b0d16c31d1",
         "50": "ebb50eaf1d1e86a5",
         "100": "4ecd71db87f7c7b7",
@@ -1147,11 +1147,11 @@
       "mode": "fuzz_3",
       "seed": 961153003000283177,
       "final_tick": 800,
-      "chain": "b617969f9252cbf3",
+      "chain": "9a765124e3e8215e",
       "final_digest": "13a88c4cae6852f2",
       "checkpoints": {
         "0": "ca52636b8fa0ed1c",
-        "10": "b73e8a9ddfd0f769",
+        "10": "2076a6560326b6b1",
         "25": "255ab6b0d16c31d1",
         "50": "ebb50eaf1d1e86a5",
         "100": "4ecd71db87f7c7b7",
@@ -1165,12 +1165,12 @@
       "mode": "normal",
       "seed": 0,
       "final_tick": 1000,
-      "chain": "198311595dd8a2f8",
+      "chain": "e8f14956a03e1f03",
       "final_digest": "fe1b39c417850e36",
       "checkpoints": {
-        "0": "0a652583af939f97",
-        "10": "db91f9b9cca46db0",
-        "25": "0bcdbb33a0dfe1b5",
+        "0": "caa8e477b4b5c4ab",
+        "10": "8e6d5cc86171e760",
+        "25": "f544f4df34f48a2b",
         "50": "3f89cd665e603aca",
         "100": "0570fc4862ae054a",
         "200": "c5b9791265db3f41",
@@ -1183,17 +1183,17 @@
       "mode": "fuzz_1",
       "seed": 16129446599402527824,
       "final_tick": 800,
-      "chain": "56e1ab0031991c10",
-      "final_digest": "4da0f7b415070b52",
+      "chain": "db9fb66f4a9efc77",
+      "final_digest": "c26433aefcf146e5",
       "checkpoints": {
-        "0": "0a652583af939f97",
-        "10": "5b6dcc874580886b",
-        "25": "a2cf48ece27a503a",
-        "50": "205134f89062be0a",
-        "100": "69cbce909f170dde",
-        "200": "6a05303d0d59008d",
-        "400": "18c6a067d7220e21",
-        "800": "4da0f7b415070b52"
+        "0": "caa8e477b4b5c4ab",
+        "10": "dce4d220f7f79f3a",
+        "25": "2faa457456650e62",
+        "50": "2e67758a685e1736",
+        "100": "3c656b4df0f0a4d6",
+        "200": "4aa99cf8f2c72f64",
+        "400": "c0133d0817decc12",
+        "800": "c26433aefcf146e5"
       }
     },
     {
@@ -1201,17 +1201,17 @@
       "mode": "fuzz_2",
       "seed": 16129446599402527827,
       "final_tick": 800,
-      "chain": "d04ff635d17ba4d2",
-      "final_digest": "950a344ec54844eb",
+      "chain": "eb87c30f6e62ef67",
+      "final_digest": "ac62e07012c1ba6d",
       "checkpoints": {
-        "0": "0a652583af939f97",
-        "10": "e770a27c48e396c4",
-        "25": "18eba73ff439487a",
-        "50": "b0e2c37a518295ae",
-        "100": "97e5156e85d6dcc8",
-        "200": "bc1495a6a9c23ddf",
-        "400": "aec28fbbfd3eb881",
-        "800": "950a344ec54844eb"
+        "0": "caa8e477b4b5c4ab",
+        "10": "8daf7f58210bb618",
+        "25": "575c91372cb305cf",
+        "50": "36685b0a77fb84ca",
+        "100": "56e18c736ec0c77c",
+        "200": "4c7120d152c92e39",
+        "400": "5f172bb4739302f7",
+        "800": "ac62e07012c1ba6d"
       }
     },
     {
@@ -1219,17 +1219,17 @@
       "mode": "fuzz_3",
       "seed": 16129446599402527826,
       "final_tick": 800,
-      "chain": "9ba2650e7871a019",
-      "final_digest": "3de1c9798ed98754",
+      "chain": "b9154694a1eb1570",
+      "final_digest": "f71220a8aff3f26c",
       "checkpoints": {
-        "0": "0a652583af939f97",
-        "10": "ac9bafcf045cd835",
-        "25": "e326fcc53dc8ab69",
-        "50": "c6f8e5573dda2514",
-        "100": "afb911f2d1d1a94e",
-        "200": "d11d151682929b95",
-        "400": "f3c4b212637f632c",
-        "800": "3de1c9798ed98754"
+        "0": "caa8e477b4b5c4ab",
+        "10": "a171f4fc915aa5f3",
+        "25": "8930a7c70981731e",
+        "50": "058c7cb879b61b1e",
+        "100": "2d0b29368508dda3",
+        "200": "e211beab650566ec",
+        "400": "97af50ec91026bad",
+        "800": "f71220a8aff3f26c"
       }
     }
   ]

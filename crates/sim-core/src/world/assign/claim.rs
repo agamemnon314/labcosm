@@ -1,8 +1,9 @@
 use super::super::World;
 use crate::ids::{ReagentId, SampleId, SkillMask, StationId, TaskId};
+use crate::job::UNLOAD_ATTENTION_PERMILLE;
 use crate::material::{Inventory, ReagentLedger, SampleLocation};
 use crate::scenario::GridPos;
-use crate::task::precedence::{GateOutcome, eval_end_gates, eval_start_gates};
+use crate::task::precedence::{GateOutcome, eval_end_gates, eval_resume_gates, eval_start_gates};
 use crate::task::{
     AtomicTaskSpec, BatchController, FacilityRole, FacilityTarget, SampleFlowSpec, TaskBlockInfo,
     TaskBlockReason, TaskKind, TaskNode, TaskStatus,
@@ -22,28 +23,12 @@ impl World {
         legacy_kind: Option<&TaskKind>,
         now: SimTick,
     ) -> Result<(Option<StationId>, i64), TaskBlockReason> {
-        if now < spec.time.release_tick {
-            return Err(TaskBlockReason::BeforeReleaseTick {
-                release_tick: spec.time.release_tick,
-            });
-        }
-        let soft_penalty = match eval_start_gates(&self.tasks, task_id, now) {
-            GateOutcome::Open { soft_penalty_milli } => soft_penalty_milli,
-            GateOutcome::Wait(info) => {
-                return Err(TaskBlockReason::WaitingPrecedence {
-                    predecessor: info.predecessor,
-                    kind: info.kind,
-                    earliest_tick: info.earliest_tick,
-                });
-            }
-            GateOutcome::HardExpired { predecessor, kind } => {
-                return Err(TaskBlockReason::WaitingPrecedence {
-                    predecessor,
-                    kind,
-                    earliest_tick: None,
-                });
-            }
-        };
+        // 1. TemporalGate
+        let soft_penalty = self.eval_claim_time_gate(task_id, spec, now)?;
+        // 2–4 (non-spatial). FacilityStateGate, BatchFormationGate, and MaterialReservoirGate
+        let feasible_stations = self.collect_feasible_stations(allow_busy_station, spec, now)?;
+        self.check_reagent_availability(&spec.material.consumes, legacy_kind)?;
+        // 5. WorkerQualificationGate (skills & semi-attended attention budget)
         if spec.personnel.worker_count > 0
             && !worker_skills.satisfies(spec.personnel.required_skills)
         {
@@ -58,17 +43,13 @@ impl World {
                 available_permille: worker_avail_attention,
             });
         }
-
-        let cursor = self.check_reagent_consumes(
-            worker_pos,
-            spec.personnel.worker_count > 0,
-            &spec.material.consumes,
-            legacy_kind,
-        )?;
-
+        // 6. RegionReachabilityGate (O(1) connectivity)
+        let needs_worker = spec.personnel.worker_count > 0;
+        let cursor =
+            self.advance_reagent_cursor(worker_pos, needs_worker, &spec.material.consumes)?;
         match &spec.facility.target {
             FacilityTarget::Unbound { work_pos } => {
-                if spec.personnel.worker_count > 0
+                if needs_worker
                     && let Some(pos) = work_pos
                     && !self.nav.can_reach(cursor, *pos)
                 {
@@ -76,46 +57,48 @@ impl World {
                 }
                 Ok((None, soft_penalty))
             }
-            FacilityTarget::Station { station_id } => {
-                self.check_station_claim(
-                    cursor,
-                    task_id,
-                    *station_id,
-                    allow_busy_station,
-                    spec,
-                    now,
-                )?;
-                Ok((Some(*station_id), soft_penalty))
-            }
-            FacilityTarget::CandidateStations { station_ids } => {
-                let mut first_err = None;
-                for &sid in station_ids {
-                    match self.check_station_claim(
-                        cursor,
-                        task_id,
-                        sid,
-                        allow_busy_station,
-                        spec,
-                        now,
-                    ) {
-                        Ok(()) => return Ok((Some(sid), soft_penalty)),
-                        Err(e) if first_err.is_none() => first_err = Some(e),
-                        Err(_) => {}
+            FacilityTarget::Station { .. } | FacilityTarget::CandidateStations { .. } => {
+                for sid in feasible_stations {
+                    if self.station_path_reachable(cursor, sid, spec) {
+                        return Ok((Some(sid), soft_penalty));
                     }
                 }
-                Err(first_err.unwrap_or(TaskBlockReason::Unreachable))
+                Err(TaskBlockReason::Unreachable)
             }
         }
     }
 
-    fn check_reagent_consumes(
+    fn collect_feasible_stations(
         &self,
-        worker_pos: GridPos,
-        needs_worker: bool,
+        allow_busy_station: bool,
+        spec: &AtomicTaskSpec,
+        now: SimTick,
+    ) -> Result<Vec<StationId>, TaskBlockReason> {
+        let candidates = spec.candidate_stations();
+        if candidates.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut ok = Vec::new();
+        let mut first_err = None;
+        for &sid in candidates {
+            match self.check_station_non_reach_gates(sid, allow_busy_station, spec, now) {
+                Ok(()) => ok.push(sid),
+                Err(e) if first_err.is_none() => first_err = Some(e),
+                Err(_) => {}
+            }
+        }
+        if ok.is_empty() {
+            Err(first_err.unwrap_or(TaskBlockReason::Unreachable))
+        } else {
+            Ok(ok)
+        }
+    }
+
+    fn check_reagent_availability(
+        &self,
         consumes: &[crate::task::ReagentAmount],
         legacy_kind: Option<&TaskKind>,
-    ) -> Result<GridPos, TaskBlockReason> {
-        let mut cursor = worker_pos;
+    ) -> Result<(), TaskBlockReason> {
         for item in consumes {
             if item.amount == 0 {
                 continue;
@@ -139,23 +122,37 @@ impl World {
                     reservable,
                 });
             }
-            if needs_worker {
-                let Some(reag) = self.reagents.get(&item.reagent_id) else {
-                    return Err(TaskBlockReason::Unreachable);
-                };
-                if !self.nav.can_reach(cursor, reag.interaction_pos) {
-                    return Err(TaskBlockReason::Unreachable);
-                }
-                cursor = reag.interaction_pos;
+        }
+        Ok(())
+    }
+
+    fn advance_reagent_cursor(
+        &self,
+        worker_pos: GridPos,
+        needs_worker: bool,
+        consumes: &[crate::task::ReagentAmount],
+    ) -> Result<GridPos, TaskBlockReason> {
+        let mut cursor = worker_pos;
+        if !needs_worker {
+            return Ok(cursor);
+        }
+        for item in consumes {
+            if item.amount == 0 {
+                continue;
             }
+            let Some(reag) = self.reagents.get(&item.reagent_id) else {
+                return Err(TaskBlockReason::Unreachable);
+            };
+            if !self.nav.can_reach(cursor, reag.interaction_pos) {
+                return Err(TaskBlockReason::Unreachable);
+            }
+            cursor = reag.interaction_pos;
         }
         Ok(cursor)
     }
 
-    fn check_station_claim(
+    fn check_station_non_reach_gates(
         &self,
-        cursor: GridPos,
-        _task_id: TaskId,
         station_id: StationId,
         allow_busy_station: bool,
         spec: &AtomicTaskSpec,
@@ -189,24 +186,13 @@ impl World {
             }
             return Err(TaskBlockReason::StationBusy { station_id });
         }
-
-        let st_inter = st.interaction_pos;
-
         if let SampleFlowSpec::Single {
             sample_id,
             source_station,
             ..
         } = &spec.material.sample_flow
         {
-            let pickup_pos = self.resolve_sample_pickup(*sample_id, *source_station)?;
-            if spec.personnel.worker_count > 0
-                && (!self.nav.can_reach(cursor, pickup_pos)
-                    || !self.nav.can_reach(pickup_pos, st_inter))
-            {
-                return Err(TaskBlockReason::Unreachable);
-            }
-        } else if spec.personnel.worker_count > 0 && !self.nav.can_reach(cursor, st_inter) {
-            return Err(TaskBlockReason::Unreachable);
+            let _ = self.resolve_sample_pickup(*sample_id, *source_station)?;
         }
         if !allow_busy_station
             && self.is_batch_station(station_id)
@@ -224,6 +210,34 @@ impl World {
             }
         }
         Ok(())
+    }
+
+    fn station_path_reachable(
+        &self,
+        cursor: GridPos,
+        station_id: StationId,
+        spec: &AtomicTaskSpec,
+    ) -> bool {
+        if spec.personnel.worker_count == 0 {
+            return true;
+        }
+        let Some(st_idx) = self.station_idx(station_id) else {
+            return false;
+        };
+        let st_inter = self.stations[st_idx].interaction_pos;
+        if let SampleFlowSpec::Single {
+            sample_id,
+            source_station,
+            ..
+        } = &spec.material.sample_flow
+        {
+            let Ok(pickup_pos) = self.resolve_sample_pickup(*sample_id, *source_station) else {
+                return false;
+            };
+            self.nav.can_reach(cursor, pickup_pos) && self.nav.can_reach(pickup_pos, st_inter)
+        } else {
+            self.nav.can_reach(cursor, st_inter)
+        }
     }
 
     pub(in crate::world) fn resolve_sample_pickup(
@@ -267,7 +281,7 @@ impl World {
                 continue;
             };
             match status {
-                TaskStatus::Pending => {
+                TaskStatus::Pending | TaskStatus::Suspended { .. } => {
                     let probe = assigned_worker
                         .and_then(|wid| self.worker_idx(wid))
                         .or_else(|| {
@@ -310,9 +324,111 @@ impl World {
                         });
                     }
                 }
+                TaskStatus::AwaitingUnload {
+                    station_id,
+                    sample_id,
+                    ..
+                } => {
+                    if let Some(reason) =
+                        self.awaiting_unload_block_reason(*id, *station_id, *sample_id)
+                    {
+                        out.push(TaskBlockInfo {
+                            task_id: *id,
+                            reason,
+                        });
+                    }
+                }
                 _ => {}
             }
         }
         out
+    }
+
+    fn eval_claim_time_gate(
+        &self,
+        task_id: TaskId,
+        spec: &AtomicTaskSpec,
+        now: SimTick,
+    ) -> Result<i64, TaskBlockReason> {
+        let started_and_prog = self.tasks.find_node(task_id).and_then(|n| match n {
+            TaskNode::Atomic {
+                started_tick: Some(_),
+                work_progress_ticks,
+                ..
+            } => Some(*work_progress_ticks),
+            _ => None,
+        });
+        let outcome = if let Some(progress) = started_and_prog {
+            let rem = spec
+                .time
+                .work_ticks
+                .saturating_sub(progress)
+                .saturating_add(spec.time.auto_ticks)
+                .max(1);
+            eval_resume_gates(&self.tasks, task_id, rem, now)
+        } else {
+            if now < spec.time.release_tick {
+                return Err(TaskBlockReason::BeforeReleaseTick {
+                    release_tick: spec.time.release_tick,
+                });
+            }
+            eval_start_gates(&self.tasks, task_id, now)
+        };
+        match outcome {
+            GateOutcome::Open { soft_penalty_milli } => Ok(soft_penalty_milli),
+            GateOutcome::Wait(info) => Err(TaskBlockReason::WaitingPrecedence {
+                predecessor: info.predecessor,
+                kind: info.kind,
+                earliest_tick: info.earliest_tick,
+            }),
+            GateOutcome::HardExpired { predecessor, kind } => {
+                Err(TaskBlockReason::WaitingPrecedence {
+                    predecessor,
+                    kind,
+                    earliest_tick: None,
+                })
+            }
+        }
+    }
+
+    fn awaiting_unload_block_reason(
+        &self,
+        task_id: TaskId,
+        station_id: StationId,
+        sample_id: SampleId,
+    ) -> Option<TaskBlockReason> {
+        if self.reservations.is_reserved(station_id)
+            || !Inventory::output_samples_of(&self.samples, station_id).contains(&sample_id)
+            || self
+                .workers
+                .iter()
+                .any(|w| w.cur_job.as_ref().and_then(|j| j.task_id) == Some(task_id))
+        {
+            return None;
+        }
+        let st_inter = self
+            .station_idx(station_id)
+            .map(|i| self.stations[i].interaction_pos)?;
+        let home_pos = self
+            .sample_idx(sample_id)
+            .and_then(|s| self.slot_idx(self.samples[s].home_slot))
+            .map(|sl| self.storage_slots[sl].interaction_pos)?;
+        if !self.nav.can_reach(st_inter, home_pos) {
+            return Some(TaskBlockReason::Unreachable);
+        }
+        let max_idle_avail = self
+            .workers
+            .iter()
+            .filter(|w| w.cur_job.is_none() && self.nav.can_reach(w.pos, st_inter))
+            .map(crate::WorkerState::available_attention_permille)
+            .max()?;
+        if max_idle_avail < UNLOAD_ATTENTION_PERMILLE {
+            Some(TaskBlockReason::WorkerAttentionExceeded {
+                required_permille: UNLOAD_ATTENTION_PERMILLE,
+                available_permille: max_idle_avail,
+            })
+        } else {
+            None
+        }
     }
 }

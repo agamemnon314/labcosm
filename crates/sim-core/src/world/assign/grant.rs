@@ -40,7 +40,9 @@ impl World {
                 self.wait_queue.remove(idx);
                 continue;
             };
-            if !matches!(status, TaskStatus::Pending) || spec.personnel.worker_count == 0 {
+            if !matches!(status, TaskStatus::Pending | TaskStatus::Suspended { .. })
+                || spec.personnel.worker_count == 0
+            {
                 self.wait_queue.remove(idx);
                 continue;
             }
@@ -106,7 +108,7 @@ impl World {
         granted
     }
 
-    fn resolve_grant_walk_steps(
+    pub(super) fn resolve_grant_walk_steps(
         &mut self,
         worker_pos: crate::GridPos,
         target_station: crate::ids::StationId,

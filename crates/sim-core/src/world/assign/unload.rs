@@ -1,5 +1,5 @@
 use super::super::World;
-use crate::ids::{JobId, SampleId, StationId, TaskId, WorkerId};
+use crate::ids::{SampleId, StationId, TaskId, WorkerId};
 use crate::material::Inventory;
 use crate::scenario::GridPos;
 use crate::task::{SampleFlowSpec, TaskNode, TaskStatus};
@@ -8,9 +8,10 @@ use crate::time::SimTick;
 type UnloadCandidate = (usize, TaskId, StationId, SampleId, u64);
 
 impl World {
-    pub(in crate::world) fn dispatch_awaiting_unloads(&mut self, now: SimTick) {
-        for (t_idx, task_id, st_id, sample_id, unload_ticks) in
-            self.collect_awaiting_unload_candidates()
+    /// Layer 0 cancelling recovery unloads: `0‰` attention, no skill gate so cancellation never deadlocks.
+    pub(in crate::world) fn dispatch_cancelling_unloads(&mut self, now: SimTick) {
+        for (_t_idx, task_id, st_id, sample_id, unload_ticks) in
+            self.collect_cancelling_unload_candidates()
         {
             if self.reservations.is_reserved(st_id) {
                 continue;
@@ -27,31 +28,26 @@ impl World {
             if !self.nav.can_reach(st_inter, home_pos) {
                 continue;
             }
-            let Some((drafted_from_wait, w_id, w_idx)) = self.pick_unload_worker(st_inter) else {
+            let Some((drafted_from_wait, w_id, w_idx)) = self.pick_unload_worker(st_inter, 0)
+            else {
                 continue;
             };
             if drafted_from_wait {
                 self.wait_queue.remove_by_worker(w_id);
             }
-            self.launch_sample_unload_job(w_idx, task_id, st_id, sample_id, unload_ticks, now);
-            let job_id = self.workers[w_idx]
-                .cur_job
-                .as_ref()
-                .map_or(JobId(0), |j| j.id);
-            let is_cancelling = match self.tasks.get(t_idx) {
-                TaskNode::Atomic {
-                    cancel_requested, ..
-                } => *cancel_requested,
-                TaskNode::Composite { .. } => false,
-            };
-            if !is_cancelling && job_id.0 != 0 {
-                self.tasks
-                    .mark_in_progress(t_idx, w_id, job_id, Some(st_id), 0, now);
-            }
+            self.launch_sample_unload_job(w_idx, task_id, st_id, sample_id, unload_ticks, 0, now);
         }
     }
 
-    fn collect_awaiting_unload_candidates(&self) -> Vec<UnloadCandidate> {
+    pub(super) fn collect_normal_unload_candidates(&self) -> Vec<UnloadCandidate> {
+        self.collect_unload_candidates(false)
+    }
+
+    fn collect_cancelling_unload_candidates(&self) -> Vec<UnloadCandidate> {
+        self.collect_unload_candidates(true)
+    }
+
+    fn collect_unload_candidates(&self, only_cancelling: bool) -> Vec<UnloadCandidate> {
         self.tasks
             .iter_nodes()
             .enumerate()
@@ -82,9 +78,14 @@ impl World {
                 {
                     return None;
                 }
-                let unload_st_id = if matches!(status, TaskStatus::AwaitingUnload { .. }) {
+                let unload_st_id = if !only_cancelling
+                    && matches!(status, TaskStatus::AwaitingUnload { .. })
+                {
                     bound_st
-                } else if *cancel_requested && matches!(status, TaskStatus::Cancelling { .. }) {
+                } else if only_cancelling
+                    && *cancel_requested
+                    && matches!(status, TaskStatus::Cancelling { .. })
+                {
                     if Inventory::output_samples_of(&self.samples, bound_st).contains(&sample_id) {
                         bound_st
                     } else if let Some(src) = source_station
@@ -108,12 +109,18 @@ impl World {
             .collect()
     }
 
-    fn pick_unload_worker(&mut self, st_inter: GridPos) -> Option<(bool, WorkerId, usize)> {
+    pub(super) fn pick_unload_worker(
+        &mut self,
+        st_inter: GridPos,
+        required_attention: u16,
+    ) -> Option<(bool, WorkerId, usize)> {
         let candidate_workers: Vec<(bool, WorkerId, usize, GridPos)> = self
             .workers
             .iter()
             .enumerate()
-            .filter(|(_, w)| w.cur_job.is_none())
+            .filter(|(_, w)| {
+                w.cur_job.is_none() && w.available_attention_permille() >= required_attention
+            })
             .filter_map(|(w_idx, w)| {
                 let wait_req = self.wait_queue.iter().find(|r| r.worker_id == w.id);
                 if let Some(req) = wait_req
