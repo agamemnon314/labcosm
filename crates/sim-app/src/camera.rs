@@ -69,8 +69,8 @@ impl CameraProjection {
 }
 
 impl MapCamera {
-    pub const MIN_ZOOM: f32 = 0.65_f32;
-    pub const MAX_ZOOM: f32 = 2.25_f32;
+    pub const MIN_ZOOM: f32 = 0.45_f32;
+    pub const MAX_ZOOM: f32 = 3.50_f32;
 
     pub fn reset(&mut self) {
         self.zoom = 1.0_f32;
@@ -124,8 +124,8 @@ impl MapCamera {
         let total_rows = room.height as f32 + 2.2_f32;
         let base_cell = (safe.width() / total_cols)
             .min(safe.height() / total_rows)
-            .clamp(32.0_f32, 92.0_f32);
-        let cell_px = (base_cell * self.zoom).clamp(24.0_f32, 168.0_f32);
+            .clamp(16.0_f32, 92.0_f32);
+        let cell_px = (base_cell * self.zoom).clamp(12.0_f32, 168.0_f32);
 
         let room_center_px = Vec2::new(
             room.width as f32 * 0.5 * cell_px,

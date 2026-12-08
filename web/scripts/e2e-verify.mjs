@@ -63,6 +63,7 @@ try {
     ["/scenarios/s9_reagent_consumables.json", "application/json"],
     ["/scenarios/s10_two_station_pipeline.json", "application/json"],
     ["/scenarios/s10_downstream_backpressure.json", "application/json"],
+    ["/scenarios/s10_complex_detour_lab.json", "application/json"],
   ];
   if (fs.existsSync(path.join(distDir, "fonts", "cjk-ui.ttf"))) {
     checks.push(["/fonts/cjk-ui.ttf", "font/ttf"]);

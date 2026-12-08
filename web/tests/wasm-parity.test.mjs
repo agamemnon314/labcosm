@@ -302,4 +302,21 @@ test("S7–S10 parity: snapshot save/load (S7), sample lifecycle (S8), reagent c
     assert.equal(world.state_digest(), cliOut.state_digest);
     world.free();
   }
+
+  // S10.2 complex detour lab parity (midpoint t=18 + full 12-task completion)
+  const s10LabPath = "scenarios/s10_complex_detour_lab.json";
+  const s10LabJson = fs.readFileSync(path.join(repoDir, s10LabPath), "utf8");
+  for (const untilTick of [18, 800]) {
+    const cliOut = runCli(["run", s10LabPath, "--until-tick", String(untilTick)]);
+    const world = new WasmWorld(s10LabJson);
+    world.advance_to(untilTick);
+    const wasmView = JSON.parse(world.view_json());
+    assert.equal(wasmView.workers.length, 4);
+    assert.equal(wasmView.stations.length, 4);
+    if (untilTick === 800) {
+      assert.equal(wasmView.completed_count, 12);
+    }
+    assert.equal(world.state_digest(), cliOut.state_digest);
+    world.free();
+  }
 });

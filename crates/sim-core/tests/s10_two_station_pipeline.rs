@@ -419,3 +419,58 @@ fn s10_06_workers_waiting_on_blocked_stations_still_unload_and_unblock_without_d
         }
     );
 }
+
+#[test]
+fn s10_07_complex_detour_lab_completes_all_12_tasks_with_zero_deadlock_and_valid_invariants() {
+    let scenario: ScenarioDef = serde_json::from_str(include_str!(
+        "../../../scenarios/s10_complex_detour_lab.json"
+    ))
+    .expect("s10_complex_detour_lab.json must parse");
+    let obstacles = scenario.obstacles.clone();
+    let footprints: Vec<GridPos> = std::iter::once(&scenario.station)
+        .chain(scenario.extra_stations.iter())
+        .map(|s| s.footprint_pos)
+        .collect();
+
+    let mut world = World::new(scenario).expect("valid 36x22 complex detour scenario");
+    for _ in 0..800 {
+        world.step_tick();
+        world.validate_invariants().unwrap();
+        let v = world.view();
+        for w in &v.workers {
+            assert!(
+                !obstacles.contains(&w.pos) && !footprints.contains(&w.pos),
+                "worker {} stepped onto blocked cell {:?}",
+                w.id,
+                w.pos
+            );
+        }
+        if v.completed_count == 12
+            && v.workers.iter().all(|w| !w.busy)
+            && v.stations.iter().all(|s| !s.is_busy)
+        {
+            break;
+        }
+    }
+
+    let end = world.view();
+    assert_eq!(
+        end.completed_count, 12,
+        "all 12 tasks (8 initial + 4 followups) must complete without deadlock at tick {}; tasks={:?}",
+        end.now_tick.0, end.tasks
+    );
+    for (idx, smp) in end.samples.iter().enumerate() {
+        assert_eq!(
+            smp.location,
+            SampleLocation::StorageSlot {
+                slot_id: StorageSlotId(idx as u32 + 1)
+            }
+        );
+    }
+    let reag = end.reagent.expect("reagent ledger present");
+    assert_eq!(reag.total_consumed, 8);
+    assert_eq!(reag.in_stock, 4);
+    assert_eq!(reag.carried_unconsumed, 0);
+    assert!(end.workers.iter().all(|w| !w.busy));
+    assert!(end.stations.iter().all(|s| !s.is_busy));
+}

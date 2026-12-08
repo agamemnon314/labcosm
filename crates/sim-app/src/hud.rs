@@ -18,6 +18,7 @@ use sim_core::{
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ScenarioPreset {
+    S10ComplexDetour,
     S10Backpressure,
     S10Pipeline,
     S9Reagent,
@@ -32,7 +33,8 @@ pub enum ScenarioPreset {
 }
 
 impl ScenarioPreset {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
+        Self::S10ComplexDetour,
         Self::S10Backpressure,
         Self::S10Pipeline,
         Self::S9Reagent,
@@ -49,6 +51,7 @@ impl ScenarioPreset {
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
+            Self::S10ComplexDetour => "S10 迷宫绕障",
             Self::S10Backpressure => "S10 下游背压",
             Self::S10Pipeline => "S10 双机流水",
             Self::S9Reagent => "S9 试剂台账",
@@ -66,6 +69,10 @@ impl ScenarioPreset {
     #[must_use]
     pub fn load_scenario(self) -> ScenarioDef {
         match self {
+            Self::S10ComplexDetour => serde_json::from_str(include_str!(
+                "../../../scenarios/s10_complex_detour_lab.json"
+            ))
+            .unwrap_or_else(|_| ScenarioDef::s10_pipeline_default()),
             Self::S10Backpressure => serde_json::from_str(include_str!(
                 "../../../scenarios/s10_downstream_backpressure.json"
             ))

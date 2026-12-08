@@ -1,10 +1,10 @@
-# PD World（从零重建版 · 已完成 S1–S10.1）
+# PD World（从零重建版 · 已完成 S1–S10.2）
 
 **基于 RimWorld `1.7.5028 rev893` 真实机制逆向、采用五步 Reference Research Harness 按阶段从零重建的工艺开发实验室仿真世界。**
 
 旧版（`v0.4` / 引擎 `0.3.0`）已于提交 `ed6a30a` 打标签 **`legacy-v0.4`** 完整归档，现行主干采用“每阶段只啃一个最小问题、真源码追踪、最小真结构、先手算后写代码”的渐进小世界路线（见 [研究驱动工作流](docs/research/workflow.md) 与 [docs/stages/](docs/stages/)）。
 
-## 已实装范围（`S0 + S1 → S10 + S10.1 + UI1`）
+## 已实装范围（`S0 + S1 → S10 + S10.1 + S10.2 + UI1`）
 
 - **S0（洁净重建基线）**：多端统一编译骨架（桌面原生 `eframe` + 浏览器 WebGL2 WASM + 无头 CLI + `sim-wasm`）。
 - **S1（原地人工设备检查）**：确定性整数 Tick 时钟（`SimTick` + `TickManager`，`1 tick = 1s`，暂停严格隔绝现实时间）、`Job/JobDriver/Toil(Delay)/cleanup_current_job`，严守半开区间 `[start, end)`。
@@ -18,6 +18,7 @@
 - **S9（有限试剂台账与全局守恒）**：实装双轨 `ReagentLedger`，在每个 tick 严守 `total_received == in_stock + carried_unconsumed + total_consumed` 与 `reservable == in_stock - reserved_in_stock`；缺料生成可见 `TaskBlockReason::MissingReagent`、支持 `RestockReagent` 即时唤醒；装机前取消全额退库、装机后投入则永久核销不可退回。
 - **S10（双机串联流水线与下游背压）**：全面泛化为多设备（`stations: Vec<StationState>`）与线性 `A -> B` 工序（`FollowupStep`）；当下游 `B` 被占用时，样本物理停留在上游 `A` 的 `StationOutput` 产生阻塞链（`DownstreamStationBusy(S2)` + `StationOutputBlocked(S1)`），一旦 `B` 释放即跨站触发卸载移栽与上游连锁疏通。
 - **S10.1（基础机制巩固）**：修复下游任务取消遗留上游 `output_sample`、打破 `wait_queue` 与卸载/下游任务循环死锁、补全双向 `validate_invariants()` 逐 Tick 校验与试剂账本 `checked` 算术，并将 Research Harness 升级至 `schema_version: 2` 方法级证据锁（见 [S10.1 阶段卡](docs/stages/S10.1-foundation-consolidation.md)）。
+- **S10.2（空间格网、O(1) 可达性与复杂迷宫压测）**：引入基于 RimWorld `1.7` `PathGrid` + `Reachability` 的 `NavigationGrid`（$O(1)$ 连通分量 `can_reach`）与 `SearchWorkspace`（`generation` 版本戳零分配确定性 A*）、渲染端 `WallMask`（取代 `Vec::contains` 线性扫描），并落地 `36×22` 多区迷宫剧本 `s10_complex_detour_lab.json` 与 `pathfinding_bench` 基准验证（见 [S10.2 阶段卡](docs/stages/S10.2-navigation-grid-and-detour-bench.md)）。
 - **UI1（RimWorld 启发式空间 HUD、60-FPS 动画与 2.5D 程序化美术）**：完整可视化单/双工位设备、冷链样本架、试剂储存柜及剩余瓶数、人员手持样本管/试剂瓶、设备输出待取/阻塞红标、`任务单` 抽屉阻塞因果链与样本去向追踪、`快存 S7` / `读档 S7` / `+样本流转` / `补料 +1` Gizmo 与 `S1–S10` 全预设切换。
 
 ## 快速启动与验证
@@ -60,12 +61,12 @@ python scripts/research/verify-rimworld-1.7-local.py
 
 | 路径 | 职责 |
 | --- | --- |
-| [crates/sim-core](crates/sim-core/) | 纯 Rust 确定性内核（时钟、`Job/JobDriver/Toil/PawnPather`、BFS、`ReservationManager`、自主过程、`S7` 快照/重放、`S8–S10` 物理样本/试剂台账/多机流水线与背压） |
+| [crates/sim-core](crates/sim-core/) | 纯 Rust 确定性内核（时钟、`Job/JobDriver/Toil/PawnPather`、`NavigationGrid` + `SearchWorkspace` 零分配 A*、`ReservationManager`、自主过程、`S7` 快照/重放、`S8–S10` 物理样本/试剂台账/多机流水线与背压） |
 | [crates/sim-app](crates/sim-app/) | 统一 `egui/eframe` 桌面 / WebGL2 客户端（2.5D 洁净室程序化美术、多机台/样本架/试剂柜/手持物品、`ColonistBar`/`InspectPane`/`Gizmo`/`TimeControls` 与 `S1–S10` 预设） |
 | [crates/sim-cli](crates/sim-cli/) | 无界面场景校验与确定性推进 CLI（支持 `--commands-json`、`--save-snapshot` 与 `--load-snapshot`） |
 | [crates/sim-wasm](crates/sim-wasm/) | 无头 `WasmWorld` 绑定（`S1–S10` 默认预设、`apply_command_json`、快照存取与跨端摘要校验） |
 | [web](web/) | 浏览器 WebGL2 宿主、`WorldClient` 与 `S1–S10` Node/E2E 对齐测试 |
-| [scenarios](scenarios/) | `S1–S10` 微世界场景剧本（共 14 份校验场景 JSON） |
+| [scenarios](scenarios/) | `S1–S10.2` 微世界场景剧本（共 15 份校验场景 JSON，含 `s10_complex_detour_lab.json`） |
 | [scripts/research](scripts/research/) | 仓库外 ILSpy 反编译、符号/XML Def 索引检索与 `RimWorld 1.7.5028` SHA-256 指纹校验 |
 | [docs](docs/) | 五步研究工作流、[S1–S10 阶段卡规格](docs/stages/)、实测记录与 `legacy-v0.4` 归档 |
 

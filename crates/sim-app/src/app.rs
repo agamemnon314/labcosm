@@ -46,6 +46,22 @@ impl PdLabApp {
             let now = cc.egui_ctx.input(|i| i.time);
             let mode = smoke_preset.as_deref().unwrap_or("s10");
             let file_name = match mode {
+                "s10_maze" => {
+                    app.select_preset(ScenarioPreset::S10ComplexDetour, now);
+                    let _ = app.world.advance_to(SimTick(18));
+                    app.world.set_paused(true);
+                    app.selected = SelectedTarget::Worker(sim_core::WorkerId(1));
+                    app.open_tab = None;
+                    app.visuals.toasts.clear();
+                    app.visuals.push_toast(
+                        "S10.2 多区迷宫绕障（36×22 · t=18：4名研究员跨区绕障与O(1)连通判别）"
+                            .to_owned(),
+                        false,
+                        now,
+                        true,
+                    );
+                    "s10_maze_native_exe.png".to_owned()
+                }
                 "s10" => {
                     app.select_preset(ScenarioPreset::S10Backpressure, now);
                     let _ = app.world.advance_to(SimTick(9));

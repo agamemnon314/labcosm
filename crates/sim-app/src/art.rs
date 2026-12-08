@@ -35,39 +35,79 @@ struct WorkerPalette {
 }
 
 fn palette_for(worker_id: WorkerId) -> WorkerPalette {
-    if worker_id.0 > 1 {
-        WorkerPalette {
-            trim: Color32::from_rgb(228, 108, 40),
-            coat: Color32::from_rgb(248, 241, 232),
-            hair: Color32::from_rgb(138, 62, 34),
-            skin: Color32::from_rgb(238, 198, 168),
-            accent_glow: W2_CORAL,
-        }
-    } else {
-        WorkerPalette {
+    match (worker_id.0.saturating_sub(1)) % 4 {
+        0 => WorkerPalette {
             trim: Color32::from_rgb(22, 146, 174),
             coat: Color32::from_rgb(241, 247, 252),
             hair: Color32::from_rgb(42, 48, 60),
             skin: Color32::from_rgb(235, 196, 166),
             accent_glow: W1_TEAL,
-        }
+        },
+        1 => WorkerPalette {
+            trim: Color32::from_rgb(228, 108, 40),
+            coat: Color32::from_rgb(248, 241, 232),
+            hair: Color32::from_rgb(138, 62, 34),
+            skin: Color32::from_rgb(238, 198, 168),
+            accent_glow: W2_CORAL,
+        },
+        2 => WorkerPalette {
+            trim: Color32::from_rgb(38, 168, 112),
+            coat: Color32::from_rgb(238, 248, 243),
+            hair: Color32::from_rgb(64, 44, 34),
+            skin: Color32::from_rgb(232, 194, 164),
+            accent_glow: WORK_EMERALD,
+        },
+        _ => WorkerPalette {
+            trim: Color32::from_rgb(124, 92, 218),
+            coat: Color32::from_rgb(243, 240, 252),
+            hair: Color32::from_rgb(52, 48, 72),
+            skin: Color32::from_rgb(236, 198, 170),
+            accent_glow: Color32::from_rgb(167, 139, 250),
+        },
     }
 }
 
-fn is_wall_cell(view: &WorldView, gx: i32, gy: i32) -> bool {
-    let w = view.room.width as i32;
-    let h = view.room.height as i32;
-    if gx < -1 || gx > w || gy < -1 || gy > h {
-        return false;
+struct WallMask {
+    w: i32,
+    h: i32,
+    stride: usize,
+    cells: Vec<bool>,
+}
+
+impl WallMask {
+    fn from_view(view: &WorldView) -> Self {
+        let w = view.room.width as i32;
+        let h = view.room.height as i32;
+        let stride = (w + 2).max(0) as usize;
+        let rows = (h + 2).max(0) as usize;
+        let mut cells = vec![false; stride * rows];
+        for gy in -1..=h {
+            for gx in -1..=w {
+                if (gx == -1 || gx == w || gy == -1 || gy == h) && !(gy == h && gx == 1) {
+                    cells[(gy + 1) as usize * stride + (gx + 1) as usize] = true;
+                }
+            }
+        }
+        for obs in &view.obstacles {
+            if obs.x >= 0 && obs.x < w && obs.y >= 0 && obs.y < h {
+                cells[(obs.y + 1) as usize * stride + (obs.x + 1) as usize] = true;
+            }
+        }
+        Self {
+            w,
+            h,
+            stride,
+            cells,
+        }
     }
-    // South-west cleanroom airlock doorway at (1, h)
-    if gy == h && gx == 1 {
-        return false;
+
+    #[inline]
+    fn is_wall(&self, gx: i32, gy: i32) -> bool {
+        if gx < -1 || gx > self.w || gy < -1 || gy > self.h {
+            return false;
+        }
+        self.cells[(gy + 1) as usize * self.stride + (gx + 1) as usize]
     }
-    if gx == -1 || gx == w || gy == -1 || gy == h {
-        return true;
-    }
-    view.obstacles.contains(&GridPos { x: gx, y: gy })
 }
 
 /// Renders the entire 2.5D laboratory floor, linked walls, equipment, directional researchers,
@@ -86,6 +126,7 @@ pub fn draw_world(
     let w = view.room.width as i32;
     let h = view.room.height as i32;
     let cell = proj.cell_px;
+    let wall_mask = WallMask::from_view(view);
 
     // 1. Exterior foundation halo outside the room perimeter
     let outer_rect = Rect::from_min_max(proj.cell_rect(-1, -1).min, proj.cell_rect(w, h).max);
@@ -155,9 +196,9 @@ pub fn draw_world(
     // 3. Soft wall & bench ambient occlusion shadows cast south/east onto floor
     for gy in -1..=h {
         for gx in -1..=w {
-            if is_wall_cell(view, gx, gy) {
+            if wall_mask.is_wall(gx, gy) {
                 let r = proj.cell_rect(gx, gy);
-                if gy + 1 >= 0 && gy + 1 < h && gx >= 0 && gx < w && !is_wall_cell(view, gx, gy + 1)
+                if gy + 1 >= 0 && gy + 1 < h && gx >= 0 && gx < w && !wall_mask.is_wall(gx, gy + 1)
                 {
                     let s_shadow = Rect::from_min_max(
                         Pos2::new(r.left(), r.bottom()),
@@ -169,7 +210,7 @@ pub fn draw_world(
                         Color32::from_rgba_unmultiplied(12, 18, 26, 72),
                     );
                 }
-                if gx + 1 >= 0 && gx + 1 < w && gy >= 0 && gy < h && !is_wall_cell(view, gx + 1, gy)
+                if gx + 1 >= 0 && gx + 1 < w && gy >= 0 && gy < h && !wall_mask.is_wall(gx + 1, gy)
                 {
                     let e_shadow = Rect::from_min_max(
                         Pos2::new(r.right(), r.top() + cell * 0.12_f32),
@@ -203,11 +244,11 @@ pub fn draw_world(
     // 4. Connected 2.5D architectural walls (`Graphic_Linked` 4-bit cardinal NESW mask)
     for gy in -1..=h {
         for gx in -1..=w {
-            if is_wall_cell(view, gx, gy) {
-                let link_n = is_wall_cell(view, gx, gy - 1);
-                let link_e = is_wall_cell(view, gx + 1, gy);
-                let link_s = is_wall_cell(view, gx, gy + 1);
-                let link_w = is_wall_cell(view, gx - 1, gy);
+            if wall_mask.is_wall(gx, gy) {
+                let link_n = wall_mask.is_wall(gx, gy - 1);
+                let link_e = wall_mask.is_wall(gx + 1, gy);
+                let link_s = wall_mask.is_wall(gx, gy + 1);
+                let link_w = wall_mask.is_wall(gx - 1, gy);
                 let is_interior = gx >= 0 && gx < w && gy >= 0 && gy < h;
                 draw_linked_wall_tile(
                     painter,
@@ -402,8 +443,8 @@ fn draw_linked_wall_tile(
         );
     }
 
-    // Chamfered top cap surface (inset 3.5px only on unlinked edges so corners join seamlessly)
-    let cap_inset = 3.5_f32;
+    // Chamfered top cap surface (inset proportionally on unlinked edges so corners join seamlessly)
+    let cap_inset = (cell_rect.width() * 0.08_f32).clamp(1.0_f32, 3.5_f32);
     let south_reserve = if link_s {
         0.0_f32
     } else {

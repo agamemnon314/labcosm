@@ -844,6 +844,7 @@
     {
       "path": "Verse/Reachability.cs",
       "stages": [
+        "S10.2",
         "S2"
       ],
       "symbols_reviewed": [
@@ -954,6 +955,32 @@
       "lines": 8,
       "sha256": "ecae49009b454851f4741e83649d183a0ef2fea3bf40f28cd8c2d51ed3254e3f",
       "git_blob_sha1": "886403772a28a7eb1e523fc64e031f6bf23e3b2a"
+    },
+    {
+      "path": "Verse.AI/PathGrid.cs",
+      "stages": [
+        "S10.2"
+      ],
+      "symbols_reviewed": [
+        "Verse.AI.PathGrid.WalkableFast"
+      ],
+      "bytes": 6738,
+      "lines": 284,
+      "sha256": "80fdab098ef1f6c245a2c3353e6b220d9b73f51c244f79ced0bb9815375752b0",
+      "git_blob_sha1": "271a49b455a7d2663b75b93b69bd2e6d9ffe4eb4"
+    },
+    {
+      "path": "Verse/PathFinderJob.cs",
+      "stages": [
+        "S10.2"
+      ],
+      "symbols_reviewed": [
+        "Verse.PathFinderJob.Execute"
+      ],
+      "bytes": 5743,
+      "lines": 238,
+      "sha256": "e4654f0e91af717983f1a7eae7bdcab1cfeb44d67fb8b32faef8c5659f7f0ba2",
+      "git_blob_sha1": "ef89e35c43693f384c7f3dee3207ddcfd8aaaa3a"
     }
   ],
   "audited_official_source_files": [
@@ -1073,6 +1100,51 @@
       "caller": "TickManager.TickManagerUpdate",
       "failure_path": "Sub-tick accumulators never mutate authoritative state between integer ticks.",
       "pd_design_decision": "Use integer SimTick with explicit fractional accumulator strictly outside core state transitions."
+    },
+    {
+      "stage": "S10.2",
+      "kind": "decompiled",
+      "file": "Verse.AI/PathGrid.cs",
+      "method": "Verse.AI.PathGrid.WalkableFast",
+      "lines": [
+        10,
+        107
+      ],
+      "sha256": "80fdab098ef1f6c245a2c3353e6b220d9b73f51c244f79ced0bb9815375752b0",
+      "observed_behavior": "Maintains persistent 1D NativeArray<int> pathGrid (ImpassableCost=10000) and dirties reachability/regions only when cell walkability changes.",
+      "caller": "Map.pathing / PathFinderJob / Reachability",
+      "failure_path": "Out-of-bounds cell check returns early without mutating pathGrid.",
+      "pd_design_decision": "Maintain persistent NavigationGrid cell_cost: Vec<u16> instead of allocating blocked_cells Vec per query."
+    },
+    {
+      "stage": "S10.2",
+      "kind": "decompiled",
+      "file": "Verse/PathFinderJob.cs",
+      "method": "Verse.PathFinderJob.Execute",
+      "lines": [
+        13,
+        200
+      ],
+      "sha256": "e4654f0e91af717983f1a7eae7bdcab1cfeb44d67fb8b32faef8c5659f7f0ba2",
+      "observed_behavior": "Runs Burst-compiled A* over flat calcGrid(CalcNode) and priority frontier with heuristic guidance.",
+      "caller": "Verse.PathFinder.FindPath",
+      "failure_path": "Exits cleanly with empty path when frontier empties or iteration cap hits.",
+      "pd_design_decision": "Use SearchWorkspace with generation counters (zero per-call memset/Vec allocs) and deterministic Manhattan A*."
+    },
+    {
+      "stage": "S10.2",
+      "kind": "decompiled",
+      "file": "Verse/Reachability.cs",
+      "method": "Verse.Reachability.CanReach",
+      "lines": [
+        102,
+        210
+      ],
+      "sha256": "ac762c1140417adb06c012e49720f20da948f041fcae6423096175c43b1f9f21",
+      "observed_behavior": "Checks District equality in O(1) before falling back to region graph traversal or cell BFS; callers filter candidates with CanReach instead of FindPath.",
+      "caller": "WorkGiver / JobGiver / Reservation / StartPath",
+      "failure_path": "Returns false immediately on out-of-bounds or unreachable region without allocating a path.",
+      "pd_design_decision": "Precompute 4-neighbor connected component_id: Vec<u32> in NavigationGrid for O(1) can_reach in can_claim_sample_task, compute_task_blocks, and refresh_worker_requests."
     },
     {
       "stage": "S3",

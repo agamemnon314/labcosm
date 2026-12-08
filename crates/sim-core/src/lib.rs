@@ -35,7 +35,7 @@ pub use scenario::{
 pub use snapshot::{
     RecordedCommand, ReplayError, SNAPSHOT_SCHEMA_V1, SnapshotError, WorldSnapshot,
 };
-pub use spatial::find_shortest_path;
+pub use spatial::{IMPASSABLE_COST, NavigationGrid, SearchWorkspace, find_shortest_path};
 pub use time::{MAX_SAFE_SIM_TICK, SimTick, TickManager};
 pub use world::{
     AutonomousProcess, CancellationRecord, Command, CommandOutcome, CompletionRecord, RejectReason,

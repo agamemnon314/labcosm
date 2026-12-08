@@ -18,7 +18,7 @@ use crate::scenario::{GridPos, RoomRect, ScenarioDef, ScenarioError};
 use crate::snapshot::{
     RecordedCommand, ReplayError, SNAPSHOT_SCHEMA_V1, SnapshotError, WorldSnapshot,
 };
-use crate::spatial::find_shortest_path;
+use crate::spatial::{NavigationGrid, SearchWorkspace};
 use crate::time::{MAX_SAFE_SIM_TICK, SimTick, TickManager};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -26,6 +26,15 @@ use std::fmt;
 
 fn default_next_command_seq() -> u64 {
     1
+}
+
+#[derive(Clone, Debug, Default)]
+struct ScratchSearchWorkspace(SearchWorkspace);
+
+impl PartialEq for ScratchSearchWorkspace {
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
 }
 
 /// Authoritative ownership record pairing a worker and job occupying a station.
@@ -583,6 +592,10 @@ pub struct World {
     next_command_seq: u64,
     #[serde(default)]
     command_log: Vec<RecordedCommand>,
+    #[serde(skip)]
+    nav: NavigationGrid,
+    #[serde(skip)]
+    path_ws: ScratchSearchWorkspace,
 }
 
 impl World {
@@ -694,7 +707,10 @@ impl World {
             }],
             next_command_seq: 1,
             command_log: Vec::new(),
+            nav: NavigationGrid::default(),
+            path_ws: ScratchSearchWorkspace::default(),
         };
+        world.rebuild_nav_grid();
 
         for t in initial_tasks {
             let task_id = world.ids.alloc_task_id();
@@ -885,6 +901,11 @@ impl World {
                 let st = &self.stations[i];
                 st.autonomous_process.is_some() || st.output_sample.is_some()
             })
+    }
+
+    fn rebuild_nav_grid(&mut self) {
+        let blocked = self.blocked_cells();
+        self.nav = NavigationGrid::from_blocked(self.room, &blocked);
     }
 
     fn blocked_cells(&self) -> Vec<GridPos> {
@@ -1247,10 +1268,9 @@ impl World {
                 reason: RejectReason::UnknownStation { station_id },
             };
         };
-        let blocked = self.blocked_cells();
         let worker_pos = self.workers[w_idx].pos;
         let st_inter = self.stations[st_idx].interaction_pos;
-        if find_shortest_path(self.room, &blocked, worker_pos, st_inter).is_none() {
+        if !self.nav.can_reach(worker_pos, st_inter) {
             return CommandOutcome::Rejected {
                 reason: RejectReason::UnreachableInteractionPos {
                     worker_pos,
@@ -1728,10 +1748,11 @@ impl World {
             };
         }
 
-        let blocked = self.blocked_cells();
         let worker_pos = self.workers[w_idx].pos;
         let interaction_pos = self.stations[st_idx].interaction_pos;
-        let Some(steps) = find_shortest_path(self.room, &blocked, worker_pos, interaction_pos)
+        let Some(steps) = self
+            .nav
+            .find_path(&mut self.path_ws.0, worker_pos, interaction_pos)
         else {
             return CommandOutcome::Rejected {
                 reason: RejectReason::UnreachableInteractionPos {
@@ -2252,7 +2273,6 @@ impl World {
         w_idx: usize,
         now: SimTick,
     ) -> Option<JobCondition> {
-        let blocked = self.blocked_cells();
         loop {
             let cur_toil = {
                 let Some(driver) = self.workers[w_idx].cur_driver.as_ref() else {
@@ -2295,7 +2315,7 @@ impl World {
                         }
                         continue;
                     }
-                    let Some(steps) = find_shortest_path(self.room, &blocked, pos, dest) else {
+                    let Some(steps) = self.nav.find_path(&mut self.path_ws.0, pos, dest) else {
                         return Some(JobCondition::ErroredPather);
                     };
                     self.workers[w_idx].pather.start_path(dest, steps);
@@ -2360,7 +2380,6 @@ impl World {
             }
         }
 
-        let blocked = self.blocked_cells();
         let st_inter =
             self.stations[self.station_idx(station_id).expect("valid station")].interaction_pos;
         let mut cursor = worker_pos;
@@ -2368,14 +2387,12 @@ impl World {
             let Some(reag) = &self.reagent else {
                 return Err(TaskBlockReason::Unreachable);
             };
-            if find_shortest_path(self.room, &blocked, cursor, reag.interaction_pos).is_none() {
+            if !self.nav.can_reach(cursor, reag.interaction_pos) {
                 return Err(TaskBlockReason::Unreachable);
             }
             cursor = reag.interaction_pos;
         }
-        if find_shortest_path(self.room, &blocked, cursor, pickup_pos).is_none()
-            || find_shortest_path(self.room, &blocked, pickup_pos, st_inter).is_none()
-        {
+        if !self.nav.can_reach(cursor, pickup_pos) || !self.nav.can_reach(pickup_pos, st_inter) {
             return Err(TaskBlockReason::Unreachable);
         }
         Ok(())
@@ -2503,7 +2520,6 @@ impl World {
             })
             .collect();
 
-        let blocked = self.blocked_cells();
         for (t_idx, task_id, st_id, sample_id, unload_ticks) in candidates {
             if self.reservations.is_reserved(st_id) {
                 continue;
@@ -2518,10 +2534,10 @@ impl World {
                 continue;
             };
             let home_pos = self.storage_slots[sl_idx].interaction_pos;
-            if find_shortest_path(self.room, &blocked, st_inter, home_pos).is_none() {
+            if !self.nav.can_reach(st_inter, home_pos) {
                 continue;
             }
-            let mut idle_workers: Vec<(bool, u64, WorkerId, usize)> = self
+            let candidate_workers: Vec<(bool, WorkerId, usize, GridPos)> = self
                 .workers
                 .iter()
                 .enumerate()
@@ -2535,8 +2551,18 @@ impl World {
                     {
                         return None;
                     }
-                    find_shortest_path(self.room, &blocked, w.pos, st_inter)
-                        .map(|steps| (wait_req.is_some(), steps.len() as u64, w.id, w_idx))
+                    if !self.nav.can_reach(w.pos, st_inter) {
+                        return None;
+                    }
+                    Some((wait_req.is_some(), w.id, w_idx, w.pos))
+                })
+                .collect();
+            let mut idle_workers: Vec<(bool, u64, WorkerId, usize)> = candidate_workers
+                .into_iter()
+                .filter_map(|(in_wait, wid, w_idx, wpos)| {
+                    self.nav
+                        .find_path(&mut self.path_ws.0, wpos, st_inter)
+                        .map(|steps| (in_wait, steps.len() as u64, wid, w_idx))
                 })
                 .collect();
             idle_workers.sort_by_key(|(in_wait, dist, wid, _)| (*in_wait, *dist, *wid));
@@ -2563,7 +2589,6 @@ impl World {
 
     fn grant_station_requests(&mut self, now: SimTick) -> Vec<(TaskId, JobId)> {
         let mut granted = Vec::new();
-        let blocked = self.blocked_cells();
         let mut idx = 0;
 
         while idx < self.wait_queue.len() {
@@ -2638,7 +2663,10 @@ impl World {
             let worker_pos = self.workers[w_idx].pos;
             let st_inter = self.stations[self.station_idx(req.station_id).expect("valid station")]
                 .interaction_pos;
-            let Some(steps) = find_shortest_path(self.room, &blocked, worker_pos, st_inter) else {
+            let Some(steps) = self
+                .nav
+                .find_path(&mut self.path_ws.0, worker_pos, st_inter)
+            else {
                 self.wait_queue.remove(idx);
                 continue;
             };
@@ -2658,7 +2686,6 @@ impl World {
     }
 
     fn refresh_worker_requests(&mut self, now: SimTick) -> bool {
-        let blocked = self.blocked_cells();
         let mut targeted_tasks: HashSet<TaskId> =
             self.wait_queue.iter().map(|r| r.task_id).collect();
         let waiting_workers: HashSet<WorkerId> =
@@ -2711,7 +2738,7 @@ impl World {
                             continue;
                         };
                         let st_inter = self.stations[st_idx].interaction_pos;
-                        if find_shortest_path(self.room, &blocked, worker_pos, st_inter).is_some() {
+                        if self.nav.can_reach(worker_pos, st_inter) {
                             candidate = Some((t.id, t.station_id));
                             break;
                         }
@@ -2788,7 +2815,7 @@ impl World {
                             continue;
                         };
                         let st_inter = self.stations[st_idx].interaction_pos;
-                        if find_shortest_path(self.room, &blocked, worker_pos, st_inter).is_some() {
+                        if self.nav.can_reach(worker_pos, st_inter) {
                             ready_candidate = Some((t.id, t.station_id));
                             break;
                         }
@@ -4030,6 +4057,7 @@ impl World {
             .world
             .validate_invariants()
             .map_err(SnapshotError::InvalidState)?;
+        snapshot.world.rebuild_nav_grid();
         Ok(snapshot.world)
     }
 
