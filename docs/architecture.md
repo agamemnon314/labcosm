@@ -27,6 +27,7 @@ flowchart TD
 | 核心状态 | 归属模块（唯一写入者） | 唯一允许变更的接口 | 其余模块权限 |
 | --- | --- | --- | --- |
 | `TaskNode.status` / `cancel_requested` / `accrued_cost` | `crates/sim-core/src/task/graph.rs` | `TaskGraph` 的具名状态迁移与成本记账方法（`CancelStage` 强类型枚举 + `debug_assert!` 非法迁移拦截） | 只读查询 |
+| `StationState.machine_state`（批家族状态与 CIP 清洁状态） | `crates/sim-core/src/task/batch.rs` | `BatchController::record_cycles_completed` / `complete_cip`（写禁令 `RE_MACHINE_STATE_WRITE`） | 只读兼容性检查与成本投影 |
 | 多品类 `ReagentLedger` / `SampleState.location` / `owner_task` / 随身试剂 | `crates/sim-core/src/material/inventory.rs` + `ledger.rs` | `Inventory` 原子转移与 `ReagentLedger` `checked_*`（含产耗守恒）接口 | 只读查询 |
 | 工人手持样品 / 设备输出位 | **不存储独立字段** | 由 `Inventory` 从 `SampleLocation::{CarriedBy, StationOutput}` 唯一推导 | `WorldView` 只读投影 |
 | 工位预约 / 等待队列 | `crates/sim-core/src/reservation/{mod,wait_queue}.rs` | `ReservationManager` 与 `WaitQueue` 具名方法（内部 `Vec` 私有） | 只读查询 |

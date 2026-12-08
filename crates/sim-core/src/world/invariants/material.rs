@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 struct MaterialCounters {
     slot_occupants: HashMap<StorageSlotId, SampleId>,
     carried_by_worker: HashMap<WorkerId, SampleId>,
-    output_at_station: HashMap<StationId, SampleId>,
+    output_at_station: HashMap<StationId, Vec<SampleId>>,
 }
 
 impl World {
@@ -61,7 +61,7 @@ impl World {
     fn validate_sample_location(
         &self,
         smp: &SampleState,
-        seen_stations: &HashSet<StationId>,
+        _seen_stations: &HashSet<StationId>,
         seen_slots: &HashSet<StorageSlotId>,
         counters: &mut MaterialCounters,
     ) -> Result<(), String> {
@@ -98,29 +98,41 @@ impl World {
                         smp.id, station_id
                     ));
                 };
-                if self.stations[si]
-                    .autonomous_process
-                    .as_ref()
-                    .and_then(|p| p.sample_id)
-                    != Some(smp.id)
-                {
+                let st = &self.stations[si];
+                let in_auto =
+                    st.autonomous_process.as_ref().and_then(|p| p.sample_id) == Some(smp.id);
+                let in_batch = st.active_batch.as_ref().is_some_and(|b| {
+                    b.members
+                        .iter()
+                        .any(|m| !m.released && m.sample_id == Some(smp.id))
+                });
+                let in_staging = self
+                    .reservations
+                    .reserved_by(station_id)
+                    .and_then(|r| self.worker_idx(r.claimant))
+                    .and_then(|wi| self.workers[wi].cur_job.as_ref())
+                    .is_some_and(|j| smp.owner_task.is_some_and(|t| j.batch_tasks.contains(&t)));
+                if !in_auto && !in_batch && !in_staging {
                     return Err(format!(
-                        "sample {} InsideStation({}) without matching autonomous process",
+                        "sample {} InsideStation({}) without matching process",
                         smp.id, station_id
                     ));
                 }
             }
             SampleLocation::StationOutput { station_id } => {
-                if !seen_stations.contains(&station_id) {
+                let Some(si) = self.station_idx(station_id) else {
                     return Err(format!(
                         "sample {} in unknown station output {}",
                         smp.id, station_id
                     ));
-                }
-                if let Some(prev) = counters.output_at_station.insert(station_id, smp.id) {
+                };
+                let cap = self.stations[si].batch_spec.capacity_units.max(1) as usize;
+                let entry = counters.output_at_station.entry(station_id).or_default();
+                entry.push(smp.id);
+                if entry.len() > cap {
                     return Err(format!(
-                        "station {station_id} output holds multiple samples: {prev} and {}",
-                        smp.id
+                        "station {station_id} output holds {} samples exceeding capacity {cap}",
+                        entry.len()
                     ));
                 }
             }
@@ -146,6 +158,28 @@ impl World {
                         "station {} internal sample {} disagrees with sample location {:?}",
                         st.id, sid, self.samples[si].location
                     ));
+                }
+            }
+            if let Some(batch) = &st.active_batch {
+                for m in &batch.members {
+                    if !m.released
+                        && let Some(sid) = m.sample_id
+                    {
+                        let Some(si) = self.sample_idx(sid) else {
+                            return Err(format!(
+                                "station {} batch references unknown sample {}",
+                                st.id, sid
+                            ));
+                        };
+                        if self.samples[si].location
+                            != (SampleLocation::InsideStation { station_id: st.id })
+                        {
+                            return Err(format!(
+                                "station {} batch internal sample {} disagrees with {:?}",
+                                st.id, sid, self.samples[si].location
+                            ));
+                        }
+                    }
                 }
             }
         }

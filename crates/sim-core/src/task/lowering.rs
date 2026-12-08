@@ -146,7 +146,7 @@ fn spec_from_legacy_kind(station_id: StationId, kind: &TaskKind) -> AtomicTaskSp
         facility: FacilitySpec {
             target: FacilityTarget::Station { station_id },
             hold_policy,
-            family_id: None,
+            ..FacilitySpec::default()
         },
         personnel: PersonnelSpec {
             worker_count: 1,

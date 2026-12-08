@@ -1,3 +1,4 @@
+pub mod batch;
 mod graph;
 mod lowering;
 pub mod precedence;
@@ -5,6 +6,11 @@ mod projection;
 mod queries;
 pub mod spec;
 
+pub(crate) use batch::BatchController;
+pub use batch::{
+    ActiveBatchRun, AvailabilityMode, BatchMemberRun, BatchProcessMode, MachineState,
+    StationBatchSpec,
+};
 pub(crate) use graph::TaskGraph;
 pub(crate) use lowering::{
     build_from_task_graph_def, lower_initial_task, lower_legacy_runtime_task, nodes_from_graph_def,
@@ -12,8 +18,9 @@ pub(crate) use lowering::{
 pub use precedence::{Endpoint, PrecedenceEdge, PrecedenceKind, StnError, WindowPolicy};
 pub use projection::{CompositeTaskView, PrecedenceEdgeView, TaskGraphView, TaskNodeView};
 pub use spec::{
-    AtomicTaskSpec, CostSpec, FacilitySpec, FacilityTarget, InterruptPolicy, MaterialSpec,
-    PersonnelSpec, ReagentAmount, SampleFlowSpec, StationHoldPolicy, TaskCostBreakdown, TimeSpec,
+    AtomicTaskSpec, BatchDemand, CostSpec, FacilityRole, FacilitySpec, FacilityTarget,
+    InterruptPolicy, MaterialSpec, PersonnelSpec, ReagentAmount, SampleFlowSpec, StationHoldPolicy,
+    TaskCostBreakdown, TimeSpec,
 };
 
 use crate::ids::{JobId, ReagentId, SampleId, SkillMask, StationId, TaskId, WorkerId};
@@ -290,6 +297,22 @@ pub enum TaskBlockReason {
     },
     NoQualifiedWorker {
         required_skills: SkillMask,
+    },
+    WaitingBatchFormation {
+        station_id: StationId,
+        family_id: Option<crate::ids::FamilyId>,
+        ready_units: u32,
+        min_units: u32,
+        earliest_dispatch_tick: Option<SimTick>,
+    },
+    MachineNeedsCip {
+        station_id: StationId,
+        last_family: crate::ids::FamilyId,
+    },
+    MachineNeedsChangeover {
+        station_id: StationId,
+        current_family: crate::ids::FamilyId,
+        required_family: crate::ids::FamilyId,
     },
     Unreachable,
 }

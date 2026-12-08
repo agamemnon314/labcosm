@@ -32,6 +32,7 @@ impl ScenarioDef {
                 default_check_duration_ticks: 4,
                 default_auto_setup_ticks: 2,
                 default_auto_run_ticks: 6,
+                ..StationDef::default()
             },
             extra_stations: Vec::new(),
             obstacles: Vec::new(),
@@ -82,6 +83,7 @@ impl ScenarioDef {
                 default_check_duration_ticks: 4,
                 default_auto_setup_ticks: 2,
                 default_auto_run_ticks: 6,
+                ..StationDef::default()
             },
             extra_stations: Vec::new(),
             obstacles: vec![GridPos { x: 2, y: 3 }, GridPos { x: 5, y: 3 }],
@@ -136,6 +138,7 @@ impl ScenarioDef {
                 default_check_duration_ticks: 4,
                 default_auto_setup_ticks: 2,
                 default_auto_run_ticks: 4,
+                ..StationDef::default()
             },
             extra_stations: Vec::new(),
             obstacles: Vec::new(),
@@ -253,6 +256,7 @@ impl ScenarioDef {
                 default_check_duration_ticks: 4,
                 default_auto_setup_ticks: 1,
                 default_auto_run_ticks: 3,
+                ..StationDef::default()
             },
             extra_stations: Vec::new(),
             obstacles: Vec::new(),
@@ -320,6 +324,7 @@ impl ScenarioDef {
                 default_check_duration_ticks: 4,
                 default_auto_setup_ticks: 1,
                 default_auto_run_ticks: 2,
+                ..StationDef::default()
             },
             extra_stations: vec![StationDef {
                 id: StationId(2),
@@ -329,6 +334,7 @@ impl ScenarioDef {
                 default_check_duration_ticks: 4,
                 default_auto_setup_ticks: 1,
                 default_auto_run_ticks: 3,
+                ..StationDef::default()
             }],
             obstacles: Vec::new(),
             storage_slots: vec![

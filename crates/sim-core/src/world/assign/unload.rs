@@ -85,10 +85,10 @@ impl World {
                 let unload_st_id = if matches!(status, TaskStatus::AwaitingUnload { .. }) {
                     bound_st
                 } else if *cancel_requested && matches!(status, TaskStatus::Cancelling { .. }) {
-                    if Inventory::output_sample_of(&self.samples, bound_st) == Some(sample_id) {
+                    if Inventory::output_samples_of(&self.samples, bound_st).contains(&sample_id) {
                         bound_st
                     } else if let Some(src) = source_station
-                        && Inventory::output_sample_of(&self.samples, src) == Some(sample_id)
+                        && Inventory::output_samples_of(&self.samples, src).contains(&sample_id)
                     {
                         src
                     } else {
@@ -97,7 +97,7 @@ impl World {
                 } else {
                     return None;
                 };
-                if Inventory::output_sample_of(&self.samples, unload_st_id) == Some(sample_id)
+                if Inventory::output_samples_of(&self.samples, unload_st_id).contains(&sample_id)
                     && !self.reservations.is_reserved(unload_st_id)
                 {
                     Some((idx, *id, unload_st_id, sample_id, spec.time.unload_ticks))

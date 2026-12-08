@@ -141,8 +141,19 @@ impl World {
         if !is_sample_task {
             let rem = self
                 .station_idx(station_id)
-                .and_then(|i| self.stations[i].autonomous_process.as_ref())
-                .map_or(0, |p| p.ticks_remaining);
+                .and_then(|i| {
+                    self.stations[i]
+                        .autonomous_process
+                        .as_ref()
+                        .map(|p| p.ticks_remaining)
+                        .or_else(|| {
+                            self.stations[i]
+                                .active_batch
+                                .as_ref()
+                                .map(|b| b.ticks_remaining)
+                        })
+                })
+                .unwrap_or(0);
             return CommandOutcome::Rejected {
                 reason: RejectReason::AutonomousRunNotInterruptible {
                     task_id,
@@ -255,11 +266,20 @@ impl World {
                 reason: RejectReason::JobNotActive { job_id },
             };
         };
-        if let Some(task_id) = self.workers[w_idx].cur_job.as_ref().and_then(|j| j.task_id)
-            && let Some(TaskNode::Atomic { spec, .. }) = self.tasks.find_node(task_id)
-            && !matches!(spec.material.sample_flow, SampleFlowSpec::None)
-        {
-            return self.cancel_task(task_id);
+        if let Some(task_id) = self.workers[w_idx].cur_job.as_ref().and_then(|j| j.task_id) {
+            let has_batch = !self.workers[w_idx]
+                .cur_job
+                .as_ref()
+                .is_some_and(|j| j.batch_tasks.is_empty());
+            if has_batch
+                || matches!(
+                    self.tasks.find_node(task_id),
+                    Some(TaskNode::Atomic { spec, .. })
+                        if !matches!(spec.material.sample_flow, SampleFlowSpec::None)
+                )
+            {
+                return self.cancel_task(task_id);
+            }
         }
 
         let task_id = self.workers[w_idx].cur_job.as_ref().and_then(|j| j.task_id);

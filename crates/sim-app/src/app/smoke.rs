@@ -25,6 +25,15 @@ struct SmokePresetSpec {
 
 fn spec_for_mode(mode: &str) -> SmokePresetSpec {
     match mode {
+        "s11_2" => SmokePresetSpec {
+            preset: ScenarioPreset::S11_2BatchCip,
+            advance_ticks: 19,
+            enqueue_manual_first: false,
+            select_worker_1: false,
+            open_tab: Some(InspectTab::Bills),
+            toast: "S11.2 p-batch 离心 + s-batch HPLC 共享 Setup 与 CIP 状态切换",
+            file_name: "s11_2_native_exe.png",
+        },
         "s11_1" => SmokePresetSpec {
             preset: ScenarioPreset::S11TaskGraph,
             advance_ticks: 18,

@@ -96,6 +96,10 @@ export interface StationView {
   autonomous: AutonomousProcess | null;
   is_busy: boolean;
   output_sample?: number | null;
+  output_samples?: number[];
+  batch_spec?: Record<string, unknown>;
+  machine_state?: Record<string, unknown>;
+  active_batch?: Record<string, unknown> | null;
 }
 
 export interface StorageSlotView {

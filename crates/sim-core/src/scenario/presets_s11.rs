@@ -17,6 +17,7 @@ fn build_s11_1_stations() -> (StationDef, Vec<StationDef>) {
         default_check_duration_ticks: 2,
         default_auto_setup_ticks: 1,
         default_auto_run_ticks: 2,
+        ..StationDef::default()
     };
     let s2 = StationDef {
         id: StationId(2),
@@ -26,6 +27,7 @@ fn build_s11_1_stations() -> (StationDef, Vec<StationDef>) {
         default_check_duration_ticks: 2,
         default_auto_setup_ticks: 1,
         default_auto_run_ticks: 4,
+        ..StationDef::default()
     };
     let s3 = StationDef {
         id: StationId(3),
@@ -35,6 +37,7 @@ fn build_s11_1_stations() -> (StationDef, Vec<StationDef>) {
         default_check_duration_ticks: 2,
         default_auto_setup_ticks: 1,
         default_auto_run_ticks: 2,
+        ..StationDef::default()
     };
     (s1, vec![s2, s3])
 }
@@ -75,7 +78,7 @@ fn build_s11_1_prep_setup_nodes() -> [TaskNodeDef; 2] {
                     station_id: StationId(1),
                 },
                 hold_policy: StationHoldPolicy::ReleaseOnEnd,
-                family_id: None,
+                ..FacilitySpec::default()
             },
             personnel: PersonnelSpec {
                 worker_count: 1,
@@ -122,7 +125,7 @@ fn build_s11_1_prep_setup_nodes() -> [TaskNodeDef; 2] {
                     station_id: StationId(2),
                 },
                 hold_policy: StationHoldPolicy::ReleaseOnEnd,
-                family_id: None,
+                ..FacilitySpec::default()
             },
             personnel: PersonnelSpec {
                 worker_count: 1,
@@ -170,7 +173,7 @@ fn build_s11_1_run_chiller_nodes() -> [TaskNodeDef; 2] {
                     station_id: StationId(2),
                 },
                 hold_policy: StationHoldPolicy::HoldUntilOutputCleared,
-                family_id: None,
+                ..FacilitySpec::default()
             },
             personnel: PersonnelSpec {
                 worker_count: 1,
@@ -218,7 +221,7 @@ fn build_s11_1_run_chiller_nodes() -> [TaskNodeDef; 2] {
                     station_id: StationId(3),
                 },
                 hold_policy: StationHoldPolicy::ReleaseOnEnd,
-                family_id: None,
+                ..FacilitySpec::default()
             },
             personnel: PersonnelSpec {
                 worker_count: 0,
@@ -259,7 +262,7 @@ fn build_s11_1_report_node() -> TaskNodeDef {
                     work_pos: Some(GridPos { x: 8, y: 5 }),
                 },
                 hold_policy: StationHoldPolicy::ReleaseOnEnd,
-                family_id: None,
+                ..FacilitySpec::default()
             },
             personnel: PersonnelSpec {
                 worker_count: 1,

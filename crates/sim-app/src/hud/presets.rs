@@ -2,6 +2,7 @@ use sim_core::ScenarioDef;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ScenarioPreset {
+    S11_2BatchCip,
     S11TaskGraph,
     S10ComplexDetour,
     S10Backpressure,
@@ -18,7 +19,8 @@ pub enum ScenarioPreset {
 }
 
 impl ScenarioPreset {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
+        Self::S11_2BatchCip,
         Self::S11TaskGraph,
         Self::S10ComplexDetour,
         Self::S10Backpressure,
@@ -37,6 +39,7 @@ impl ScenarioPreset {
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
+            Self::S11_2BatchCip => "S11.2 批与 CIP",
             Self::S11TaskGraph => "S11.1 任务图",
             Self::S10ComplexDetour => "S10 迷宫绕障",
             Self::S10Backpressure => "S10 下游背压",
@@ -56,6 +59,10 @@ impl ScenarioPreset {
     #[must_use]
     pub fn load_scenario(self) -> ScenarioDef {
         match self {
+            Self::S11_2BatchCip => serde_json::from_str(include_str!(
+                "../../../../scenarios/s11_2_batch_and_cip.json"
+            ))
+            .unwrap_or_else(|_| ScenarioDef::s11_2_batch_and_cip_default()),
             Self::S11TaskGraph => serde_json::from_str(include_str!(
                 "../../../../scenarios/s11_1_task_graph_gpr.json"
             ))

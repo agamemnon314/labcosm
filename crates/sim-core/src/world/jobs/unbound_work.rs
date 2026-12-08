@@ -56,6 +56,7 @@ pub(in crate::world) fn launch(
         reagent_reserved: 0,
         reagent_cost: 0,
         reserved_reagents,
+        batch_tasks: Vec::new(),
     };
     let driver = JobDriver::start(&job, toils);
     world.workers[w_idx].cur_job = Some(job);

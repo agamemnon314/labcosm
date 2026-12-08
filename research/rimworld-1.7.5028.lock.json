@@ -41,6 +41,7 @@
       "stages": [
         "S10",
         "S11.1",
+        "S11.2",
         "S6",
         "S7",
         "S8"
@@ -82,6 +83,7 @@
       "path": "RimWorld/Building_WorkTableAutonomous.cs",
       "stages": [
         "S10",
+        "S11.2",
         "S6",
         "S7",
         "S8"
@@ -90,6 +92,7 @@
         "Bill_Autonomous",
         "Building_WorkTableAutonomous",
         "ExposeData",
+        "Notify_FormingCompleted",
         "RimWorld.Building_WorkTableAutonomous",
         "RimWorld.Building_WorkTableAutonomous.Notify_FormingCompleted",
         "RimWorld.Building_WorkTableAutonomous.Tick",
@@ -1323,6 +1326,36 @@
       "caller": "RimWorld.BillStack.FirstShouldDoNow",
       "failure_path": "Returns false when suspended or count target satisfied",
       "pd_design_decision": "Explicit domain extension: model each AtomicTask with 5D Facility/Personnel/Material/Time/Cost contracts evaluated deterministically via integer STN gates"
+    },
+    {
+      "stage": "S11.2",
+      "kind": "decompiled",
+      "file": "RimWorld/Bill_Autonomous.cs",
+      "method": "PawnAllowedToStartAnew",
+      "lines": [
+        61,
+        72
+      ],
+      "sha256": "28d9cc78acd0628830d0b0508ec8246873dbec3f4f52e317ea8775437b676d72",
+      "observed_behavior": "Gates new autonomous bill only on WorkTable.ActiveBill and FormingState.Gathering without tracking recipe family or cycle limit before CIP cleaning.",
+      "caller": "WorkGiver_DoBill.StartOrResumeBill",
+      "failure_path": "Cannot reject cross-family contamination or enforce cycle limit before mandatory CIP.",
+      "pd_design_decision": "Add MachineState (CleanReady, Configured, DirtyNeedsCip) and FacilityRole::CleanInPlace with single-writer BatchController."
+    },
+    {
+      "stage": "S11.2",
+      "kind": "decompiled",
+      "file": "RimWorld/Building_WorkTableAutonomous.cs",
+      "method": "Notify_FormingCompleted",
+      "lines": [
+        52,
+        60
+      ],
+      "sha256": "9245efe232245afdb728035159c51caa79d2db3e7c8ed985b45ceabd4e658ce6",
+      "observed_behavior": "Single activeBill clears innerContainer and places one product after one forming cycle without parallel batch synchronization or serial tray streaming.",
+      "caller": "Bill_Autonomous.BillTick (126..137)",
+      "failure_path": "Cannot hold multi-sample parallel batch or stream individual serial cycles cleanly.",
+      "pd_design_decision": "Introduce StationBatchSpec and ActiveBatchRun supporting Single, ParallelBatch, and SerialBatch with ItemAvailability vs BatchAvailability."
     },
     {
       "stage": "S3",

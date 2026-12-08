@@ -16,6 +16,10 @@ fn default_unload_ticks() -> u64 {
     1
 }
 
+fn default_batch_units() -> u32 {
+    1
+}
+
 /// Dimension 1: Physical facility / workbench binding for an atomic task.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -46,6 +50,36 @@ pub enum StationHoldPolicy {
     HoldUntilOutputCleared,
 }
 
+/// Functional role of an atomic task at its target station (`S11.2+`).
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FacilityRole {
+    #[default]
+    Process,
+    CleanInPlace,
+}
+
+/// Batch capacity demand & `[MBS+TW]` formation threshold (`S11.2+`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BatchDemand {
+    #[serde(default = "default_batch_units")]
+    pub units: u32,
+    #[serde(default = "default_batch_units")]
+    pub min_batch_units: u32,
+    #[serde(default)]
+    pub max_wait_ticks: Option<u64>,
+}
+
+impl Default for BatchDemand {
+    fn default() -> Self {
+        Self {
+            units: 1,
+            min_batch_units: 1,
+            max_wait_ticks: None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FacilitySpec {
     #[serde(default)]
@@ -54,6 +88,10 @@ pub struct FacilitySpec {
     pub hold_policy: StationHoldPolicy,
     #[serde(default)]
     pub family_id: Option<FamilyId>,
+    #[serde(default)]
+    pub role: FacilityRole,
+    #[serde(default)]
+    pub batch: BatchDemand,
 }
 
 /// Dimension 2: Personnel headcount, skill mask, and cognitive attention demand.

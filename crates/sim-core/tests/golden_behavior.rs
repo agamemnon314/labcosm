@@ -308,7 +308,7 @@ fn golden_behavior_matches_across_all_scenarios() {
     let scenarios_dir = manifest_dir.join("../../scenarios");
     let golden_path = manifest_dir.join("tests/golden/behavior_digests.json");
     let scenario_files = collect_scenario_files(&scenarios_dir);
-    assert_eq!(scenario_files.len(), 16, "expected 16 scenario files");
+    assert_eq!(scenario_files.len(), 17, "expected 17 scenario files");
 
     let mut runs = Vec::with_capacity(scenario_files.len() * 4);
     for path in &scenario_files {

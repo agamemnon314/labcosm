@@ -91,6 +91,7 @@ fn s11_1_01_stn_bellman_ford_rejects_negative_cycles_and_impossible_se_windows()
         default_check_duration_ticks: 4,
         default_auto_setup_ticks: 1,
         default_auto_run_ticks: 4,
+        ..StationDef::default()
     }];
     assert_stn_cycle_rejected(&workers, &stations);
     assert_se_bounds_enforced_at_runtime(&workers, &stations);
@@ -201,6 +202,7 @@ fn s11_1_02_all_four_gpr_relations_es_ss_ee_se_match_hand_calculated_ticks() {
         default_check_duration_ticks: 2,
         default_auto_setup_ticks: 1,
         default_auto_run_ticks: 2,
+        ..StationDef::default()
     }];
     verify_es_ss_ee_timelines(&workers, &stations);
     verify_se_handover_overlap(&workers, &stations);
@@ -335,6 +337,7 @@ fn s11_1_03_hard_expire_vs_soft_penalty_on_es_and_se_max_lag_windows() {
         default_check_duration_ticks: 4,
         default_auto_setup_ticks: 1,
         default_auto_run_ticks: 4,
+        ..StationDef::default()
     }];
     verify_hard_expire_window(&workers, &stations);
     verify_soft_penalty_and_tardiness(&workers, &stations);

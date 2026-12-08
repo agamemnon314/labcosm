@@ -13,7 +13,9 @@ pub const TOIL_RETURN_REAGENT: &str = "return_reagent";
 pub const TOIL_CONSUME_REAGENT: &str = "consume_reagent";
 pub const TOIL_GOTO_SAMPLE: &str = "goto_sample";
 pub const TOIL_PICKUP_SAMPLE: &str = "pickup_sample";
+pub const TOIL_STAGE_SAMPLE: &str = "stage_sample";
 pub const TOIL_LOAD_SAMPLE: &str = "load_sample";
+pub const TOIL_BATCH_RUN: &str = "batch_load_and_start";
 pub const TOIL_UNLOAD_SAMPLE: &str = "unload_sample";
 pub const TOIL_GOTO_HOME_SLOT: &str = "goto_home_slot";
 pub const TOIL_PLACE_SAMPLE: &str = "place_sample";
@@ -49,6 +51,10 @@ pub enum ToilAction {
     PickupSample {
         sample_id: SampleId,
         from_station_output: Option<StationId>,
+    },
+    StageSampleInStation {
+        sample_id: SampleId,
+        station_id: StationId,
     },
     LoadSampleAndStart {
         sample_id: SampleId,

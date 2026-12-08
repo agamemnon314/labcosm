@@ -72,6 +72,17 @@ fn build_safe_return_toils(
 
 pub(super) fn launch(world: &mut World, t_idx: usize, w_idx: usize, now: SimTick) {
     let task_id = world.tasks.get(t_idx).id();
+    launch_for_tasks(world, t_idx, w_idx, vec![task_id], now);
+}
+
+pub(super) fn launch_for_tasks(
+    world: &mut World,
+    t_idx: usize,
+    w_idx: usize,
+    batch_tasks: Vec<TaskId>,
+    now: SimTick,
+) {
+    let task_id = world.tasks.get(t_idx).id();
     let station_id = world.tasks.get(t_idx).effective_station();
     let worker_id = world.workers[w_idx].id;
 
@@ -85,13 +96,24 @@ pub(super) fn launch(world: &mut World, t_idx: usize, w_idx: usize, now: SimTick
         world.release_job_reagent_reservations(&old_job);
     }
 
-    world
-        .tasks
-        .request_cancel(t_idx, CancelStage::ReturningCarriedMaterials);
+    let already_awaiting_unload = matches!(
+        world.tasks.get(t_idx),
+        crate::task::TaskNode::Atomic {
+            status: crate::task::TaskStatus::Cancelling {
+                stage: CancelStage::AwaitingUnloadForCancel,
+            },
+            ..
+        }
+    );
+    if !already_awaiting_unload {
+        world
+            .tasks
+            .request_cancel(t_idx, CancelStage::ReturningCarriedMaterials);
+    }
 
     let carried_sample = Inventory::carried_sample_of(&world.samples, worker_id);
     let has_stranded_upstream = world.stranded_upstream_output(t_idx).is_some();
-    if carried_sample.is_none() && !has_stranded_upstream {
+    if carried_sample.is_none() && !has_stranded_upstream && !already_awaiting_unload {
         Inventory::clear_owner_for_task(&mut world.samples, task_id);
     }
 
@@ -109,6 +131,7 @@ pub(super) fn launch(world: &mut World, t_idx: usize, w_idx: usize, now: SimTick
         reagent_reserved: 0,
         reagent_cost: 0,
         reserved_reagents: Vec::new(),
+        batch_tasks,
     };
     let driver = JobDriver::start(&job, toils);
     world.workers[w_idx].cur_job = Some(job);
@@ -138,9 +161,31 @@ pub(super) fn on_end(
         return;
     }
 
-    if let Some(task_id) = job.task_id
-        && let Some(t_idx) = world.tasks.index_of(task_id)
+    let mut affected = if job.batch_tasks.is_empty() {
+        job.task_id.map_or_else(Vec::new, |t| vec![t])
+    } else {
+        job.batch_tasks.clone()
+    };
+    if let Some(lead) = job.task_id
+        && !affected.contains(&lead)
     {
+        affected.push(lead);
+    }
+    for task_id in affected {
+        let Some(t_idx) = world.tasks.index_of(task_id) else {
+            continue;
+        };
+        if matches!(
+            world.tasks.get(t_idx),
+            crate::task::TaskNode::Atomic {
+                status: crate::task::TaskStatus::Cancelling {
+                    stage: CancelStage::AwaitingUnloadForCancel,
+                },
+                ..
+            }
+        ) {
+            continue;
+        }
         if let Some((src_sid, sample_id)) = world.stranded_upstream_output(t_idx) {
             Inventory::bind_owner(&mut world.samples, sample_id, task_id);
             world
@@ -153,13 +198,17 @@ pub(super) fn on_end(
                     "[{task_id}] {worker_name}({worker_id}) 已退回试剂，继续卸载 {src_sid} 上的 {sample_id}"
                 ),
             );
-            return;
+            continue;
         }
-        if let Some(smp_id) = job.sample_id {
+        if job.sample_id.is_some()
+            && let Some(smp_id) = job.sample_id
+            && world
+                .sample_idx(smp_id)
+                .is_some_and(|si| world.samples[si].owner_task == Some(task_id))
+        {
             Inventory::clear_owner(&mut world.samples, smp_id, None);
-        } else {
-            Inventory::clear_owner_for_task(&mut world.samples, task_id);
         }
+        Inventory::clear_owner_for_task(&mut world.samples, task_id);
         world.tasks.mark_cancelled(t_idx, now);
         world.cancellations.push(CancellationRecord {
             task_id: Some(task_id),

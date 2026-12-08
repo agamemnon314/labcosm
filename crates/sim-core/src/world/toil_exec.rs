@@ -69,6 +69,12 @@ impl World {
                     );
                 }
             }
+            ToilAction::StageSampleInStation {
+                sample_id,
+                station_id,
+            } => {
+                Inventory::load_into_station(&mut self.samples, sample_id, station_id);
+            }
             ToilAction::LoadSampleAndStart {
                 sample_id,
                 station_id,

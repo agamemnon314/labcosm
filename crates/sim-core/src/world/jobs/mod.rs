@@ -1,4 +1,5 @@
 mod autonomous_setup;
+pub(in crate::world) mod batch_load;
 mod manual_check;
 mod reagents;
 mod safe_return;
@@ -102,6 +103,7 @@ impl World {
     ) -> (JobId, SimTick) {
         let (consumes, _) = self.task_consumes_and_produces(task_id);
         let st_idx = self.station_idx(station_id).expect("valid station");
+        let work_ticks = self.resolve_effective_work_ticks(st_idx, task_id, work_ticks);
         let st_name = self.stations[st_idx].name.clone();
         let st_inter = self.stations[st_idx].interaction_pos;
         if !consumes.is_empty() {
@@ -144,6 +146,7 @@ impl World {
             reagent_reserved: 0,
             reagent_cost: 0,
             reserved_reagents: Vec::new(),
+            batch_tasks: Vec::new(),
         };
         let toils = vec![
             Toil {
@@ -200,6 +203,26 @@ impl World {
             },
         );
         (job_id, expected_end_tick)
+    }
+
+    fn resolve_effective_work_ticks(
+        &self,
+        st_idx: usize,
+        task_id: Option<TaskId>,
+        base_ticks: u64,
+    ) -> u64 {
+        if let Some(tid) = task_id
+            && let Some(crate::task::TaskNode::Atomic { spec, .. }) = self.tasks.find_node(tid)
+        {
+            crate::task::BatchController::effective_setup_work_ticks(
+                &self.stations[st_idx].batch_spec,
+                &self.stations[st_idx].machine_state,
+                spec,
+            )
+            .max(base_ticks)
+        } else {
+            base_ticks
+        }
     }
 
     pub(in crate::world) fn cleanup_current_job(
@@ -271,6 +294,17 @@ impl World {
             }
             JobKind::SampleLoad => {
                 sample_load::on_end(
+                    self,
+                    worker_id,
+                    &worker_name,
+                    job,
+                    condition,
+                    was_moving,
+                    now,
+                );
+            }
+            JobKind::BatchSetupLoad => {
+                batch_load::on_end(
                     self,
                     worker_id,
                     &worker_name,
@@ -386,6 +420,9 @@ impl World {
             }
             JobKind::SampleLoad => {
                 sample_load::cancel_in_progress(self, t_idx, w_idx, worker_id, task_id, job_id, now)
+            }
+            JobKind::BatchSetupLoad => {
+                batch_load::cancel_in_progress(self, t_idx, w_idx, task_id, job_id, now)
             }
             JobKind::SampleUnloadReturn => {
                 sample_unload::cancel_in_progress(self, t_idx, task_id, now)

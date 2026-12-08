@@ -1,5 +1,5 @@
 use super::precedence::{PrecedenceEdge, PrecedenceKind, StnError, validate_graph_stn};
-use super::{CancelStage, CompositeStatus, TaskCostBreakdown, TaskNode, TaskStatus};
+use super::{CancelStage, TaskNode, TaskStatus};
 use crate::ids::{JobId, SampleId, StationId, TaskId, WorkerId};
 use crate::time::SimTick;
 use serde::{Deserialize, Serialize};
@@ -426,16 +426,7 @@ impl TaskGraph {
                 } => (children.clone(), *parent_id),
                 TaskNode::Atomic { .. } => break,
             };
-            let mut sum = TaskCostBreakdown::default();
-            for cid in children {
-                if let Some(child) = self.find_node(cid) {
-                    let c = match child {
-                        TaskNode::Composite { accrued_cost, .. }
-                        | TaskNode::Atomic { accrued_cost, .. } => accrued_cost,
-                    };
-                    sum.add_assign(c);
-                }
-            }
+            let sum = self.sum_children_cost(&children);
             if let TaskNode::Composite { accrued_cost, .. } = &mut self.nodes[p_idx] {
                 *accrued_cost = sum;
             }
@@ -471,95 +462,6 @@ impl TaskGraph {
                 *status = next_status;
             }
             cur = next_parent;
-        }
-    }
-
-    fn compute_composite_status(
-        &self,
-        children: &[TaskId],
-        id_to_idx: &HashMap<TaskId, usize>,
-        prev_status: CompositeStatus,
-        now: SimTick,
-    ) -> CompositeStatus {
-        let mut min_start: Option<SimTick> = None;
-        let mut max_end: Option<SimTick> = None;
-        let mut any_started = false;
-        let mut all_completed_or_skipped = true;
-        let mut any_cancelled = false;
-        let mut expired_info: Option<(SimTick, TaskId, PrecedenceKind)> = None;
-
-        for cid in children {
-            let cnode = &self.nodes[id_to_idx[cid]];
-            if cnode.is_skipped() {
-                continue;
-            }
-            if let Some(s) = cnode.started_tick() {
-                any_started = true;
-                min_start = Some(min_start.map_or(s, |cur_min| cur_min.min(s)));
-            }
-            if let Some(e) = cnode.completed_tick() {
-                max_end = Some(max_end.map_or(e, |cur_max| cur_max.max(e)));
-            } else {
-                all_completed_or_skipped = false;
-            }
-            match cnode {
-                TaskNode::Atomic {
-                    status: TaskStatus::Cancelled { .. },
-                    ..
-                }
-                | TaskNode::Composite {
-                    status: CompositeStatus::Cancelled { .. },
-                    ..
-                } => any_cancelled = true,
-                TaskNode::Atomic {
-                    status:
-                        TaskStatus::Expired {
-                            expired_tick,
-                            predecessor,
-                            kind,
-                        },
-                    ..
-                }
-                | TaskNode::Composite {
-                    status:
-                        CompositeStatus::Expired {
-                            expired_tick,
-                            predecessor,
-                            kind,
-                        },
-                    ..
-                } if expired_info.is_none() => {
-                    expired_info = Some((*expired_tick, *predecessor, *kind));
-                }
-                _ => {}
-            }
-        }
-
-        if all_completed_or_skipped {
-            CompositeStatus::Completed {
-                started_tick: min_start.unwrap_or(now),
-                completed_tick: max_end.unwrap_or(now),
-            }
-        } else if let Some((expired_tick, predecessor, kind)) = expired_info {
-            CompositeStatus::Expired {
-                expired_tick,
-                predecessor,
-                kind,
-            }
-        } else if any_cancelled
-            && children
-                .iter()
-                .all(|cid| self.nodes[id_to_idx[cid]].is_terminal())
-        {
-            CompositeStatus::Cancelled {
-                cancelled_tick: now,
-            }
-        } else if any_started {
-            CompositeStatus::Active {
-                started_tick: min_start.unwrap_or(now),
-            }
-        } else {
-            prev_status
         }
     }
 }

@@ -161,6 +161,7 @@ impl World {
             reagent_reserved: 0,
             reagent_cost: 0,
             reserved_reagents,
+            batch_tasks: Vec::new(),
         };
         let driver = JobDriver::start(&job, toils);
         self.workers[w_idx].cur_job = Some(job);

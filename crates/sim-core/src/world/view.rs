@@ -4,7 +4,10 @@ use crate::record::{CancellationRecord, CompletionRecord, SimLogEntry};
 use crate::reservation::{StationReservation, WaitRequest};
 use crate::scenario::{GridPos, RoomRect};
 use crate::station::{AutonomousProcess, StationOccupancy};
-use crate::task::{TaskBlockInfo, TaskCostBreakdown, TaskGraphView, TaskRecord};
+use crate::task::{
+    ActiveBatchRun, MachineState, StationBatchSpec, TaskBlockInfo, TaskCostBreakdown,
+    TaskGraphView, TaskRecord,
+};
 use crate::time::SimTick;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -38,9 +41,17 @@ pub struct StationView {
     pub default_check_duration_ticks: u64,
     pub default_auto_setup_ticks: u64,
     pub default_auto_run_ticks: u64,
+    #[serde(default)]
+    pub batch_spec: StationBatchSpec,
+    #[serde(default)]
+    pub machine_state: MachineState,
+    #[serde(default)]
+    pub active_batch: Option<ActiveBatchRun>,
     pub occupied_by: Option<StationOccupancy>,
     pub autonomous: Option<AutonomousProcess>,
     pub output_sample: Option<SampleId>,
+    #[serde(default)]
+    pub output_samples: Vec<SampleId>,
     pub is_busy: bool,
 }
 
@@ -141,8 +152,13 @@ impl World {
                 job_id: r.job_id,
             });
         let autonomous = st.autonomous_process.clone();
-        let output_sample = Inventory::output_sample_of(&self.samples, st.id);
-        let is_busy = occupied_by.is_some() || autonomous.is_some() || output_sample.is_some();
+        let active_batch = st.active_batch.clone();
+        let output_samples = Inventory::output_samples_of(&self.samples, st.id);
+        let output_sample = output_samples.first().copied();
+        let is_busy = occupied_by.is_some()
+            || autonomous.is_some()
+            || active_batch.is_some()
+            || !output_samples.is_empty();
         StationView {
             id: st.id,
             name: st.name.clone(),
@@ -151,9 +167,13 @@ impl World {
             default_check_duration_ticks: st.default_check_duration_ticks,
             default_auto_setup_ticks: st.default_auto_setup_ticks,
             default_auto_run_ticks: st.default_auto_run_ticks,
+            batch_spec: st.batch_spec.clone(),
+            machine_state: st.machine_state.clone(),
+            active_batch,
             occupied_by,
             autonomous,
             output_sample,
+            output_samples,
             is_busy,
         }
     }

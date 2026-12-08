@@ -268,11 +268,20 @@ impl World {
                 }
             } else if let Some(proc) = &st.autonomous_process {
                 facility_tasks.push(proc.task_id);
-            } else if let Some(smp_id) = Inventory::output_sample_of(&self.samples, st.id)
-                && let Some(si) = self.sample_idx(smp_id)
-                && let Some(tid) = self.samples[si].owner_task
-            {
-                facility_tasks.push(tid);
+            } else if let Some(batch) = &st.active_batch {
+                for m in &batch.members {
+                    if !m.released {
+                        facility_tasks.push(m.task_id);
+                    }
+                }
+            } else {
+                for smp_id in Inventory::output_samples_of(&self.samples, st.id) {
+                    if let Some(si) = self.sample_idx(smp_id)
+                        && let Some(tid) = self.samples[si].owner_task
+                    {
+                        facility_tasks.push(tid);
+                    }
+                }
             }
         }
 

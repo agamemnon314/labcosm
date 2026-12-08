@@ -53,6 +53,7 @@ fn build_maze_stations(
                 default_check_duration_ticks: 3,
                 default_auto_setup_ticks: 1,
                 default_auto_run_ticks: 2,
+                ..StationDef::default()
             });
         }
     }

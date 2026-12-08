@@ -45,11 +45,13 @@ pub use snapshot::{
 pub use spatial::{IMPASSABLE_COST, NavigationGrid, SearchWorkspace, find_shortest_path};
 pub use station::{AutonomousProcess, StationOccupancy, StationState};
 pub use task::{
-    AtomicTaskSpec, CancelStage, CompositeStatus, CompositeTaskView, CostSpec, Endpoint,
-    FacilitySpec, FacilityTarget, InterruptPolicy, MaterialSpec, PersonnelSpec, PrecedenceEdge,
-    PrecedenceEdgeView, PrecedenceKind, ReagentAmount, SampleFlowSpec, StationHoldPolicy, StnError,
-    TaskBlockInfo, TaskBlockReason, TaskCostBreakdown, TaskGraphDef, TaskGraphView, TaskKind,
-    TaskNode, TaskNodeDef, TaskNodeView, TaskRecord, TaskStatus, TimeSpec, WindowPolicy,
+    ActiveBatchRun, AtomicTaskSpec, AvailabilityMode, BatchDemand, BatchMemberRun,
+    BatchProcessMode, CancelStage, CompositeStatus, CompositeTaskView, CostSpec, Endpoint,
+    FacilityRole, FacilitySpec, FacilityTarget, InterruptPolicy, MachineState, MaterialSpec,
+    PersonnelSpec, PrecedenceEdge, PrecedenceEdgeView, PrecedenceKind, ReagentAmount,
+    SampleFlowSpec, StationBatchSpec, StationHoldPolicy, StnError, TaskBlockInfo, TaskBlockReason,
+    TaskCostBreakdown, TaskGraphDef, TaskGraphView, TaskKind, TaskNode, TaskNodeDef, TaskNodeView,
+    TaskRecord, TaskStatus, TimeSpec, WindowPolicy,
 };
 pub use time::{MAX_SAFE_SIM_TICK, SimTick, TickManager};
 pub use worker::WorkerState;

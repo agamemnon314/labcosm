@@ -1,8 +1,10 @@
 use super::{ScenarioDef, ScenarioError};
 use crate::GridPos;
 use crate::ids::{ReagentId, SampleId, StationId, WorkerId};
-use crate::task::{FacilityTarget, SampleFlowSpec, TaskNodeDef, build_from_task_graph_def};
-use std::collections::HashSet;
+use crate::task::{
+    BatchProcessMode, FacilityTarget, SampleFlowSpec, TaskNodeDef, build_from_task_graph_def,
+};
+use std::collections::{HashMap, HashSet};
 
 impl ScenarioDef {
     pub(super) fn validate_reagent_catalog(
@@ -56,8 +58,14 @@ impl ScenarioDef {
         let Some(graph) = &self.task_graph else {
             return Ok(());
         };
+        let station_map: HashMap<StationId, &crate::scenario::StationDef> =
+            std::iter::once(&self.station)
+                .chain(self.extra_stations.iter())
+                .map(|s| (s.id, s))
+                .collect();
         for node in &graph.nodes {
             let TaskNodeDef::Atomic {
+                id,
                 spec,
                 assigned_worker,
                 ..
@@ -71,6 +79,7 @@ impl ScenarioDef {
                 return Err(ScenarioError::UnknownAssignedWorker { worker_id: *wid });
             }
             self.validate_atomic_facility(&spec.facility.target, station_ids, station_footprints)?;
+            self.validate_atomic_batch(*id, spec, &station_map)?;
             if spec.personnel.worker_count > 1 {
                 return Err(ScenarioError::InvalidTaskGraph {
                     reason: "worker_count > 1 is not supported in S11.1".to_owned(),
@@ -167,6 +176,42 @@ impl ScenarioDef {
                         return Err(ScenarioError::UnknownTaskStation { station_id: *sid });
                     }
                 }
+            }
+        }
+        Ok(())
+    }
+
+    fn validate_atomic_batch(
+        &self,
+        task_id: crate::ids::TaskId,
+        spec: &crate::task::AtomicTaskSpec,
+        station_map: &HashMap<StationId, &crate::scenario::StationDef>,
+    ) -> Result<(), ScenarioError> {
+        let b = &spec.facility.batch;
+        if b.units == 0 {
+            return Err(ScenarioError::InvalidTaskGraph {
+                reason: format!("task {task_id} batch units must be >= 1"),
+            });
+        }
+        if b.min_batch_units < b.units {
+            return Err(ScenarioError::InvalidTaskGraph {
+                reason: format!(
+                    "task {task_id} min_batch_units ({}) < units ({})",
+                    b.min_batch_units, b.units
+                ),
+            });
+        }
+        for sid in spec.candidate_stations() {
+            if let Some(st) = station_map.get(sid)
+                && !matches!(st.batch_spec.mode, BatchProcessMode::Single)
+                && b.min_batch_units > st.batch_spec.capacity_units
+            {
+                return Err(ScenarioError::InvalidTaskGraph {
+                    reason: format!(
+                        "task {task_id} min_batch_units ({}) exceeds station {sid} capacity ({})",
+                        b.min_batch_units, st.batch_spec.capacity_units
+                    ),
+                });
             }
         }
         Ok(())

@@ -320,6 +320,7 @@ fn deadlock_regression_scenario() -> ScenarioDef {
             default_check_duration_ticks: 4,
             default_auto_setup_ticks: 1,
             default_auto_run_ticks: 4,
+            ..StationDef::default()
         },
         extra_stations: vec![StationDef {
             id: StationId(2),
@@ -329,6 +330,7 @@ fn deadlock_regression_scenario() -> ScenarioDef {
             default_check_duration_ticks: 4,
             default_auto_setup_ticks: 1,
             default_auto_run_ticks: 4,
+            ..StationDef::default()
         }],
         obstacles: Vec::new(),
         storage_slots: vec![slot(1, 1), slot(2, 2)],

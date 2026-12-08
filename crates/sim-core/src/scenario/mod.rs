@@ -1,4 +1,5 @@
 mod presets_s11;
+mod presets_s11_2;
 mod presets_s1_s5;
 mod presets_s6_s10;
 mod validate;
@@ -8,7 +9,7 @@ use crate::ids::{ReagentId, SampleId, SkillMask, StationId, StorageSlotId, Worke
 use crate::material::{
     FollowupStep, ReagentSupplyDef, SampleDef, StorageSlotDef, TypedReagentSupplyDef,
 };
-use crate::task::TaskGraphDef;
+use crate::task::{StationBatchSpec, TaskGraphDef};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -44,7 +45,7 @@ fn default_auto_run_ticks() -> u64 {
 }
 
 /// Integer grid cell inside the room.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct GridPos {
     pub x: i32,
     pub y: i32,
@@ -74,8 +75,8 @@ pub struct WorkerDef {
     pub skills: SkillMask,
 }
 
-/// Initial single-capacity station placement and configurable check durations.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// Initial station placement, batching regime, and configurable check durations.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StationDef {
     pub id: StationId,
     pub name: String,
@@ -86,6 +87,8 @@ pub struct StationDef {
     pub default_auto_setup_ticks: u64,
     #[serde(default = "default_auto_run_ticks")]
     pub default_auto_run_ticks: u64,
+    #[serde(default)]
+    pub batch_spec: StationBatchSpec,
 }
 
 /// Initial pending task pre-seeded into the world task board at t=0.

@@ -103,6 +103,10 @@ impl World {
                 || spec.personnel.worker_count == 0
                 || targeted_tasks.contains(id)
                 || (assigned_worker.is_some() && *assigned_worker != Some(worker_id))
+                || (spec.facility.role == crate::task::FacilityRole::Process
+                    && spec
+                        .primary_station_hint()
+                        .is_some_and(|sid| self.is_batch_station(sid)))
             {
                 continue;
             }

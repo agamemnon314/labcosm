@@ -1,4 +1,6 @@
 pub(super) mod assign;
+mod batch_exec;
+mod batch_tick;
 mod cancel;
 pub mod command;
 mod end_gates;
@@ -15,7 +17,7 @@ pub use command::{Command, CommandOutcome, RejectReason, SimError};
 pub use view::{StationView, WorkerView, WorldView};
 
 use crate::ids::{
-    JobId, ReagentId, SampleId, StationId, StorageSlotId, TaskId, UniqueIdsManager, WorkerId,
+    ReagentId, SampleId, StationId, StorageSlotId, TaskId, UniqueIdsManager, WorkerId,
 };
 use crate::job::{JobCondition, PawnPather};
 use crate::material::{Inventory, ReagentLedger, SampleLocation, SampleState, StorageSlotState};
@@ -25,7 +27,7 @@ use crate::scenario::{GridPos, RoomRect, ScenarioDef, ScenarioError};
 use crate::snapshot::RecordedCommand;
 use crate::spatial::{NavigationGrid, SearchWorkspace};
 use crate::station::StationState;
-use crate::task::precedence::{GateOutcome, eval_end_gates, eval_start_gates};
+use crate::task::precedence::{GateOutcome, eval_start_gates};
 use crate::task::{
     PrecedenceKind, TaskGraph, TaskNode, TaskStatus, build_from_task_graph_def, lower_initial_task,
 };
@@ -124,7 +126,10 @@ fn build_stations(
             default_check_duration_ticks: st.default_check_duration_ticks,
             default_auto_setup_ticks: st.default_auto_setup_ticks,
             default_auto_run_ticks: st.default_auto_run_ticks,
+            batch_spec: st.batch_spec,
             autonomous_process: None,
+            active_batch: None,
+            machine_state: crate::task::MachineState::CleanReady,
         })
         .collect()
 }
@@ -263,10 +268,11 @@ impl World {
 
     pub(in crate::world) fn station_is_busy(&self, station_id: StationId) -> bool {
         self.reservations.is_reserved(station_id)
-            || Inventory::output_sample_of(&self.samples, station_id).is_some()
-            || self
-                .station_idx(station_id)
-                .is_some_and(|i| self.stations[i].autonomous_process.is_some())
+            || !Inventory::output_samples_of(&self.samples, station_id).is_empty()
+            || self.station_idx(station_id).is_some_and(|i| {
+                self.stations[i].autonomous_process.is_some()
+                    || self.stations[i].active_batch.is_some()
+            })
     }
 
     pub(in crate::world) fn rebuild_nav_grid(&mut self) {
@@ -320,6 +326,7 @@ impl World {
 
         let mut state_freed = self.tick_unattended_unbound(now);
         state_freed |= self.tick_autonomous_stations(now);
+        state_freed |= self.tick_batch_stations(now);
         for w_idx in 0..self.workers.len() {
             if self.step_worker_tick(w_idx, now) {
                 state_freed = true;
@@ -338,60 +345,6 @@ impl World {
         }
         debug_assert_eq!(self.validate_invariants(), Ok(()));
         now
-    }
-
-    fn tick_unattended_unbound(&mut self, now: SimTick) -> bool {
-        let mut progressed = false;
-        let mut finished = Vec::new();
-        for (i, run) in self.unattended_unbound.iter_mut().enumerate() {
-            if now <= run.started_tick {
-                continue;
-            }
-            run.ticks_remaining = run.ticks_remaining.saturating_sub(1);
-            if run.ticks_remaining == 0 {
-                finished.push(i);
-            }
-        }
-        for i in finished.into_iter().rev() {
-            let run = self.unattended_unbound.remove(i);
-            let Some(t_idx) = self.tasks.index_of(run.task_id) else {
-                continue;
-            };
-            match eval_end_gates(&self.tasks, run.task_id, now) {
-                GateOutcome::Open { soft_penalty_milli } => {
-                    self.commit_task_produces(Some(run.task_id), now);
-                    self.tasks.mark_completed(
-                        t_idx,
-                        WorkerId(0),
-                        JobId(0),
-                        soft_penalty_milli,
-                        now,
-                    );
-                    self.completions.push(CompletionRecord {
-                        job_id: JobId(0),
-                        task_id: Some(run.task_id),
-                        worker_id: WorkerId(0),
-                        station_id: None,
-                        start_tick: run.started_tick,
-                        completed_tick: now,
-                        walk_ticks: 0,
-                        duration_ticks: run.total_ticks,
-                        auto_ticks: run.total_ticks,
-                    });
-                    progressed = true;
-                }
-                GateOutcome::Wait(_) => {
-                    self.unattended_unbound.push(run);
-                    self.tasks
-                        .mark_holding_end_gate(t_idx, None, None, None, now);
-                }
-                GateOutcome::HardExpired { predecessor, kind } => {
-                    self.tasks.mark_expired(t_idx, predecessor, kind, now);
-                    progressed = true;
-                }
-            }
-        }
-        progressed
     }
 
     fn step_worker_tick(&mut self, w_idx: usize, now: SimTick) -> bool {
@@ -485,6 +438,12 @@ impl World {
                 ..
             } => {
                 (spec.time.release_tick == now
+                    || (spec.facility.batch.max_wait_ticks.is_some()
+                        && matches!(
+                            spec.facility.target,
+                            crate::task::FacilityTarget::Station { .. }
+                                | crate::task::FacilityTarget::CandidateStations { .. }
+                        ))
                     || self.tasks.iter_edges().any(|e| {
                         e.to == *id
                             && matches!(

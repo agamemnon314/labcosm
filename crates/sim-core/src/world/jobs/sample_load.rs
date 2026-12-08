@@ -6,7 +6,7 @@ use crate::job::{
 };
 use crate::material::Inventory;
 use crate::station::AutonomousProcess;
-use crate::task::{CancelStage, ReagentAmount, TaskNode};
+use crate::task::{BatchController, CancelStage, ReagentAmount, TaskNode};
 use crate::time::SimTick;
 use crate::world::CommandOutcome;
 
@@ -96,6 +96,15 @@ pub(super) fn launch(
     let st_idx = world.station_idx(station_id).expect("valid station");
     let st_inter = world.stations[st_idx].interaction_pos;
     let st_name = world.stations[st_idx].name.clone();
+    let load_ticks = match world.tasks.find_node(task_id) {
+        Some(TaskNode::Atomic { spec, .. }) => BatchController::effective_setup_work_ticks(
+            &world.stations[st_idx].batch_spec,
+            &world.stations[st_idx].machine_state,
+            spec,
+        )
+        .max(load_ticks),
+        _ => load_ticks,
+    };
     let (pickup_pos, from_station_out) = world
         .sample_pickup_pos(sample_id)
         .expect("verified sample pickup pos");
@@ -145,6 +154,7 @@ pub(super) fn launch(
             .sum(),
         reagent_cost,
         reserved_reagents,
+        batch_tasks: Vec::new(),
     };
     let driver = JobDriver::start(&job, toils);
     world.workers[w_idx].cur_job = Some(job);

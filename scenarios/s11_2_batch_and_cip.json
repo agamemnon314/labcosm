@@ -1,0 +1,192 @@
+{
+  "schema_version": "pd-world-s11-scenario-v1",
+  "id": "s11_2_batch_and_cip",
+  "title": "S11.2：p-batch 并行离心 + s-batch HPLC 共享 Setup 与满循环 CIP",
+  "room": { "width": 10, "height": 7 },
+  "worker": {
+    "id": 1,
+    "name": "下游研究员陈澄",
+    "pos": { "x": 1, "y": 2 },
+    "skills": 4294967295
+  },
+  "extra_workers": [
+    {
+      "id": 2,
+      "name": "分析员林岚",
+      "pos": { "x": 7, "y": 4 },
+      "skills": 4294967295
+    }
+  ],
+  "station": {
+    "id": 1,
+    "name": "冷冻离心机 (p-batch)",
+    "footprint_pos": { "x": 3, "y": 1 },
+    "interaction_pos": { "x": 3, "y": 2 },
+    "default_check_duration_ticks": 2,
+    "default_auto_setup_ticks": 1,
+    "default_auto_run_ticks": 4,
+    "batch_spec": {
+      "mode": { "mode": "parallel_batch" },
+      "capacity_units": 2,
+      "max_cycles_before_cip": 2,
+      "family_setup_ticks": 0
+    }
+  },
+  "extra_stations": [
+    {
+      "id": 2,
+      "name": "HPLC-A 序列分析仪 (s-batch)",
+      "footprint_pos": { "x": 6, "y": 1 },
+      "interaction_pos": { "x": 6, "y": 2 },
+      "default_check_duration_ticks": 2,
+      "default_auto_setup_ticks": 1,
+      "default_auto_run_ticks": 3,
+      "batch_spec": {
+        "mode": { "mode": "serial_batch", "availability": "item_availability" },
+        "capacity_units": 4,
+        "max_cycles_before_cip": 2,
+        "family_setup_ticks": 3
+      }
+    }
+  ],
+  "obstacles": [],
+  "storage_slots": [
+    {
+      "id": 1,
+      "name": "样本位-1",
+      "pos": { "x": 1, "y": 4 },
+      "interaction_pos": { "x": 1, "y": 5 }
+    },
+    {
+      "id": 2,
+      "name": "样本位-2",
+      "pos": { "x": 2, "y": 4 },
+      "interaction_pos": { "x": 2, "y": 5 }
+    }
+  ],
+  "samples": [
+    { "id": 1, "name": "收获液管-1", "home_slot": 1 },
+    { "id": 2, "name": "收获液管-2", "home_slot": 2 }
+  ],
+  "task_graph": {
+    "nodes": [
+      {
+        "node_kind": "composite",
+        "id": 100,
+        "name": "S11.2 批离心与 HPLC 序列 CIP 流程",
+        "parent_id": null,
+        "children": [1, 2, 3, 4, 5],
+        "optional": false
+      },
+      {
+        "node_kind": "atomic",
+        "id": 1,
+        "name": "p-batch 离心 SMP1",
+        "parent_id": 100,
+        "optional": false,
+        "auto_claim": true,
+        "spec": {
+          "facility": {
+            "target": { "kind": "station", "station_id": 1 },
+            "hold_policy": "hold_until_output_cleared",
+            "family_id": 1,
+            "role": "process",
+            "batch": { "units": 1, "min_batch_units": 2, "max_wait_ticks": 4 }
+          },
+          "material": {
+            "sample_flow": { "kind": "single", "sample_id": 1 }
+          },
+          "time": { "work_ticks": 1, "auto_ticks": 4, "unload_ticks": 1 },
+          "cost": { "fixed_cost_milli": 800, "facility_rate_milli_per_tick": 120, "labor_rate_milli_per_tick": 50 }
+        }
+      },
+      {
+        "node_kind": "atomic",
+        "id": 2,
+        "name": "p-batch 离心 SMP2",
+        "parent_id": 100,
+        "optional": false,
+        "auto_claim": true,
+        "spec": {
+          "facility": {
+            "target": { "kind": "station", "station_id": 1 },
+            "hold_policy": "hold_until_output_cleared",
+            "family_id": 1,
+            "role": "process",
+            "batch": { "units": 1, "min_batch_units": 2, "max_wait_ticks": 4 }
+          },
+          "material": {
+            "sample_flow": { "kind": "single", "sample_id": 2 }
+          },
+          "time": { "work_ticks": 1, "auto_ticks": 6, "unload_ticks": 1 },
+          "cost": { "fixed_cost_milli": 800, "facility_rate_milli_per_tick": 120, "labor_rate_milli_per_tick": 50 }
+        }
+      },
+      {
+        "node_kind": "atomic",
+        "id": 3,
+        "name": "s-batch HPLC 检测 SMP1",
+        "parent_id": 100,
+        "optional": false,
+        "auto_claim": true,
+        "spec": {
+          "facility": {
+            "target": { "kind": "station", "station_id": 2 },
+            "hold_policy": "hold_until_output_cleared",
+            "family_id": 1,
+            "role": "process"
+          },
+          "material": {
+            "sample_flow": { "kind": "single", "sample_id": 1, "source_station": 1 }
+          },
+          "time": { "work_ticks": 1, "auto_ticks": 3, "unload_ticks": 1 },
+          "cost": { "fixed_cost_milli": 1200, "facility_rate_milli_per_tick": 150, "labor_rate_milli_per_tick": 60 }
+        }
+      },
+      {
+        "node_kind": "atomic",
+        "id": 4,
+        "name": "s-batch HPLC 检测 SMP2",
+        "parent_id": 100,
+        "optional": false,
+        "auto_claim": true,
+        "spec": {
+          "facility": {
+            "target": { "kind": "station", "station_id": 2 },
+            "hold_policy": "hold_until_output_cleared",
+            "family_id": 1,
+            "role": "process"
+          },
+          "material": {
+            "sample_flow": { "kind": "single", "sample_id": 2, "source_station": 1 }
+          },
+          "time": { "work_ticks": 1, "auto_ticks": 3, "unload_ticks": 1 },
+          "cost": { "fixed_cost_milli": 1200, "facility_rate_milli_per_tick": 150, "labor_rate_milli_per_tick": 60 }
+        }
+      },
+      {
+        "node_kind": "atomic",
+        "id": 5,
+        "name": "HPLC 序列满循环碱洗 CIP",
+        "parent_id": 100,
+        "optional": false,
+        "auto_claim": true,
+        "spec": {
+          "facility": {
+            "target": { "kind": "station", "station_id": 2 },
+            "hold_policy": "release_on_end",
+            "role": "clean_in_place"
+          },
+          "time": { "work_ticks": 2, "auto_ticks": 0, "unload_ticks": 0 },
+          "cost": { "fixed_cost_milli": 400, "facility_rate_milli_per_tick": 80, "labor_rate_milli_per_tick": 40 }
+        }
+      }
+    ],
+    "edges": [
+      { "from": 1, "to": 3, "kind": "end_to_start", "min_lag": 0 },
+      { "from": 2, "to": 4, "kind": "end_to_start", "min_lag": 0 },
+      { "from": 3, "to": 5, "kind": "end_to_start", "min_lag": 0 },
+      { "from": 4, "to": 5, "kind": "end_to_start", "min_lag": 0 }
+    ]
+  }
+}

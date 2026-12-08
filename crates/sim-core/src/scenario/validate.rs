@@ -131,6 +131,11 @@ impl ScenarioDef {
                     });
                 }
             }
+            if st.batch_spec.capacity_units == 0 {
+                return Err(ScenarioError::InvalidTaskGraph {
+                    reason: format!("station {} batch capacity_units must be >= 1", st.id),
+                });
+            }
             station_footprints.insert(st.footprint_pos);
         }
         Ok((station_ids, station_footprints))

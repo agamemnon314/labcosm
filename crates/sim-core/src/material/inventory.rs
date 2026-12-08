@@ -29,6 +29,22 @@ impl Inventory {
         })
     }
 
+    #[must_use]
+    pub(crate) fn output_samples_of(
+        samples: &[SampleState],
+        station_id: StationId,
+    ) -> Vec<SampleId> {
+        samples
+            .iter()
+            .filter_map(|s| match s.location {
+                SampleLocation::StationOutput { station_id: sid } if sid == station_id => {
+                    Some(s.id)
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
     pub(crate) fn bind_owner(samples: &mut [SampleState], sample_id: SampleId, task_id: TaskId) {
         if let Some(smp) = samples.iter_mut().find(|s| s.id == sample_id) {
             smp.owner_task = Some(task_id);

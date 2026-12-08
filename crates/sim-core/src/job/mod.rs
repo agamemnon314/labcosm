@@ -5,10 +5,11 @@ pub mod toil;
 pub use driver::JobDriver;
 pub use pather::PawnPather;
 pub use toil::{
-    TOIL_AUTONOMOUS_SETUP, TOIL_CONSUME_REAGENT, TOIL_GOTO_HOME_SLOT, TOIL_GOTO_INTERACTION,
-    TOIL_GOTO_REAGENT, TOIL_GOTO_SAMPLE, TOIL_LOAD_SAMPLE, TOIL_MANUAL_CHECK, TOIL_PICKUP_REAGENT,
-    TOIL_PICKUP_SAMPLE, TOIL_PLACE_SAMPLE, TOIL_RETURN_REAGENT, TOIL_UNBOUND_WORK,
-    TOIL_UNLOAD_SAMPLE, Toil, ToilAction, ToilCompleteMode,
+    TOIL_AUTONOMOUS_SETUP, TOIL_BATCH_RUN, TOIL_CONSUME_REAGENT, TOIL_GOTO_HOME_SLOT,
+    TOIL_GOTO_INTERACTION, TOIL_GOTO_REAGENT, TOIL_GOTO_SAMPLE, TOIL_LOAD_SAMPLE,
+    TOIL_MANUAL_CHECK, TOIL_PICKUP_REAGENT, TOIL_PICKUP_SAMPLE, TOIL_PLACE_SAMPLE,
+    TOIL_RETURN_REAGENT, TOIL_STAGE_SAMPLE, TOIL_UNBOUND_WORK, TOIL_UNLOAD_SAMPLE, Toil,
+    ToilAction, ToilCompleteMode,
 };
 
 use crate::ids::{JobId, SampleId, StationId, TaskId};
@@ -24,6 +25,7 @@ pub enum JobKind {
     UnboundWork,
     AutonomousSetup,
     SampleLoad,
+    BatchSetupLoad,
     SampleUnloadReturn,
     SafeReturn,
 }
@@ -34,7 +36,9 @@ impl JobKind {
         match self {
             Self::SafeReturn | Self::UnboundWork => false,
             Self::SampleUnloadReturn => !carrying_sample,
-            Self::ManualCheck | Self::AutonomousSetup | Self::SampleLoad => true,
+            Self::ManualCheck | Self::AutonomousSetup | Self::SampleLoad | Self::BatchSetupLoad => {
+                true
+            }
         }
     }
 
@@ -79,4 +83,6 @@ pub struct Job {
     pub reagent_cost: u32,
     #[serde(default)]
     pub reserved_reagents: Vec<ReagentAmount>,
+    #[serde(default)]
+    pub batch_tasks: Vec<TaskId>,
 }

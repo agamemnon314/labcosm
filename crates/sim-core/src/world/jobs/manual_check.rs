@@ -53,9 +53,30 @@ pub(super) fn on_end(
             .mark_completed(t_idx, worker_id, job.id, end_penalty_milli, now);
     }
     let station_id = job.target_station.expect("ManualCheck requires station");
-    let st_name = world.stations[world.station_idx(station_id).expect("valid station")]
-        .name
-        .clone();
+    let st_idx = world.station_idx(station_id).expect("valid station");
+    let st_name = world.stations[st_idx].name.clone();
+    if let Some(tid) = job.task_id
+        && let Some(crate::task::TaskNode::Atomic { spec, .. }) = world.tasks.find_node(tid)
+    {
+        if spec.facility.role == crate::task::FacilityRole::CleanInPlace {
+            crate::task::BatchController::complete_cip(&mut world.stations[st_idx].machine_state);
+            world.logs.record(
+                now,
+                "cip_complete",
+                format!("{st_name}({station_id}) CIP 清洗完成，已恢复 CleanReady"),
+            );
+        } else if spec.facility.family_id.is_some()
+            || world.stations[st_idx].batch_spec.max_cycles_before_cip > 0
+        {
+            let max_c = world.stations[st_idx].batch_spec.max_cycles_before_cip;
+            crate::task::BatchController::record_cycles_completed(
+                max_c,
+                &mut world.stations[st_idx].machine_state,
+                spec.facility.family_id,
+                1,
+            );
+        }
+    }
     world.completions.push(CompletionRecord {
         job_id: job.id,
         task_id: job.task_id,

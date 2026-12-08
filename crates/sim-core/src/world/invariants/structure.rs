@@ -60,6 +60,32 @@ impl World {
                     proc.setup_job_id, self.ids.next_job_id
                 ));
             }
+            if let Some(batch) = &st.active_batch {
+                if st.autonomous_process.is_some() {
+                    return Err(format!(
+                        "station {} cannot hold both autonomous_process and active_batch",
+                        st.id
+                    ));
+                }
+                if batch.setup_job_id.0 >= self.ids.next_job_id {
+                    return Err(format!(
+                        "active batch setup job {} exceeds next_job_id {}",
+                        batch.setup_job_id, self.ids.next_job_id
+                    ));
+                }
+                let used_units: u32 = batch
+                    .members
+                    .iter()
+                    .filter(|m| !m.released)
+                    .map(|m| m.units)
+                    .sum();
+                if used_units > st.batch_spec.capacity_units.max(1) {
+                    return Err(format!(
+                        "station {} active batch units {used_units} exceeds capacity {}",
+                        st.id, st.batch_spec.capacity_units
+                    ));
+                }
+            }
             footprints.insert(st.footprint_pos);
         }
         Ok((seen_stations, footprints))
@@ -155,12 +181,17 @@ impl World {
                     let Some(si) = self.station_idx(sid) else {
                         return Err(format!("task {task_id} unknown station {sid}"));
                     };
-                    if self.stations[si]
+                    let in_auto = self.stations[si]
                         .autonomous_process
                         .as_ref()
                         .map(|p| p.task_id)
-                        != Some(task_id)
-                    {
+                        == Some(task_id);
+                    let in_batch = self.stations[si].active_batch.as_ref().is_some_and(|b| {
+                        b.members
+                            .iter()
+                            .any(|m| !m.released && m.task_id == task_id)
+                    });
+                    if !in_auto && !in_batch {
                         return Err(format!(
                             "task {task_id} AutonomousRunning without matching station {sid} process"
                         ));
@@ -210,7 +241,7 @@ impl World {
                         "task {task_id} awaiting unload on unknown station {station_id}"
                     ));
                 }
-                if Inventory::output_sample_of(&self.samples, *station_id) != Some(*sample_id) {
+                if !Inventory::output_samples_of(&self.samples, *station_id).contains(sample_id) {
                     return Err(format!(
                         "task {task_id} awaiting unload sample {sample_id} missing from station {station_id} output"
                     ));

@@ -1,5 +1,6 @@
 use crate::ids::{JobId, SampleId, StationId, TaskId, WorkerId};
 use crate::scenario::GridPos;
+use crate::task::{ActiveBatchRun, MachineState, StationBatchSpec};
 use crate::time::SimTick;
 use serde::{Deserialize, Serialize};
 
@@ -39,5 +40,11 @@ pub struct StationState {
     pub default_check_duration_ticks: u64,
     pub default_auto_setup_ticks: u64,
     pub default_auto_run_ticks: u64,
+    #[serde(default)]
+    pub batch_spec: StationBatchSpec,
     pub autonomous_process: Option<AutonomousProcess>,
+    #[serde(default)]
+    pub active_batch: Option<ActiveBatchRun>,
+    #[serde(default)]
+    pub machine_state: MachineState,
 }

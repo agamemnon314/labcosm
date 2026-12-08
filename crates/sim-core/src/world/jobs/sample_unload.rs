@@ -91,6 +91,7 @@ pub(super) fn launch(
         reagent_reserved: 0,
         reagent_cost: 0,
         reserved_reagents: Vec::new(),
+        batch_tasks: Vec::new(),
     };
     let driver = JobDriver::start(&job, toils);
     world.workers[w_idx].cur_job = Some(job);

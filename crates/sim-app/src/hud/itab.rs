@@ -218,6 +218,25 @@ fn format_task_block_reason(reason: &TaskBlockReason) -> String {
         TaskBlockReason::NoQualifiedWorker { required_skills } => {
             format!("无人具备资质 {required_skills}")
         }
+        TaskBlockReason::WaitingBatchFormation {
+            station_id,
+            ready_units,
+            min_units,
+            earliest_dispatch_tick,
+            ..
+        } => match earliest_dispatch_tick {
+            Some(t) => format!("{station_id} 等批中 {ready_units}/{min_units}（超时于 t={t}）"),
+            None => format!("{station_id} 等批中 {ready_units}/{min_units}"),
+        },
+        TaskBlockReason::MachineNeedsCip {
+            station_id,
+            last_family,
+        } => format!("{station_id} 需先执行 CIP（上一家族 {last_family}）"),
+        TaskBlockReason::MachineNeedsChangeover {
+            station_id,
+            current_family,
+            required_family,
+        } => format!("{station_id} 家族切换阻塞（{current_family} != {required_family}）"),
         TaskBlockReason::Unreachable => "目标交互格不可达".to_owned(),
     }
 }

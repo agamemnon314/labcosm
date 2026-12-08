@@ -2,7 +2,7 @@ use crate::theme::{
     AUTO_CYAN, DANGER_RED, INFO_BLUE, OK_GREEN, TEXT_MUTED, TEXT_PRIMARY, WARN_YELLOW, WORK_EMERALD,
 };
 use eframe::egui;
-use sim_core::{CompositeStatus, TaskNodeView, WorldView};
+use sim_core::{BatchProcessMode, CompositeStatus, MachineState, TaskNodeView, WorldView};
 
 pub(super) fn render_task_graph_summary(ui: &mut egui::Ui, view: &WorldView) {
     let composites: Vec<&TaskNodeView> = view
@@ -111,6 +111,49 @@ fn render_cost_and_reagents(ui: &mut egui::Ui, view: &WorldView) {
                 .color(TEXT_PRIMARY),
             );
         }
+    }
+    render_station_batch_states(ui, view);
+}
+
+fn render_station_batch_states(ui: &mut egui::Ui, view: &WorldView) {
+    let interesting: Vec<&sim_core::StationView> = view
+        .stations
+        .iter()
+        .filter(|s| {
+            !matches!(s.batch_spec.mode, BatchProcessMode::Single)
+                || !matches!(s.machine_state, MachineState::CleanReady)
+                || s.active_batch.is_some()
+        })
+        .collect();
+    if interesting.is_empty() {
+        return;
+    }
+    ui.separator();
+    for st in interesting {
+        let state_str = match &st.machine_state {
+            MachineState::CleanReady => "CleanReady".to_owned(),
+            MachineState::Configured {
+                family_id,
+                cycles_used,
+                max_cycles,
+            } => format!("已配制 {family_id} ({cycles_used}/{max_cycles})"),
+            MachineState::DirtyNeedsCip {
+                last_family,
+                cycles_used,
+            } => format!("需 CIP（{last_family} · {cycles_used} 轮）"),
+        };
+        let batch_str = st.active_batch.as_ref().map_or_else(String::new, |b| {
+            format!(" · 批运行 {}/{}t", b.ticks_remaining, b.total_auto_ticks)
+        });
+        let color = match st.machine_state {
+            MachineState::DirtyNeedsCip { .. } => DANGER_RED,
+            MachineState::Configured { .. } => INFO_BLUE,
+            MachineState::CleanReady => OK_GREEN,
+        };
+        ui.colored_label(
+            color,
+            format!("· {} {} 状态: {state_str}{batch_str}", st.id, st.name),
+        );
     }
 }
 
