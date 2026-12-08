@@ -1,0 +1,65 @@
+# PD World 架构契约与边界规范（Architecture Contract）
+
+> 本契约自 **S10.3** 起由 [`scripts/check-architecture.py`](../scripts/check-architecture.py)（`--enforce` 零白名单）与 `clippy::too_many_lines`（`≤ 100` 行/函数）自动强制执行。任何绕过本契约的单文件膨胀或跨领域直改状态均视为构建失败。
+
+---
+
+## 一、四层单向依赖模型（严格向下依赖）
+
+```mermaid
+flowchart TD
+    API["1. 公共 API 层：crates/sim-core/src/lib.rs（精选导出，禁止外部穿透子模块）"]
+    ORCH["2. 编排层：crates/sim-core/src/world/**（唯一允许跨领域协同）"]
+    DOM["3. 领域层：task/ · material/ · reservation/ · job/ · worker.rs · station.rs · record.rs · spatial/"]
+    BASE["4. 基础层：ids.rs · time.rs · scenario/**"]
+    API --> ORCH --> DOM --> BASE
+```
+
+### 硬性依赖铁律
+1. **禁止下层反向引用上层**：领域层与基础层任何文件严禁出现 `crate::world`（对应 `RimWorld` 中 `ThingOwner` / `JobDriver` / `ReservationManager` 均不持有神级控制器做反向穿透）。
+2. **禁止外部穿透内部模块**：`sim-app`、`sim-cli`、`sim-wasm`、集成测试（`crates/sim-core/tests/`）与基准程序（`crates/sim-core/examples/`）只能通过 `sim_core::` 根导出路径导入类型，禁止出现 `sim_core::<子模块>::`。
+3. **客户端与内核彻底隔离**：`crates/sim-app`、`crates/sim-cli`、`crates/sim-wasm` 只消费只读 `WorldView` 与调用 `World::apply_command`，不得直接持有或改写内部领域状态。
+
+---
+
+## 二、状态归属表（单一写入者铁律 · Single Writer Rule）
+
+| 核心状态 | 归属模块（唯一写入者） | 唯一允许变更的接口 | 其余模块权限 |
+| --- | --- | --- | --- |
+| `TaskRecord.status` / `cancel_requested` | `crates/sim-core/src/task/board.rs` | `TaskBoard` 的具名状态迁移方法（含 `CancelStage` 枚举与 `debug_assert!` 非法迁移拦截） | 只读查询 |
+| `SampleState.location` / `owner_task` / 随身及库存试剂 | `crates/sim-core/src/material/inventory.rs` | `Inventory` 原子转移与 `ReagentLedger` `checked_*` 接口 | 只读查询 |
+| 工人手持样品 / 设备输出位 | **不存储独立字段** | 由 `Inventory` 从 `SampleLocation::{CarriedBy, StationOutput}` 唯一推导 | `WorldView` 只读投影 |
+| 工位预约 / 等待队列 | `crates/sim-core/src/reservation/{mod,wait_queue}.rs` | `ReservationManager` 与 `WaitQueue` 具名方法（内部 `Vec` 私有） | 只读查询 |
+| 仿真日志 / 完工取消记录 | `crates/sim-core/src/record.rs` | `EventLog::push`、`HistoryLog` 记录方法 | 只读切片 |
+| Job 生命周期语义（启动 / 收尾 / 取消） | `crates/sim-core/src/world/jobs/<kind>.rs` | `world/jobs/mod.rs` 通用清理 + 全仓唯一 `match job.kind` 穷尽派发 | 禁止外部按 `JobKind` 分支 |
+| `NavigationGrid` 与 `SearchWorkspace` | `crates/sim-core/src/spatial/` | `NavigationGrid::from_blocked` 与 `find_path` | 只读 `can_reach` 查询 |
+
+---
+
+## 三、常见扩展落点清单（"新增功能放哪儿"）
+
+| 要新增的能力 | 应当修改/新建的文件 | 严禁的做法 |
+| --- | --- | --- |
+| **1. 新增一种 `Job` 类型** | ① `job/mod.rs` 为 `JobKind` 增加变体；<br>② 新建 `world/jobs/<new_kind>.rs` 实现 `launch` / `on_end` / `cancel_policy`；<br>③ 在 `world/jobs/mod.rs` 唯一 `match` 中接入（编译器强制补全） | 在 `world/mod.rs`、`cancel.rs` 或 `toil_exec.rs` 内新增分支字符串判断 |
+| **2. 新增一种物理物料或容器类型** | ① `material/mod.rs` 定义位置/状态结构；<br>② `material/inventory.rs` 新增原子转移与推导查询函数；<br>③ `world/invariants/material.rs` 补充物理唯一性检查 | 在 `WorkerState` 或 `StationState` 上额外复制缓存字段并手动双写 |
+| **3. 新增一条外部 `Command`** | ① `world/command.rs` 增加 `Command` 变体与 `RejectReason`；<br>② `world/enqueue.rs`（或新建独立小处理器）校验前置条件并调用领域层写入者 | 把业务校验与状态修改直接内联塞进 `apply_command` `match` 块 |
+| **4. 新增一种设备自主运行规则** | ① `station.rs` 定义设备过程字段；<br>② `world/stations.rs` 推进设备 Tick；<br>③ 如涉及物理产出/卸载，通过 `Inventory` 与 `TaskBoard` 接口联动 | 让设备模块直接改写 `WorkerState` 或越权篡改 `TaskStatus` |
+| **5. 新增一处 UI 面板、Gizmo 或 HUD 控件** | `crates/sim-app/src/hud/` 下对应面板文件（如 `inspect_pane.rs` / `gizmo_bar.rs`），绘制图元在 `art/` 子模块（如 `overlay.rs` / `gizmo_icons.rs`）中独立成函数 | 回到 `render_rimworld_hud` 或 `draw_world` 里内联堆砌上百行 UI 代码 |
+| **6. 新增阶段验收预设或剧本** | `scenarios/*.json` + `scenario/presets_*.rs`（若单文件接近 600 行，按阶段切片为独立 preset 文件） | 在 `scenario/mod.rs` 无上限追加所有测试默认构造 |
+
+---
+
+## 四、反模式警示（均来自 S10.3 之前实测历史教训）
+
+1. **全仓多处直改同一个状态字段**：原 `world.rs` 中 22 处 `.status =` 与 10 处 `owner_task =` 散落各处，导致取消后遗留孤儿归属，只能靠 460 行 `validate_invariants()` 事后报警。
+2. **多份冗余存储 + 手动同步**：`WorkerState.carried_sample`、`StationState.output_sample` 与 `SampleState.location` 同时存在，必须靠人工记住同步与双向不变量校验。
+3. **字符串常量跨 4 处条件分支**：14 处 `JOB_DEF_*` 散布在启动、Toil 执行、取消、以及 300 行 `cleanup_current_job`，新增一种 Job 时极易漏改一处。
+4. **编排层吞并所有渲染/业务函数**：`render_rimworld_hud`（~840 行）与 `world.rs`（4,102 行）让每次局部改动都变成高风险高耦合操作。
+
+---
+
+## 五、体量与自动化守卫门禁
+
+- **单文件行数上限**：`crates/**/*.rs` 任意文件 **`≤ 600` 行**（包括测试、示例与二进制入口）。
+- **单函数行数上限**：所有 crate 启用 `#![warn(clippy::too_many_lines)]` 配合 `-D warnings`，**`≤ 100` 行**。
+- **静态架构脚本**：`python scripts/check-architecture.py --enforce`（必须 **0 违规、0 白名单**）。
