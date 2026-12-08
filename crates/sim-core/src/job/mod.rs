@@ -10,20 +10,31 @@ pub use toil::{
     TOIL_PLACE_SAMPLE, TOIL_RETURN_REAGENT, TOIL_UNLOAD_SAMPLE, Toil, ToilAction, ToilCompleteMode,
 };
 
-use crate::ids::{JobDefId, JobId, SampleId, StationId, TaskId};
+use crate::ids::{JobId, SampleId, StationId, TaskId};
 use crate::time::SimTick;
 use serde::{Deserialize, Serialize};
 
-/// Canonical JobDef ID for S1–S5 manual station inspection.
-pub const JOB_DEF_MANUAL_CHECK: &str = "ManualStationCheck";
-/// Canonical JobDef ID for S6 worker startup phase before autonomous station run.
-pub const JOB_DEF_AUTONOMOUS_SETUP: &str = "AutonomousSelfCheckSetup";
-/// Canonical JobDef ID for S8–S10 haul reagent/sample + load into station.
-pub const JOB_DEF_SAMPLE_LOAD: &str = "SampleHaulAndLoad";
-/// Canonical JobDef ID for S8–S10 unload from station output and return sample to home rack.
-pub const JOB_DEF_SAMPLE_UNLOAD_RETURN: &str = "SampleUnloadAndReturn";
-/// Canonical JobDef ID for S8–S9 mandatory safe-return of carried sample/reagent upon cancellation.
-pub const JOB_DEF_SAFE_RETURN: &str = "SafeReturnCarriedMaterials";
+/// Closed set of concrete job behaviors dispatched exclusively in `world::jobs` (`R2`).
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum JobKind {
+    ManualCheck,
+    AutonomousSetup,
+    SampleLoad,
+    SampleUnloadReturn,
+    SafeReturn,
+}
+
+impl JobKind {
+    #[must_use]
+    pub const fn requires_station_reservation(self, carrying_sample: bool) -> bool {
+        match self {
+            Self::SafeReturn => false,
+            Self::SampleUnloadReturn => !carrying_sample,
+            Self::ManualCheck | Self::AutonomousSetup | Self::SampleLoad => true,
+        }
+    }
+}
 
 /// Completion / termination reason (mirrors `Verse.AI.JobCondition`).
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,7 +49,7 @@ pub enum JobCondition {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Job {
     pub id: JobId,
-    pub def_id: JobDefId,
+    pub kind: JobKind,
     pub task_id: Option<TaskId>,
     pub target_station: StationId,
     pub walk_ticks: u64,

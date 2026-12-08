@@ -4,8 +4,8 @@ use crate::world::{Command, SimError, World};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-/// Schema version tag for versioned mid-run snapshots (`S7`).
-pub const SNAPSHOT_SCHEMA_V1: &str = "pd-world-snapshot-v1";
+/// Schema version tag for versioned mid-run snapshots (`S7`, updated in `S10.3`).
+pub const SNAPSHOT_SCHEMA_V2: &str = "pd-world-snapshot-v2";
 
 /// Authoritative external command entry captured for deterministic command-log replay.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

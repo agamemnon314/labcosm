@@ -1,0 +1,200 @@
+use super::World;
+use crate::ids::{SampleId, StationId, TaskId, WorkerId};
+use crate::job::{
+    Job, JobCondition, JobDriver, JobKind, TOIL_GOTO_HOME_SLOT, TOIL_GOTO_INTERACTION,
+    TOIL_PLACE_SAMPLE, TOIL_UNLOAD_SAMPLE, Toil, ToilAction, ToilCompleteMode,
+};
+use crate::record::{CancellationRecord, CompletionRecord};
+use crate::task::{CancelStage, TaskKind};
+use crate::time::SimTick;
+use crate::world::CommandOutcome;
+
+pub(super) fn launch(
+    world: &mut World,
+    w_idx: usize,
+    task_id: TaskId,
+    station_id: StationId,
+    sample_id: SampleId,
+    unload_ticks: u64,
+    now: SimTick,
+) {
+    let worker_id = world.workers[w_idx].id;
+    let worker_name = world.workers[w_idx].name.clone();
+    let st_idx = world.station_idx(station_id).expect("valid station");
+    let st_inter = world.stations[st_idx].interaction_pos;
+    let st_name = world.stations[st_idx].name.clone();
+    let s_idx = world.sample_idx(sample_id).expect("valid sample");
+    let home_slot = world.samples[s_idx].home_slot;
+    let home_pos =
+        world.storage_slots[world.slot_idx(home_slot).expect("valid slot")].interaction_pos;
+
+    let job_id = world.ids.alloc_job_id();
+    let reserved = world
+        .reservations
+        .reserve(station_id, worker_id, job_id, Some(task_id), now);
+    debug_assert!(
+        reserved,
+        "sample_unload::launch called while station reserved"
+    );
+
+    let toils = vec![
+        Toil {
+            debug_name: TOIL_GOTO_INTERACTION.to_owned(),
+            complete_mode: ToilCompleteMode::PatherArrival,
+            default_duration: 0,
+            target_station: station_id,
+            target_pos: Some(st_inter),
+            action: ToilAction::None,
+        },
+        Toil {
+            debug_name: TOIL_UNLOAD_SAMPLE.to_owned(),
+            complete_mode: ToilCompleteMode::Delay,
+            default_duration: unload_ticks,
+            target_station: station_id,
+            target_pos: Some(st_inter),
+            action: ToilAction::UnloadSampleFromOutput {
+                sample_id,
+                station_id,
+            },
+        },
+        Toil {
+            debug_name: TOIL_GOTO_HOME_SLOT.to_owned(),
+            complete_mode: ToilCompleteMode::PatherArrival,
+            default_duration: 0,
+            target_station: station_id,
+            target_pos: Some(home_pos),
+            action: ToilAction::None,
+        },
+        Toil {
+            debug_name: TOIL_PLACE_SAMPLE.to_owned(),
+            complete_mode: ToilCompleteMode::Instant,
+            default_duration: 0,
+            target_station: station_id,
+            target_pos: Some(home_pos),
+            action: ToilAction::PlaceSampleHome {
+                sample_id,
+                slot_id: home_slot,
+            },
+        },
+    ];
+
+    let job = Job {
+        id: job_id,
+        kind: JobKind::SampleUnloadReturn,
+        task_id: Some(task_id),
+        target_station: station_id,
+        walk_ticks: 0,
+        duration_ticks: unload_ticks,
+        start_tick: now,
+        sample_id: Some(sample_id),
+        reagent_reserved: 0,
+        reagent_cost: 0,
+    };
+    let driver = JobDriver::start(&job, toils);
+    world.workers[w_idx].cur_job = Some(job);
+    world.workers[w_idx].cur_driver = Some(driver);
+    world.logs.record(
+        now,
+        "unload_start",
+        format!("[{task_id}] {worker_name}({worker_id}) 前往 {st_name} 卸载 {sample_id} 并送回 {home_slot}"),
+    );
+    if let Some(cond) = world.settle_instant_and_zero_walk_toils(w_idx, now) {
+        world.cleanup_current_job(w_idx, cond, now);
+    }
+}
+
+pub(super) fn on_end(
+    world: &mut World,
+    worker_id: WorkerId,
+    worker_name: &str,
+    job: Job,
+    condition: JobCondition,
+    was_moving: bool,
+    now: SimTick,
+) {
+    if condition != JobCondition::Succeeded {
+        world.abort_job_before_pickup(worker_id, worker_name, &job, condition, was_moving, now);
+        return;
+    }
+
+    if let Some(task_id) = job.task_id
+        && let Some(t_idx) = world.tasks.index_of(task_id)
+    {
+        let cancel_req = world.tasks.get(t_idx).cancel_requested;
+        if let Some(smp_id) = job.sample_id
+            && let Some(s_idx) = world.sample_idx(smp_id)
+        {
+            world.samples[s_idx].owner_task = None;
+            if !cancel_req {
+                world.samples[s_idx]
+                    .completed_stations
+                    .push(job.target_station);
+            }
+        }
+        if cancel_req {
+            world.tasks.mark_cancelled(t_idx, now);
+            world.cancellations.push(CancellationRecord {
+                task_id: Some(task_id),
+                job_id: Some(job.id),
+                worker_id: Some(worker_id),
+                station_id: job.target_station,
+                cancelled_tick: now,
+                was_moving: false,
+            });
+            world.logs.record(
+                now,
+                "job_cancelled",
+                format!("[{task_id}] {worker_name}({worker_id}) 已完成样品归位收尾并取消任务"),
+            );
+        } else {
+            let (auto_ticks, setup_ticks) = match world.tasks.get(t_idx).kind {
+                TaskKind::SampleProcess {
+                    load_ticks,
+                    auto_ticks,
+                    ..
+                } => (auto_ticks, load_ticks),
+                _ => (0, job.duration_ticks),
+            };
+            let started = world.tasks.get(t_idx).created_tick;
+            world.tasks.mark_completed(t_idx, worker_id, job.id, now);
+            world.completions.push(CompletionRecord {
+                job_id: job.id,
+                task_id: Some(task_id),
+                worker_id,
+                station_id: job.target_station,
+                start_tick: started,
+                completed_tick: now,
+                walk_ticks: 0,
+                duration_ticks: setup_ticks,
+                auto_ticks,
+            });
+            world.logs.record(
+                now,
+                "sample_complete",
+                format!(
+                    "[{task_id}] {worker_name}({worker_id}) 已将样本送回样本架，任务完成（t={now}）"
+                ),
+            );
+        }
+    }
+}
+
+pub(super) fn cancel_in_progress(
+    world: &mut World,
+    t_idx: usize,
+    task_id: TaskId,
+    now: SimTick,
+) -> CommandOutcome {
+    world
+        .tasks
+        .request_cancel(t_idx, CancelStage::UnloadingAndReturning);
+    world.logs.record(
+        now,
+        "cancel_requested",
+        format!("任务 {task_id} 已请求取消：完成样品送回存储位后终结"),
+    );
+    CommandOutcome::CancelRequested {
+        task_id,
+        current_tick: now,
+    }
+}
