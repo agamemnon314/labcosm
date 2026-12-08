@@ -5,7 +5,7 @@ use crate::theme::{
 };
 use crate::tween::Rot4;
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, Rounding, Stroke, Vec2};
-use sim_core::{GridPos, ReagentLedgerView, StorageSlotView, WorldView};
+use sim_core::{GridPos, ReagentLedgerView, StorageSlotView, TypedReagentLedgerView, WorldView};
 
 pub(super) fn draw_interaction_mat_and_stool(
     painter: &egui::Painter,
@@ -173,13 +173,58 @@ pub(super) fn draw_reagent_cabinet(
     proj: &CameraProjection,
     reagent: &ReagentLedgerView,
 ) {
-    let cell_r = proj.cell_rect(reagent.stock_pos.x, reagent.stock_pos.y);
+    let total = reagent.total_received;
+    let label = format!("试剂 {}/{}", reagent.in_stock, total);
+    draw_cabinet_box(
+        painter,
+        proj,
+        reagent.stock_pos,
+        reagent.interaction_pos,
+        reagent.in_stock,
+        reagent.reserved_in_stock,
+        reagent.reservable == 0,
+        &label,
+    );
+}
+
+pub(super) fn draw_typed_reagent_cabinet(
+    painter: &egui::Painter,
+    proj: &CameraProjection,
+    reagent: &TypedReagentLedgerView,
+) {
+    let total = reagent
+        .total_received
+        .saturating_add(reagent.total_produced);
+    let label = format!("{} {}/{}", reagent.id, reagent.in_stock, total);
+    draw_cabinet_box(
+        painter,
+        proj,
+        reagent.stock_pos,
+        reagent.interaction_pos,
+        reagent.in_stock,
+        reagent.reserved_in_stock,
+        reagent.reservable == 0,
+        &label,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_cabinet_box(
+    painter: &egui::Painter,
+    proj: &CameraProjection,
+    stock_pos: GridPos,
+    interaction_pos: GridPos,
+    in_stock: u32,
+    reserved_in_stock: u32,
+    depleted: bool,
+    badge_label: &str,
+) {
+    let cell_r = proj.cell_rect(stock_pos.x, stock_pos.y);
     let cell = cell_r.width();
     let cab = cell_r.shrink(cell * 0.09_f32);
-    let depleted = reagent.reservable == 0;
 
     let inter_c = proj
-        .cell_rect(reagent.interaction_pos.x, reagent.interaction_pos.y)
+        .cell_rect(interaction_pos.x, interaction_pos.y)
         .center();
     painter.circle_stroke(
         inter_c,
@@ -202,7 +247,7 @@ pub(super) fn draw_reagent_cabinet(
     let shelf = cab.shrink(cell * 0.10_f32);
     painter.rect_filled(shelf, Rounding::same(2.5), Color32::from_rgb(15, 25, 32));
 
-    let shown = reagent.in_stock.min(6) as usize;
+    let shown = in_stock.min(6) as usize;
     for i in 0..shown {
         let col_idx = (i % 3) as f32;
         let row_idx = (i / 3) as f32;
@@ -212,7 +257,7 @@ pub(super) fn draw_reagent_cabinet(
             Pos2::new(bx, by),
             Vec2::new(cell * 0.11_f32, cell * 0.18_f32),
         );
-        let reserved = (i as u32) < reagent.reserved_in_stock;
+        let reserved = (i as u32) < reserved_in_stock;
         painter.rect_filled(
             bottle,
             Rounding::same(2.0),
@@ -224,7 +269,7 @@ pub(super) fn draw_reagent_cabinet(
             Stroke::new(0.8_f32, WALL_OUTLINE),
         );
     }
-    if reagent.in_stock == 0 {
+    if in_stock == 0 {
         painter.text(
             shelf.center(),
             egui::Align2::CENTER_CENTER,
@@ -242,7 +287,7 @@ pub(super) fn draw_reagent_cabinet(
     painter.text(
         badge_rect.center(),
         egui::Align2::CENTER_CENTER,
-        format!("试剂 {}/{}", reagent.in_stock, reagent.total_received),
+        badge_label,
         FontId::proportional(8.8),
         if depleted { DANGER_RED } else { OK_GREEN },
     );

@@ -6,7 +6,10 @@ use crate::theme::{
 };
 use crate::tween::SelectedTarget;
 use eframe::egui::{self, Sense, Vec2};
-use sim_core::{StationId, WorkerId, WorldView};
+use sim_core::{
+    BatchProcessMode, MachineState, SkillMask, StationId, StationView, TaskStatus, WorkerId,
+    WorkerView, WorldView,
+};
 
 pub(super) fn render_inspect_pane_body(
     ui: &mut egui::Ui,
@@ -16,13 +19,16 @@ pub(super) fn render_inspect_pane_body(
     actions: &mut Vec<HudAction>,
 ) {
     match selected {
-        SelectedTarget::Station(sid) => render_station_inspect(ui, view, sid, subtick_alpha),
-        SelectedTarget::Worker(wid) => render_worker_inspect(ui, view, wid, subtick_alpha),
+        SelectedTarget::Station(sid) => {
+            render_station_inspect(ui, view, sid, subtick_alpha, actions);
+        }
+        SelectedTarget::Worker(wid) => render_worker_inspect(ui, view, wid, subtick_alpha, actions),
     }
 
     ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("快选:").size(10.5).color(TEXT_MUTED));
+            ui.spacing_mut().item_spacing.x = 4.0_f32;
+            ui.label(egui::RichText::new("切换:").size(10.5).color(TEXT_MUTED));
             for st in &view.stations {
                 if theme::seg_button(
                     ui,
@@ -34,6 +40,7 @@ pub(super) fn render_inspect_pane_body(
                     actions.push(HudAction::SelectTarget(SelectedTarget::Station(st.id)));
                 }
             }
+            ui.separator();
             for w in &view.workers {
                 if theme::seg_button(
                     ui,
@@ -49,18 +56,38 @@ pub(super) fn render_inspect_pane_body(
     });
 }
 
-fn render_station_inspect(ui: &mut egui::Ui, view: &WorldView, sid: StationId, subtick_alpha: f32) {
+fn render_station_inspect(
+    ui: &mut egui::Ui,
+    view: &WorldView,
+    sid: StationId,
+    subtick_alpha: f32,
+    actions: &mut Vec<HudAction>,
+) {
     let st = view
         .stations
         .iter()
         .find(|s| s.id == sid)
         .unwrap_or(&view.station);
+    let batch_tag = match st.batch_spec.mode {
+        BatchProcessMode::Single => "单工位",
+        BatchProcessMode::ParallelBatch => "并行批设备",
+        BatchProcessMode::SerialBatch { .. } => "串行批设备",
+    };
+    let clean_tag = match &st.machine_state {
+        MachineState::CleanReady => "洁净待机".to_owned(),
+        MachineState::Configured {
+            cycles_used,
+            max_cycles,
+            ..
+        } => format!("已配制 {cycles_used}/{max_cycles}轮"),
+        MachineState::DirtyNeedsCip { cycles_used, .. } => format!("待CIP清洗 ({cycles_used}轮)"),
+    };
     ui.horizontal(|ui| {
         let (icon_r, _) = ui.allocate_exact_size(Vec2::splat(36.0_f32), Sense::hover());
         draw_station_portrait(
             &ui.painter_at(icon_r),
             icon_r,
-            st.autonomous.is_some(),
+            st.autonomous.is_some() || st.active_batch.is_some(),
             st.occupied_by.is_some(),
         );
         ui.vertical(|ui| {
@@ -72,14 +99,8 @@ fn render_station_inspect(ui: &mut egui::Ui, view: &WorldView, sid: StationId, s
             );
             ui.label(
                 egui::RichText::new(format!(
-                    "占地 ({},{}) · 操作位 ({},{}) · 人工 {}t / 自检 {}+{}t",
-                    st.footprint_pos.x,
-                    st.footprint_pos.y,
-                    st.interaction_pos.x,
-                    st.interaction_pos.y,
-                    st.default_check_duration_ticks,
-                    st.default_auto_setup_ticks,
-                    st.default_auto_run_ticks,
+                    "{batch_tag} · {clean_tag} · 操作位 ({},{})",
+                    st.interaction_pos.x, st.interaction_pos.y
                 ))
                 .size(10.5)
                 .color(TEXT_MUTED),
@@ -87,15 +108,21 @@ fn render_station_inspect(ui: &mut egui::Ui, view: &WorldView, sid: StationId, s
         });
     });
     ui.add_space(5.0_f32);
-    render_station_status_body(ui, view, st, subtick_alpha);
+    render_station_status_body(ui, view, st, subtick_alpha, actions);
 }
 
 fn render_station_status_body(
     ui: &mut egui::Ui,
     view: &WorldView,
-    st: &sim_core::StationView,
+    st: &StationView,
     subtick_alpha: f32,
+    actions: &mut Vec<HudAction>,
 ) {
+    let claimants: Vec<_> = view
+        .reservations
+        .iter()
+        .filter(|r| r.station_id == st.id)
+        .collect();
     if let Some(auto) = &st.autonomous {
         let alpha_add = if view.paused || view.now_tick <= auto.auto_start_tick {
             0.0_f32
@@ -107,7 +134,7 @@ fn render_station_status_body(
         ui.colored_label(
             AUTO_CYAN,
             format!(
-                "自主运行中 {} · 人员已释放，剩余 {}t",
+                "设备自主运行 {} · 人员已释放（余 {} ticks）",
                 auto.task_id, auto.ticks_remaining
             ),
         );
@@ -115,92 +142,181 @@ fn render_station_status_body(
             ui,
             ratio,
             AUTO_CYAN,
-            &format!(
-                "自主推进 {}/{} ticks",
-                auto.ticks_spent, auto.total_auto_ticks
+            &format!("自动阶段 {}/{}", auto.ticks_spent, auto.total_auto_ticks),
+        );
+    } else if let Some(batch) = &st.active_batch {
+        let spent = batch.total_auto_ticks.saturating_sub(batch.ticks_remaining);
+        let ratio = (spent as f32 / batch.total_auto_ticks.max(1) as f32).clamp(0.0_f32, 1.0_f32);
+        ui.colored_label(
+            AUTO_CYAN,
+            format!(
+                "批运行中（{} 个任务成员 · 余 {} ticks）",
+                batch.members.len(),
+                batch.ticks_remaining
             ),
+        );
+        draw_panel_fillable_bar(
+            ui,
+            ratio,
+            AUTO_CYAN,
+            &format!("批处理进度 {spent}/{}", batch.total_auto_ticks),
         );
     } else if let Some(out_smp) = st.output_sample {
         ui.colored_label(
             WARN_YELLOW,
-            format!("输出位滞留 {out_smp} · 设备锁定等待卸载/转移后释放"),
+            format!("输出位暂存 {out_smp} · 等待研究人员卸载归位"),
         );
-    } else if let Some(occ) = st.occupied_by {
-        let holder = view.workers.iter().find(|w| w.id == occ.worker_id);
-        if let Some(w) = holder
-            && w.busy
-            && !w.moving
-            && w.total_duration > 0
+    } else if claimants.len() > 1 {
+        let names = claimants
+            .iter()
+            .map(|r| r.claimant.to_string())
+            .collect::<Vec<_>>()
+            .join("+");
+        let task_str = claimants[0]
+            .task_id
+            .map(|t| t.to_string())
+            .unwrap_or_default();
+        ui.colored_label(
+            WORK_EMERALD,
+            format!(
+                "多人协同作业中 · {names} ({}/{}) · {task_str}",
+                claimants.len(),
+                claimants[0].max_claimants
+            ),
+        );
+        if let Some(tid) = claimants[0].task_id
+            && task_is_cancellable(view, tid)
+            && theme::danger_button(ui, "取消协同任务").clicked()
         {
-            let ratio = ((w.ticks_spent as f32
-                + if view.paused { 0.0_f32 } else { subtick_alpha })
-                / w.total_duration as f32)
-                .clamp(0.0_f32, 1.0_f32);
-            ui.colored_label(
-                WORK_EMERALD,
-                format!(
-                    "人工操作占用 · {} 执行 {}（余 {}t）",
-                    occ.worker_id, occ.job_id, w.ticks_remaining
-                ),
-            );
-            draw_panel_fillable_bar(
-                ui,
-                ratio,
-                WORK_EMERALD,
-                &format!("人工工时 {}/{} ticks", w.ticks_spent, w.total_duration),
-            );
-        } else {
-            ui.colored_label(
-                WARN_YELLOW,
-                format!(
-                    "在途预约占用 (1/1) · {} / {} 正在前往操作位",
-                    occ.worker_id, occ.job_id
-                ),
-            );
+            actions.push(HudAction::CancelTask(tid));
         }
+    } else if let Some(occ) = st.occupied_by {
+        render_single_occupied_station(ui, view, occ.worker_id, occ.job_id, subtick_alpha, actions);
     } else {
-        ui.colored_label(OK_GREEN, "设备状态: 空闲 (0/1) · 可接受人工或自动指令");
+        ui.colored_label(OK_GREEN, "设备空闲 · 可接受排程任务或人工检查");
     }
 }
 
-fn render_worker_inspect(ui: &mut egui::Ui, view: &WorldView, wid: WorkerId, subtick_alpha: f32) {
+fn render_single_occupied_station(
+    ui: &mut egui::Ui,
+    view: &WorldView,
+    wid: WorkerId,
+    jid: sim_core::JobId,
+    subtick_alpha: f32,
+    actions: &mut Vec<HudAction>,
+) {
+    let holder = view.workers.iter().find(|w| w.id == wid);
+    let active_tid = view.tasks.iter().find_map(|t| match t.status {
+        TaskStatus::InProgress { job_id, .. } if job_id == jid => Some(t.id),
+        _ => None,
+    });
+    if let Some(w) = holder
+        && w.busy
+        && !w.moving
+        && w.total_duration > 0
+    {
+        let ratio = ((w.ticks_spent as f32 + if view.paused { 0.0_f32 } else { subtick_alpha })
+            / w.total_duration as f32)
+            .clamp(0.0_f32, 1.0_f32);
+        ui.horizontal(|ui| {
+            ui.colored_label(
+                WORK_EMERALD,
+                format!(
+                    "人工操作中 · {} 执行 {}（余 {}t）",
+                    w.name, jid, w.ticks_remaining
+                ),
+            );
+            if let Some(tid) = active_tid
+                && task_is_cancellable(view, tid)
+                && theme::danger_button(ui, "取消").clicked()
+            {
+                actions.push(HudAction::CancelTask(tid));
+            }
+        });
+        draw_panel_fillable_bar(
+            ui,
+            ratio,
+            WORK_EMERALD,
+            &format!("操作进度 {}/{}", w.ticks_spent, w.total_duration),
+        );
+    } else {
+        ui.colored_label(WARN_YELLOW, format!("在途预约中 · {wid} 正在前往设备"));
+    }
+}
+
+fn render_worker_inspect(
+    ui: &mut egui::Ui,
+    view: &WorldView,
+    wid: WorkerId,
+    subtick_alpha: f32,
+    actions: &mut Vec<HudAction>,
+) {
     let Some(w) = view.workers.iter().find(|w| w.id == wid) else {
         return;
     };
+    let shift_txt = match &w.shift {
+        Some(_) if w.on_duty => "当班执勤",
+        Some(_) => "休班时段",
+        None => "全天候执勤",
+    };
+    let skills_txt = format_skills_cn(w.skills);
     ui.horizontal(|ui| {
         let (icon_r, _) = ui.allocate_exact_size(Vec2::splat(36.0_f32), Sense::hover());
         draw_researcher_portrait(&ui.painter_at(icon_r), icon_r, w.id, w.busy && !w.moving);
         ui.vertical(|ui| {
             ui.label(
-                egui::RichText::new(format!("{} ({})", w.name, w.id))
+                egui::RichText::new(format!("{} ({}) · {shift_txt}", w.name, w.id))
                     .strong()
-                    .size(13.5)
+                    .size(13.0)
                     .color(AMBER_BRIGHT),
             );
             ui.label(
                 egui::RichText::new(format!(
-                    "网格位置: ({}, {}) · {} · 点击头像可切回设备",
-                    w.pos.x,
-                    w.pos.y,
-                    w.cur_toil_kind.as_deref().unwrap_or("待命状态")
+                    "位置 ({},{}) · 资质:{skills_txt} · 注意力 {}‰",
+                    w.pos.x, w.pos.y, w.active_attention_permille
                 ))
                 .size(10.5)
                 .color(TEXT_MUTED),
             );
         });
     });
-    ui.add_space(6.0_f32);
+    ui.add_space(5.0_f32);
+    render_worker_activity_body(ui, view, w, subtick_alpha, actions);
+}
+
+fn render_worker_activity_body(
+    ui: &mut egui::Ui,
+    view: &WorldView,
+    w: &WorkerView,
+    subtick_alpha: f32,
+    actions: &mut Vec<HudAction>,
+) {
     if let Some(jid) = w.active_job_id {
+        let active_tid = view.tasks.iter().find_map(|t| match &t.status {
+            TaskStatus::InProgress {
+                worker_id,
+                co_workers,
+                ..
+            } if *worker_id == w.id || co_workers.iter().any(|(cw, _)| *cw == w.id) => Some(t.id),
+            _ => None,
+        });
         if w.moving {
-            ui.colored_label(
-                INFO_BLUE,
-                format!(
-                    "状态: 沿规划路径前往操作位 ({}) · 剩余 {} 格（随后作业 {}t）",
-                    jid,
-                    w.path_remaining.len(),
-                    w.ticks_remaining
-                ),
-            );
+            ui.horizontal(|ui| {
+                ui.colored_label(
+                    INFO_BLUE,
+                    format!(
+                        "移动前往工位 ({jid}) · 剩余 {} 格（随后作业 {}t）",
+                        w.path_remaining.len(),
+                        w.ticks_remaining
+                    ),
+                );
+                if let Some(tid) = active_tid
+                    && task_is_cancellable(view, tid)
+                    && theme::danger_button(ui, "取消").clicked()
+                {
+                    actions.push(HudAction::CancelTask(tid));
+                }
+            });
         } else {
             let ratio = if w.total_duration > 0 {
                 ((w.ticks_spent as f32 + if view.paused { 0.0_f32 } else { subtick_alpha })
@@ -209,28 +325,73 @@ fn render_worker_inspect(ui: &mut egui::Ui, view: &WorldView, wid: WorkerId, sub
             } else {
                 0.0_f32
             };
-            ui.colored_label(
-                WORK_EMERALD,
-                format!(
-                    "状态: 在位操作 ({}) · 进度 {}/{} ticks（余 {}t）",
-                    jid, w.ticks_spent, w.total_duration, w.ticks_remaining
-                ),
-            );
+            ui.horizontal(|ui| {
+                ui.colored_label(
+                    WORK_EMERALD,
+                    format!(
+                        "在位操作 ({jid}) · 进度 {}/{}（余 {}t）",
+                        w.ticks_spent, w.total_duration, w.ticks_remaining
+                    ),
+                );
+                if let Some(tid) = active_tid
+                    && task_is_cancellable(view, tid)
+                    && theme::danger_button(ui, "取消").clicked()
+                {
+                    actions.push(HudAction::CancelTask(tid));
+                }
+            });
             draw_panel_fillable_bar(
                 ui,
                 ratio,
                 WORK_EMERALD,
-                &format!("操作进度 {}/{}", w.ticks_spent, w.total_duration),
+                &format!("工时进度 {}/{}", w.ticks_spent, w.total_duration),
             );
         }
     } else if view.wait_queue.iter().any(|r| r.worker_id == w.id) {
-        ui.colored_label(WARN_YELLOW, "状态: 等候设备释放中（FIFO 请求排队）");
+        ui.colored_label(WARN_YELLOW, "状态: 排队等待设备释放");
     } else if !w.on_duty {
         ui.colored_label(
             WARN_YELLOW,
-            "状态: 休班待命（当前处于非执勤时段，不接新派工）",
+            "状态: 休班时段待命（下一当班时段自动恢复接单）",
         );
     } else {
-        ui.colored_label(TEXT_MUTED, "状态: 空闲（已释放，随时可接下一件工作）");
+        ui.colored_label(TEXT_MUTED, "状态: 空闲待命（随时可接下一件工序）");
+    }
+}
+
+fn task_is_cancellable(view: &WorldView, tid: sim_core::TaskId) -> bool {
+    view.tasks.iter().find(|t| t.id == tid).is_some_and(|t| {
+        !t.cancel_requested
+            && !matches!(
+                t.status,
+                TaskStatus::Cancelling { .. }
+                    | TaskStatus::Completed { .. }
+                    | TaskStatus::Cancelled { .. }
+                    | TaskStatus::Expired { .. }
+                    | TaskStatus::Skipped
+            )
+    })
+}
+
+fn format_skills_cn(mask: SkillMask) -> String {
+    if mask == SkillMask::ALL {
+        return "全能".to_owned();
+    }
+    let mut parts = Vec::new();
+    for (flag, name) in [
+        (SkillMask::UPSTREAM, "上游"),
+        (SkillMask::PURIFICATION, "纯化"),
+        (SkillMask::ANALYTICAL, "分析"),
+        (SkillMask::DOCUMENTATION, "文档"),
+        (SkillMask::ENGINEERING, "工程"),
+    ] {
+        if mask.satisfies(flag) {
+            parts.push(name);
+        }
+    }
+    if parts.is_empty() {
+        "通用".to_owned()
+    } else {
+        parts.join("/")
     }
 }

@@ -7,7 +7,7 @@ use crate::theme::{
 };
 use crate::tween::SelectedTarget;
 use eframe::egui::{self, Color32, FontId, Margin, Pos2, Rect, Rounding, Sense, Stroke, Vec2};
-use sim_core::{StationView, WorkerView, WorldView};
+use sim_core::{MachineState, ShiftSchedule, StationView, WorkerView, WorldView};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_colonist_bar(
@@ -20,8 +20,8 @@ pub(super) fn render_colonist_bar(
     actions: &mut Vec<HudAction>,
     pointer_over_hud: &mut bool,
 ) {
-    let bar_anchor_x = if screen.width() >= 1200.0_f32 {
-        80.0_f32
+    let bar_anchor_x = if screen.width() >= 1280.0_f32 {
+        56.0_f32
     } else {
         40.0_f32
     };
@@ -30,10 +30,10 @@ pub(super) fn render_colonist_bar(
         .order(egui::Order::Middle)
         .show(ctx, |ui| {
             egui::Frame::none()
-                .fill(Color32::from_rgba_unmultiplied(15, 20, 26, 206))
+                .fill(Color32::from_rgba_unmultiplied(15, 20, 26, 214))
                 .stroke(Stroke::new(1.0_f32, SLATE_BORDER))
                 .rounding(Rounding::same(3.0))
-                .inner_margin(Margin::symmetric(8.0_f32, 6.0_f32))
+                .inner_margin(Margin::symmetric(8.0_f32, 5.0_f32))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         for w in &view.workers {
@@ -64,7 +64,7 @@ fn draw_worker_card(
 ) {
     let is_sel = selected == SelectedTarget::Worker(w.id);
     let is_waiting = view.wait_queue.iter().any(|r| r.worker_id == w.id);
-    let (card_rect, resp) = ui.allocate_exact_size(Vec2::new(76.0_f32, 84.0_f32), Sense::click());
+    let (card_rect, resp) = ui.allocate_exact_size(Vec2::new(78.0_f32, 86.0_f32), Sense::click());
     let painter = ui.painter_at(card_rect);
     let bg = if is_sel {
         Color32::from_rgb(42, 52, 66)
@@ -75,28 +75,42 @@ fn draw_worker_card(
     };
     painter.rect_filled(card_rect, Rounding::same(2.0), bg);
 
+    if let Some(shift) = &w.shift {
+        draw_mini_shift_strip(&painter, card_rect, shift, view.now_tick.0);
+    }
+
     let portrait_rect = Rect::from_min_max(
-        card_rect.left_top() + Vec2::new(8.0_f32, 4.0_f32),
-        Pos2::new(card_rect.right() - 8.0_f32, card_rect.bottom() - 29.0_f32),
+        card_rect.left_top() + Vec2::new(9.0_f32, 7.0_f32),
+        Pos2::new(card_rect.right() - 9.0_f32, card_rect.bottom() - 29.0_f32),
     );
     draw_researcher_portrait(&painter, portrait_rect, w.id, w.busy && !w.moving);
 
-    let dot_col = if w.moving {
-        INFO_BLUE
+    let (sub_txt, dot_col) = if w.moving {
+        ("移动中", INFO_BLUE)
     } else if w.busy {
-        WORK_EMERALD
+        ("操作中", WORK_EMERALD)
     } else if !w.on_duty {
-        Color32::from_rgb(180, 132, 74)
+        ("休班", Color32::from_rgb(180, 132, 74))
     } else if is_waiting {
-        WARN_YELLOW
+        ("等候", WARN_YELLOW)
     } else {
-        Color32::from_rgb(120, 134, 150)
+        ("空闲", Color32::from_rgb(138, 152, 168))
     };
     painter.circle_filled(
-        Pos2::new(card_rect.right() - 7.0_f32, card_rect.top() + 7.0_f32),
+        Pos2::new(card_rect.right() - 7.0_f32, card_rect.top() + 9.0_f32),
         3.5_f32,
         dot_col,
     );
+
+    if !w.carried_samples.is_empty() {
+        painter.text(
+            Pos2::new(card_rect.left() + 5.0_f32, card_rect.top() + 7.0_f32),
+            egui::Align2::LEFT_TOP,
+            format!("管{}", w.carried_samples.len()),
+            FontId::proportional(8.5),
+            AUTO_CYAN,
+        );
+    }
 
     let name_band = Rect::from_min_max(
         Pos2::new(card_rect.left() + 1.0_f32, card_rect.bottom() - 28.0_f32),
@@ -110,17 +124,6 @@ fn draw_worker_card(
         FontId::proportional(9.5),
         TEXT_PRIMARY,
     );
-    let sub_txt = if w.moving {
-        "行走"
-    } else if w.busy {
-        "操作"
-    } else if !w.on_duty {
-        "休班"
-    } else if is_waiting {
-        "等候"
-    } else {
-        "空闲"
-    };
     painter.text(
         Pos2::new(name_band.center().x, name_band.bottom() - 2.5_f32),
         egui::Align2::CENTER_BOTTOM,
@@ -159,6 +162,40 @@ fn draw_worker_card(
     ));
 }
 
+fn draw_mini_shift_strip(
+    painter: &egui::Painter,
+    card_rect: Rect,
+    shift: &ShiftSchedule,
+    now_tick: u64,
+) {
+    if shift.cycle_ticks == 0 {
+        return;
+    }
+    let bar = Rect::from_min_max(
+        Pos2::new(card_rect.left() + 2.0_f32, card_rect.top() + 2.0_f32),
+        Pos2::new(card_rect.right() - 2.0_f32, card_rect.top() + 5.5_f32),
+    );
+    painter.rect_filled(bar, 1.0, Color32::from_rgb(18, 24, 32));
+    let cyc = shift.cycle_ticks as f32;
+    for win in &shift.on_duty {
+        let x0 = bar.left() + bar.width() * (win.start_tick as f32 / cyc);
+        let x1 = bar.left() + bar.width() * (win.end_tick as f32 / cyc);
+        painter.rect_filled(
+            Rect::from_min_max(Pos2::new(x0, bar.top()), Pos2::new(x1, bar.bottom())),
+            0.5,
+            WORK_EMERALD.gamma_multiply(0.85_f32),
+        );
+    }
+    let phase_x = bar.left() + bar.width() * ((now_tick % shift.cycle_ticks) as f32 / cyc);
+    painter.line_segment(
+        [
+            Pos2::new(phase_x, bar.top() - 1.0),
+            Pos2::new(phase_x, bar.bottom() + 1.0),
+        ],
+        Stroke::new(1.5_f32, AMBER_BRIGHT),
+    );
+}
+
 fn draw_station_card(
     ui: &mut egui::Ui,
     station: &StationView,
@@ -167,7 +204,7 @@ fn draw_station_card(
     actions: &mut Vec<HudAction>,
 ) {
     let st_sel = selected == SelectedTarget::Station(station.id);
-    let (st_rect, st_resp) = ui.allocate_exact_size(Vec2::new(76.0_f32, 84.0_f32), Sense::click());
+    let (st_rect, st_resp) = ui.allocate_exact_size(Vec2::new(76.0_f32, 86.0_f32), Sense::click());
     let st_painter = ui.painter_at(st_rect);
     st_painter.rect_filled(
         st_rect,
@@ -181,7 +218,7 @@ fn draw_station_card(
         },
     );
     let st_icon_rect = Rect::from_min_max(
-        st_rect.left_top() + Vec2::new(9.0_f32, 4.0_f32),
+        st_rect.left_top() + Vec2::new(9.0_f32, 6.0_f32),
         Pos2::new(st_rect.right() - 9.0_f32, st_rect.bottom() - 29.0_f32),
     );
     draw_station_portrait(
@@ -203,17 +240,21 @@ fn draw_station_card(
         FontId::proportional(9.2),
         TEXT_PRIMARY,
     );
-    let (st_sub, st_col) = if let Some(out_s) = station.output_sample
+    let (st_sub, st_col) = if matches!(station.machine_state, MachineState::DirtyNeedsCip { .. }) {
+        ("需清洗".to_owned(), WARN_YELLOW)
+    } else if let Some(out_s) = station.output_sample
         && station.autonomous.is_none()
     {
-        (format!("待取 {out_s}"), WARN_YELLOW)
+        (format!("待卸 {out_s}"), WARN_YELLOW)
     } else if let Some(auto) = &station.autonomous {
         (
             format!("自动 {}/{}", auto.ticks_spent, auto.total_auto_ticks),
             AUTO_CYAN,
         )
+    } else if station.active_batch.is_some() {
+        ("批运行".to_owned(), AUTO_CYAN)
     } else if station.occupied_by.is_some() {
-        ("占用中".to_owned(), WORK_EMERALD)
+        ("运行中".to_owned(), WORK_EMERALD)
     } else {
         ("待机".to_owned(), TEXT_MUTED)
     };

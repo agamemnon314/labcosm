@@ -1,5 +1,6 @@
+use super::worker_screen_center;
 use crate::camera::CameraProjection;
-use crate::tween::{SelectedTarget, VisualStateTracker, cell_center};
+use crate::tween::{SelectedTarget, VisualStateTracker};
 use eframe::egui::Pos2;
 use sim_core::{GridPos, WorldView};
 
@@ -10,12 +11,10 @@ pub fn hit_test_entity(
     proj: &CameraProjection,
     click_pos: Pos2,
 ) -> Option<SelectedTarget> {
-    let radius = proj.cell_px * 0.38_f32;
+    let radius = proj.cell_px * 0.36_f32;
     for w_view in &view.workers {
-        let pos_cells = visuals
-            .pawn(w_view.id)
-            .map_or_else(|| cell_center(w_view.pos), |p| p.tweened_pos);
-        if proj.world_to_screen(pos_cells).distance(click_pos) <= radius {
+        let screen_pos = worker_screen_center(view, visuals, proj, w_view);
+        if screen_pos.distance(click_pos) <= radius {
             return Some(SelectedTarget::Worker(w_view.id));
         }
     }
@@ -30,13 +29,13 @@ pub fn hit_test_entity(
 
 #[must_use]
 pub fn hover_cell_summary(view: &WorldView, cell: GridPos) -> String {
-    let mut parts = vec![format!("({}, {}) 无菌洁净地砖", cell.x, cell.y)];
+    let mut parts = vec![format!("({}, {}) 洁净地面", cell.x, cell.y)];
     if view.obstacles.contains(&cell) {
         parts[0] = format!("({}, {}) 洁净隔断墙体 (不可通行)", cell.x, cell.y);
     }
     for st in &view.stations {
         if cell == st.footprint_pos {
-            parts.push(format!("{} [不可通行]", st.name));
+            parts.push(format!("{} [设备占地]", st.name));
         } else if cell == st.interaction_pos {
             parts.push(format!("{} 操作位", st.name));
         }
@@ -48,7 +47,14 @@ pub fn hover_cell_summary(view: &WorldView, cell: GridPos) -> String {
             parts.push(format!("{} 取放位", slot.name));
         }
     }
-    if let Some(r) = &view.reagent
+    if !view.reagent_catalog.is_empty() {
+        for r in &view.reagent_catalog {
+            if cell == r.stock_pos || cell == r.interaction_pos {
+                let total = r.total_received.saturating_add(r.total_produced);
+                parts.push(format!("{} (库 {}/{})", r.name, r.in_stock, total));
+            }
+        }
+    } else if let Some(r) = &view.reagent
         && (cell == r.stock_pos || cell == r.interaction_pos)
     {
         parts.push(format!("{} ({}/{})", r.name, r.in_stock, r.total_received));
@@ -56,9 +62,11 @@ pub fn hover_cell_summary(view: &WorldView, cell: GridPos) -> String {
     for w in &view.workers {
         if w.pos == cell {
             let state = if w.moving {
-                "行走中"
+                "移动中"
             } else if w.busy {
                 "操作中"
+            } else if !w.on_duty {
+                "休班"
             } else {
                 "空闲"
             };

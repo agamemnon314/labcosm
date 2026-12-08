@@ -13,6 +13,11 @@ pub enum GizmoIcon {
     StepOne,
     StepFive,
     ResetScene,
+    DockTasks,
+    DockSchedule,
+    DockMaterials,
+    DockLogs,
+    DockDispatch,
 }
 
 /// Renders custom procedural vector icons inside RimWorld-style `Command_Action` gizmos.
@@ -32,6 +37,11 @@ pub fn draw_gizmo_icon(painter: &egui::Painter, rect: Rect, icon: GizmoIcon, col
         GizmoIcon::StepOne => draw_step_one(painter, c, r, color),
         GizmoIcon::StepFive => draw_step_five(painter, c, r, color),
         GizmoIcon::ResetScene => draw_reset_scene(painter, c, r, stroke),
+        GizmoIcon::DockTasks => draw_dock_tasks(painter, c, r, color),
+        GizmoIcon::DockSchedule => draw_dock_schedule(painter, c, r, color),
+        GizmoIcon::DockMaterials => draw_dock_materials(painter, c, r, color),
+        GizmoIcon::DockLogs => draw_dock_logs(painter, c, r, color),
+        GizmoIcon::DockDispatch => draw_dock_dispatch(painter, c, r, color),
     }
 }
 
@@ -278,4 +288,90 @@ fn draw_reset_scene(painter: &egui::Painter, c: Pos2, r: f32, stroke: Stroke) {
             Stroke::NONE,
         ));
     }
+}
+
+fn draw_dock_tasks(painter: &egui::Painter, c: Pos2, r: f32, color: Color32) {
+    let card = Rect::from_center_size(c, Vec2::new(r * 1.45_f32, r * 1.55_f32));
+    painter.rect_stroke(card, Rounding::same(2.0), Stroke::new(1.7_f32, color));
+    for (idx, frac) in [1.0_f32, 0.72_f32, 0.85_f32].iter().enumerate() {
+        let y = card.top() + card.height() * (0.28_f32 + idx as f32 * 0.22_f32);
+        let x0 = card.left() + r * 0.28_f32;
+        let x1 = x0 + r * 0.88_f32 * *frac;
+        painter.circle_filled(Pos2::new(x0 - r * 0.08_f32, y), 1.6_f32, WORK_EMERALD);
+        painter.line_segment(
+            [Pos2::new(x0 + 2.0, y), Pos2::new(x1, y)],
+            Stroke::new(1.7_f32, color),
+        );
+    }
+}
+
+fn draw_dock_schedule(painter: &egui::Painter, c: Pos2, r: f32, color: Color32) {
+    painter.circle_stroke(c, r * 0.86_f32, Stroke::new(1.7_f32, INFO_BLUE));
+    painter.line_segment(
+        [c, Pos2::new(c.x, c.y - r * 0.50_f32)],
+        Stroke::new(1.8_f32, color),
+    );
+    painter.line_segment(
+        [c, Pos2::new(c.x + r * 0.42_f32, c.y + r * 0.14_f32)],
+        Stroke::new(1.8_f32, AMBER_BRIGHT),
+    );
+}
+
+fn draw_dock_materials(painter: &egui::Painter, c: Pos2, r: f32, color: Color32) {
+    let tube = Rect::from_center_size(c, Vec2::new(r * 0.90_f32, r * 1.45_f32));
+    painter.rect_stroke(tube, Rounding::same(3.0), Stroke::new(1.7_f32, AUTO_CYAN));
+    painter.rect_filled(
+        Rect::from_min_max(
+            Pos2::new(tube.left() + 2.0, c.y + r * 0.05_f32),
+            Pos2::new(tube.right() - 2.0, tube.bottom() - 2.0),
+        ),
+        Rounding::same(1.5),
+        WORK_EMERALD,
+    );
+    painter.line_segment(
+        [
+            Pos2::new(tube.left() - 2.0, tube.top()),
+            Pos2::new(tube.right() + 2.0, tube.top()),
+        ],
+        Stroke::new(2.0_f32, color),
+    );
+}
+
+fn draw_dock_logs(painter: &egui::Painter, c: Pos2, r: f32, color: Color32) {
+    for idx in 0..3 {
+        let y = c.y + (idx as f32 - 1.0_f32) * r * 0.48_f32;
+        let x0 = c.x - r * 0.68_f32;
+        painter.rect_filled(
+            Rect::from_center_size(Pos2::new(x0 + 2.0, y), Vec2::splat(3.2_f32)),
+            0.5,
+            AMBER_BRIGHT,
+        );
+        painter.line_segment(
+            [Pos2::new(x0 + 7.0, y), Pos2::new(c.x + r * 0.72_f32, y)],
+            Stroke::new(1.7_f32, color),
+        );
+    }
+}
+
+fn draw_dock_dispatch(painter: &egui::Painter, c: Pos2, r: f32, color: Color32) {
+    let frame = Rect::from_center_size(c, Vec2::splat(r * 1.45_f32));
+    painter.rect_stroke(
+        frame,
+        Rounding::same(2.5),
+        Stroke::new(1.7_f32, AMBER_BRIGHT),
+    );
+    painter.line_segment(
+        [
+            Pos2::new(c.x - r * 0.40_f32, c.y),
+            Pos2::new(c.x + r * 0.40_f32, c.y),
+        ],
+        Stroke::new(2.0_f32, color),
+    );
+    painter.line_segment(
+        [
+            Pos2::new(c.x, c.y - r * 0.40_f32),
+            Pos2::new(c.x, c.y + r * 0.40_f32),
+        ],
+        Stroke::new(2.0_f32, color),
+    );
 }

@@ -19,13 +19,14 @@ use self::pawn::draw_researcher_pawn;
 use self::station::draw_diagnostic_station;
 use self::storage::{
     draw_interaction_mat_and_stool, draw_path_chevron, draw_reagent_cabinet, draw_storage_slot,
+    draw_typed_reagent_cabinet,
 };
 use self::walls::{WallMask, draw_airlock_door, draw_linked_walls, draw_wall_shadows};
 use crate::camera::CameraProjection;
 use crate::theme::{AMBER_BRIGHT, AUTO_CYAN, INFO_BLUE};
 use crate::tween::{Rot4, SelectedTarget, VisualStateTracker, cell_center};
-use eframe::egui::{self, Color32, FontId, Rect, Rounding, Stroke, Vec2};
-use sim_core::{GridPos, WorldView};
+use eframe::egui::{self, Color32, FontId, Pos2, Rect, Rounding, Stroke, Vec2};
+use sim_core::{GridPos, WorkerView, WorldView};
 
 /// Renders the entire 2.5D laboratory floor, linked walls, equipment, directional researchers,
 /// floating `GenDraw::FillableBar` overlays, `Fleck` motes, and selection brackets.
@@ -176,7 +177,11 @@ fn draw_furniture_and_pipeline(painter: &egui::Painter, view: &WorldView, proj: 
     for slot in &view.storage_slots {
         draw_storage_slot(painter, proj, view, slot);
     }
-    if let Some(reagent) = &view.reagent {
+    if !view.reagent_catalog.is_empty() {
+        for reag in &view.reagent_catalog {
+            draw_typed_reagent_cabinet(painter, proj, reag);
+        }
+    } else if let Some(reagent) = &view.reagent {
         draw_reagent_cabinet(painter, proj, reagent);
     }
     if view.stations.len() >= 2 {
@@ -235,6 +240,38 @@ fn draw_worker_paths(
     }
 }
 
+pub(super) fn worker_screen_center(
+    view: &WorldView,
+    visuals: &VisualStateTracker,
+    proj: &CameraProjection,
+    w_view: &WorkerView,
+) -> Pos2 {
+    let pv = visuals.pawn(w_view.id);
+    let tweened = pv.map_or_else(|| cell_center(w_view.pos), |p| p.tweened_pos);
+    let mut base = proj.world_to_screen(tweened);
+    if !w_view.moving {
+        let mut peers: Vec<_> = view
+            .workers
+            .iter()
+            .filter(|o| !o.moving && o.pos == w_view.pos)
+            .map(|o| o.id)
+            .collect();
+        peers.sort();
+        if peers.len() > 1
+            && let Some(slot) = peers.iter().position(|id| *id == w_view.id)
+        {
+            let shift_idx = slot as f32 - (peers.len() - 1) as f32 * 0.5_f32;
+            base.x += shift_idx * proj.cell_px * 0.64_f32;
+            base.y += if slot % 2 == 0 {
+                proj.cell_px * 0.05_f32
+            } else {
+                proj.cell_px * 0.16_f32
+            };
+        }
+    }
+    base
+}
+
 fn draw_workers_layer(
     painter: &egui::Painter,
     view: &WorldView,
@@ -245,13 +282,12 @@ fn draw_workers_layer(
 ) {
     for w_view in &view.workers {
         let pv = visuals.pawn(w_view.id);
-        let tweened = pv.map_or_else(|| cell_center(w_view.pos), |p| p.tweened_pos);
         let facing = pv.map_or(Rot4::South, |p| p.facing);
         let walk_phase = pv.map_or(0.0_f32, |p| p.walk_phase);
         let work_phase = pv.map_or(0.0_f32, |p| p.work_phase);
         let is_waiting = view.wait_queue.iter().any(|r| r.worker_id == w_view.id);
 
-        let screen_center = proj.world_to_screen(tweened);
+        let screen_center = worker_screen_center(view, visuals, proj, w_view);
         draw_researcher_pawn(
             painter,
             screen_center,
@@ -296,10 +332,7 @@ fn draw_selected_brackets(
         }
         SelectedTarget::Worker(wid) => {
             if let Some(w_view) = view.workers.iter().find(|w| w.id == wid) {
-                let tweened = visuals
-                    .pawn(w_view.id)
-                    .map_or_else(|| cell_center(w_view.pos), |p| p.tweened_pos);
-                let center_px = proj.world_to_screen(tweened);
+                let center_px = worker_screen_center(view, visuals, proj, w_view);
                 let sel_rect = Rect::from_center_size(center_px, Vec2::splat(cell * 0.78_f32));
                 draw_selection_brackets(painter, sel_rect, AMBER_BRIGHT, sel_jump, now_secs);
             }

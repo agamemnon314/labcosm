@@ -1,9 +1,11 @@
 mod colonist_bar;
-mod gizmo_bar;
+mod dock_bar;
+mod drawer_materials;
+mod drawer_misc;
+mod drawer_schedule;
+mod drawer_tasks;
 mod inspect_pane;
-mod itab;
 mod presets;
-mod task_graph_ui;
 mod time_controls;
 mod top_bar;
 mod widgets;
@@ -11,25 +13,43 @@ mod widgets;
 pub use presets::ScenarioPreset;
 
 use self::colonist_bar::render_colonist_bar;
-use self::gizmo_bar::render_gizmo_bar;
+use self::dock_bar::render_dock_bar;
+use self::drawer_materials::render_materials_drawer;
+use self::drawer_misc::{render_dispatch_drawer, render_logs_drawer};
+use self::drawer_schedule::render_schedule_drawer;
+use self::drawer_tasks::render_tasks_drawer;
 use self::inspect_pane::render_inspect_pane_body;
-use self::itab::render_itab_contents;
 use self::time_controls::render_time_controls;
 use self::top_bar::{render_pause_outline, render_top_bars};
 use self::widgets::track_rect;
 use crate::theme::{
-    AMBER_BRIGHT, SLATE_BORDER, SLATE_BORDER_LIGHT, SLATE_HEADER, SLATE_PANEL_TRANSLUCENT,
+    AMBER_BRIGHT, SLATE_BORDER_LIGHT, SLATE_HEADER, SLATE_PANEL_TRANSLUCENT, TEXT_MUTED,
     TEXT_PRIMARY,
 };
 use crate::tween::{SelectedTarget, VisualStateTracker};
-use eframe::egui::{self, Color32, Margin, Pos2, Rect, Rounding, Stroke, Vec2};
-use sim_core::{GridPos, StationId, TaskId, TaskStatus, WorkerId, WorldView};
+use eframe::egui::{self, Key, Margin, Pos2, Rect, Rounding, Stroke, Vec2};
+use sim_core::{DispatchPolicy, GridPos, ReagentId, StationId, TaskId, WorkerId, WorldView};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum InspectTab {
-    Bills,
-    History,
+pub enum MainDrawer {
+    Tasks,
+    Schedule,
+    Materials,
     Logs,
+    Dispatch,
+}
+
+impl MainDrawer {
+    #[must_use]
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Tasks => "任务流程 / 工序与阻塞诊断",
+            Self::Schedule => "班次排班与中央调度策略",
+            Self::Materials => "试剂台账与物理样本追踪",
+            Self::Logs => "完工记录与运行事件日志",
+            Self::Dispatch => "手动插单与调试工具",
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -38,10 +58,12 @@ pub enum HudAction {
     FocusWorker(WorkerId),
     FocusStation(StationId),
     SelectPreset(ScenarioPreset),
+    SetDispatchPolicy(DispatchPolicy),
     EnqueueManualCheck,
     EnqueueAutonomousCheck,
     EnqueueSampleProcess,
     RestockReagent,
+    RestockTypedReagent(ReagentId),
     QuickSaveSnapshot,
     QuickLoadSnapshot,
     CancelMostRelevant,
@@ -67,7 +89,7 @@ pub fn render_rimworld_hud(
     visuals: &VisualStateTracker,
     preset: ScenarioPreset,
     selected: SelectedTarget,
-    open_tab: &mut Option<InspectTab>,
+    open_drawer: &mut Option<MainDrawer>,
     speed_multiplier: u32,
     hover_cell: Option<GridPos>,
     now_secs: f64,
@@ -80,6 +102,10 @@ pub fn render_rimworld_hud(
     let pointer = ctx.input(|i| i.pointer.hover_pos());
     let mut pointer_over_hud = false;
 
+    if !ctx.wants_keyboard_input() && ctx.input(|i| i.key_pressed(Key::Escape)) {
+        *open_drawer = None;
+    }
+
     render_pause_outline(ctx, screen, view.paused);
     render_top_bars(
         ctx,
@@ -88,6 +114,7 @@ pub fn render_rimworld_hud(
         view,
         visuals,
         preset,
+        has_snapshot,
         now_secs,
         &mut actions,
         &mut pointer_over_hud,
@@ -104,30 +131,29 @@ pub fn render_rimworld_hud(
     );
 
     let pane_w = if screen.width() < 1180.0_f32 {
-        336.0_f32
+        356.0_f32
     } else {
-        382.0_f32
+        396.0_f32
     };
-    render_inspect_area(
+    render_left_cluster(
         ctx,
         screen,
         pointer,
         pane_w,
         view,
         selected,
-        open_tab,
+        open_drawer,
         subtick_alpha,
         &mut actions,
         &mut pointer_over_hud,
     );
-    render_gizmo_bar(
+    render_dock_bar(
         ctx,
         screen,
         pointer,
         view,
         pane_w,
-        has_snapshot,
-        &mut actions,
+        open_drawer,
         &mut pointer_over_hud,
     );
     render_time_controls(
@@ -149,117 +175,112 @@ pub fn render_rimworld_hud(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn render_inspect_area(
+fn render_left_cluster(
     ctx: &egui::Context,
     screen: Rect,
     pointer: Option<Pos2>,
     pane_w: f32,
     view: &WorldView,
     selected: SelectedTarget,
-    open_tab: &mut Option<InspectTab>,
+    open_drawer: &mut Option<MainDrawer>,
     subtick_alpha: f32,
     actions: &mut Vec<HudAction>,
     pointer_over_hud: &mut bool,
 ) {
-    let inspect_area = egui::Area::new(egui::Id::new("hud_inspect_pane"))
+    let left_area = egui::Area::new(egui::Id::new("hud_inspect_pane"))
         .anchor(egui::Align2::LEFT_BOTTOM, Vec2::new(12.0_f32, -12.0_f32))
         .order(egui::Order::Middle)
         .show(ctx, |ui| {
             ui.set_width(pane_w);
-            if let Some(tab) = *open_tab {
-                egui::Frame::none()
-                    .fill(SLATE_PANEL_TRANSLUCENT)
-                    .stroke(Stroke::new(1.0_f32, SLATE_BORDER_LIGHT))
-                    .rounding(Rounding::same(2.0))
-                    .inner_margin(Margin::same(8.0_f32))
-                    .show(ui, |ui| {
-                        ui.set_width(pane_w - 18.0_f32);
-                        let drawer_h = if screen.height() >= 820.0_f32 {
-                            238.0_f32
-                        } else {
-                            188.0_f32
-                        };
-                        ui.set_height(drawer_h);
-                        render_itab_contents(ui, tab, view, actions);
-                    });
+            if let Some(drawer) = *open_drawer {
+                render_drawer_panel(
+                    ui,
+                    screen,
+                    pane_w,
+                    view,
+                    selected,
+                    open_drawer,
+                    drawer,
+                    actions,
+                );
+                ui.add_space(6.0_f32);
             }
-
-            render_itab_strip(ui, view, open_tab);
-
             egui::Frame::none()
                 .fill(SLATE_PANEL_TRANSLUCENT)
                 .stroke(Stroke::new(1.0_f32, SLATE_BORDER_LIGHT))
-                .rounding(Rounding::same(2.0))
+                .rounding(Rounding::same(3.0))
                 .inner_margin(Margin::same(10.0_f32))
                 .show(ui, |ui| {
                     ui.set_width(pane_w - 22.0_f32);
-                    ui.set_height(142.0_f32);
+                    ui.set_height(152.0_f32);
                     render_inspect_pane_body(ui, view, selected, subtick_alpha, actions);
                 });
         });
-    track_rect(
-        screen,
-        pointer,
-        inspect_area.response.rect,
-        pointer_over_hud,
-    );
+    track_rect(screen, pointer, left_area.response.rect, pointer_over_hud);
 }
 
-fn render_itab_strip(ui: &mut egui::Ui, view: &WorldView, open_tab: &mut Option<InspectTab>) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 3.0_f32;
-        let active_bills = view
-            .tasks
-            .iter()
-            .filter(|t| {
-                !matches!(
-                    t.status,
-                    TaskStatus::Completed { .. }
-                        | TaskStatus::Cancelled { .. }
-                        | TaskStatus::Expired { .. }
-                        | TaskStatus::Skipped
-                )
-            })
-            .count();
-        let tabs = [
-            (InspectTab::Bills, format!("任务单 ({active_bills})")),
-            (
-                InspectTab::History,
-                format!(
-                    "记录 ({})",
-                    view.completions.len() + view.cancellations.len()
-                ),
-            ),
-            (InspectTab::Logs, format!("日志 ({})", view.logs.len())),
-        ];
-        for (tab_kind, label) in tabs {
-            let is_open = *open_tab == Some(tab_kind);
-            let resp = ui.add_sized(
-                Vec2::new(96.0_f32, 26.0_f32),
-                egui::Button::new(egui::RichText::new(label).size(11.0).color(if is_open {
-                    AMBER_BRIGHT
-                } else {
-                    TEXT_PRIMARY
-                }))
-                .fill(if is_open {
-                    SLATE_HEADER
-                } else {
-                    Color32::from_rgb(20, 25, 32)
-                })
-                .stroke(Stroke::new(
-                    1.0_f32,
-                    if is_open { AMBER_BRIGHT } else { SLATE_BORDER },
-                ))
-                .rounding(Rounding {
-                    nw: 2.0,
-                    ne: 2.0,
-                    sw: 0.0,
-                    se: 0.0,
-                }),
-            );
-            if resp.clicked() {
-                *open_tab = if is_open { None } else { Some(tab_kind) };
+#[allow(clippy::too_many_arguments)]
+fn render_drawer_panel(
+    ui: &mut egui::Ui,
+    screen: Rect,
+    pane_w: f32,
+    view: &WorldView,
+    selected: SelectedTarget,
+    open_drawer: &mut Option<MainDrawer>,
+    drawer: MainDrawer,
+    actions: &mut Vec<HudAction>,
+) {
+    egui::Frame::none()
+        .fill(SLATE_PANEL_TRANSLUCENT)
+        .stroke(Stroke::new(1.0_f32, SLATE_BORDER_LIGHT))
+        .rounding(Rounding::same(3.0))
+        .inner_margin(Margin::same(8.0_f32))
+        .show(ui, |ui| {
+            ui.set_width(pane_w - 18.0_f32);
+            let drawer_h = if screen.height() >= 820.0_f32 {
+                268.0_f32
+            } else {
+                204.0_f32
+            };
+            ui.set_height(drawer_h);
+            egui::Frame::none()
+                .fill(SLATE_HEADER)
+                .rounding(Rounding::same(2.0))
+                .inner_margin(Margin::symmetric(8.0_f32, 4.0_f32))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            egui::RichText::new(drawer.title())
+                                .strong()
+                                .size(12.0)
+                                .color(AMBER_BRIGHT),
+                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui
+                                .small_button(
+                                    egui::RichText::new("收起").size(10.5).color(TEXT_PRIMARY),
+                                )
+                                .on_hover_text("收起抽屉面板 [Esc]")
+                                .clicked()
+                            {
+                                *open_drawer = None;
+                            }
+                            ui.label(
+                                egui::RichText::new("Esc")
+                                    .monospace()
+                                    .size(9.5)
+                                    .color(TEXT_MUTED),
+                            );
+                        });
+                    });
+                });
+            ui.add_space(4.0_f32);
+            match drawer {
+                MainDrawer::Tasks => render_tasks_drawer(ui, view, actions),
+                MainDrawer::Schedule => render_schedule_drawer(ui, view, actions),
+                MainDrawer::Materials => render_materials_drawer(ui, view, actions),
+                MainDrawer::Logs => render_logs_drawer(ui, view),
+                MainDrawer::Dispatch => render_dispatch_drawer(ui, view, selected, actions),
             }
-        }
-    });
+        });
 }

@@ -21,12 +21,15 @@ pub enum ScenarioPreset {
 }
 
 impl ScenarioPreset {
-    pub const ALL: [Self; 16] = [
+    pub const FLAGSHIP: [Self; 5] = [
         Self::S12CoopShift,
         Self::S11_3Bioprocess,
         Self::S11_2BatchCip,
         Self::S11TaskGraph,
         Self::S10ComplexDetour,
+    ];
+
+    pub const STAGE_REGRESSION: [Self; 11] = [
         Self::S10Backpressure,
         Self::S10Pipeline,
         Self::S9Reagent,
@@ -43,22 +46,22 @@ impl ScenarioPreset {
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
-            Self::S12CoopShift => "S12 协同与班次",
-            Self::S11_3Bioprocess => "S11.3 生物工艺旗舰",
-            Self::S11_2BatchCip => "S11.2 批与 CIP",
-            Self::S11TaskGraph => "S11.1 任务图",
-            Self::S10ComplexDetour => "S10 迷宫绕障",
-            Self::S10Backpressure => "S10 下游背压",
-            Self::S10Pipeline => "S10 双机流水",
-            Self::S9Reagent => "S9 试剂台账",
-            Self::S8Sample => "S8 样本流转",
-            Self::S7SaveRestore => "S7 快照读档",
-            Self::S6Autonomous => "S6 自动自检",
-            Self::S5Contention => "S5 双人争抢",
-            Self::S4CancelReplace => "S4 途中取消",
-            Self::S3Queue => "S3 连续排队",
-            Self::S2Detour => "S2 绕障寻路",
-            Self::S1Regression => "S1 原地检查",
+            Self::S12CoopShift => "S12 协同装配与双班次",
+            Self::S11_3Bioprocess => "S11.3 生物工艺全流程",
+            Self::S11_2BatchCip => "S11.2 批工艺与清洗",
+            Self::S11TaskGraph => "S11.1 任务图与时窗",
+            Self::S10ComplexDetour => "S10 迷宫绕障实验室",
+            Self::S10Backpressure => "S10 下游背压阻塞",
+            Self::S10Pipeline => "S10 双机样本流水线",
+            Self::S9Reagent => "S9 有限试剂台账",
+            Self::S8Sample => "S8 物理样本流转",
+            Self::S7SaveRestore => "S7 快照存读档基线",
+            Self::S6Autonomous => "S6 人机分离自检",
+            Self::S5Contention => "S5 双人设备争抢",
+            Self::S4CancelReplace => "S4 任务途中取消",
+            Self::S3Queue => "S3 连续排队执行",
+            Self::S2Detour => "S2 洁净隔断绕障",
+            Self::S1Regression => "S1 单机原地检查",
         }
     }
 

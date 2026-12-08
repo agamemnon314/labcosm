@@ -67,6 +67,7 @@ try {
     ["/scenarios/s11_1_task_graph_gpr.json", "application/json"],
     ["/scenarios/s11_2_batch_and_cip.json", "application/json"],
     ["/scenarios/s11_3_bioprocess_flagship.json", "application/json"],
+    ["/scenarios/s12_coop_shift_lab.json", "application/json"],
   ];
   if (fs.existsSync(path.join(distDir, "fonts", "cjk-ui.ttf"))) {
     checks.push(["/fonts/cjk-ui.ttf", "font/ttf"]);

@@ -3,7 +3,7 @@ mod smoke;
 
 use crate::art;
 use crate::camera::{CameraProjection, MapCamera};
-use crate::hud::{self, HudAction, InspectTab, ScenarioPreset};
+use crate::hud::{self, HudAction, MainDrawer, ScenarioPreset};
 use crate::theme::{self, SLATE_BG};
 use crate::tween::{SelectedTarget, VisualStateTracker};
 use eframe::egui::{self, Key, Sense};
@@ -18,7 +18,7 @@ pub struct PdLabApp {
     world: World,
     speed_multiplier: u32,
     selected: SelectedTarget,
-    open_tab: Option<InspectTab>,
+    open_drawer: Option<MainDrawer>,
     camera: MapCamera,
     visuals: VisualStateTracker,
     last_time_secs: Option<f64>,
@@ -50,7 +50,7 @@ impl PdLabApp {
 
     fn new_common(cc: &eframe::CreationContext<'_>, font_bytes: Option<Vec<u8>>) -> Self {
         theme::configure_fonts_and_style(&cc.egui_ctx, font_bytes);
-        let preset = ScenarioPreset::S10Backpressure;
+        let preset = ScenarioPreset::S12CoopShift;
         let scenario = preset.load_scenario();
         let primary_sid = scenario.station.id;
         let world = World::new(scenario.clone()).expect("valid default scenario");
@@ -64,7 +64,7 @@ impl PdLabApp {
             world,
             speed_multiplier: 1,
             selected: SelectedTarget::Station(primary_sid),
-            open_tab: Some(InspectTab::Bills),
+            open_drawer: Some(MainDrawer::Tasks),
             camera: MapCamera::default(),
             visuals,
             last_time_secs: None,
@@ -319,11 +319,24 @@ impl PdLabApp {
                 self.camera.focus_grid_pos(pos, view.room);
             }
             HudAction::SelectPreset(p) => self.select_preset(p, now_secs),
+            HudAction::SetDispatchPolicy(policy) => {
+                self.run_command(Command::SetDispatchPolicy { policy }, false, now_secs);
+            }
             HudAction::EnqueueManualCheck => self.enqueue_station_check(view, false, now_secs),
             HudAction::EnqueueAutonomousCheck => self.enqueue_station_check(view, true, now_secs),
             HudAction::EnqueueSampleProcess => self.enqueue_sample_process(view, now_secs),
             HudAction::RestockReagent => {
                 self.run_command(Command::RestockReagent { amount: 1 }, true, now_secs);
+            }
+            HudAction::RestockTypedReagent(reagent_id) => {
+                self.run_command(
+                    Command::RestockTypedReagent {
+                        reagent_id,
+                        amount: 1,
+                    },
+                    true,
+                    now_secs,
+                );
             }
             HudAction::QuickSaveSnapshot => self.quick_save_snapshot(view, now_secs),
             HudAction::QuickLoadSnapshot => self.quick_load_snapshot(now_secs),
@@ -420,7 +433,7 @@ impl PdLabApp {
             Ok(snap_json) => {
                 self.saved_snapshot_json = Some(snap_json);
                 self.visuals.push_toast(
-                    format!("已保存 S7 快照 (t={})", view.now_tick.0),
+                    format!("已保存世界状态快照 (t={})", view.now_tick.0),
                     false,
                     now_secs,
                     false,
@@ -442,7 +455,7 @@ impl PdLabApp {
                 let restored = self.world.view();
                 self.visuals.reset_from_view(&restored, now_secs, false);
                 self.visuals.push_toast(
-                    format!("已从 S7 快照恢复至 t={}", restored.now_tick.0),
+                    format!("已从快照恢复至 t={}", restored.now_tick.0),
                     false,
                     now_secs,
                     false,
@@ -487,7 +500,7 @@ impl eframe::App for PdLabApp {
         let screen_rect = ctx.screen_rect();
         let proj_pre = self
             .camera
-            .projection(screen_rect, view.room, self.open_tab.is_some());
+            .projection(screen_rect, view.room, self.open_drawer.is_some());
         let hover_cell_raw = ctx
             .input(|i| i.pointer.hover_pos())
             .and_then(|p| proj_pre.screen_to_grid(p));
@@ -498,7 +511,7 @@ impl eframe::App for PdLabApp {
             &self.visuals,
             self.preset,
             self.selected,
-            &mut self.open_tab,
+            &mut self.open_drawer,
             self.speed_multiplier,
             hover_cell_raw,
             now_secs,
@@ -516,13 +529,13 @@ impl eframe::App for PdLabApp {
             ctx,
             screen_rect,
             view.room,
-            self.open_tab.is_some(),
+            self.open_drawer.is_some(),
             hud_out.pointer_over_hud,
             dt_secs as f32,
         );
         let proj = self
             .camera
-            .projection(screen_rect, view.room, self.open_tab.is_some());
+            .projection(screen_rect, view.room, self.open_drawer.is_some());
         self.render_map_canvas(
             ctx,
             &view,

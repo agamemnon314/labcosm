@@ -1,5 +1,5 @@
 use super::PdLabApp;
-use crate::hud::{InspectTab, ScenarioPreset};
+use crate::hud::{MainDrawer, ScenarioPreset};
 use crate::tween::SelectedTarget;
 use eframe::egui;
 use sim_core::{Command, SimTick};
@@ -18,7 +18,7 @@ struct SmokePresetSpec {
     advance_ticks: u64,
     enqueue_manual_first: bool,
     select_worker_1: bool,
-    open_tab: Option<InspectTab>,
+    open_drawer: Option<MainDrawer>,
     toast: &'static str,
     file_name: &'static str,
 }
@@ -27,20 +27,29 @@ fn spec_for_mode(mode: &str) -> SmokePresetSpec {
     match mode {
         "s12" => SmokePresetSpec {
             preset: ScenarioPreset::S12CoopShift,
-            advance_ticks: 6,
+            advance_ticks: 4,
             enqueue_manual_first: false,
             select_worker_1: false,
-            open_tab: Some(InspectTab::Bills),
-            toast: "S12 多人协同装配（W1+W2 到齐屏障同步扣减）+ 夜班休班排班",
+            open_drawer: Some(MainDrawer::Tasks),
+            toast: "双人协同反应器装配中（W1+W2 到齐同步推进）· W3 夜班休班待命",
             file_name: "s12_native_exe.png",
+        },
+        "s12_schedule" => SmokePresetSpec {
+            preset: ScenarioPreset::S12CoopShift,
+            advance_ticks: 15,
+            enqueue_manual_first: false,
+            select_worker_1: false,
+            open_drawer: Some(MainDrawer::Schedule),
+            toast: "夜班交接时段：W3 续做 QC 复核，T3 等待白班全员上岗",
+            file_name: "s12_schedule_native_exe.png",
         },
         "s11_3" => SmokePresetSpec {
             preset: ScenarioPreset::S11_3Bioprocess,
             advance_ticks: 18,
             enqueue_manual_first: false,
             select_worker_1: false,
-            open_tab: Some(InspectTab::Bills),
-            toast: "S11.3 CarryTray 多管横扫 + Utility/PreemptResume + 生物工艺全流程",
+            open_drawer: Some(MainDrawer::Tasks),
+            toast: "S11.3 生物工艺全流程：多孔托盘搬运与抢占续做运行中",
             file_name: "s11_3_native_exe.png",
         },
         "s11_2" => SmokePresetSpec {
@@ -48,8 +57,8 @@ fn spec_for_mode(mode: &str) -> SmokePresetSpec {
             advance_ticks: 19,
             enqueue_manual_first: false,
             select_worker_1: false,
-            open_tab: Some(InspectTab::Bills),
-            toast: "S11.2 p-batch 离心 + s-batch HPLC 共享 Setup 与 CIP 状态切换",
+            open_drawer: Some(MainDrawer::Tasks),
+            toast: "S11.2 并行批离心与串行批液相色谐清洗切换演示",
             file_name: "s11_2_native_exe.png",
         },
         "s11_1" => SmokePresetSpec {
@@ -57,8 +66,8 @@ fn spec_for_mode(mode: &str) -> SmokePresetSpec {
             advance_ticks: 18,
             enqueue_manual_first: false,
             select_worker_1: false,
-            open_tab: Some(InspectTab::Bills),
-            toast: "S11.1 层次 TaskGraph（t=18：RG2 现场配制产耗、冷水机 EE 终点保持中）",
+            open_drawer: Some(MainDrawer::Tasks),
+            toast: "S11.1 层次任务图（现场配制产耗与终点保持门禁）",
             file_name: "s11_1_native_exe.png",
         },
         "s10_maze" => SmokePresetSpec {
@@ -66,8 +75,8 @@ fn spec_for_mode(mode: &str) -> SmokePresetSpec {
             advance_ticks: 18,
             enqueue_manual_first: false,
             select_worker_1: true,
-            open_tab: None,
-            toast: "S10.2 多区迷宫绕障（36×22 · t=18：4名研究员跨区绕障与O(1)连通判别）",
+            open_drawer: None,
+            toast: "S10 多区迷宫绕障实验室（4 名研究员跨区协作）",
             file_name: "s10_maze_native_exe.png",
         },
         other => legacy_smoke_spec(other),
@@ -81,8 +90,8 @@ fn legacy_smoke_spec(mode: &str) -> SmokePresetSpec {
             advance_ticks: 9,
             enqueue_manual_first: false,
             select_worker_1: false,
-            open_tab: Some(InspectTab::Bills),
-            toast: "S10 下游背压阻塞（t=9：B 台占用阻塞 SMP1 输出，A 台待机槽被占位阻塞 SMP2）",
+            open_drawer: Some(MainDrawer::Tasks),
+            toast: "S10 下游背压阻塞（B 台占用阻塞 A 台样本转移）",
             file_name: "s10_native_exe.png",
         },
         "s9" => SmokePresetSpec {
@@ -90,8 +99,8 @@ fn legacy_smoke_spec(mode: &str) -> SmokePresetSpec {
             advance_ticks: 40,
             enqueue_manual_first: false,
             select_worker_1: false,
-            open_tab: Some(InspectTab::Bills),
-            toast: "S9 有限试剂（t=40：已耗尽 2 份完成 2 单，第 3 单因缺料 MissingReagent 阻塞）",
+            open_drawer: Some(MainDrawer::Materials),
+            toast: "S9 有限试剂台账（试剂耗尽阻塞排队中）",
             file_name: "s9_native_exe.png",
         },
         "s8" => SmokePresetSpec {
@@ -99,8 +108,8 @@ fn legacy_smoke_spec(mode: &str) -> SmokePresetSpec {
             advance_ticks: 9,
             enqueue_manual_first: false,
             select_worker_1: false,
-            open_tab: Some(InspectTab::Bills),
-            toast: "S8 物理样本流转（t=9：SMP1 加工完毕停在设备输出位等待卸载归位）",
+            open_drawer: Some(MainDrawer::Materials),
+            toast: "S8 物理样本流转（待从设备输出位卸载归位）",
             file_name: "s8_native_exe.png",
         },
         "s5" => SmokePresetSpec {
@@ -108,8 +117,8 @@ fn legacy_smoke_spec(mode: &str) -> SmokePresetSpec {
             advance_ticks: 1,
             enqueue_manual_first: false,
             select_worker_1: false,
-            open_tab: Some(InspectTab::Bills),
-            toast: "双人争抢测试（t=1：W1 沿规划路径前往操作位，W2 排队等候设备）",
+            open_drawer: Some(MainDrawer::Tasks),
+            toast: "S5 双人争抢设备（W1 前往操作位，W2 排队等待）",
             file_name: "s5_native_exe.png",
         },
         "s2" => SmokePresetSpec {
@@ -117,8 +126,8 @@ fn legacy_smoke_spec(mode: &str) -> SmokePresetSpec {
             advance_ticks: 2,
             enqueue_manual_first: true,
             select_worker_1: true,
-            open_tab: Some(InspectTab::Bills),
-            toast: "绕障寻路测试（t=2：人员绕过洁净隔断墙体前往设备操作位）",
+            open_drawer: Some(MainDrawer::Tasks),
+            toast: "S2 洁净隔断绕障寻路测试",
             file_name: "s2_native_exe.png",
         },
         _ => SmokePresetSpec {
@@ -126,8 +135,8 @@ fn legacy_smoke_spec(mode: &str) -> SmokePresetSpec {
             advance_ticks: 5,
             enqueue_manual_first: true,
             select_worker_1: false,
-            open_tab: Some(InspectTab::Bills),
-            toast: "人机分离运行中（t=5：W1 已释放空闲，设备独立自动推进 3/6，T2 待办排队中）",
+            open_drawer: Some(MainDrawer::Tasks),
+            toast: "S6 人机分离自主运行演示",
             file_name: "s6_native_exe.png",
         },
     }
@@ -139,7 +148,7 @@ pub(super) fn configure_smoke_mode(
     smoke_preset: Option<String>,
     now: f64,
 ) {
-    let mode = smoke_preset.as_deref().unwrap_or("s10");
+    let mode = smoke_preset.as_deref().unwrap_or("s12");
     let spec = spec_for_mode(mode);
     app.select_preset(spec.preset, now);
     if spec.enqueue_manual_first {
@@ -155,7 +164,7 @@ pub(super) fn configure_smoke_mode(
     } else {
         SelectedTarget::Station(app.scenario.station.id)
     };
-    app.open_tab = spec.open_tab;
+    app.open_drawer = spec.open_drawer;
     app.visuals.toasts.clear();
     app.visuals
         .push_toast(spec.toast.to_owned(), false, now, true);
@@ -204,15 +213,16 @@ fn save_png(path: &Path, image: &egui::ColorImage) -> Result<(), String> {
     {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
+    let rgba = image.as_raw();
+    let [w, h] = image.size;
+    image_png_write(path, w as u32, h as u32, rgba)
+}
+
+fn image_png_write(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<(), String> {
     let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
-    let w = std::io::BufWriter::new(file);
-    let mut enc = png::Encoder::new(w, image.width() as u32, image.height() as u32);
+    let mut enc = png::Encoder::new(std::io::BufWriter::new(file), width, height);
     enc.set_color(png::ColorType::Rgba);
     enc.set_depth(png::BitDepth::Eight);
     let mut writer = enc.write_header().map_err(|e| e.to_string())?;
-    let mut bytes = Vec::with_capacity(image.pixels.len() * 4);
-    for px in &image.pixels {
-        bytes.extend_from_slice(&px.to_array());
-    }
-    writer.write_image_data(&bytes).map_err(|e| e.to_string())
+    writer.write_image_data(rgba).map_err(|e| e.to_string())
 }
