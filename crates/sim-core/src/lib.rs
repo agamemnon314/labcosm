@@ -3,11 +3,15 @@
 pub mod ids;
 pub mod job;
 pub mod material;
+pub mod record;
 pub mod reservation;
 pub mod scenario;
 pub mod snapshot;
 pub mod spatial;
+pub mod station;
+pub mod task;
 pub mod time;
+pub mod worker;
 pub mod world;
 
 pub use ids::{
@@ -25,7 +29,8 @@ pub use material::{
     FollowupStep, ReagentLedger, ReagentLedgerView, ReagentSupplyDef, SampleDef, SampleLocation,
     SampleState, SampleView, StorageSlotDef, StorageSlotState, StorageSlotView,
 };
-pub use reservation::{ReservationManager, StationReservation};
+pub use record::{CancellationRecord, CompletionRecord, SimLogEntry};
+pub use reservation::{ReservationManager, StationReservation, WaitRequest};
 pub use scenario::{
     GridPos, InitialTaskDef, RoomRect, SCENARIO_SCHEMA_S1, SCENARIO_SCHEMA_S2, SCENARIO_SCHEMA_S3,
     SCENARIO_SCHEMA_S4, SCENARIO_SCHEMA_S5, SCENARIO_SCHEMA_S6, SCENARIO_SCHEMA_S7,
@@ -36,10 +41,10 @@ pub use snapshot::{
     RecordedCommand, ReplayError, SNAPSHOT_SCHEMA_V1, SnapshotError, WorldSnapshot,
 };
 pub use spatial::{IMPASSABLE_COST, NavigationGrid, SearchWorkspace, find_shortest_path};
+pub use station::{AutonomousProcess, StationOccupancy, StationState};
+pub use task::{TaskBlockInfo, TaskBlockReason, TaskKind, TaskRecord, TaskStatus};
 pub use time::{MAX_SAFE_SIM_TICK, SimTick, TickManager};
+pub use worker::WorkerState;
 pub use world::{
-    AutonomousProcess, CancellationRecord, Command, CommandOutcome, CompletionRecord, RejectReason,
-    SimError, SimLogEntry, StationOccupancy, StationState, StationView, TaskBlockInfo,
-    TaskBlockReason, TaskKind, TaskRecord, TaskStatus, WaitRequest, WorkerState, WorkerView, World,
-    WorldView,
+    Command, CommandOutcome, RejectReason, SimError, StationView, WorkerView, World, WorldView,
 };

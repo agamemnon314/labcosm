@@ -1,0 +1,275 @@
+use crate::ids::{JobId, RequestId, SampleId, StationId, TaskId, WorkerId};
+use crate::material::FollowupStep;
+use crate::scenario::GridPos;
+use crate::station::StationOccupancy;
+use crate::time::SimTick;
+use serde::{Deserialize, Serialize};
+use std::fmt;
+
+/// External commands accepted by [`crate::World::apply_command`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Command {
+    StartManualCheck {
+        worker_id: WorkerId,
+        station_id: StationId,
+        duration_ticks: Option<u64>,
+    },
+    EnqueueManualCheck {
+        station_id: StationId,
+        duration_ticks: Option<u64>,
+    },
+    EnqueueAssignedManualCheck {
+        station_id: StationId,
+        assigned_worker: Option<WorkerId>,
+        duration_ticks: Option<u64>,
+        auto_dispatch: bool,
+    },
+    EnqueueAutonomousSelfCheck {
+        station_id: StationId,
+        setup_ticks: Option<u64>,
+        auto_ticks: Option<u64>,
+        assigned_worker: Option<WorkerId>,
+    },
+    EnqueueSampleProcess {
+        station_id: StationId,
+        sample_id: SampleId,
+        load_ticks: Option<u64>,
+        auto_ticks: Option<u64>,
+        unload_ticks: Option<u64>,
+        #[serde(default)]
+        reagent_cost: u32,
+        #[serde(default)]
+        assigned_worker: Option<WorkerId>,
+        #[serde(default)]
+        followup: Option<FollowupStep>,
+    },
+    RestockReagent {
+        amount: u32,
+    },
+    RequestTask {
+        worker_id: WorkerId,
+        task_id: TaskId,
+    },
+    CancelWaitRequest {
+        request_id: RequestId,
+    },
+    CancelTask {
+        task_id: TaskId,
+    },
+    CancelJob {
+        job_id: JobId,
+    },
+}
+
+/// Structured rejection reasons (world state remains completely untouched on rejection).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "code", rename_all = "snake_case")]
+pub enum RejectReason {
+    UnknownWorker {
+        worker_id: WorkerId,
+    },
+    UnknownStation {
+        station_id: StationId,
+    },
+    UnknownSample {
+        sample_id: SampleId,
+    },
+    NoReagentLedger,
+    InvalidAmount {
+        amount: u32,
+    },
+    InvalidDuration {
+        duration_ticks: u64,
+    },
+    UnreachableInteractionPos {
+        worker_pos: GridPos,
+        interaction_pos: GridPos,
+    },
+    WorkerBusy {
+        worker_id: WorkerId,
+        active_job_id: JobId,
+    },
+    StationOccupied {
+        station_id: StationId,
+        occupied_by: StationOccupancy,
+    },
+    StationRunningAutonomous {
+        station_id: StationId,
+        task_id: TaskId,
+    },
+    StationOutputOccupied {
+        station_id: StationId,
+        sample_id: SampleId,
+    },
+    UnknownTask {
+        task_id: TaskId,
+    },
+    TaskAlreadyCompleted {
+        task_id: TaskId,
+    },
+    TaskAlreadyCancelled {
+        task_id: TaskId,
+    },
+    TaskAlreadyCancelling {
+        task_id: TaskId,
+    },
+    AutonomousRunNotInterruptible {
+        task_id: TaskId,
+        station_id: StationId,
+        ticks_remaining: u64,
+    },
+    TaskNotPending {
+        task_id: TaskId,
+    },
+    TaskAssignedToOtherWorker {
+        task_id: TaskId,
+        assigned_worker: WorkerId,
+    },
+    WorkerAlreadyWaiting {
+        worker_id: WorkerId,
+        existing_request_id: RequestId,
+    },
+    UnknownRequest {
+        request_id: RequestId,
+    },
+    JobNotActive {
+        job_id: JobId,
+    },
+}
+
+impl fmt::Display for RejectReason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnknownWorker { worker_id } => write!(f, "不存在人员 {worker_id}"),
+            Self::UnknownStation { station_id } => write!(f, "不存在设备 {station_id}"),
+            Self::UnknownSample { sample_id } => write!(f, "不存在物理样本 {sample_id}"),
+            Self::NoReagentLedger => write!(f, "当前实验场景未配置试剂库存"),
+            Self::InvalidAmount { amount } => write!(f, "非法数量 {amount}（必须 >= 1）"),
+            Self::InvalidDuration { duration_ticks } => {
+                write!(f, "非法时长 {duration_ticks} tick（必须 >= 1）")
+            }
+            Self::UnreachableInteractionPos {
+                worker_pos,
+                interaction_pos,
+            } => write!(
+                f,
+                "操作位 ({},{}) 从人员当前位置 ({},{}) 不可达",
+                interaction_pos.x, interaction_pos.y, worker_pos.x, worker_pos.y
+            ),
+            Self::WorkerBusy {
+                worker_id,
+                active_job_id,
+            } => write!(f, "人员 {worker_id} 正在执行 {active_job_id}，不能重复接单"),
+            Self::StationOccupied {
+                station_id,
+                occupied_by,
+            } => write!(
+                f,
+                "设备 {station_id} 已被 {}/{} 占用",
+                occupied_by.worker_id, occupied_by.job_id
+            ),
+            Self::StationRunningAutonomous {
+                station_id,
+                task_id,
+            } => write!(f, "设备 {station_id} 正在执行 {task_id} 自动运行"),
+            Self::StationOutputOccupied {
+                station_id,
+                sample_id,
+            } => write!(f, "设备 {station_id} 输出位被样本 {sample_id} 占满等待取走"),
+            Self::UnknownTask { task_id } => write!(f, "不存在任务 {task_id}"),
+            Self::TaskAlreadyCompleted { task_id } => {
+                write!(f, "任务 {task_id} 已完成，不能取消或回滚")
+            }
+            Self::TaskAlreadyCancelled { task_id } => {
+                write!(f, "任务 {task_id} 已取消，不能重复取消")
+            }
+            Self::TaskAlreadyCancelling { task_id } => {
+                write!(f, "任务 {task_id} 正在执行安全收尾归位，必要收尾不可中断")
+            }
+            Self::AutonomousRunNotInterruptible {
+                task_id,
+                station_id,
+                ticks_remaining,
+            } => write!(
+                f,
+                "任务 {task_id} 已进入设备 {station_id} 自动过程（剩余 {ticks_remaining} ticks）：自动过程不可中断"
+            ),
+            Self::TaskNotPending { task_id } => {
+                write!(f, "任务 {task_id} 已被他人领取或结束，不能重复申请")
+            }
+            Self::TaskAssignedToOtherWorker {
+                task_id,
+                assigned_worker,
+            } => write!(f, "任务 {task_id} 已指派给 {assigned_worker}"),
+            Self::WorkerAlreadyWaiting {
+                worker_id,
+                existing_request_id,
+            } => write!(f, "人员 {worker_id} 已有挂起等待请求 {existing_request_id}"),
+            Self::UnknownRequest { request_id } => write!(f, "不存在等待请求 {request_id}"),
+            Self::JobNotActive { job_id } => {
+                write!(f, "作业 {job_id} 当前未在执行中，不能取消")
+            }
+        }
+    }
+}
+
+/// Result of [`crate::World::apply_command`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum CommandOutcome {
+    Accepted {
+        job_id: JobId,
+        start_tick: SimTick,
+        expected_end_tick: SimTick,
+    },
+    TaskEnqueued {
+        task_id: TaskId,
+        started_job_id: Option<JobId>,
+    },
+    RequestSubmitted {
+        request_id: RequestId,
+        granted_job_id: Option<JobId>,
+    },
+    WaitRequestCancelled {
+        request_id: RequestId,
+    },
+    Cancelled {
+        task_id: Option<TaskId>,
+        job_id: Option<JobId>,
+        cancelled_tick: SimTick,
+    },
+    CancelRequested {
+        task_id: TaskId,
+        current_tick: SimTick,
+    },
+    ReagentRestocked {
+        amount: u32,
+        in_stock: u32,
+        reservable: u32,
+    },
+    Rejected {
+        reason: RejectReason,
+    },
+}
+
+/// Errors returned by simulation progression controls.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SimError {
+    BackwardAdvance { current: SimTick, target: SimTick },
+}
+
+impl fmt::Display for SimError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::BackwardAdvance { current, target } => {
+                write!(
+                    f,
+                    "cannot advance backwards from tick {current} to {target}"
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for SimError {}

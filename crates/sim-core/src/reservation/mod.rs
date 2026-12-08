@@ -1,3 +1,7 @@
+pub mod wait_queue;
+
+pub use wait_queue::WaitRequest;
+
 use crate::ids::{JobId, StationId, TaskId, WorkerId};
 use crate::time::SimTick;
 use serde::{Deserialize, Serialize};
