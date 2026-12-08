@@ -29,27 +29,15 @@ impl World {
     }
 
     pub(in crate::world) fn sweep_expired_pending_tasks(&mut self, now: SimTick) {
-        let expired: Vec<(usize, TaskId, TaskId, crate::task::PrecedenceKind)> = self
-            .tasks
-            .iter_nodes()
-            .enumerate()
-            .filter_map(|(idx, node)| match node {
+        let candidates = self.tasks.expirable_candidates();
+        let mut expired: Vec<(usize, TaskId, TaskId, crate::task::PrecedenceKind)> = Vec::new();
+        for (idx, task_id) in candidates {
+            let outcome = match self.tasks.get(idx) {
                 TaskNode::Atomic {
-                    id,
-                    spec,
                     status: TaskStatus::Pending,
                     ..
-                } => {
-                    let _ = spec;
-                    match eval_start_gates(&self.tasks, *id, now) {
-                        GateOutcome::HardExpired { predecessor, kind } => {
-                            Some((idx, *id, predecessor, kind))
-                        }
-                        _ => None,
-                    }
-                }
+                } => eval_start_gates(&self.tasks, task_id, now),
                 TaskNode::Atomic {
-                    id,
                     spec,
                     status: TaskStatus::Suspended { .. },
                     work_progress_ticks,
@@ -61,16 +49,14 @@ impl World {
                         .saturating_sub(*work_progress_ticks)
                         .saturating_add(spec.time.auto_ticks)
                         .max(1);
-                    match eval_resume_gates(&self.tasks, *id, rem, now) {
-                        GateOutcome::HardExpired { predecessor, kind } => {
-                            Some((idx, *id, predecessor, kind))
-                        }
-                        _ => None,
-                    }
+                    eval_resume_gates(&self.tasks, task_id, rem, now)
                 }
-                _ => None,
-            })
-            .collect();
+                _ => continue,
+            };
+            if let GateOutcome::HardExpired { predecessor, kind } = outcome {
+                expired.push((idx, task_id, predecessor, kind));
+            }
+        }
         for (idx, task_id, predecessor, kind) in expired {
             self.wait_queue.remove_by_task(task_id);
             self.tasks.mark_expired(idx, predecessor, kind, now);

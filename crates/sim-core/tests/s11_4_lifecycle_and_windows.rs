@@ -43,6 +43,7 @@ fn base_single_worker_scenario(id: &str) -> ScenarioDef {
         reagents: Vec::new(),
         initial_tasks: Vec::new(),
         task_graph: None,
+        ..ScenarioDef::default()
     }
 }
 

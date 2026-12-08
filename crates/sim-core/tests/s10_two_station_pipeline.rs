@@ -340,6 +340,7 @@ fn deadlock_regression_scenario() -> ScenarioDef {
         reagent: None,
         reagents: Vec::new(),
         task_graph: None,
+        dispatch_policy: Default::default(),
         initial_tasks: vec![
             // T1: SMP1 on S1 -> followup S2 (W1 leaves S1 at t~5 while S1 runs)
             InitialTaskDef {

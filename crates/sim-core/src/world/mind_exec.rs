@@ -1,7 +1,7 @@
 use super::World;
-use crate::ids::{StationId, TaskId, WorkerId};
-use crate::job::ToilCompleteMode;
-use crate::job::mind::{PREEMPT_HYSTERESIS, UtilityEvalInput, score_task_utility};
+use crate::ids::{StationId, TaskId};
+use crate::job::mind::{UtilityEvalInput, score_task_utility};
+use crate::job::{CandidatePolicyMeta, DispatchPolicy, ToilCompleteMode};
 use crate::material::{Inventory, SampleLocation};
 use crate::task::{
     FacilityRole, InterruptPolicy, MachineState, PrecedenceKind, SampleFlowSpec, TaskNode,
@@ -9,6 +9,53 @@ use crate::task::{
 use crate::time::SimTick;
 
 impl World {
+    pub(in crate::world) fn set_dispatch_policy(
+        &mut self,
+        policy: DispatchPolicy,
+    ) -> super::CommandOutcome {
+        let now = self.clock.ticks_game;
+        self.dispatch_policy = policy.clone();
+        self.logs.record(
+            now,
+            "dispatch_policy_updated",
+            format!("调度策略已切换为 {policy:?}"),
+        );
+        self.arbitrate_work(now);
+        super::CommandOutcome::DispatchPolicyUpdated { policy }
+    }
+
+    pub(in crate::world) fn task_policy_meta(
+        &self,
+        task_id: TaskId,
+        member_tasks: Vec<TaskId>,
+        now: SimTick,
+    ) -> CandidatePolicyMeta {
+        let batch_len = member_tasks.len().max(1);
+        let created_tick = self
+            .tasks
+            .find_node(task_id)
+            .and_then(|n| match n {
+                TaskNode::Atomic { created_tick, .. } => Some(*created_tick),
+                TaskNode::Composite { .. } => None,
+            })
+            .unwrap_or(SimTick(0));
+        let utility_score = if member_tasks.len() > 1 {
+            member_tasks
+                .iter()
+                .map(|&tid| self.task_utility(tid, batch_len, now))
+                .max()
+                .unwrap_or(0)
+        } else {
+            self.task_utility(task_id, 1, now)
+        };
+        CandidatePolicyMeta {
+            lead_task_id: task_id,
+            member_tasks,
+            created_tick,
+            utility_score,
+        }
+    }
+
     pub(in crate::world) fn task_utility(
         &self,
         task_id: TaskId,
@@ -124,18 +171,24 @@ impl World {
             && Inventory::output_sample_of(&self.samples, station_id).is_none()
     }
 
-    /// Finds the lowest-utility `PreemptResume` worker that would qualify once freed,
+    /// Finds the lowest-ranked `PreemptResume` worker that would qualify once freed,
     /// without releasing the worker until the caller atomically launches the replacement job.
     pub(in crate::world) fn find_preempt_target<F>(
         &self,
-        cand_util: i64,
+        cand_meta: &CandidatePolicyMeta,
         qualifies_fn: F,
         now: SimTick,
     ) -> Option<(usize, TaskId, usize, u64)>
     where
         F: Fn(&Self, usize, u16, Option<StationId>) -> bool,
     {
-        let mut best: Option<(i64, WorkerId, usize, TaskId, usize, u64)> = None;
+        let mut best: Option<(
+            crate::job::policy::IncumbentEvictKey,
+            usize,
+            TaskId,
+            usize,
+            u64,
+        )> = None;
         for (w_idx, w) in self.workers.iter().enumerate() {
             let Some(job) = &w.cur_job else {
                 continue;
@@ -165,8 +218,8 @@ impl World {
             if spec.time.interrupt_policy != InterruptPolicy::PreemptResume {
                 continue;
             }
-            let cur_util = self.task_utility(cur_tid, 1, now);
-            if cand_util <= cur_util.saturating_add(PREEMPT_HYSTERESIS) {
+            let cur_meta = self.task_policy_meta(cur_tid, vec![cur_tid], now);
+            if !self.dispatch_policy.should_preempt(cand_meta, &cur_meta) {
                 continue;
             }
             let freed_avail_att = 1000u16.saturating_sub(w.supervision_attention_permille());
@@ -185,11 +238,12 @@ impl World {
             } else {
                 0
             };
-            if best.is_none_or(|(bu, bwid, ..)| (cur_util, w.id) < (bu, bwid)) {
-                best = Some((cur_util, w.id, w_idx, cur_tid, cur_t_idx, delta));
+            let evict_key = self.dispatch_policy.incumbent_evict_key(w.id, &cur_meta);
+            if best.as_ref().is_none_or(|(bk, ..)| evict_key < *bk) {
+                best = Some((evict_key, w_idx, cur_tid, cur_t_idx, delta));
             }
         }
-        best.map(|(_, _, w_idx, cur_tid, cur_t_idx, delta)| (w_idx, cur_tid, cur_t_idx, delta))
+        best.map(|(_, w_idx, cur_tid, cur_t_idx, delta)| (w_idx, cur_tid, cur_t_idx, delta))
     }
 
     pub(in crate::world) fn suspend_worker_for_preemption(

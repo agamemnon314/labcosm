@@ -295,6 +295,7 @@ impl ScenarioDef {
             reagents: Vec::new(),
             initial_tasks: Vec::new(),
             task_graph: Some(TaskGraphDef { nodes, edges }),
+            dispatch_policy: crate::job::DispatchPolicy::default(),
         }
     }
 }

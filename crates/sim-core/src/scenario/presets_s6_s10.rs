@@ -3,6 +3,7 @@ use super::{
     SCENARIO_SCHEMA_S9, SCENARIO_SCHEMA_S10, ScenarioDef, StationDef, WorkerDef,
 };
 use crate::ids::{SampleId, SkillMask, StationId, StorageSlotId, WorkerId};
+use crate::job::DispatchPolicy;
 use crate::material::{FollowupStep, ReagentSupplyDef, SampleDef, StorageSlotDef};
 
 impl ScenarioDef {
@@ -50,6 +51,7 @@ impl ScenarioDef {
                 ..Default::default()
             }],
             task_graph: None,
+            dispatch_policy: DispatchPolicy::default(),
         }
     }
 
@@ -111,6 +113,7 @@ impl ScenarioDef {
                 },
             ],
             task_graph: None,
+            dispatch_policy: DispatchPolicy::default(),
         }
     }
 
@@ -186,6 +189,7 @@ impl ScenarioDef {
                 followup: None,
             }],
             task_graph: None,
+            dispatch_policy: DispatchPolicy::default(),
         }
     }
 }
@@ -289,6 +293,7 @@ impl ScenarioDef {
                 sample_task(1, 3, 3, 1, None),
             ],
             task_graph: None,
+            dispatch_policy: DispatchPolicy::default(),
         }
     }
 
@@ -360,6 +365,7 @@ impl ScenarioDef {
                 sample_task(1, 2, 2, 0, Some(s2_followup())),
             ],
             task_graph: None,
+            dispatch_policy: DispatchPolicy::default(),
         }
     }
 

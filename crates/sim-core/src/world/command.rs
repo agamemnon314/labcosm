@@ -1,4 +1,5 @@
 use crate::ids::{JobId, ReagentId, RequestId, SampleId, StationId, TaskId, WorkerId};
+use crate::job::DispatchPolicy;
 use crate::material::FollowupStep;
 use crate::scenario::GridPos;
 use crate::station::StationOccupancy;
@@ -67,6 +68,9 @@ pub enum Command {
     },
     CancelJob {
         job_id: JobId,
+    },
+    SetDispatchPolicy {
+        policy: DispatchPolicy,
     },
 }
 
@@ -278,6 +282,9 @@ pub enum CommandOutcome {
         task_ids: Vec<TaskId>,
         started_jobs: Vec<(TaskId, JobId)>,
     },
+    DispatchPolicyUpdated {
+        policy: DispatchPolicy,
+    },
     Rejected {
         reason: RejectReason,
     },
@@ -372,6 +379,7 @@ impl World {
             Command::CancelWaitRequest { request_id } => self.cancel_wait_request(request_id),
             Command::CancelTask { task_id } => self.cancel_task(task_id),
             Command::CancelJob { job_id } => self.cancel_job(job_id),
+            Command::SetDispatchPolicy { policy } => self.set_dispatch_policy(policy),
         };
         if !matches!(outcome, CommandOutcome::Rejected { .. }) {
             let seq = self.next_command_seq;

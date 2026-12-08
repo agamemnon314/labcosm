@@ -4,6 +4,7 @@ mod lowering;
 pub mod precedence;
 mod projection;
 mod queries;
+mod ready;
 pub mod spec;
 
 pub(crate) use batch::BatchController;

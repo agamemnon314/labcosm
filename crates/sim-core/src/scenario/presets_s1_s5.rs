@@ -3,6 +3,7 @@ use super::{
     SCENARIO_SCHEMA_S4, SCENARIO_SCHEMA_S5, ScenarioDef, StationDef, WorkerDef,
 };
 use crate::ids::{SkillMask, StationId, WorkerId};
+use crate::job::DispatchPolicy;
 
 impl ScenarioDef {
     #[must_use]
@@ -41,6 +42,7 @@ impl ScenarioDef {
             reagents: Vec::new(),
             initial_tasks: Vec::new(),
             task_graph: None,
+            dispatch_policy: DispatchPolicy::default(),
         }
     }
 
@@ -81,6 +83,7 @@ impl ScenarioDef {
             reagents: Vec::new(),
             initial_tasks: Vec::new(),
             task_graph: None,
+            dispatch_policy: DispatchPolicy::default(),
         }
     }
 
@@ -158,6 +161,7 @@ impl ScenarioDef {
                 },
             ],
             task_graph: None,
+            dispatch_policy: DispatchPolicy::default(),
         }
     }
 
@@ -202,6 +206,7 @@ impl ScenarioDef {
                 ..Default::default()
             }],
             task_graph: None,
+            dispatch_policy: DispatchPolicy::default(),
         }
     }
 
@@ -261,6 +266,7 @@ impl ScenarioDef {
                 },
             ],
             task_graph: None,
+            dispatch_policy: DispatchPolicy::default(),
         }
     }
 
@@ -320,6 +326,7 @@ impl ScenarioDef {
                 },
             ],
             task_graph: None,
+            dispatch_policy: DispatchPolicy::default(),
         }
     }
 }

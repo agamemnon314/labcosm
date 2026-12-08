@@ -251,6 +251,7 @@ fn s5_05_unreachable_worker_cannot_claim_or_leak_partial_reservation_while_reach
         reagent: None,
         reagents: vec![],
         task_graph: None,
+        ..ScenarioDef::default()
     };
 
     let mut world = World::new(scenario).unwrap();

@@ -20,7 +20,7 @@ pub use view::{StationView, WorkerView, WorldView};
 use crate::ids::{
     ReagentId, SampleId, StationId, StorageSlotId, TaskId, UniqueIdsManager, WorkerId,
 };
-use crate::job::{JobCondition, PawnPather};
+use crate::job::{DispatchPolicy, JobCondition, PawnPather};
 use crate::material::{Inventory, ReagentLedger, SampleLocation, SampleState, StorageSlotState};
 use crate::record::{CancellationRecord, CompletionRecord, EventLog};
 use crate::reservation::{ReservationManager, WaitQueue};
@@ -28,10 +28,7 @@ use crate::scenario::{GridPos, RoomRect, ScenarioDef, ScenarioError};
 use crate::snapshot::RecordedCommand;
 use crate::spatial::{NavigationGrid, SearchWorkspace};
 use crate::station::StationState;
-use crate::task::precedence::{GateOutcome, eval_start_gates};
-use crate::task::{
-    PrecedenceKind, TaskGraph, TaskNode, TaskStatus, build_from_task_graph_def, lower_initial_task,
-};
+use crate::task::{TaskGraph, build_from_task_graph_def, lower_initial_task};
 use crate::time::{SimTick, TickManager};
 use crate::worker::WorkerState;
 use serde::{Deserialize, Serialize};
@@ -84,6 +81,8 @@ pub struct World {
     pub(super) completions: Vec<CompletionRecord>,
     pub(super) cancellations: Vec<CancellationRecord>,
     pub(super) logs: EventLog,
+    #[serde(default)]
+    pub(super) dispatch_policy: DispatchPolicy,
     #[serde(default = "default_next_command_seq")]
     pub(super) next_command_seq: u64,
     #[serde(default)]
@@ -224,6 +223,7 @@ impl World {
             completions: Vec::new(),
             cancellations: Vec::new(),
             logs: EventLog::with_init(SimTick(0), "init", "世界初始化完成（准备接受实验指令）"),
+            dispatch_policy: scenario.dispatch_policy,
             next_command_seq: 1,
             command_log: Vec::new(),
             nav: NavigationGrid::default(),
@@ -251,6 +251,11 @@ impl World {
     #[must_use]
     pub fn subtick_progress(&self) -> f32 {
         self.clock.subtick_progress()
+    }
+
+    #[must_use]
+    pub fn dispatch_policy(&self) -> &DispatchPolicy {
+        &self.dispatch_policy
     }
 
     pub(in crate::world) fn worker_idx(&self, worker_id: WorkerId) -> Option<usize> {
@@ -438,36 +443,7 @@ impl World {
     }
 
     fn any_time_gated_task_ready(&self, now: SimTick) -> bool {
-        self.tasks.iter_nodes().any(|node| match node {
-            TaskNode::Atomic {
-                id,
-                spec,
-                auto_claim: true,
-                status: TaskStatus::Pending,
-                ..
-            } => {
-                (spec.time.release_tick == now
-                    || (spec.facility.batch.max_wait_ticks.is_some()
-                        && matches!(
-                            spec.facility.target,
-                            crate::task::FacilityTarget::Station { .. }
-                                | crate::task::FacilityTarget::CandidateStations { .. }
-                        ))
-                    || self.tasks.iter_edges().any(|e| {
-                        e.to == *id
-                            && matches!(
-                                e.kind,
-                                PrecedenceKind::EndToStart | PrecedenceKind::StartToStart
-                            )
-                    }))
-                    && now >= spec.time.release_tick
-                    && matches!(
-                        eval_start_gates(&self.tasks, *id, now),
-                        GateOutcome::Open { .. }
-                    )
-            }
-            _ => false,
-        })
+        self.tasks.has_newly_ready_time_gated_task(now)
     }
 
     pub fn advance_to(&mut self, target: SimTick) -> Result<u64, SimError> {

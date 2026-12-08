@@ -27,6 +27,7 @@ fn base_s11_scenario(id: &str, workers: Vec<WorkerDef>, stations: Vec<StationDef
         reagents: Vec::new(),
         initial_tasks: Vec::new(),
         task_graph: None,
+        ..ScenarioDef::default()
     }
 }
 

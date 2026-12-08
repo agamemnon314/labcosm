@@ -7,6 +7,7 @@ mod validate;
 mod validate_graph;
 
 use crate::ids::{ReagentId, SampleId, SkillMask, StationId, StorageSlotId, WorkerId};
+use crate::job::DispatchPolicy;
 use crate::material::{
     FollowupStep, ReagentSupplyDef, SampleDef, StorageSlotDef, TypedReagentSupplyDef,
 };
@@ -164,6 +165,34 @@ pub struct ScenarioDef {
     pub initial_tasks: Vec<InitialTaskDef>,
     #[serde(default)]
     pub task_graph: Option<TaskGraphDef>,
+    #[serde(default, skip_serializing_if = "DispatchPolicy::is_default")]
+    pub dispatch_policy: DispatchPolicy,
+}
+
+impl Default for ScenarioDef {
+    fn default() -> Self {
+        Self {
+            schema_version: SCENARIO_SCHEMA_S11.to_owned(),
+            id: String::new(),
+            title: String::new(),
+            room: RoomRect {
+                width: 8,
+                height: 6,
+            },
+            worker: WorkerDef::default(),
+            extra_workers: Vec::new(),
+            station: StationDef::default(),
+            extra_stations: Vec::new(),
+            obstacles: Vec::new(),
+            storage_slots: Vec::new(),
+            samples: Vec::new(),
+            reagent: None,
+            reagents: Vec::new(),
+            initial_tasks: Vec::new(),
+            task_graph: None,
+            dispatch_policy: DispatchPolicy::default(),
+        }
+    }
 }
 
 /// Validation failure returned by [`ScenarioDef::validate`].

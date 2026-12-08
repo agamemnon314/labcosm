@@ -1046,6 +1046,20 @@
       "lines": 8,
       "sha256": "ecae49009b454851f4741e83649d183a0ef2fea3bf40f28cd8c2d51ed3254e3f",
       "git_blob_sha1": "886403772a28a7eb1e523fc64e031f6bf23e3b2a"
+    },
+    {
+      "path": "RimWorld/Pawn_WorkSettings.cs",
+      "stages": [
+        "S11.5"
+      ],
+      "symbols_reviewed": [
+        "CacheWorkGiversInOrder",
+        "GetPriority"
+      ],
+      "bytes": 7284,
+      "lines": 280,
+      "sha256": "a22fee2a3f23dba91ff0289885034868159c25b4cf9e21cd61842bd2840fc8b9",
+      "git_blob_sha1": "022560cb4303e554b5f0c0d5681e761151b99b90"
     }
   ],
   "audited_official_source_files": [
@@ -1390,6 +1404,36 @@
       "caller": "Pawn_JobTracker.StartJob",
       "failure_path": "Drops reservations if releaseReservations=true or curJob was already ending",
       "pd_design_decision": "PD World InterruptPolicy::PreemptResume saves completed Delay ticks in TaskNode::Atomic.work_progress_ticks on TaskGraph and releases JobLease cleanly via JobCondition::Preempted without CancellationRecord"
+    },
+    {
+      "stage": "S11.5",
+      "kind": "decompiled",
+      "file": "RimWorld/Pawn_WorkSettings.cs",
+      "method": "GetPriority",
+      "lines": [
+        160,
+        169
+      ],
+      "sha256": "a22fee2a3f23dba91ff0289885034868159c25b4cf9e21cd61842bd2840fc8b9",
+      "observed_behavior": "When !Find.PlaySettings.useWorkPriorities, collapses positive manual work priorities to uniform 3 (natural order) without changing WorkGiver eligibility; when enabled, returns priorities[w] (1..4).",
+      "caller": "Pawn_WorkSettings.CacheWorkGiversInOrder and JobGiver_Work.TryIssueJobPackage",
+      "failure_path": "Disabled work types (priority == 0) remain excluded under both modes.",
+      "pd_design_decision": "Separate candidate enumeration, replaceable DispatchPolicy (Utility, Fifo, FixedOrder), and central resource/lease arbitration so all policies share identical precondition and JobLease invariants."
+    },
+    {
+      "stage": "S11.5",
+      "kind": "decompiled",
+      "file": "RimWorld/Pawn_WorkSettings.cs",
+      "method": "CacheWorkGiversInOrder",
+      "lines": [
+        207,
+        257
+      ],
+      "sha256": "a22fee2a3f23dba91ff0289885034868159c25b4cf9e21cd61842bd2840fc8b9",
+      "observed_behavior": "Rebuilds ordered emergency/normal WorkGiver caches lazily only when workGiversDirty is set by priority or policy mutations (SetPriority, DisableAll, Notify_UseWorkPrioritiesChanged), then clears workGiversDirty = false.",
+      "caller": "Pawn_WorkSettings.WorkGiversInOrderNormal and WorkGiversInOrderEmergency",
+      "failure_path": "Uninitialized priorities map is caught by ConfirmInitializedDebug.",
+      "pd_design_decision": "Benchmark full-scan ReadySet first on 100/500/1000-node DAGs, then maintain #[serde(skip)] O(1) node/edge adjacency + dirty-node ReadySet verified bit-for-bit against full scan via debug_assert_eq!."
     },
     {
       "stage": "S3",

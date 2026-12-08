@@ -132,7 +132,11 @@ impl TaskGraph {
 
     #[must_use]
     pub(crate) fn index_of(&self, task_id: TaskId) -> Option<usize> {
-        self.nodes.iter().position(|n| n.id() == task_id)
+        if self.index.is_synced(self.nodes.len(), self.edges.len()) {
+            self.index.idx_of(task_id)
+        } else {
+            self.nodes.iter().position(|n| n.id() == task_id)
+        }
     }
 
     #[must_use]
@@ -142,7 +146,7 @@ impl TaskGraph {
 
     #[must_use]
     pub(crate) fn find_node(&self, task_id: TaskId) -> Option<&TaskNode> {
-        self.nodes.iter().find(|n| n.id() == task_id)
+        self.index_of(task_id).map(|i| &self.nodes[i])
     }
 
     pub(crate) fn iter_nodes(&self) -> impl Iterator<Item = &TaskNode> {
@@ -157,7 +161,17 @@ impl TaskGraph {
         &self,
         target_id: TaskId,
     ) -> impl Iterator<Item = &PrecedenceEdge> {
-        self.edges.iter().filter(move |e| e.to == target_id)
+        let indexed = if self.index.is_synced(self.nodes.len(), self.edges.len()) {
+            Some(self.index.incoming_indices(target_id))
+        } else {
+            None
+        };
+        IncomingEdgesIter {
+            edges: &self.edges,
+            indexed,
+            target_id,
+            pos: 0,
+        }
     }
 
     #[must_use]
@@ -335,6 +349,33 @@ impl TaskGraph {
             }
         } else {
             prev_status
+        }
+    }
+}
+
+struct IncomingEdgesIter<'a> {
+    edges: &'a [PrecedenceEdge],
+    indexed: Option<&'a [usize]>,
+    target_id: TaskId,
+    pos: usize,
+}
+
+impl<'a> Iterator for IncomingEdgesIter<'a> {
+    type Item = &'a PrecedenceEdge;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if let Some(indices) = self.indexed {
+            let idx = *indices.get(self.pos)?;
+            self.pos += 1;
+            self.edges.get(idx)
+        } else {
+            while let Some(e) = self.edges.get(self.pos) {
+                self.pos += 1;
+                if e.to == self.target_id {
+                    return Some(e);
+                }
+            }
+            None
         }
     }
 }

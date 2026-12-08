@@ -412,6 +412,7 @@ impl ScenarioDef {
                 nodes: build_s11_1_nodes(),
                 edges: build_s11_1_edges(),
             }),
+            dispatch_policy: crate::job::DispatchPolicy::default(),
         }
     }
 }

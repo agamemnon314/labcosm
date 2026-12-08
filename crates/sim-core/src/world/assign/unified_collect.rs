@@ -16,10 +16,10 @@ impl World {
         for (t_idx, task_id, station_id, sample_id, unload_ticks) in
             self.collect_normal_unload_candidates()
         {
-            let util = UNLOAD_UTILITY.max(self.task_utility(task_id, 1, now));
+            let mut meta = self.task_policy_meta(task_id, vec![task_id], now);
+            meta.utility_score = UNLOAD_UTILITY.max(meta.utility_score);
             out.push(UnifiedCandidate {
-                utility: util,
-                lead_task_id: task_id,
+                meta,
                 kind: UnifiedCandidateKind::NormalUnload {
                     t_idx,
                     task_id,
@@ -63,16 +63,10 @@ impl World {
                 if !plan.is_ready_to_launch || plan.member_tasks.is_empty() {
                     continue;
                 }
-                let count = plan.member_tasks.len();
-                let util = plan
-                    .member_tasks
-                    .iter()
-                    .map(|&tid| self.task_utility(tid, count, now))
-                    .max()
-                    .unwrap_or(0);
+                let meta =
+                    self.task_policy_meta(plan.member_tasks[0], plan.member_tasks.clone(), now);
                 out.push(UnifiedCandidate {
-                    utility: util,
-                    lead_task_id: plan.member_tasks[0],
+                    meta,
                     kind: UnifiedCandidateKind::BatchCohort {
                         station_id: sid,
                         family_id: fam,
@@ -103,8 +97,7 @@ impl World {
             }
             if matches!(spec.facility.target, FacilityTarget::Unbound { .. }) {
                 out.push(UnifiedCandidate {
-                    utility: self.task_utility(id, 1, now),
-                    lead_task_id: id,
+                    meta: self.task_policy_meta(id, vec![id], now),
                     kind: UnifiedCandidateKind::UnboundTask { t_idx, task_id: id },
                 });
                 continue;
@@ -117,8 +110,7 @@ impl World {
                 continue;
             }
             out.push(UnifiedCandidate {
-                utility: self.task_utility(id, 1, now),
-                lead_task_id: id,
+                meta: self.task_policy_meta(id, vec![id], now),
                 kind: UnifiedCandidateKind::StationTask { t_idx, task_id: id },
             });
         }

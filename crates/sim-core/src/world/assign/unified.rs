@@ -1,7 +1,7 @@
 use super::super::World;
 use crate::GridPos;
 use crate::ids::{FamilyId, JobId, SampleId, StationId, TaskId, WorkerId};
-use crate::job::UNLOAD_ATTENTION_PERMILLE;
+use crate::job::{CandidatePolicyMeta, UNLOAD_ATTENTION_PERMILLE};
 use crate::task::precedence::{GateOutcome, eval_start_gates};
 use crate::task::{
     AtomicTaskSpec, BatchController, FacilityRole, FacilityTarget, SampleFlowSpec, TaskKind,
@@ -12,8 +12,7 @@ use crate::world::batch_exec::BatchCohortPlan;
 
 #[derive(Clone)]
 pub(super) struct UnifiedCandidate {
-    pub utility: i64,
-    pub lead_task_id: TaskId,
+    pub meta: CandidatePolicyMeta,
     pub kind: UnifiedCandidateKind,
 }
 
@@ -46,7 +45,7 @@ impl World {
         now: SimTick,
     ) -> Vec<(TaskId, JobId)> {
         let mut candidates = self.collect_unified_candidates(now);
-        candidates.sort_by_key(|c| (std::cmp::Reverse(c.utility), c.lead_task_id));
+        candidates.sort_by_cached_key(|c| self.dispatch_policy.rank_key(&c.meta));
 
         let mut launched = Vec::new();
         for cand in candidates {
@@ -59,7 +58,7 @@ impl World {
                     unload_ticks,
                 } => {
                     if let Some(job_id) = self.try_launch_normal_unload(
-                        cand.utility,
+                        &cand.meta,
                         t_idx,
                         task_id,
                         station_id,
@@ -74,23 +73,20 @@ impl World {
                     station_id,
                     family_id,
                 } => {
-                    launched.extend(self.try_launch_batch_cohort(
-                        cand.utility,
-                        station_id,
-                        family_id,
-                        now,
-                    ));
+                    launched.extend(
+                        self.try_launch_batch_cohort(&cand.meta, station_id, family_id, now),
+                    );
                 }
                 UnifiedCandidateKind::StationTask { t_idx, task_id } => {
                     if let Some(job_id) =
-                        self.try_launch_station_task(cand.utility, t_idx, task_id, now)
+                        self.try_launch_station_task(&cand.meta, t_idx, task_id, now)
                     {
                         launched.push((task_id, job_id));
                     }
                 }
                 UnifiedCandidateKind::UnboundTask { t_idx, task_id } => {
                     if let Some(job_id) =
-                        self.try_launch_unbound_task(cand.utility, t_idx, task_id, now)
+                        self.try_launch_unbound_task(&cand.meta, t_idx, task_id, now)
                     {
                         launched.push((task_id, job_id));
                     }
@@ -103,7 +99,7 @@ impl World {
     #[allow(clippy::too_many_arguments)]
     fn try_launch_normal_unload(
         &mut self,
-        cand_util: i64,
+        cand_meta: &CandidatePolicyMeta,
         t_idx: usize,
         task_id: TaskId,
         station_id: StationId,
@@ -135,7 +131,7 @@ impl World {
                 idle
             } else {
                 let (p_idx, cur_tid, cur_t_idx, delta) = self.find_preempt_target(
-                    cand_util,
+                    cand_meta,
                     |world, wi, freed_att, _| {
                         freed_att >= UNLOAD_ATTENTION_PERMILLE
                             && world.nav.can_reach(world.workers[wi].pos, st_inter)
@@ -165,7 +161,7 @@ impl World {
 
     fn try_launch_batch_cohort(
         &mut self,
-        cand_util: i64,
+        cand_meta: &CandidatePolicyMeta,
         station_id: StationId,
         family_id: Option<FamilyId>,
         now: SimTick,
@@ -197,7 +193,7 @@ impl World {
         {
             idle
         } else if let Some((p_idx, cur_tid, cur_t_idx, delta)) = self.find_preempt_target(
-            cand_util,
+            cand_meta,
             |world, wi, freed_att, _| {
                 let w = &world.workers[wi];
                 w.skills.satisfies(plan.required_skills)
@@ -234,7 +230,7 @@ impl World {
 
     fn try_launch_station_task(
         &mut self,
-        cand_util: i64,
+        cand_meta: &CandidatePolicyMeta,
         t_idx: usize,
         task_id: TaskId,
         now: SimTick,
@@ -258,7 +254,7 @@ impl World {
             return None;
         }
         let (drafted, w_id, w_idx, sid_opt, soft_penalty) = self.select_worker_for_atomic_task(
-            cand_util,
+            cand_meta,
             task_id,
             &spec,
             legacy_kind.as_ref(),
@@ -295,7 +291,7 @@ impl World {
 
     fn try_launch_unbound_task(
         &mut self,
-        cand_util: i64,
+        cand_meta: &CandidatePolicyMeta,
         t_idx: usize,
         task_id: TaskId,
         now: SimTick,
@@ -326,7 +322,7 @@ impl World {
             _ => return None,
         };
         let (drafted, w_id, w_idx, _, soft_penalty) = self.select_worker_for_atomic_task(
-            cand_util,
+            cand_meta,
             task_id,
             &spec,
             legacy_kind.as_ref(),
@@ -359,7 +355,7 @@ impl World {
     #[allow(clippy::too_many_arguments)]
     fn select_worker_for_atomic_task(
         &mut self,
-        cand_util: i64,
+        cand_meta: &CandidatePolicyMeta,
         task_id: TaskId,
         spec: &AtomicTaskSpec,
         legacy_kind: Option<&TaskKind>,
@@ -410,7 +406,7 @@ impl World {
             return Some((in_wait, wid, w_idx, sid_opt, soft));
         }
         let (p_idx, cur_tid, cur_t_idx, delta) = self.find_preempt_target(
-            cand_util,
+            cand_meta,
             |world, wi, freed_att, freed_st| {
                 let w = &world.workers[wi];
                 if assigned_worker.is_some_and(|aw| aw != w.id) {

@@ -182,6 +182,9 @@ impl PdLabApp {
                     false,
                 )
             }
+            CommandOutcome::DispatchPolicyUpdated { policy } => {
+                (format!("已切换中央调度策略：{policy:?}"), false)
+            }
             CommandOutcome::Rejected { reason } => (format!("命令被拒绝：{reason}"), true),
         };
         self.visuals.push_toast(toast.0, toast.1, now_secs, false);

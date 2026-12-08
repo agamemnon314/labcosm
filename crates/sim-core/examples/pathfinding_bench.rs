@@ -175,6 +175,7 @@ fn build_serpentine_maze(
         reagents: Vec::new(),
         initial_tasks,
         task_graph: None,
+        ..ScenarioDef::default()
     }
 }
 

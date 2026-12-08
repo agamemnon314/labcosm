@@ -1,4 +1,5 @@
 use crate::ids::{JobId, ReagentId, SampleId, SkillMask, StationId, WorkerId};
+use crate::job::DispatchPolicy;
 use crate::material::{ReagentLedgerView, SampleView, StorageSlotView, TypedReagentLedgerView};
 use crate::record::{CancellationRecord, CompletionRecord, SimLogEntry};
 use crate::reservation::{StationReservation, WaitRequest};
@@ -92,6 +93,8 @@ pub struct WorldView {
     pub cancelled_count: u64,
     pub cancellations: Vec<CancellationRecord>,
     pub logs: Vec<SimLogEntry>,
+    #[serde(default, skip_serializing_if = "DispatchPolicy::is_default")]
+    pub dispatch_policy: DispatchPolicy,
 }
 
 use super::World;
@@ -272,6 +275,7 @@ impl World {
             cancelled_count: self.cancellations.len() as u64,
             cancellations: self.cancellations.clone(),
             logs: self.logs.to_vec(),
+            dispatch_policy: self.dispatch_policy.clone(),
         }
     }
 

@@ -536,6 +536,7 @@ impl ScenarioDef {
                 nodes,
                 edges: flagship_edges(),
             }),
+            dispatch_policy: crate::job::DispatchPolicy::default(),
         }
     }
 }

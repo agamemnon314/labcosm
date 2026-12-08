@@ -3,12 +3,15 @@ pub mod driver;
 pub mod lease;
 pub(crate) mod mind;
 pub mod pather;
+pub mod policy;
 pub mod toil;
 
 pub use driver::JobDriver;
 pub use lease::JobLease;
 pub use mind::{PREEMPT_HYSTERESIS, UNLOAD_ATTENTION_PERMILLE, UNLOAD_UTILITY};
 pub use pather::PawnPather;
+pub(crate) use policy::CandidatePolicyMeta;
+pub use policy::DispatchPolicy;
 pub use toil::{
     TOIL_AUTONOMOUS_SETUP, TOIL_BATCH_RUN, TOIL_CONSUME_REAGENT, TOIL_GOTO_HOME_SLOT,
     TOIL_GOTO_INTERACTION, TOIL_GOTO_REAGENT, TOIL_GOTO_SAMPLE, TOIL_LOAD_SAMPLE,

@@ -51,6 +51,7 @@ fn batch_base_scenario(
         reagents: Vec::new(),
         initial_tasks: Vec::new(),
         task_graph: Some(graph),
+        ..ScenarioDef::default()
     }
 }
 

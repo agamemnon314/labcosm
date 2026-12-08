@@ -88,6 +88,7 @@ fn s11_3_04_semi_attended_attention_permille_runs_two_400_tasks_and_blocks_third
             ],
             edges: Vec::new(),
         }),
+        ..ScenarioDef::default()
     };
 
     let mut world = World::new(scenario).unwrap();

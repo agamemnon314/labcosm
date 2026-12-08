@@ -137,6 +137,7 @@ fn carry_tray_scenario(tray_capacity: u32) -> ScenarioDef {
             nodes,
             edges: Vec::new(),
         }),
+        ..ScenarioDef::default()
     }
 }
 
@@ -291,6 +292,7 @@ fn s11_3_02_utility_worker_mind_rescues_tight_max_lag_perishable_task_ahead_of_f
                 window_policy: WindowPolicy::HardExpire,
             }],
         }),
+        ..ScenarioDef::default()
     };
 
     let mut world = World::new(scenario).unwrap();
@@ -353,6 +355,7 @@ fn s11_3_03_preempt_resume_suspends_on_urgent_arrival_and_resumes_remaining_tick
             )],
             edges: Vec::new(),
         }),
+        ..ScenarioDef::default()
     };
 
     let mut world = World::new(scenario).unwrap();

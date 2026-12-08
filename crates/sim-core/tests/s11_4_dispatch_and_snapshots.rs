@@ -182,6 +182,7 @@ fn attention_scenario(att_each: u16) -> ScenarioDef {
             ],
             edges: Vec::new(),
         }),
+        ..ScenarioDef::default()
     }
 }
 
@@ -296,6 +297,7 @@ fn s11_4_05_unified_cross_category_utility_prevents_station_hijack_after_unbound
             nodes: vec![unbound_node(1, 8, 0, -1, InterruptPolicy::PreemptResume)],
             edges: Vec::new(),
         }),
+        ..ScenarioDef::default()
     };
 
     let mut world = World::new(scenario).unwrap();
