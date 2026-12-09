@@ -1,7 +1,7 @@
 use sim_core::{
     AtomicTaskSpec, ContainerKind, CostSpec, EquipmentArchetype, FacilitySpec, FacilityTarget,
     FootprintSize, GridPos, InterruptPolicy, MaterialSpec, PersonnelSpec, RoomRect,
-    SCENARIO_SCHEMA_S13, SNAPSHOT_SCHEMA_V5, ScenarioDef, ScenarioError, SimTick, SkillMask,
+    SCENARIO_SCHEMA_S13, SNAPSHOT_SCHEMA_V6, ScenarioDef, ScenarioError, SimTick, SkillMask,
     StationBatchSpec, StationDef, StationId, StorageCondition, StorageSlotDef, StorageSlotId,
     TaskBlockReason, TaskGraphDef, TaskId, TaskNodeDef, TaskStatus, TimeSpec, WorkerDef, WorkerId,
     WorkerRole, World,
@@ -421,6 +421,7 @@ fn s13_04b_validation_rejects_duplicate_spots_slot_overlap_and_bad_snapshot() {
         Vec::new(),
     );
     slot_on_cell.storage_slots.push(StorageSlotDef {
+        room_supplied: false,
         transfer_ticks: 1,
         id: StorageSlotId(1),
         name: "BadSlot".to_owned(),
@@ -466,7 +467,7 @@ fn s13_05_flagship_snapshot_replay_and_json_parity() {
 
     continuous.advance_to(SimTick(3)).expect("t=3");
     let snap_t3 = continuous.save_snapshot_json().expect("save t=3");
-    assert!(snap_t3.contains(SNAPSHOT_SCHEMA_V5));
+    assert!(snap_t3.contains(SNAPSHOT_SCHEMA_V6));
     let mut restored_t3 = World::load_snapshot_json(&snap_t3).expect("load t=3");
 
     continuous.advance_to(SimTick(80)).expect("end t=80");

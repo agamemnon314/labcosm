@@ -4,10 +4,16 @@ use crate::material::SampleLocation;
 use crate::record::{PhysicalEvent, PhysicalEventKind};
 use crate::station::{ProcessRun, ProcessStage};
 mod admissibility;
+mod authority;
 mod batches;
+mod courses;
 mod credentials;
+mod operation;
+mod service;
 mod types;
-pub use types::{ActionBlock, ActionCategory, ActionCheck, ActionPhase, PhysicalAction};
+pub use types::{
+    ActionBlock, ActionCategory, ActionCheck, ActionDiagnostic, ActionPhase, PhysicalAction,
+};
 
 impl World {
     #[must_use]
@@ -26,6 +32,10 @@ impl World {
     #[must_use]
     pub fn material_claim(&self, sample: SampleId) -> Option<crate::MaterialClaim> {
         self.samples.get(self.sample_idx(sample)?)?.claim
+    }
+
+    pub fn sample_process(&self, id: SampleId) -> Option<crate::ProcessId> {
+        self.samples.get(self.sample_idx(id)?)?.last_process
     }
 
     fn check_sanitize(
@@ -111,6 +121,13 @@ impl World {
             return Err(ActionBlock::StationBusy);
         }
         if load {
+            if let Some(op) = station.equipment.operation {
+                match op {
+                    crate::OperationDef::Load { container, .. }
+                        if container == sample.container => {}
+                    _ => return Err(ActionBlock::ModeUnavailable),
+                }
+            }
             if self.station_is_busy(station_id) {
                 return Err(ActionBlock::StationBusy);
             }
@@ -136,6 +153,9 @@ impl World {
                 return Err(ActionBlock::Compromised);
             }
         } else {
+            if !worker.skills.satisfies(station.required_skills) {
+                return Err(ActionBlock::MissingSkill);
+            }
             self.credential_gate(worker.id, station_id, ActionPhase::Start)?;
             self.check_capacity(w)?;
             if sample.location == (SampleLocation::StationOutput { station_id }) {
@@ -151,7 +171,12 @@ impl World {
                         && (b.awaiting_start || m.available_in_chamber || m.ticks_remaining > 0)
                 })
             {
-                return if b.awaiting_start || b.ticks_remaining == 0 {
+                return if b.awaiting_start
+                    || b.ticks_remaining == 0
+                    || b.members
+                        .iter()
+                        .any(|m| m.sample_id == Some(sample_id) && m.available_in_chamber)
+                {
                     Ok(())
                 } else {
                     Err(ActionBlock::StillRunning)
@@ -195,30 +220,6 @@ impl World {
                 room_id,
                 duration_ticks,
             } => self.check_sanitize(worker_id, room_id, duration_ticks),
-            LoadBatch {
-                station_id,
-                worker_id,
-            } => self.check_batch_load(worker_id, station_id),
-            StartBatch {
-                station_id,
-                setup_job_id,
-            } => self.check_batch_start(station_id, setup_job_id),
-            SetSupply { station_id, .. } => self
-                .station_idx(station_id)
-                .map(|_| ())
-                .ok_or(ActionBlock::UnknownStation),
-            JointCheck {
-                station_id,
-                operator,
-                witness,
-                witness_skill,
-                duration_ticks,
-            } => self.check_joint(station_id, operator, witness, witness_skill, duration_ticks),
-            Supervise {
-                process_id,
-                worker_id,
-                attention_permille,
-            } => self.check_supervisor(process_id, worker_id, attention_permille),
             PickupSample {
                 worker_id,
                 sample_id,
@@ -245,6 +246,17 @@ impl World {
                 }
                 Ok(())
             }
+            UnloadChamber { station_id, .. } if self.legacy_start_allowed(station_id).is_err() => {
+                Err(ActionBlock::WrongProcess)
+            }
+            LoadChamber { station_id, .. }
+                if task.is_none()
+                    && self
+                        .equipment(station_id)
+                        .is_some_and(|e| e.operation.is_some()) =>
+            {
+                Err(ActionBlock::ModeUnavailable)
+            }
             LoadChamber {
                 worker_id,
                 sample_id,
@@ -260,13 +272,134 @@ impl World {
                 station_id,
                 matches!(action, LoadChamber { .. }),
             ),
-            StartProcess {
+            TakeFromRun {
+                worker_id,
                 station_id,
+                sample_id,
                 process_id,
-            } => self.check_process_start(station_id, process_id),
+            } => {
+                if self.sample_process(sample_id) != Some(process_id) {
+                    return Err(ActionBlock::WrongProcess);
+                }
+                self.check_chamber(
+                    self.available_operator(worker_id)?,
+                    sample_id,
+                    station_id,
+                    false,
+                )
+            }
+            other => self.check_equipment_request(other),
         }
     }
 
+    fn check_equipment_request(&self, action: PhysicalAction) -> ActionCheck {
+        use PhysicalAction::*;
+        match action {
+            LoadBatch {
+                station_id,
+                worker_id,
+            } => {
+                if self
+                    .equipment(station_id)
+                    .is_some_and(|c| c.operation.is_some())
+                {
+                    return Err(ActionBlock::ModeUnavailable);
+                }
+                self.check_batch_load(worker_id, station_id)
+            }
+            DefinedCheck {
+                station_id,
+                version,
+                operator,
+                witness,
+            } => {
+                let (skill, ticks) = self.defined_check(station_id, version)?;
+                self.check_joint(station_id, operator, witness, skill, ticks)
+            }
+            Maintain {
+                station_id,
+                operator,
+                generation,
+            } => self.check_maintenance(station_id, operator, generation),
+            Train {
+                station_id,
+                mentor,
+                trainee,
+            } => self.check_train(station_id, mentor, trainee),
+            Assess {
+                station_id,
+                assessor,
+                trainee,
+                session,
+            } => self.check_assess(station_id, assessor, trainee, session),
+            StartRun {
+                station_id,
+                process_id,
+                operator,
+                remote,
+            } => self.check_named_start(station_id, process_id, operator, remote),
+            StartBatchRun {
+                station_id,
+                process_id,
+            } => {
+                self.legacy_start_allowed(station_id)?;
+                self.check_batch_process(station_id, process_id)
+            }
+            StartBatch {
+                station_id,
+                setup_job_id,
+            } => {
+                self.legacy_start_allowed(station_id)?;
+                self.check_batch_start(station_id, setup_job_id)
+            }
+            SetSupply { station_id, .. } => self
+                .station_idx(station_id)
+                .map(|_| ())
+                .ok_or(ActionBlock::UnknownStation),
+            JointCheck {
+                station_id,
+                operator,
+                witness,
+                witness_skill,
+                duration_ticks,
+            } => self.check_joint(station_id, operator, witness, witness_skill, duration_ticks),
+            Supervise {
+                process_id,
+                worker_id,
+                attention_permille,
+            } => self.check_supervisor(process_id, worker_id, attention_permille),
+            StartProcess {
+                station_id,
+                process_id,
+            } => {
+                self.legacy_start_allowed(station_id)?;
+                self.check_process_start(station_id, process_id)
+            }
+            _ => Err(ActionBlock::ModeUnavailable),
+        }
+    }
+    fn resolved_start(&self, action: PhysicalAction) -> PhysicalAction {
+        if let PhysicalAction::StartRun {
+            station_id,
+            process_id,
+            ..
+        } = action
+        {
+            if self.process(station_id).is_some() {
+                PhysicalAction::StartProcess {
+                    station_id,
+                    process_id,
+                }
+            } else {
+                PhysicalAction::StartBatchRun {
+                    station_id,
+                    process_id,
+                }
+            }
+        } else {
+            action
+        }
+    }
     pub(super) fn submit_action(&mut self, action: PhysicalAction) -> CommandOutcome {
         self.submit_action_for(action, None)
     }
@@ -287,6 +420,21 @@ impl World {
         {
             return self.redirect_recovery(worker_id, slot_id);
         }
+        if let PhysicalAction::DefinedCheck {
+            station_id,
+            version,
+            operator,
+            witness,
+        } = action
+        {
+            let (_, ticks) = self.defined_check(station_id, version).expect("checked");
+            return self.start_joint(station_id, operator, witness, ticks);
+        }
+        if let Some(outcome) = self.apply_course(action) {
+            return outcome;
+        }
+        self.record_start_authority(action);
+        let action = self.resolved_start(action);
         if let Some(result) = self.apply_equipment_action(action) {
             return result;
         }
@@ -335,6 +483,11 @@ impl World {
         }
         if task.is_none()
             && let PhysicalAction::UnloadChamber {
+                sample_id,
+                station_id,
+                ..
+            }
+            | PhysicalAction::TakeFromRun {
                 sample_id,
                 station_id,
                 ..

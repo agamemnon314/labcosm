@@ -186,6 +186,36 @@ impl PhysicalScenarioDef {
 
 impl PhysicalScenarioDef {
     fn validate_airlock(&self, d: &crate::DoorDef) -> Result<(), ScenarioError> {
+        if let Some(lock) = d.interlock {
+            let invalid = d.kind != crate::DoorKind::Airlock
+                || d.max_occupants != 1
+                || lock.side_a == lock.side_b
+                || [lock.side_a, lock.side_b].iter().any(|p| {
+                    !self.room.contains(*p)
+                        || p.x.abs_diff(d.pos.x) + p.y.abs_diff(d.pos.y) != 1
+                        || self.obstacles.contains(p)
+                })
+                || [(lock.side_a, lock.bay_a), (lock.side_b, lock.bay_b)]
+                    .into_iter()
+                    .any(|(side, bay)| {
+                        bay.is_some_and(|p| {
+                            !self.room.contains(p)
+                                || p == d.pos
+                                || p == lock.side_a
+                                || p == lock.side_b
+                                || p.x.abs_diff(side.x) + p.y.abs_diff(side.y) != 1
+                                || self.obstacles.contains(&p)
+                        })
+                    })
+                || lock.supply.is_some_and(|id| {
+                    !std::iter::once(&self.station)
+                        .chain(&self.extra_stations)
+                        .any(|s| s.id == id)
+                });
+            if invalid {
+                return Err(ScenarioError::InvalidAirlock { door_id: d.id });
+            }
+        }
         if d.kind == crate::DoorKind::Airlock
             && (d.max_occupants == 0
                 || std::iter::once(&self.worker)

@@ -5,7 +5,10 @@ pub(super) fn assemble(
     preset: ScenarioPreset,
     scenario: sim_core::ScenarioDef,
 ) -> Result<World, sim_core::ScenarioError> {
-    if preset == ScenarioPreset::S17Physical {
+    if matches!(
+        preset,
+        ScenarioPreset::S17Physical | ScenarioPreset::S20Facilities
+    ) {
         World::new_physical_only(scenario.split().0)
     } else {
         World::new(scenario)
@@ -25,6 +28,28 @@ impl PdLabApp {
 /// chamber by itself. A user intervention may invalidate a later request, which is skipped.
 pub(super) fn before_tick(preset: ScenarioPreset, world: &mut World) {
     use PhysicalAction::*;
+    if preset == ScenarioPreset::S20Facilities {
+        #[derive(serde::Deserialize)]
+        struct Input {
+            at_tick: u64,
+            cmd: Command,
+        }
+        static SCRIPT: std::sync::OnceLock<Vec<Input>> = std::sync::OnceLock::new();
+        let now = world.now_tick().0;
+        for i in SCRIPT
+            .get_or_init(|| {
+                serde_json::from_str(include_str!(
+                    "../../../../scenarios/demos/s20_commands.json"
+                ))
+                .expect("validated S20 script")
+            })
+            .iter()
+            .filter(|i| i.at_tick == now)
+        {
+            world.apply_command(i.cmd.clone());
+        }
+        return;
+    }
     if preset != ScenarioPreset::S17Physical || world.now_tick().0 > 11 {
         return;
     }

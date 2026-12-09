@@ -2,6 +2,8 @@
 
 S17.8 已将设备的物理释放与订单结束窗拆开。实现范围、证据和未覆盖边界见[阶段卡](stages/S17.8-physical-release.md)。
 
+**S17.9a–S20.4 的实现与证据见[十张卡验收记录](stages/S20-implementation-review.md)。** 原生和网页预设均可选择「S20 断供、维修与互锁气闸」。[原计划](stages/S17.9-S20-roadmap.md)保留实施前的手算预期，[设计依据](research/S17.9-S20-design-evidence.md)列出本地 RimWorld 方法指纹和其他游戏的公开资料。
+
 - 2026-12-09。在本地分支 `refactor/s17-physical-world-core` 上完成 S17.0–S17.7，起点为 `9837f39`。[计划](stages/S17-physical-world-core-plan.md)和[评审记录](stages/S17-review.md)区分了实现、独立审查和实测范围。
 - 重建基线：已在历史提交 `ed6a30a584cae9122838b302d582bd2acc7258a1` 创建归档标签 **`legacy-v0.4`**，主干从零渐进重构。
 - 主干历史基线：**`S1–S16 + UI1–UI3` 原型已进入主干**（[S16 阶段规格](stages/S16-cleanroom-gowning-and-fatigue.md) · [5M1E 架构总纲](design-philosophy-5m1e.md) · [架构契约](architecture.md)）。
@@ -13,9 +15,9 @@ S17.8 已将设备的物理释放与订单结束窗拆开。实现范围、证�
 1. **ILSpy + Reference Research Harness 基建（`schema_version: 2` 方法级证据锁）**：
    - 仓库外部署 `ILSpy GUI 11.2.0.10050` 与 `ilspycmd 9.1.0.7988`（`.NET 8`），离线全量反编译本地 `RimWorld 1.7.5028 rev893`（`9,256` 个 `.cs` 文件）；
    - [rw_harness.py](../scripts/research/rw_harness.py) 索引全量 C# 类型/方法与 `14,084` 个 XML `Def`（支持 `ParentName` 继承展开），禁止跨文件广播 `--symbols` 并支持逐方法/行区间 `add-claim`；
-   - [verify-rimworld-1.7-local.py](../scripts/research/verify-rimworld-1.7-local.py) 校验证据锁 [rimworld-1.7.5028.lock.json](../research/rimworld-1.7.5028.lock.json)（覆盖 `1` 个程序集、本地反编译 `.cs`、官方 `Source`、XML `Defs` 与 **`50` 条方法级行为证据**，逐行验证符号真实存在）。
+   - [verify-rimworld-1.7-local.py](../scripts/research/verify-rimworld-1.7-local.py) 校验证据锁 [rimworld-1.7.5028.lock.json](../research/rimworld-1.7.5028.lock.json)（覆盖 `1` 个程序集、本地反编译 `.cs`、官方 `Source`、XML `Defs` 与 **`66` 条方法级证据，含新阶段的静态预研**，逐行验证符号真实存在）。
 2. **S1–S6 核心闭环**：确定性整数 Tick 时钟、4 邻域空间与操作位分离、Pending/Job 分离、靶向取消与防过期误伤、双人预约与 FIFO 仲裁、人机时间线分离（`AutonomousProcess`）。
-3. **S7–S10 版本化快照、物料守恒与双机流水线**：[`snapshot.rs`](../crates/sim-core/src/snapshot.rs) 已升级至 **`SNAPSHOT_SCHEMA_V5`**（支持命令重放；不承诺读取旧 schema 快照）；[`material/`](../crates/sim-core/src/material/) 建模 `SampleLocation` 唯一物理所有权、`Inventory` 单一写入者与多品类 `ReagentLedger` 产耗守恒；支持多设备泛化与下游背压阻塞级联疏通。
+3. **S7–S10 版本化快照、物料守恒与双机流水线**：[`snapshot.rs`](../crates/sim-core/src/snapshot.rs) 已升级至 **`SNAPSHOT_SCHEMA_V6`**（支持命令重放；不承诺读取旧 schema 快照）；[`material/`](../crates/sim-core/src/material/) 建模 `SampleLocation` 唯一物理所有权、`Inventory` 单一写入者与多品类 `ReagentLedger` 产耗守恒；支持多设备泛化与下游背压阻塞级联疏通。
 4. **S10.1–S10.3 基础巩固、零分配寻路与架构重构**：消除巨型单文件，`python scripts/check-architecture.py --enforce`（`0` 违规、`0` 白名单，`≤ 600` 行/文件）与 `#![warn(clippy::too_many_lines)]`（`≤ 100` 行/函数）全量强制执行；[`spatial/`](../crates/sim-core/src/spatial/) 引入 $O(1)$ 连通分量查询与零分配确定性 Manhattan A*。
 5. **S11.1–S11.2 工业排程内核与批工艺设备状态**（[S11.1 规格](stages/S11.1-task-graph-and-gpr.md) · [S11.2 规格](stages/S11.2-batch-and-machine-state-cip.md)）：
    - 分层复合 `TaskGraph`、4 类 GPR 时序依赖（`ES/SS/EE/SE` + `min_lag/max_lag` + `HardExpire/SoftPenalty`）、STN Bellman-Ford 校验与 5D 整数成本汇总；

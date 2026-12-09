@@ -89,6 +89,7 @@ fn two_room_airlock_scenario(airlock_cost: u16, include_lower_door: bool) -> Sce
         obstacles.sort_by_key(|p| (p.y, p.x));
     }
     let mut doors = vec![DoorDef {
+        interlock: None,
         max_occupants: 1,
         id: DoorId(1),
         name: "DR-Airlock".to_owned(),
@@ -98,6 +99,7 @@ fn two_room_airlock_scenario(airlock_cost: u16, include_lower_door: bool) -> Sce
     }];
     if include_lower_door {
         doors.push(DoorDef {
+            interlock: None,
             max_occupants: 1,
             id: DoorId(2),
             name: "DR-Std".to_owned(),

@@ -11,17 +11,21 @@ pub(super) struct Interval {
 }
 
 impl World {
+    pub(in crate::world) fn unclean_room(
+        &self,
+        pos: GridPos,
+        role: FacilityRole,
+    ) -> Option<&crate::RoomState> {
+        self.environment.room_at(pos).filter(|r| {
+            role == FacilityRole::Process && r.cleanliness_permille < r.min_cleanliness_permille
+        })
+    }
     pub(in crate::world) fn check_room_cleanliness_gate(
         &self,
         pos: GridPos,
         role: FacilityRole,
     ) -> Result<(), TaskBlockReason> {
-        if role != FacilityRole::Process {
-            return Ok(());
-        }
-        if let Some(rm) = self.environment.room_at(pos)
-            && rm.cleanliness_permille < rm.min_cleanliness_permille
-        {
+        if let Some(rm) = self.unclean_room(pos, role) {
             return Err(TaskBlockReason::RoomCleanlinessTooLow {
                 room_id: rm.id,
                 current_permille: rm.cleanliness_permille,

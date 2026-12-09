@@ -125,6 +125,17 @@ fn render_samples_section(ui: &mut egui::Ui, view: &WorldView) {
             );
             ui.colored_label(col, loc_str);
         });
+        if let Some((source, condition)) = s.protection {
+            use sim_core::ProtectionSource::*;
+            let source = match source {
+                Ambient => "周围环境",
+                Room => "房间设施",
+                Chamber => "设备腔体",
+                Slot => "独立储位",
+                Container => "随身容器",
+            };
+            ui.small(format!("当前保护来自{source} · {}", condition.label_cn()));
+        }
         if let Some(max) = s.max_ambient_exposure_ticks {
             let ratio =
                 (s.ambient_exposure_ticks as f32 / max.max(1) as f32).clamp(0.0_f32, 1.0_f32);

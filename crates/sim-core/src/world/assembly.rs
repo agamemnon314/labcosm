@@ -89,6 +89,8 @@ fn build_stations(
             physical_mode: st.physical_mode,
             equipment: st.equipment,
             supply_interrupted: false,
+            service_state: Default::default(),
+            reserve_left: st.equipment.room_protection.map_or(0, |d| d.reserve_ticks),
             required_skills: st.required_skills.unwrap_or(crate::SkillMask::NONE),
             autonomous_process: None,
             active_batch: None,
@@ -202,6 +204,7 @@ impl World {
             .iter()
             .cloned()
             .map(|s| StorageSlotState {
+                room_supplied: s.room_supplied,
                 transfer_ticks: s.transfer_ticks,
                 id: s.id,
                 name: s.name,
@@ -224,9 +227,11 @@ impl World {
                 },
                 task_ref: None,
                 claim: None,
+                last_process: None,
                 completed_stations: Vec::new(),
                 container: smp.container,
                 storage_condition: smp.storage_condition,
+                container_protection: smp.container_protection,
                 max_ambient_exposure_ticks: smp.max_ambient_exposure_ticks,
                 ambient_exposure_ticks: 0,
                 thermally_compromised: false,
@@ -276,6 +281,12 @@ impl World {
             path_ws: ScratchSearchWorkspace::default(),
         };
         world.rebuild_nav_grid();
+        world
+            .complete_gate_layout()
+            .map_err(|reason| ScenarioError::InvalidTaskGraph { reason })?;
+        world
+            .validate_equipment_definitions()
+            .map_err(|reason| ScenarioError::InvalidTaskGraph { reason })?;
         world.init_workers_ergonomics();
         world.refresh_airlocks();
         Ok(world)

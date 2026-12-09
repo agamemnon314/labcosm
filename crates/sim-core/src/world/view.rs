@@ -41,6 +41,8 @@ fn is_false(v: &bool) -> bool {
 /// Read-only UI/headless projection of [`crate::World`] state (`view()` has zero side effects).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkerView {
+    #[serde(default, skip_serializing_if = "crate::TrainingProfile::is_default")]
+    pub training: crate::TrainingProfile,
     pub id: WorkerId,
     pub name: String,
     #[serde(default, skip_serializing_if = "WorkerRole::is_default")]
@@ -88,6 +90,12 @@ pub struct WorkerView {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StationView {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub action_refusals: Vec<(WorkerId, crate::ActionPhase, crate::ActionBlock)>,
+    #[serde(default, skip_serializing_if = "crate::ServiceState::is_default")]
+    pub service: crate::ServiceState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operation: Option<crate::OperationDef>,
     pub id: StationId,
     pub name: String,
     #[serde(default, skip_serializing_if = "EquipmentArchetype::is_default")]
@@ -145,6 +153,10 @@ impl StationView {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldView {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub room_capabilities: Vec<super::RoomCapability>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub interlocks: Vec<(crate::DoorId, super::InterlockView)>,
     pub scenario_id: String,
     pub scenario_title: String,
     pub room: RoomRect,
@@ -231,6 +243,7 @@ impl World {
             };
         let carried_samples = Inventory::carried_samples_of(&self.samples, w.id);
         WorkerView {
+            training: w.training.clone(),
             id: w.id,
             name: w.name.clone(),
             role: w.role,
@@ -291,6 +304,9 @@ impl World {
             || active_batch.is_some()
             || !output_samples.is_empty();
         StationView {
+            action_refusals: self.station_refusals(st),
+            service: st.service_state,
+            operation: st.equipment.operation,
             id: st.id,
             name: st.name.clone(),
             archetype: st.archetype,
@@ -344,10 +360,17 @@ impl World {
         } else {
             Vec::new()
         };
-        let (doors, rooms) = self.environment.project_views(self.clock.ticks_game);
+        let (doors, rooms) = self.physical_environment_views();
         let (sops, batch_orders) = self.project_sops_and_orders();
 
         WorldView {
+            room_capabilities: self.room_capabilities(),
+            interlocks: self
+                .environment
+                .doors
+                .iter()
+                .filter_map(|d| Some((d.id, self.interlock_state(d)?)))
+                .collect(),
             scenario_id: self.scenario_id.clone(),
             scenario_title: self.scenario_title.clone(),
             room: self.room,
@@ -410,6 +433,12 @@ impl World {
             .samples
             .iter()
             .map(|smp| SampleView {
+                protection: (smp.container_protection.is_some()
+                    || self
+                        .stations
+                        .iter()
+                        .any(|s| s.equipment.room_protection.is_some()))
+                .then(|| self.material_protection(smp)),
                 id: smp.id,
                 name: smp.name.clone(),
                 home_slot: smp.home_slot,
@@ -422,6 +451,7 @@ impl World {
                 completed_stations: smp.completed_stations.clone(),
                 container: smp.container,
                 storage_condition: smp.storage_condition,
+                container_protection: smp.container_protection,
                 max_ambient_exposure_ticks: smp.max_ambient_exposure_ticks,
                 ambient_exposure_ticks: smp.ambient_exposure_ticks,
                 thermally_compromised: smp.thermally_compromised,

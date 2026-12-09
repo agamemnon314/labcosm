@@ -1,5 +1,4 @@
 use super::{CommandOutcome, RejectReason, World};
-use crate::catalog::StorageCondition;
 use crate::ids::TaskId;
 use crate::material::{Inventory, SampleLocation};
 use crate::scenario::{ScenarioDef, ScenarioError};
@@ -81,6 +80,14 @@ impl World {
                             sample: smp_id,
                         },
                     );
+                } else {
+                    self.physical_events.push(
+                        now,
+                        crate::PhysicalEventKind::SampleCompromisedAtRest {
+                            sample: smp_id,
+                            location: self.samples[idx].location,
+                        },
+                    );
                 }
                 self.logs.record(
                     now,
@@ -95,55 +102,10 @@ impl World {
 
     fn sample_is_thermally_exposed(&self, s_idx: usize) -> bool {
         let smp = &self.samples[s_idx];
-        if smp.max_ambient_exposure_ticks.is_none() {
-            return false;
-        }
-        let actual_cond = match smp.location {
-            SampleLocation::InsideStation { station_id } => {
-                let Some(st) = self.station_idx(station_id).map(|i| &self.stations[i]) else {
-                    return true;
-                };
-                let ambient = self
-                    .environment
-                    .room_at(st.footprint_pos)
-                    .map_or(StorageCondition::Ambient, |r| r.kind.ambient_condition());
-                if st.can_run() {
-                    st.equipment.chamber_condition.unwrap_or(ambient)
-                } else {
-                    ambient
-                }
-            }
-            SampleLocation::StorageSlot { slot_id } => {
-                let Some(slot) = self.slot_idx(slot_id).map(|i| &self.storage_slots[i]) else {
-                    return true;
-                };
-                let room_cond = self
-                    .environment
-                    .room_at(slot.pos)
-                    .map_or(StorageCondition::Ambient, |r| r.kind.ambient_condition());
-                slot.storage_condition.stricter(room_cond)
-            }
-            SampleLocation::CarriedBy { worker_id } => {
-                let Some(pos) = self.worker_idx(worker_id).map(|i| self.workers[i].pos) else {
-                    return true;
-                };
-                self.environment
-                    .room_at(pos)
-                    .map_or(StorageCondition::Ambient, |r| r.kind.ambient_condition())
-            }
-            SampleLocation::StationOutput { station_id } => {
-                let Some(pos) = self
-                    .station_idx(station_id)
-                    .map(|i| self.stations[i].footprint_pos)
-                else {
-                    return true;
-                };
-                self.environment
-                    .room_at(pos)
-                    .map_or(StorageCondition::Ambient, |r| r.kind.ambient_condition())
-            }
-        };
-        !smp.storage_condition.is_satisfied_by(actual_cond)
+        smp.max_ambient_exposure_ticks.is_some()
+            && !smp
+                .storage_condition
+                .is_satisfied_by(self.material_protection(smp).1)
     }
 
     pub(in crate::world) fn submit_batch_order(&mut self, order: BatchOrderDef) -> CommandOutcome {

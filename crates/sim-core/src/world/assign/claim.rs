@@ -187,6 +187,7 @@ impl World {
         spec: &AtomicTaskSpec,
         now: SimTick,
     ) -> Result<(), TaskBlockReason> {
+        self.check_operation_translation(station_id, spec)?;
         self.check_facility_environment_gate(
             station_id,
             spec.facility.role,
@@ -466,10 +467,8 @@ impl World {
             _ => None,
         });
         let outcome = if let Some(progress) = started_and_prog {
-            let rem = spec
-                .time
-                .work_ticks
-                .saturating_sub(progress)
+            let rem = self
+                .resume_work_duration(task_id, spec.time.work_ticks.saturating_sub(progress))
                 .saturating_add(spec.time.auto_ticks)
                 .max(1);
             eval_resume_gates(&self.tasks, task_id, rem, now)

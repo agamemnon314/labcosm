@@ -2,6 +2,7 @@ pub mod batch;
 mod graph;
 mod lowering;
 pub mod precedence;
+mod progress;
 mod projection;
 mod queries;
 mod ready;
@@ -214,6 +215,8 @@ pub enum TaskNode {
         #[serde(default)]
         work_progress_ticks: u64,
         #[serde(default)]
+        resume_credit_permille: u16,
+        #[serde(default)]
         cancel_requested: bool,
         #[serde(default)]
         legacy_parent_task_id: Option<TaskId>,
@@ -278,6 +281,18 @@ pub struct TaskRecord {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "code", rename_all = "snake_case")]
 pub enum TaskBlockReason {
+    EquipmentFault {
+        station_id: StationId,
+    },
+    EquipmentUnderRepair {
+        station_id: StationId,
+    },
+    EquipmentWithoutSupply {
+        station_id: StationId,
+    },
+    OperationVersionRequired {
+        station_id: StationId,
+    },
     CredentialRequired {
         station_id: StationId,
     },

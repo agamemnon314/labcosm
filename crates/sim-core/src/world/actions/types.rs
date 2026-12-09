@@ -14,6 +14,38 @@ pub enum PhysicalAction {
         station_id: StationId,
         worker_id: WorkerId,
     },
+    DefinedCheck {
+        station_id: StationId,
+        version: u32,
+        operator: WorkerId,
+        witness: WorkerId,
+    },
+    Maintain {
+        station_id: StationId,
+        operator: WorkerId,
+        generation: u64,
+    },
+    Train {
+        station_id: StationId,
+        mentor: WorkerId,
+        trainee: WorkerId,
+    },
+    Assess {
+        station_id: StationId,
+        assessor: WorkerId,
+        trainee: WorkerId,
+        session: crate::CoopGroupId,
+    },
+    StartRun {
+        station_id: StationId,
+        process_id: ProcessId,
+        operator: WorkerId,
+        remote: bool,
+    },
+    StartBatchRun {
+        station_id: StationId,
+        process_id: ProcessId,
+    },
     StartBatch {
         station_id: StationId,
         setup_job_id: crate::JobId,
@@ -52,6 +84,12 @@ pub enum PhysicalAction {
         station_id: StationId,
         process_id: ProcessId,
     },
+    TakeFromRun {
+        worker_id: WorkerId,
+        station_id: StationId,
+        sample_id: SampleId,
+        process_id: ProcessId,
+    },
     UnloadChamber {
         worker_id: WorkerId,
         sample_id: SampleId,
@@ -72,6 +110,7 @@ pub enum ActionBlock {
     RoleMismatch,
     IncompatibleBatch,
     MachineUnavailable,
+    MissingSupply,
     RoomContaminated,
     ActiveBatch,
     WorkflowBlocked,
@@ -125,4 +164,11 @@ impl ActionBlock {
             _ => ActionCategory::Physical,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActionDiagnostic {
+    pub action: PhysicalAction,
+    pub phase: ActionPhase,
+    pub refusal: Option<ActionBlock>,
 }

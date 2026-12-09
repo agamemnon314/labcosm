@@ -22,11 +22,11 @@ impl World {
             Origin::Process(process) => {
                 done.kind == E::ProcessPhysicallyCompleted { station, process }
             }
-            Origin::Batch { job, member } => {
+            Origin::Batch { process, member } => {
                 done.kind
                     == E::BatchMemberCompleted {
                         station,
-                        job,
+                        process,
                         member,
                         sample,
                     }

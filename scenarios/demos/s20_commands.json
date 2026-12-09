@@ -1,0 +1,102 @@
+[
+  {
+    "at_tick": 0,
+    "cmd": {
+      "kind": "submit_action",
+      "action": {
+        "kind": "pickup_sample",
+        "worker_id": 1,
+        "sample_id": 1,
+        "slot_id": 1
+      }
+    }
+  },
+  {
+    "at_tick": 0,
+    "cmd": {
+      "kind": "submit_action",
+      "action": {
+        "kind": "train",
+        "station_id": 2,
+        "mentor": 2,
+        "trainee": 3
+      }
+    }
+  },
+  {
+    "at_tick": 0,
+    "cmd": {
+      "kind": "submit_action",
+      "action": {
+        "kind": "move_worker",
+        "worker_id": 5,
+        "destination": {
+          "x": 7,
+          "y": 3
+        }
+      }
+    }
+  },
+  {
+    "at_tick": 0,
+    "cmd": {
+      "kind": "submit_action",
+      "action": {
+        "kind": "set_supply",
+        "station_id": 4,
+        "available": false
+      }
+    }
+  },
+  {
+    "at_tick": 1,
+    "cmd": {
+      "kind": "load_selection",
+      "station_id": 1,
+      "worker_id": 1,
+      "version": 1,
+      "samples": [
+        1
+      ]
+    }
+  },
+  {
+    "at_tick": 4,
+    "cmd": {
+      "kind": "submit_action",
+      "action": {
+        "kind": "assess",
+        "station_id": 2,
+        "assessor": 4,
+        "trainee": 3,
+        "session": 2
+      }
+    }
+  },
+  {
+    "at_tick": 4,
+    "cmd": {
+      "kind": "submit_action",
+      "action": {
+        "kind": "maintain",
+        "station_id": 1,
+        "operator": 7,
+        "generation": 0
+      }
+    }
+  },
+  {
+    "at_tick": 4,
+    "cmd": {
+      "kind": "submit_action",
+      "action": {
+        "kind": "move_worker",
+        "worker_id": 6,
+        "destination": {
+          "x": 6,
+          "y": 4
+        }
+      }
+    }
+  }
+]

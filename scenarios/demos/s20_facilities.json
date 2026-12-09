@@ -1,0 +1,322 @@
+{
+  "schema_version": "pd-world-s17-scenario-v1",
+  "id": "s20_facilities",
+  "title": "S20 · 断供、维修与互锁气闸",
+  "room": {
+    "width": 8,
+    "height": 6
+  },
+  "worker": {
+    "id": 1,
+    "name": "研究员陈澄",
+    "pos": {
+      "x": 3,
+      "y": 3
+    },
+    "training": {
+      "load_practice": {
+        "xp": 0,
+        "threshold": 2,
+        "trained_rate": 1500
+      },
+      "credentials": [
+        {
+          "scope": {
+            "Station": 1
+          },
+          "expires_at": null
+        }
+      ]
+    },
+    "skills": 1
+  },
+  "station": {
+    "id": 1,
+    "name": "样本分析仪-01",
+    "footprint_pos": {
+      "x": 3,
+      "y": 2
+    },
+    "interaction_pos": {
+      "x": 3,
+      "y": 3
+    },
+    "default_check_duration_ticks": 4,
+    "default_auto_setup_ticks": 2,
+    "default_auto_run_ticks": 4,
+    "equipment": {
+      "chamber_condition": "cold4_c",
+      "service": {
+        "max_intervals": 2,
+        "repair_ticks": 2,
+        "required_skill": 16
+      },
+      "operation": {
+        "kind": "load",
+        "version": 1,
+        "container": "standard_tube"
+      },
+      "credential": {
+        "scope": {
+          "Station": 1
+        },
+        "policy": "StartOnly"
+      }
+    },
+    "physical_mode": {
+      "load_ticks": 1,
+      "auto_ticks": 4,
+      "unload_ticks": 1,
+      "start_trigger": "ImmediateOnLoad",
+      "completion_disposition": "EjectToOutput"
+    }
+  },
+  "storage_slots": [
+    {
+      "id": 1,
+      "name": "1号样本架",
+      "pos": {
+        "x": 1,
+        "y": 2
+      },
+      "interaction_pos": {
+        "x": 3,
+        "y": 3
+      },
+      "storage_condition": "cold4_c",
+      "transfer_ticks": 1
+    },
+    {
+      "id": 2,
+      "name": "依赖房间供给的观察架",
+      "room_supplied": true,
+      "storage_condition": "cold4_c",
+      "pos": {
+        "x": 2,
+        "y": 1
+      },
+      "interaction_pos": {
+        "x": 2,
+        "y": 2
+      }
+    }
+  ],
+  "samples": [
+    {
+      "id": 1,
+      "name": "细胞样本-01",
+      "home_slot": 1,
+      "storage_condition": "cold4_c",
+      "max_ambient_exposure_ticks": 10
+    },
+    {
+      "id": 2,
+      "name": "惰性环境指示件",
+      "home_slot": 2,
+      "storage_condition": "cold4_c",
+      "max_ambient_exposure_ticks": 2
+    }
+  ],
+  "obstacles": [
+    {
+      "x": 5,
+      "y": 0
+    },
+    {
+      "x": 5,
+      "y": 1
+    },
+    {
+      "x": 5,
+      "y": 2
+    },
+    {
+      "x": 5,
+      "y": 4
+    },
+    {
+      "x": 5,
+      "y": 5
+    }
+  ],
+  "room_zones": [
+    {
+      "id": 1,
+      "name": "西区",
+      "seed_pos": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": 2,
+      "name": "东区",
+      "seed_pos": {
+        "x": 7,
+        "y": 0
+      }
+    }
+  ],
+  "doors": [
+    {
+      "id": 1,
+      "name": "两门一舱",
+      "kind": "airlock",
+      "pos": {
+        "x": 5,
+        "y": 3
+      },
+      "traversal_ticks": 3,
+      "interlock": {
+        "side_a": {
+          "x": 4,
+          "y": 3
+        },
+        "side_b": {
+          "x": 6,
+          "y": 3
+        },
+        "supply": 3,
+        "bay_a": {
+          "x": 4,
+          "y": 4
+        },
+        "bay_b": {
+          "x": 6,
+          "y": 4
+        }
+      }
+    }
+  ],
+  "extra_workers": [
+    {
+      "id": 2,
+      "name": "培训导师",
+      "pos": {
+        "x": 2,
+        "y": 4
+      }
+    },
+    {
+      "id": 3,
+      "name": "学员",
+      "pos": {
+        "x": 2,
+        "y": 5
+      }
+    },
+    {
+      "id": 4,
+      "name": "评审员",
+      "pos": {
+        "x": 2,
+        "y": 4
+      }
+    },
+    {
+      "id": 5,
+      "name": "通行人员",
+      "pos": {
+        "x": 4,
+        "y": 3
+      }
+    },
+    {
+      "id": 6,
+      "name": "出口占用人员",
+      "pos": {
+        "x": 6,
+        "y": 3
+      }
+    },
+    {
+      "id": 7,
+      "name": "持证维修员",
+      "skills": 16,
+      "pos": {
+        "x": 3,
+        "y": 3
+      },
+      "training": {
+        "credentials": [
+          {
+            "scope": {
+              "Station": 1
+            },
+            "expires_at": null
+          }
+        ]
+      }
+    }
+  ],
+  "extra_stations": [
+    {
+      "id": 2,
+      "name": "教学核对台",
+      "footprint_pos": {
+        "x": 1,
+        "y": 4
+      },
+      "interaction_pos": {
+        "x": 2,
+        "y": 4
+      },
+      "default_check_duration_ticks": 2,
+      "default_auto_setup_ticks": 1,
+      "default_auto_run_ticks": 2,
+      "extra_interaction_pos": [
+        {
+          "x": 2,
+          "y": 5
+        }
+      ],
+      "equipment": {
+        "course": {
+          "mentor": 2,
+          "assessor": 4,
+          "scope": {
+            "Station": 1
+          },
+          "ticks": 2,
+          "validity": 5
+        }
+      }
+    },
+    {
+      "id": 3,
+      "name": "独立气闸供给",
+      "footprint_pos": {
+        "x": 7,
+        "y": 1
+      },
+      "interaction_pos": {
+        "x": 7,
+        "y": 2
+      },
+      "default_check_duration_ticks": 2,
+      "default_auto_setup_ticks": 1,
+      "default_auto_run_ticks": 2
+    },
+    {
+      "id": 4,
+      "name": "储存保护装置",
+      "footprint_pos": {
+        "x": 1,
+        "y": 1
+      },
+      "interaction_pos": {
+        "x": 0,
+        "y": 1
+      },
+      "default_check_duration_ticks": 2,
+      "default_auto_setup_ticks": 1,
+      "default_auto_run_ticks": 2,
+      "equipment": {
+        "room_protection": {
+          "condition": "cold4_c",
+          "reserve_ticks": 2
+        }
+      }
+    }
+  ]
+}

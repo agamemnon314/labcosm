@@ -1,5 +1,5 @@
 use super::{ActionBlock, ActionCheck, SimTick, WorkerId, World};
-use crate::{ProcessId, ProcessStage};
+use crate::ProcessId;
 
 impl World {
     #[must_use]
@@ -11,6 +11,23 @@ impl World {
                 .map(|(_, a)| (w.id, *a))
         })
     }
+    pub(in crate::world) fn monitoring_admits(&self, i: usize) -> bool {
+        let st = &self.stations[i];
+        let Some(minimum) = st.equipment.supervision else {
+            return true;
+        };
+        st.running_id().is_none_or(|id| {
+            self.supervisor(id).is_some_and(|(w, a)| {
+                a >= minimum.get()
+                    && self
+                        .worker_idx(w)
+                        .is_some_and(|k| self.workers[k].is_on_duty(self.now_tick()))
+                    && self
+                        .credential_gate(w, st.id, crate::ActionPhase::Ongoing)
+                        .is_ok()
+            })
+        })
+    }
     pub(in crate::world) fn check_supervisor(
         &self,
         id: ProcessId,
@@ -20,11 +37,7 @@ impl World {
         let st = self
             .stations
             .iter()
-            .find(|s| {
-                s.autonomous_process
-                    .as_ref()
-                    .is_some_and(|p| p.id == id && p.stage == ProcessStage::Running)
-            })
+            .find(|s| s.running_id() == Some(id))
             .ok_or(ActionBlock::WrongProcess)?;
         let w = &self.workers[self.worker_idx(worker).ok_or(ActionBlock::UnknownWorker)?];
         if !w.is_available_for_work(self.now_tick()) {
@@ -35,7 +48,11 @@ impl World {
             return Err(ActionBlock::MissingSkill);
         }
         let prior = self.supervisor(id);
-        if attention == 0
+        if st
+            .equipment
+            .supervision
+            .is_some_and(|n| attention < n.get())
+            || attention == 0
             || prior.is_some_and(|(_, a)| a != attention)
             || w.available_attention_permille() < attention
                 && prior.is_none_or(|(wid, _)| wid != worker)
@@ -73,11 +90,7 @@ impl World {
         let mut handoffs = Vec::new();
         for operator in &self.workers {
             for &(id, load) in &operator.supervising {
-                let Some(st) = self
-                    .stations
-                    .iter()
-                    .find(|s| s.autonomous_process.as_ref().is_some_and(|p| p.id == id))
-                else {
+                let Some(st) = self.stations.iter().find(|s| s.running_id() == Some(id)) else {
                     continue;
                 };
                 let expired = self
@@ -106,7 +119,12 @@ impl World {
                 .min()
             {
                 self.assign_supervision(id, w, load);
-            } else if expired {
+            } else if expired
+                || self.stations[self.station_idx(station).expect("supervised station")]
+                    .equipment
+                    .supervision
+                    .is_some()
+            {
                 let wi = self.worker_idx(old).expect("supervisor");
                 self.workers[wi].release_supervision(id);
                 self.physical_events.push(
@@ -128,11 +146,7 @@ impl World {
                 if load == 0
                     || load > 1000
                     || !seen.insert(id)
-                    || !self.stations.iter().any(|s| {
-                        s.autonomous_process
-                            .as_ref()
-                            .is_some_and(|p| p.id == id && p.stage == ProcessStage::Running)
-                    })
+                    || !self.stations.iter().any(|s| s.running_id() == Some(id))
                 {
                     return Err(format!("invalid supervision for {id}"));
                 }

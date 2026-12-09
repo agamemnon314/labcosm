@@ -1,6 +1,6 @@
 use super::{AutonomousProcess, StationState};
+use crate::catalog::FacilityRole;
 use crate::ids::{FamilyId, JobId, ProcessId, SampleId, TaskId, WorkerId};
-use crate::task::FacilityRole;
 use crate::time::SimTick;
 use serde::{Deserialize, Serialize};
 
@@ -53,6 +53,8 @@ pub enum ProcessStage {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProcessRun {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operation: Option<crate::OperationDef>,
     pub id: ProcessId,
     pub mode: EquipmentModeSpec,
     pub environment_impact: crate::EnvironmentImpact,
@@ -115,6 +117,7 @@ impl StationState {
 
     pub(crate) fn stage_load(&mut self, mut process: ProcessRun, now: SimTick) {
         assert!(self.autonomous_process.is_none() && self.active_batch.is_none());
+        process.operation = self.equipment.operation;
         if process.mode.start_trigger == StartTrigger::ImmediateOnLoad {
             process.start_run(now);
         }
@@ -142,5 +145,20 @@ impl super::BatchProcessRun {
     pub(crate) fn start_batch(&mut self, now: SimTick) {
         self.awaiting_start = false;
         self.auto_start_tick = now;
+    }
+}
+
+impl StationState {
+    pub(crate) fn running_id(&self) -> Option<ProcessId> {
+        self.autonomous_process
+            .as_ref()
+            .filter(|p| p.stage == ProcessStage::Running)
+            .map(|p| p.id)
+            .or_else(|| {
+                self.active_batch
+                    .as_ref()
+                    .filter(|b| !b.awaiting_start && b.ticks_remaining > 0)
+                    .map(|b| b.id)
+            })
     }
 }

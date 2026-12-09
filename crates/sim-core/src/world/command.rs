@@ -14,6 +14,12 @@ use std::fmt;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Command {
+    LoadSelection {
+        station_id: StationId,
+        worker_id: WorkerId,
+        version: u32,
+        samples: Vec<SampleId>,
+    },
     SubmitAction {
         action: super::PhysicalAction,
     },
@@ -383,16 +389,7 @@ impl World {
     /// Rejected commands never mutate world state or append to the command log.
     pub fn apply_command(&mut self, cmd: Command) -> CommandOutcome {
         let now = self.clock.ticks_game;
-        if !self.has_workflow()
-            && !matches!(
-                cmd,
-                Command::SubmitAction { .. }
-                    | Command::StartManualCheck { .. }
-                    | Command::CancelJob { .. }
-                    | Command::RestockReagent { .. }
-                    | Command::RestockTypedReagent { .. }
-            )
-        {
+        if !self.has_workflow() && !cmd.physical_only_allowed() {
             return CommandOutcome::Rejected {
                 reason: RejectReason::ActionBlocked {
                     reason: super::ActionBlock::WorkflowBlocked,
@@ -400,6 +397,12 @@ impl World {
             };
         }
         let outcome = match cmd.clone() {
+            Command::LoadSelection {
+                station_id,
+                worker_id,
+                version,
+                samples,
+            } => self.submit_selection(station_id, worker_id, version, samples),
             Command::SubmitAction { action } => self.submit_action(action),
             Command::StartManualCheck {
                 worker_id,
@@ -480,5 +483,19 @@ impl World {
             });
         }
         outcome
+    }
+}
+
+impl Command {
+    fn physical_only_allowed(&self) -> bool {
+        matches!(
+            self,
+            Command::LoadSelection { .. }
+                | Command::SubmitAction { .. }
+                | Command::StartManualCheck { .. }
+                | Command::CancelJob { .. }
+                | Command::RestockReagent { .. }
+                | Command::RestockTypedReagent { .. }
+        )
     }
 }

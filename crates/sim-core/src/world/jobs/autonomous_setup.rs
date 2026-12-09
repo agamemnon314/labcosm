@@ -78,6 +78,7 @@ pub(super) fn on_end(
         }
         world.stations[st_idx].stage_load(
             ProcessRun {
+                operation: None,
                 environment_impact: job.environment_impact,
                 id: process_id,
                 stage: ProcessStage::Loaded,
@@ -92,6 +93,13 @@ pub(super) fn on_end(
                 sample_id: None,
             },
             now,
+        );
+        world.physical_events.push(
+            now,
+            crate::PhysicalEventKind::ProcessStarted {
+                station: station_id,
+                process: process_id,
+            },
         );
         world.logs.record(
             now,

@@ -1,6 +1,6 @@
 use super::World;
 use crate::ids::{JobId, StationId, TaskId, WorkerId};
-use crate::job::{JobCondition, ToilCompleteMode};
+use crate::job::JobCondition;
 use crate::material::Inventory;
 use crate::record::{CancellationRecord, CompletionRecord};
 use crate::station::{ProcessRun, ProcessStage};
@@ -317,7 +317,7 @@ impl World {
             t_idx: usize,
             task_id: TaskId,
             participants: Vec<(WorkerId, JobId)>,
-            delta: u64,
+            progress: Option<(u64, u16)>,
         }
         let mut to_suspend: Vec<PendingShiftSuspend> = Vec::new();
         for (t_idx, node) in self.tasks.iter_nodes().enumerate() {
@@ -365,26 +365,19 @@ impl World {
             if !can_suspend_all {
                 continue;
             }
-            let min_delta = participants
+            let progress = participants
                 .iter()
-                .filter_map(|(wid, _)| {
-                    let wi = self.worker_idx(*wid)?;
-                    let d = self.workers[wi].cur_driver.as_ref()?;
-                    if d.cur_toil()
-                        .is_some_and(|t| t.complete_mode == ToilCompleteMode::Delay)
-                    {
-                        Some(d.ticks_spent_this_toil)
-                    } else {
-                        Some(0)
-                    }
+                .map(|(wid, _)| {
+                    self.worker_idx(*wid)
+                        .and_then(|i| self.workers[i].cur_driver.as_ref()?.settled_delay())
                 })
                 .min()
-                .unwrap_or(0);
+                .flatten();
             to_suspend.push(PendingShiftSuspend {
                 t_idx,
                 task_id: *id,
                 participants,
-                delta: min_delta,
+                progress,
             });
         }
 
@@ -392,7 +385,9 @@ impl World {
         for s in to_suspend {
             let lead_w = s.participants[0].0;
             self.tasks
-                .suspend_for_preemption(s.t_idx, lead_w, s.delta, now);
+                .save_resume_credit(s.t_idx, s.progress.map(|v| v.1));
+            self.tasks
+                .suspend_for_preemption(s.t_idx, lead_w, s.progress.map_or(0, |v| v.0), now);
             for (wid, _) in s.participants {
                 if let Some(wi) = self.worker_idx(wid) {
                     let _ = self.release_worker_job_without_task_mutation(wi);
@@ -403,7 +398,8 @@ impl World {
                 "shift_handoff_suspended",
                 format!(
                     "[{}] 班次交接休班挂起（保留工时 {}t，交由下一班续做）",
-                    s.task_id, s.delta
+                    s.task_id,
+                    s.progress.map_or(0, |v| v.0)
                 ),
             );
         }
@@ -443,6 +439,7 @@ impl World {
         }
         self.stations[st_idx].stage_load(
             ProcessRun {
+                operation: None,
                 environment_impact: impact,
                 id: process_id,
                 stage: ProcessStage::Loaded,
@@ -457,6 +454,13 @@ impl World {
                 sample_id: None,
             },
             now,
+        );
+        self.physical_events.push(
+            now,
+            crate::PhysicalEventKind::ProcessStarted {
+                station: station_id,
+                process: process_id,
+            },
         );
         self.logs.record(
             now,

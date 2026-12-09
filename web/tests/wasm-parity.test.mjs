@@ -511,3 +511,27 @@ test("S17.8 delayed settlement releases the operator and the station on native a
     fs.rmdirSync(directory);
   }
 });
+
+test("S20 checked operations, interlocked passage and passive exposure survive native/WASM restore", () => {
+  const scenePath = "scenarios/demos/s20_facilities.json";
+  const scene = fs.readFileSync(path.join(repoDir, scenePath), "utf8");
+  const script = JSON.parse(fs.readFileSync(path.join(repoDir, "scenarios/demos/s20_commands.json"), "utf8"));
+  let world = WasmWorld.physical_only(scene);
+  try {
+    for (let tick = 0; tick <= 10; tick++) {
+      for (const entry of script.filter(e => e.at_tick === tick)) {
+        const outcome = JSON.parse(world.apply_command_json(JSON.stringify(entry.cmd)));
+        assert.ok(typeof outcome.status === "string" && outcome.status !== "rejected", JSON.stringify(outcome));
+      }
+      const before = script.filter(e => e.at_tick <= tick);
+      const cli = runCli(["run", scenePath, "--physical-only", "--commands-json", JSON.stringify(before), "--until-tick", String(tick)]);
+      assert.deepEqual(JSON.parse(world.view_json()), cli.view);
+      assert.equal(world.state_digest(), cli.state_digest);
+      if (tick === 4 || tick === 6) {
+        const restored = WasmWorld.load_snapshot_json(world.save_snapshot_json());
+        world.free(); world = restored;
+      }
+      if (tick < 10) world.step_tick();
+    }
+  } finally { world.free(); }
+});

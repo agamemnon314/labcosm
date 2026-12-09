@@ -3,6 +3,7 @@ use sim_core::ScenarioDef;
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ScenarioPreset {
     FacilityMap,
+    S20Facilities,
     S17Physical,
     S16GowningFatigue,
     S15ColdChainSop,
@@ -27,8 +28,9 @@ pub enum ScenarioPreset {
 }
 
 impl ScenarioPreset {
-    pub const FLAGSHIP: [Self; 11] = [
+    pub const FLAGSHIP: [Self; 12] = [
         Self::FacilityMap,
+        Self::S20Facilities,
         Self::S17Physical,
         Self::S16GowningFatigue,
         Self::S15ColdChainSop,
@@ -59,6 +61,7 @@ impl ScenarioPreset {
     pub fn label(self) -> &'static str {
         match self {
             Self::FacilityMap => "NIBRT 中试厂 · 整厂平面图",
+            Self::S20Facilities => "S20 断供、维修与互锁气闸",
             Self::S17Physical => "S17 无订单样品链 · 12 tick",
             Self::S16GowningFatigue => "S16 洁净更衣与疲劳休整车间",
             Self::S15ColdChainSop => "S15 冷链温敏与 SOP 批次车间",
@@ -87,6 +90,10 @@ impl ScenarioPreset {
     pub fn load_scenario(self) -> ScenarioDef {
         match self {
             Self::FacilityMap => crate::app::maps::pilot_plant(),
+            Self::S20Facilities => serde_json::from_str(include_str!(
+                "../../../../scenarios/demos/s20_facilities.json"
+            ))
+            .expect("validated S20 demo"),
             Self::S17Physical => ScenarioDef::s17_physical(),
             Self::S16GowningFatigue => serde_json::from_str(include_str!(
                 "../../../../scenarios/s16_gowning_and_fatigue_lab.json"

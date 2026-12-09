@@ -26,6 +26,13 @@ impl World {
                 reason: RejectReason::UnknownWorker { worker_id: wid },
             };
         }
+        if self.stations[st_idx].equipment.operation.is_some() {
+            return CommandOutcome::Rejected {
+                reason: RejectReason::ActionBlocked {
+                    reason: crate::ActionBlock::ModeUnavailable,
+                },
+            };
+        }
         let duration = duration_ticks.unwrap_or(self.stations[st_idx].default_check_duration_ticks);
         if duration == 0 {
             return CommandOutcome::Rejected {
@@ -87,6 +94,21 @@ impl World {
         {
             return CommandOutcome::Rejected {
                 reason: RejectReason::UnknownWorker { worker_id: wid },
+            };
+        }
+        let st = &self.stations[st_idx];
+        if st.equipment.operation.is_some()
+            || st.equipment.named_start
+            || st.equipment.joint_witness
+            || st.equipment.remote_console.is_some()
+            || st
+                .physical_mode
+                .is_some_and(|m| m.start_trigger == crate::StartTrigger::ExplicitStart)
+        {
+            return CommandOutcome::Rejected {
+                reason: RejectReason::ActionBlocked {
+                    reason: crate::ActionBlock::ModeUnavailable,
+                },
             };
         }
         let setup = setup_ticks.unwrap_or(self.stations[st_idx].default_auto_setup_ticks);
@@ -470,6 +492,15 @@ impl World {
         if let Err(reason) = self.check_worker_available_for_command(w_idx, now) {
             return CommandOutcome::Rejected { reason };
         }
+        if self.stations[st_idx].equipment.operation.is_some()
+            || self.stations[st_idx].equipment.joint_witness
+        {
+            return CommandOutcome::Rejected {
+                reason: RejectReason::ActionBlocked {
+                    reason: crate::ActionBlock::ModeUnavailable,
+                },
+            };
+        }
         let duration = duration_ticks.unwrap_or(self.stations[st_idx].default_check_duration_ticks);
         if duration == 0 {
             return CommandOutcome::Rejected {
@@ -528,7 +559,10 @@ impl World {
         now: SimTick,
     ) -> Result<(), RejectReason> {
         let w = &self.workers[w_idx];
-        if w.cur_job.is_none() && w.pather.moving && self.in_airlock(w.pos) {
+        if w.cur_job.is_none()
+            && w.pather.moving
+            && (self.in_airlock(w.pos) || w.gown_transition.is_some())
+        {
             return Err(RejectReason::ActionBlocked {
                 reason: super::ActionBlock::WorkerUnavailable,
             });

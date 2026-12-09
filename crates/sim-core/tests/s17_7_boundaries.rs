@@ -195,6 +195,7 @@ fn timed_station_with_a_reagent_preserves_pickup_start_and_return_boundaries() {
 fn airlock_scene() -> ScenarioDef {
     let mut sc = paired();
     sc.doors = vec![DoorDef {
+        interlock: None,
         id: DoorId(1),
         name: "D".into(),
         pos: GridPos { x: 2, y: 3 },

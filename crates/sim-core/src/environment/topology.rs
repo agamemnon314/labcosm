@@ -32,6 +32,7 @@ pub fn build_environment(
     let door_states = doors
         .iter()
         .map(|d| DoorState {
+            interlock: d.interlock,
             max_occupants: d.max_occupants,
             queue: vec![],
             id: d.id,

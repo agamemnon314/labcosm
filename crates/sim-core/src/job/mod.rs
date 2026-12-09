@@ -43,6 +43,9 @@ impl JobKind {
     pub(crate) const fn is_unload_return(self) -> bool {
         matches!(self, Self::SampleUnloadReturn)
     }
+    pub(crate) const fn practices_check(self) -> bool {
+        matches!(self, Self::ManualCheck)
+    }
     pub(crate) const fn is_setup(self) -> bool {
         matches!(self, Self::AutonomousSetup)
     }

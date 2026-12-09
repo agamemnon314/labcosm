@@ -14,11 +14,20 @@ impl World {
         worker: WorkerId,
         now: SimTick,
     ) -> CommandOutcome {
+        let ids = Inventory::carried_samples_of(&self.samples, worker);
+        self.load_selected_batch(station, worker, now, ids)
+    }
+    pub(in crate::world) fn load_selected_batch(
+        &mut self,
+        station: StationId,
+        worker: WorkerId,
+        now: SimTick,
+        samples: Vec<crate::SampleId>,
+    ) -> CommandOutcome {
         let w = self.worker_idx(worker).expect("checked operator");
         let st = &self.stations[self.station_idx(station).expect("checked station")];
         let mode = st.physical_mode.expect("checked mode");
         let duration = mode.load_ticks;
-        let samples = Inventory::carried_samples_of(&self.samples, worker);
         let id = self.ids.alloc_job_id();
         assert!(self.reservations.reserve(station, worker, id, None, now));
         for &sample in &samples {
@@ -49,14 +58,15 @@ impl World {
             target_pos: Some(self.workers[w].pos),
             action: ToilAction::None,
         };
-        self.workers[w].cur_driver = Some(JobDriver::start(&job, vec![delay]));
+        self.workers[w].cur_driver =
+            Some(JobDriver::start(&job, vec![delay]).with_operation(st.equipment.operation));
         self.workers[w].cur_job = Some(job);
         CommandOutcome::Accepted {
             job_id: id,
             start_tick: now,
             expected_end_tick: SimTick(
                 now.0
-                    .saturating_add(self.workers[w].training.proficiency.duration(duration)),
+                    .saturating_add(self.workers[w].training.load_duration(duration)),
             ),
         }
     }
@@ -95,7 +105,8 @@ impl World {
                 }
             })
             .collect::<Vec<_>>();
-        Inventory::handoff_to_batch(&mut self.samples, station);
+        let process = self.ids.alloc_process_id();
+        Inventory::handoff_to_batch(&mut self.samples, station, process);
         let kind = self.stations[i].batch_spec.mode;
         let ticks = if matches!(kind, BatchProcessMode::SerialBatch { .. }) {
             mode.auto_ticks.saturating_mul(members.len() as u64)
@@ -103,7 +114,11 @@ impl World {
             mode.auto_ticks
         };
         let awaiting_start = mode.start_trigger == StartTrigger::ExplicitStart;
+
         self.stations[i].active_batch = Some(BatchProcessRun {
+            member_ordinals: Vec::new(),
+            operation: self.stations[i].equipment.operation,
+            id: process,
             awaiting_start,
             mode: kind,
             family_id: mode.family_id,
@@ -118,21 +133,11 @@ impl World {
             total_auto_ticks: ticks,
             members,
         });
-        self.physical_events.push(
-            now,
-            PhysicalEventKind::BatchLoaded {
-                station,
-                job: job.id,
-            },
-        );
+        self.physical_events
+            .push(now, PhysicalEventKind::BatchLoaded { station, process });
         if !awaiting_start {
-            self.physical_events.push(
-                now,
-                PhysicalEventKind::BatchStarted {
-                    station,
-                    job: job.id,
-                },
-            );
+            self.physical_events
+                .push(now, PhysicalEventKind::BatchStarted { station, process });
         }
     }
 }

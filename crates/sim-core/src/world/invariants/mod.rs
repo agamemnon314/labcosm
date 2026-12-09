@@ -1,3 +1,4 @@
+mod extensions;
 mod material;
 mod path;
 mod reservation;
@@ -18,6 +19,7 @@ impl World {
     /// Validates all structural, uniqueness, conservation, and relational invariants before admitting a loaded snapshot.
     pub fn validate_invariants(&self) -> Result<(), String> {
         self.validate_mount()?;
+        self.validate_physical_extensions()?;
         let ids = self.validate_structure_invariants()?;
         self.validate_path_invariants()?;
         if self.has_workflow() {

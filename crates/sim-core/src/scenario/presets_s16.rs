@@ -33,6 +33,7 @@ fn s16_walls_doors_and_rooms() -> (Vec<GridPos>, Vec<DoorDef>, Vec<RoomZoneDef>)
     }
     let doors = vec![
         DoorDef {
+            interlock: None,
             max_occupants: 1,
             id: DoorId(1),
             name: "B/C 互锁气闸".to_owned(),
@@ -41,6 +42,7 @@ fn s16_walls_doors_and_rooms() -> (Vec<GridPos>, Vec<DoorDef>, Vec<RoomZoneDef>)
             traversal_ticks: Some(2),
         },
         DoorDef {
+            interlock: None,
             max_occupants: 1,
             id: DoorId(2),
             name: "冷库缓冲气闸".to_owned(),
@@ -49,6 +51,7 @@ fn s16_walls_doors_and_rooms() -> (Vec<GridPos>, Vec<DoorDef>, Vec<RoomZoneDef>)
             traversal_ticks: Some(2),
         },
         DoorDef {
+            interlock: None,
             max_occupants: 1,
             id: DoorId(3),
             name: "更衣休整门".to_owned(),
@@ -57,6 +60,7 @@ fn s16_walls_doors_and_rooms() -> (Vec<GridPos>, Vec<DoorDef>, Vec<RoomZoneDef>)
             traversal_ticks: Some(1),
         },
         DoorDef {
+            interlock: None,
             max_occupants: 1,
             id: DoorId(4),
             name: "冷库连通门".to_owned(),
@@ -394,6 +398,7 @@ impl ScenarioDef {
         let (worker, extra_workers) = s16_workers();
         let storage_slots = vec![
             StorageSlotDef {
+                room_supplied: false,
                 transfer_ticks: 1,
                 id: StorageSlotId(1),
                 name: "4°C 冷链样本位 A".to_owned(),
@@ -402,6 +407,7 @@ impl ScenarioDef {
                 storage_condition: StorageCondition::Cold4C,
             },
             StorageSlotDef {
+                room_supplied: false,
                 transfer_ticks: 1,
                 id: StorageSlotId(2),
                 name: "4°C 冷链样本位 B".to_owned(),
@@ -418,6 +424,7 @@ impl ScenarioDef {
                 container: ContainerKind::CryoVial,
                 storage_condition: StorageCondition::Cold4C,
                 max_ambient_exposure_ticks: Some(70),
+                container_protection: None,
             },
             SampleDef {
                 id: SampleId(2),
@@ -426,6 +433,7 @@ impl ScenarioDef {
                 container: ContainerKind::CryoVial,
                 storage_condition: StorageCondition::Cold4C,
                 max_ambient_exposure_ticks: Some(70),
+                container_protection: None,
             },
         ];
         let reagents = vec![TypedReagentSupplyDef {

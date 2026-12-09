@@ -202,7 +202,7 @@ impl World {
                 world
                     .credential_gate(w.id, station_id, crate::ActionPhase::Start)
                     .is_ok()
-                    && world.tray_space(wi) > 0
+                    && world.batch_tray_available(&plan, wi)
                     && w.skills.satisfies(plan.required_skills)
                     && freed_att >= req_att
                     && plan.assigned_worker.is_none_or(|aw| aw == w.id)
@@ -468,6 +468,14 @@ impl World {
         Some((false, self.workers[p_idx].id, p_idx, sid_opt, soft))
     }
 
+    fn batch_tray_available(&self, plan: &BatchCohortPlan, w: usize) -> bool {
+        let space = self.tray_space(w);
+        space > 0
+            && (!self
+                .equipment(plan.station_id)
+                .is_some_and(|c| c.operation.is_some())
+                || plan.member_tasks.len() <= space as usize)
+    }
     fn pick_idle_worker_for_batch(
         &mut self,
         plan: &BatchCohortPlan,
@@ -484,7 +492,7 @@ impl World {
                 || self
                     .credential_gate(w.id, plan.station_id, crate::ActionPhase::Start)
                     .is_err()
-                || self.tray_space(w_idx) == 0
+                || !self.batch_tray_available(plan, w_idx)
                 || !w.skills.satisfies(plan.required_skills)
                 || w.available_attention_permille() < req_attention
                 || plan.assigned_worker.is_some_and(|aw| aw != w.id)

@@ -74,6 +74,7 @@ fn licensed(policy: CredentialPolicy) -> ScenarioDef {
     let scope = CredentialScope::Station(E);
     sc.station.equipment.credential = Some(CredentialRule { scope, policy });
     sc.worker.training.credentials = vec![Credential {
+        issued_by_session: None,
         scope,
         expires_at: Some(SimTick(3)),
     }];
@@ -146,6 +147,7 @@ fn corridor_size(capacity: u8, double: bool) -> World {
         .map(|y| GridPos { x: 3, y })
         .collect();
     sc.doors = vec![DoorDef {
+        interlock: None,
         id: DoorId(1),
         name: "Gate".into(),
         pos: GridPos { x: 3, y: 3 },
@@ -168,6 +170,7 @@ fn corridor_size(capacity: u8, double: bool) -> World {
     if double {
         sc.extra_workers[0].pos.x = end;
         sc.doors.push(DoorDef {
+            interlock: None,
             id: DoorId(2),
             pos: GridPos { x: 4, y: 3 },
             ..sc.doors[0].clone()

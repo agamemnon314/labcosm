@@ -29,8 +29,8 @@ impl World {
         };
         self.observe_ready(
             Origin::Batch {
-                job: batch.setup_job_id,
-                member: idx,
+                process: batch.id,
+                member: batch.member_ordinal(idx),
             },
             member.sample_id,
             record,
@@ -61,5 +61,29 @@ impl World {
             }
             _ => false,
         })
+    }
+}
+
+impl From<crate::station::batch::MachineRefusal> for crate::TaskBlockReason {
+    fn from(reason: crate::station::batch::MachineRefusal) -> Self {
+        use crate::station::batch::MachineRefusal as M;
+        match reason {
+            M::MachineNeedsCip {
+                station_id,
+                last_family,
+            } => Self::MachineNeedsCip {
+                station_id,
+                last_family,
+            },
+            M::MachineNeedsChangeover {
+                station_id,
+                current_family,
+                required_family,
+            } => Self::MachineNeedsChangeover {
+                station_id,
+                current_family,
+                required_family,
+            },
+        }
     }
 }

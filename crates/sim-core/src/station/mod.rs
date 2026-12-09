@@ -1,7 +1,9 @@
 mod process;
+mod service;
 pub use process::{
     CompletionDisposition, EquipmentModeSpec, ProcessRun, ProcessStage, StartTrigger,
 };
+pub use service::ServiceState;
 
 use crate::catalog::{EquipmentArchetype, FootprintSize, expand_footprint_cells};
 use crate::ids::{JobId, SampleId, StationId, TaskId, WorkerId};
@@ -58,6 +60,10 @@ pub struct StationState {
     pub physical_mode: Option<EquipmentModeSpec>,
     pub equipment: crate::EquipmentCapabilities,
     pub supply_interrupted: bool,
+    #[serde(default, skip_serializing_if = "ServiceState::is_default")]
+    pub service_state: ServiceState,
+    #[serde(default)]
+    pub reserve_left: u16,
     #[serde(
         default = "crate::ids::SkillMask::none",
         skip_serializing_if = "crate::ids::SkillMask::is_none"
@@ -78,7 +84,10 @@ impl StationState {
     }
     #[must_use]
     pub fn can_run(&self) -> bool {
-        !self.supply_interrupted || self.equipment.supply_loss == crate::SupplyLossPolicy::Continue
+        !self.service_state.fault
+            && self.service_state.job.is_none()
+            && (!self.supply_interrupted
+                || self.equipment.supply_loss == crate::SupplyLossPolicy::Continue)
     }
     pub fn footprint_cells(&self) -> impl Iterator<Item = GridPos> {
         expand_footprint_cells(self.footprint_pos, self.footprint_size)

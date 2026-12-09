@@ -8,7 +8,7 @@ use crate::time::SimTick;
 type UnloadCandidate = (usize, TaskId, StationId, SampleId, u64);
 
 impl World {
-    /// Layer 0 cancelling recovery unloads: `0‰` attention, no skill gate so cancellation never deadlocks.
+    /// Cancellation recovery uses the station skill and credential gates, even for zero-attention dispatch.
     pub(in crate::world) fn dispatch_cancelling_unloads(&mut self, now: SimTick) {
         for (_t_idx, task_id, st_id, sample_id, unload_ticks) in
             self.collect_cancelling_unload_candidates()
@@ -128,6 +128,9 @@ impl World {
                     && self
                         .credential_gate(w.id, station_id, crate::ActionPhase::Start)
                         .is_ok()
+                    && self
+                        .station_idx(station_id)
+                        .is_some_and(|i| w.skills.satisfies(self.stations[i].required_skills))
                     && w.available_attention_permille() >= required_attention
                     && require_on_duty_at.is_none_or(|now| w.is_available_for_work(now))
             })

@@ -1,6 +1,6 @@
 # PD World 架构契约与边界规范（Architecture Contract）
 
-> 2026-12-09。本页描述 S1–S17 和 UI3。纯物理入口只装配空间、人员、设备、库存与命令执行。工作流叠加层可装配图、订单和调度策略。原型边界见[状态页](status.md)，验证依据见[评审记录](stages/S17-review.md)。
+> 2026-12-09。本页描述 S1–S20.4 和 UI3。纯物理入口只装配空间、人员、设备、库存与命令执行。工作流叠加层可装配图、订单和调度策略。原型边界见[状态页](status.md)，验证依据见[S17 评审](stages/S17-review.md)和[S17.9–S20.4 验收](stages/S20-implementation-review.md)。
 
 > 本契约自 **S10.3** 起由 [`scripts/check-architecture.py`](../scripts/check-architecture.py)（`--enforce` 零白名单）与 `clippy::too_many_lines`（`≤ 100` 行/函数）自动强制执行。任何绕过本契约的单文件膨胀或跨领域直改状态均视为构建失败。
 >
@@ -30,6 +30,16 @@ flowchart TD
 
 | 核心状态 | 归属模块（唯一写入者） | 唯一允许变更的接口 | 其余模块权限 |
 | --- | --- | --- | --- |
+| 单件或批次的 `id`、`member_ordinals`、运行冻结的 `operation` | `UniqueIdsManager` 分配过程号，station 保存当前运行 | 装载成功才创建过程，按过程与样件取件。物理投影保留下一作业与过程号 | workflow 可记录与任务的映射 |
+| 样件 `last_process` 与持有者 | `Inventory::handoff_to_process / handoff_to_batch` | 首次建立运行时盖上来源，交到输出缓存后仍可按原过程取回，再次装载更新来源 | 动作预检、恢复和观察只读 |
+| `load_practice / check_practice`、`courses / credentials` 与签发来源 `issued_by_session` | worker 持有 TrainingProfile。实际有效区间由 `tick_admitted_work` 记分，`TrainingProfile::complete_course / issue_after_assessment` 独写记录，双人执行器和考核动作只在成功时调用 | 撤销未完成课程无结业，已发凭证按其有效期查询 | UI 与调度只读 |
+| 设备 `service_state` 的运行计数、故障、代次、维修 job 和备件提交 | station/service 持有状态，`world/actions/service` 与维修作业协调区间与资源 | 运行、开始维修及完成/取消各走一个边界。备件数量只由库存账写入 | 所有客户端通过动作入口 |
+| 主动房间保护、设备 `reserve_left`、来源与样件暴露 | station 持有储备，`world/facilities` 每拍递减或补足。Inventory 更新暴露及一次性降级 | 房间能力与有效条件均派生。随身容器和固定设施有各自定义 | 视图显示供给、余量、实际保护来源 |
+| `interlock` 布局、队列、人员通行与开门方向 | 环境中的 door 保存队列，人员的 pather 保存剩余路径及在舱时间。互锁查询从占位、出口和供给派生门相位 | airlocks 仲裁、interlocks 决定谁等待或走让行位，寻路器执行真实移动 | 快照不单独存一份可能冲突的门相位 |
+| 暂停作业的整工量与 `resume_credit_permille` | TaskGraph 保存已结算的整工量和部分单位，JobDriver 在工作区间推进 | 抢占或下班时交回余数，复工后第一个有效区间才接收。走路与重新读档不抵扣工时 | 人员 XP 与作业的工量分开记录 |
+| 定时装载采用的 `admitted_operation` 与卸载动作的过程号 | 作业创建时由 JobDriver 保存已准入版本，由 Toil 保存取件来源 | 从存档恢复时交叉核对运行定义及样件来源，完成取件时再次核对过程号 | 后到的旧命令不能改变保留的身份 |
+| 教学组的 `trainee` | 协同执行器在建立有效双人组后标识学员 | 仅这一组的训练区间可免独立操作证，硬能力与导师资格仍检查 | 学员参与其他操作须通过正常权限检查 |
+| 储位 `room_supplied` | 从 StorageSlotDef 固化，运行期只读 | 依赖房间的储位跟随供给和储备，独立储位保留自身声明的条件 | 物料查询每个区间重新取有效来源 |
 | 车间布局草稿与撤销历史 | `sim-app/src/app/maps/` 的 `MapEditor` | 校验候选场景时创建临时 World，复用其寻路查询，缓存初始 WorldView，本地存储仅保存 ScenarioDef | 编辑器与现场均由 `app/world_canvas.rs` 驱动 MapCamera 和 `art::draw_world`。编辑动作只写草稿，点击新开模拟才替换现场 |
 | 房间家具及参观范围 | 场景的 RoomZoneDef.furnishings 由地图编辑器写入，World 构造环境时复制到 RoomState.furnishings | 场景校验归属、碰撞和操作位，导航网格阻挡家具与未映射空间，快照随房间保存 | RoomView.furnishings 为只读投影，原生和 Web 共用绘制与编辑入口 |
 | 房间地面铺装与地面标线 | 场景 RoomZoneDef.floor_markings 声明，构建环境时写入 RoomState | 校验矩形归属房间，地面标记可与设备重合，不占导航格 | RoomView 只读投影，编辑器与模拟共用绘制 |

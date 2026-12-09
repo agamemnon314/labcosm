@@ -47,12 +47,23 @@ fn physical_spec() -> SmokePresetSpec {
     }
 }
 
+fn facilities_spec() -> SmokePresetSpec {
+    SmokePresetSpec {
+        preset: ScenarioPreset::S20Facilities,
+        advance_ticks: 4,
+        toast: "第 4 拍 · 设备停机、样件暴露",
+        file_name: "s20_native_exe.png",
+        ..physical_spec()
+    }
+}
+
 fn spec_for_mode(mode: &str) -> SmokePresetSpec {
     match mode {
         "facility_map" => facility_map_spec("five_suite_map.png"),
         "facility_map_upstream" => facility_map_spec("nibrt_upstream.png"),
         "facility_map_g032" => facility_map_spec("nibrt_g032.png"),
         "facility_map_live" => facility_map_spec("five_suite_live.png"),
+        "s20" => facilities_spec(),
         "s17" => physical_spec(),
         "s16" => SmokePresetSpec {
             preset: ScenarioPreset::S16GowningFatigue,

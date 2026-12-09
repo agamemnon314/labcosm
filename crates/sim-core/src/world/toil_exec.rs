@@ -14,7 +14,7 @@ impl World {
         let mut station_freed = false;
         let worker_id = self.workers[w_idx].id;
         match action {
-            ToilAction::None => {}
+            ToilAction::None | ToilAction::Maintain { .. } => {}
             ToilAction::PickupReagent { reagent_id, amount } => {
                 let mut job = self.workers[w_idx].cur_job.take();
                 Inventory::pickup_reagent_for(
@@ -85,7 +85,11 @@ impl World {
             ToilAction::UnloadChamber {
                 sample_id,
                 station_id,
+                process,
             } => {
+                if process.is_some_and(|id| self.sample_process(sample_id) != Some(id)) {
+                    return false;
+                }
                 self.unload_chamber(w_idx, station_id, sample_id, now);
                 station_freed = true;
             }

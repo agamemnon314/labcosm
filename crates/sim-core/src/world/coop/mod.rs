@@ -27,6 +27,8 @@ pub struct CoopExecutionSession {
     pub id: CoopGroupId,
     pub station: Option<StationId>,
     pub members: Vec<CoopMember>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trainee: Option<WorkerId>,
 }
 
 impl World {
@@ -43,7 +45,13 @@ impl World {
     ) {
         let witness = station
             .and_then(|id| self.station_idx(id))
-            .is_some_and(|i| self.stations[i].equipment.joint_witness);
+            .is_some_and(|i| {
+                self.stations[i].equipment.joint_witness
+                    || matches!(
+                        self.stations[i].equipment.operation,
+                        Some(crate::OperationDef::Check { .. })
+                    )
+            });
         let members = std::iter::once(lead)
             .chain(others.iter().copied())
             .enumerate()
@@ -64,6 +72,7 @@ impl World {
             id: CoopGroupId(lead.1.0),
             station,
             members,
+            trainee: None,
         });
     }
     fn member_ready(&self, worker: WorkerId, job: JobId) -> bool {
@@ -103,13 +112,31 @@ impl World {
         self.coop_sessions
             .iter()
             .filter(|s| {
-                !s.members.iter().all(|m| {
-                    m.ready
-                        && self
-                            .worker_idx(m.worker)
-                            .and_then(|w| self.workers[w].cur_driver.as_ref())
-                            .is_some_and(|d| d.toil_started_tick < now)
-                })
+                let physical = s
+                    .members
+                    .first()
+                    .and_then(|m| self.worker_idx(m.worker))
+                    .and_then(|i| self.workers[i].cur_job.as_ref())
+                    .is_some_and(|j| j.task_id.is_none());
+                let unavailable = physical
+                    && s.station.is_some_and(|id| {
+                        self.check_station_action(
+                            None,
+                            id,
+                            FacilityRole::Process,
+                            None,
+                            ActionPhase::Ongoing,
+                        )
+                        .is_err()
+                    });
+                unavailable
+                    || !s.members.iter().all(|m| {
+                        m.ready
+                            && self
+                                .worker_idx(m.worker)
+                                .and_then(|w| self.workers[w].cur_driver.as_ref())
+                                .is_some_and(|d| d.toil_started_tick < now)
+                    })
             })
             .flat_map(|s| s.members.iter().map(|m| m.job))
             .collect()
@@ -132,9 +159,26 @@ impl World {
         skill: SkillMask,
         ticks: u64,
     ) -> ActionCheck {
+        self.check_pair(station, operator, witness, skill, ticks, false)
+    }
+    pub(in crate::world) fn check_pair(
+        &self,
+        station: StationId,
+        operator: WorkerId,
+        witness: WorkerId,
+        skill: SkillMask,
+        ticks: u64,
+        training: bool,
+    ) -> ActionCheck {
         let st = &self.stations[self
             .station_idx(station)
             .ok_or(ActionBlock::UnknownStation)?];
+        if !training
+            && let Some(operation) = st.equipment.operation
+            && !matches!(operation,crate::OperationDef::Check{duration,witness_skill,..} if duration.get()==ticks && witness_skill==skill)
+        {
+            return Err(ActionBlock::ModeUnavailable);
+        }
         if operator == witness || ticks == 0 || st.extra_interaction_pos.is_empty() {
             return Err(ActionBlock::RoleMismatch);
         }
@@ -144,13 +188,15 @@ impl World {
         for (slot, id) in [operator, witness].into_iter().enumerate() {
             let i = self.available_operator(id)?;
             self.check_station_action(
-                Some(i),
+                if training && slot == 1 { None } else { Some(i) },
                 station,
                 FacilityRole::Process,
                 None,
                 ActionPhase::Start,
             )?;
-            if slot == 1 && !self.workers[i].skills.satisfies(skill) {
+            if !self.workers[i].skills.satisfies(st.required_skills)
+                || (slot == 1 && !self.workers[i].skills.satisfies(skill))
+            {
                 return Err(ActionBlock::MissingSkill);
             }
             if !self.can_reach(self.workers[i].pos, st.interaction_spot_for_slot(slot)) {
@@ -208,7 +254,25 @@ impl World {
         {
             return false;
         }
+        let result = s
+            .trainee
+            .zip(s.station)
+            .map(|(trainee, station)| (trainee, station, s.id, s.members[0].worker));
         let members = s.members.clone();
+        if cond == JobCondition::Succeeded
+            && let Some((trainee, station, session, mentor)) = result
+        {
+            let i = self.worker_idx(trainee).expect("group member");
+            self.workers[i]
+                .training
+                .complete_course(crate::CourseResult {
+                    session,
+                    station,
+                    finished: now,
+                    mentor,
+                    assessed: None,
+                });
+        }
         for m in members {
             let i = self.worker_idx(m.worker).expect("registered worker");
             self.cleanup_current_job(i, cond, now);

@@ -9,20 +9,31 @@ use crate::station::{EquipmentModeSpec, ProcessRun, ProcessStage, StartTrigger};
 use crate::time::SimTick;
 use crate::world::{CommandOutcome, PhysicalAction};
 
-fn build_toil(
-    world: &World,
-    action: PhysicalAction,
-) -> (Toil, WorkerId, Option<SampleId>, Option<StationId>) {
-    use PhysicalAction::*;
-    let mut toil = Toil {
+fn basic_action_toil() -> Toil {
+    Toil {
         debug_name: String::new(),
         complete_mode: ToilCompleteMode::Delay,
         default_duration: 1,
         target_station: None,
         target_pos: None,
         action: ToilAction::None,
-    };
+    }
+}
+fn build_toil(
+    world: &World,
+    action: PhysicalAction,
+) -> (Toil, WorkerId, Option<SampleId>, Option<StationId>) {
+    use PhysicalAction::*;
+    let mut toil = basic_action_toil();
     let (worker_id, sample, station) = match action {
+        Maintain {
+            station_id,
+            operator,
+            generation,
+        } => {
+            maintenance_toil(world, &mut toil, station_id, generation);
+            (operator, None, Some(station_id))
+        }
         SanitizeRoom {
             worker_id,
             duration_ticks,
@@ -72,7 +83,13 @@ fn build_toil(
             };
             (worker_id, Some(sample_id), Some(station_id))
         }
-        UnloadChamber {
+        TakeFromRun {
+            worker_id,
+            sample_id,
+            station_id,
+            ..
+        }
+        | UnloadChamber {
             worker_id,
             sample_id,
             station_id,
@@ -81,6 +98,11 @@ fn build_toil(
             toil.debug_name = crate::TOIL_UNLOAD_SAMPLE.into();
             toil.default_duration = st.physical_mode.map_or(1, |mode| mode.unload_ticks);
             toil.action = ToilAction::UnloadChamber {
+                process: if let TakeFromRun { process_id, .. } = action {
+                    Some(process_id)
+                } else {
+                    None
+                },
                 sample_id,
                 station_id,
             };
@@ -97,14 +119,7 @@ fn build_toil(
             toil.action = ToilAction::PlaceSampleHome { sample_id, slot_id };
             (worker_id, Some(sample_id), None)
         }
-        LoadBatch { .. }
-        | StartBatch { .. }
-        | SetSupply { .. }
-        | JointCheck { .. }
-        | Supervise { .. }
-        | StartProcess { .. } => {
-            unreachable!("station-only action")
-        }
+        _ => unreachable!("only admitted worker jobs reach the toil builder"),
     };
     (toil, worker_id, sample, station)
 }
@@ -124,6 +139,21 @@ pub(in crate::world) fn launch(
     }
     if let Some(id) = sample {
         Inventory::claim_for_job(&mut world.samples, id, job_id, task);
+    }
+    if let PhysicalAction::Maintain { station_id, .. } = action {
+        let i = world.station_idx(station_id).expect("checked");
+        if !world.stations[i].service_state.spare_committed
+            && let Some(part) = world.stations[i].equipment.service.and_then(|d| d.spare)
+        {
+            world
+                .reagents
+                .get_mut(&part)
+                .expect("validated stock")
+                .try_consume_direct(1)
+                .expect("admitted spare");
+            world.stations[i].service_state.commit_spare();
+        }
+        world.stations[i].service_state.begin(job_id);
     }
     let duration_ticks = toil.default_duration;
     let walk_ticks = toil.target_pos.map_or(0, |dest| {
@@ -175,7 +205,10 @@ pub(in crate::world) fn launch(
         });
     }
     toils.push(toil);
-    world.workers[w].cur_driver = Some(JobDriver::start(&job, toils));
+    world.workers[w].cur_driver = Some(
+        JobDriver::start(&job, toils)
+            .with_operation(station.and_then(|id| world.equipment(id)?.operation)),
+    );
     world.workers[w].cur_job = Some(job);
     if let Some(cond) = world.settle_instant_and_zero_walk_toils(w, now) {
         world.cleanup_current_job(w, cond, now);
@@ -183,10 +216,7 @@ pub(in crate::world) fn launch(
     let expected_end_tick = SimTick(
         now.0
             .saturating_add(if matches!(action, PhysicalAction::LoadChamber { .. }) {
-                world.workers[w]
-                    .training
-                    .proficiency
-                    .duration(duration_ticks)
+                world.workers[w].training.load_duration(duration_ticks)
             } else {
                 duration_ticks
             })
@@ -207,6 +237,19 @@ pub(super) fn on_end(
     was_moving: bool,
     now: SimTick,
 ) {
+    if let Some(i) = job.target_station.and_then(|id| world.station_idx(id))
+        && world.stations[i]
+            .service_state
+            .finish(job.id, condition == JobCondition::Succeeded)
+    {
+        world.physical_events.push(
+            now,
+            PhysicalEventKind::EquipmentServiced {
+                station: world.stations[i].id,
+                job: job.id,
+            },
+        );
+    }
     if condition != JobCondition::Succeeded {
         world.cancellations.push(CancellationRecord {
             task_id: job.task_id,
@@ -257,6 +300,7 @@ impl World {
         let station = self.stations[index].id;
         self.stations[index].stage_load(
             ProcessRun {
+                operation: None,
                 environment_impact: job.environment_impact,
                 id: process,
                 mode,
@@ -313,10 +357,7 @@ impl World {
                 {
                     Inventory::clear_owner(&mut self.samples, sample, Some(station));
                 }
-                batch.members.retain(|m| m.sample_id != Some(sample));
-                batch.cur_member_idx = batch
-                    .cur_member_idx
-                    .min(batch.members.len().saturating_sub(1));
+                batch.withdraw(sample);
                 if batch.awaiting_start
                     && matches!(batch.mode, crate::BatchProcessMode::SerialBatch { .. })
                 {
@@ -351,4 +392,19 @@ impl World {
             self.observe_manual_unload(sample, station, worker, job);
         }
     }
+}
+
+fn maintenance_toil(world: &World, toil: &mut Toil, station_id: StationId, generation: u64) {
+    toil.default_duration = world
+        .equipment(station_id)
+        .expect("valid station")
+        .service
+        .expect("service definition")
+        .repair_ticks
+        .get();
+    toil.debug_name = "maintain_equipment".into();
+    toil.action = ToilAction::Maintain {
+        station_id,
+        generation,
+    };
 }

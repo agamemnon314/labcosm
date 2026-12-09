@@ -68,6 +68,7 @@ fn render_station_inspect(
         .iter()
         .find(|s| s.id == sid)
         .unwrap_or(&view.station);
+    super::physical_status::station(ui, view, st);
     let batch_tag = match st.batch_spec.mode {
         BatchProcessMode::Single => "单工位",
         BatchProcessMode::ParallelBatch => "并行批设备",
@@ -158,6 +159,8 @@ fn render_station_status_body(
     if let Some(run) = &st.process {
         let stage = match run.stage {
             sim_core::ProcessStage::Loaded => "已装入 · 待启动",
+            sim_core::ProcessStage::Running if st.service.job.is_some() => "维修中 · 进度已保留",
+            sim_core::ProcessStage::Running if st.service.fault => "故障停机 · 等待维修",
             sim_core::ProcessStage::Running => "自主运行",
             sim_core::ProcessStage::CompletedInChamber => "已完成 · 腔内待取",
         };
@@ -301,6 +304,7 @@ fn render_worker_inspect(
     let Some(w) = view.workers.iter().find(|w| w.id == wid) else {
         return;
     };
+    super::physical_status::worker(ui, w, view.now_tick);
     let shift_txt = match &w.shift {
         Some(_) if w.on_duty => "当班执勤",
         Some(_) => "休班时段",

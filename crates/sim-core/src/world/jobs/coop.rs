@@ -94,7 +94,8 @@ impl World {
                 attention_permille,
             },
         };
-        let mut driver = JobDriver::start(&job, toils);
+        let mut driver =
+            JobDriver::start(&job, toils).with_operation(self.stations[st_idx].equipment.operation);
         if consumes.is_empty() && steps.is_empty() {
             self.workers[w_idx].pather.stop_dead();
             self.workers[w_idx].sync_gowning_with_pather();

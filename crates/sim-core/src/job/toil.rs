@@ -32,6 +32,10 @@ pub enum ToilCompleteMode {
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ToilAction {
+    Maintain {
+        station_id: StationId,
+        generation: u64,
+    },
     #[default]
     None,
     PickupReagent {
@@ -64,6 +68,8 @@ pub enum ToilAction {
         consume_reagent: u32,
     },
     UnloadChamber {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        process: Option<crate::ProcessId>,
         sample_id: SampleId,
         station_id: StationId,
     },

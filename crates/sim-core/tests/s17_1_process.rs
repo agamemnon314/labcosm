@@ -236,7 +236,7 @@ fn cancelled_chamber_transfer_preserves_current_container() {
 fn v5_refuses_corrupted_process_or_custody_and_rejects_v3_before_body_decode() {
     let w = until(6);
     let snapshot = serde_json::to_value(w.save_snapshot()).unwrap();
-    assert_eq!(snapshot["schema_version"], SNAPSHOT_SCHEMA_V5);
+    assert_eq!(snapshot["schema_version"], SNAPSHOT_SCHEMA_V6);
     for (ptr, value) in [
         (
             "/world/stations/0/autonomous_process/id",
@@ -456,4 +456,71 @@ fn gmp_requires_a_qualified_witness_and_runs_the_sop_through_the_airlock() {
     let v = world.view();
     assert_eq!(v.batch_orders.len(), 1);
     assert!(v.task_graph.nodes.iter().any(|n|matches!(n,TaskNodeView::Composite{id,completed_tick:Some(_),..} if *id==v.batch_orders[0].root_task_id)),"{:?}",v.task_blocks);
+}
+
+#[test]
+fn pd_and_gmp_keep_identical_physics_across_absent_empty_and_audited_overlays() {
+    for (index, scene) in [
+        ScenarioDef::s17_pd_development(),
+        ScenarioDef::s17_gmp_witness(),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (floor, _) = scene.split();
+        let station = floor.station.id;
+        let operator = floor.worker.id;
+        let witness = floor.extra_workers.first().map(|w| w.id);
+        let mut a = World::new_physical_only(floor.clone()).unwrap();
+        let mut b = World::new(floor.clone().with_workflow(Default::default())).unwrap();
+        let mut c = World::new(floor.with_workflow(Default::default())).unwrap();
+        assert!(matches!(
+            c.apply_command(Command::EnqueueAssignedManualCheck {
+                station_id: station,
+                assigned_worker: None,
+                duration_ticks: Some(1),
+                auto_dispatch: false
+            }),
+            CommandOutcome::TaskEnqueued {
+                started_job_id: None,
+                ..
+            }
+        ));
+        for t in 0..=35 {
+            for w in [&mut a, &mut b, &mut c] {
+                if index == 0 && t < 12 {
+                    step(w);
+                } else {
+                    if index == 1 && t == 0 {
+                        let req = PhysicalAction::JointCheck {
+                            station_id: station,
+                            operator,
+                            witness: witness.unwrap(),
+                            witness_skill: SkillMask::NONE,
+                            duration_ticks: 2,
+                        };
+                        assert!(!matches!(
+                            w.apply_command(Command::SubmitAction { action: req }),
+                            CommandOutcome::Rejected { .. }
+                        ));
+                    }
+                    w.step_tick();
+                }
+            }
+            assert_eq!(
+                a.physical_projection(),
+                b.physical_projection(),
+                "{index} {t}"
+            );
+            assert_eq!(
+                a.physical_projection(),
+                c.physical_projection(),
+                "{index} {t}"
+            );
+            if t == 7 {
+                c = World::load_snapshot_json(&c.save_snapshot_json().unwrap()).unwrap();
+            }
+        }
+        assert_ne!(a.view().logs, c.view().logs);
+    }
 }
