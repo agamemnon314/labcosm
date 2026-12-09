@@ -31,7 +31,7 @@ impl World {
         }
         let pickup_pos = match (source_station, smp.location) {
             (Some(src), SampleLocation::StationOutput { station_id: loc_st })
-                if src == loc_st && self.source_output_ready(sample_id, src) =>
+                if src == loc_st && self.can_resume_handoff(sample_id, src) =>
             {
                 self.station_idx(src)
                     .map(|i| self.stations[i].interaction_pos)

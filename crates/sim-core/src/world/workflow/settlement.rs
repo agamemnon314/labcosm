@@ -139,6 +139,13 @@ impl World {
     }
 
     fn settle_delivery(&mut self, task: TaskId, now: SimTick) {
+        let i = self.tasks.index_of(task).expect("order");
+        if let Some(sample) = self.workflow.pending[&task].sample
+            && self.reject_compromised_return(i, sample, now)
+        {
+            self.discard_settlement(task);
+            return;
+        }
         let p = &self.workflow.pending[&task];
         let proof = if let Some(sample) = p.sample
             && self.sample_idx(sample).is_some_and(|i| {
@@ -156,7 +163,6 @@ impl World {
         let p = self.workflow.pending.get_mut(&task).expect("pending order");
         p.delivered = Some(proof);
         let station = p.record.station_id;
-        let i = self.tasks.index_of(task).expect("order");
         match eval_end_gates(&self.tasks, task, now) {
             GateOutcome::Wait(_) => self
                 .tasks
@@ -189,9 +195,6 @@ impl World {
         let i = self.tasks.index_of(task).expect("order");
         self.workflow.timings.remove(&task);
         if let Some(sample) = p.sample {
-            if self.reject_compromised_return(i, sample, now) {
-                return;
-            }
             let s = self.sample_idx(sample).expect("sample");
             if self.samples[s].task_ref == Some(task) {
                 Inventory::detach_order(&mut self.samples, sample);
@@ -410,25 +413,6 @@ impl World {
             }
         }
         Ok(())
-    }
-
-    pub(in crate::world) fn source_output_ready(
-        &self,
-        sample: SampleId,
-        station: StationId,
-    ) -> bool {
-        if self
-            .workflow
-            .pending
-            .values()
-            .any(|p| p.sample == Some(sample) && p.record.station_id == Some(station))
-        {
-            return false;
-        }
-        self.workflow
-            .handoffs
-            .get(&sample)
-            .is_none_or(|h| h.station != station || self.can_resume_handoff(sample, station))
     }
 
     pub(in crate::world) fn can_resume_handoff(
