@@ -73,6 +73,7 @@ fn launch_with_reagents(
     });
 
     let job = Job {
+        equipment_mode: None,
         id: job_id,
         kind: JobKind::UnboundWork,
         task_id: Some(task_id),

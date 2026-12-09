@@ -1,0 +1,110 @@
+use super::super::World;
+use super::routes::Route;
+use crate::{
+    EquipmentModeSpec, JobId, MaterialClaim, ProcessId, ProcessStage, SampleId, SampleLocation,
+    StationId, TaskId, TaskNode,
+};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(in crate::world) struct WorkflowAdapter {
+    pub(super) routes: BTreeMap<JobId, Route>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ExecutionRef {
+    Job(JobId),
+    Process(ProcessId),
+}
+
+impl World {
+    /// Both directions of the index are derived from execution owners, never a second mutable truth.
+    pub fn workflow_bindings(&self) -> BTreeMap<TaskId, Vec<ExecutionRef>> {
+        let mut index: BTreeMap<TaskId, Vec<ExecutionRef>> = BTreeMap::new();
+        for job in self.workers.iter().filter_map(|w| w.cur_job.as_ref()) {
+            for task in &job.lease.tasks {
+                index
+                    .entry(*task)
+                    .or_default()
+                    .push(ExecutionRef::Job(job.id));
+            }
+        }
+        for p in self
+            .stations
+            .iter()
+            .filter_map(|s| s.autonomous_process.as_ref())
+        {
+            if let Some(task) = p.task_ref {
+                index
+                    .entry(task)
+                    .or_default()
+                    .push(ExecutionRef::Process(p.id));
+            }
+        }
+        index
+    }
+
+    pub fn tasks_for_execution(&self, key: ExecutionRef) -> Vec<TaskId> {
+        self.workflow_bindings()
+            .into_iter()
+            .filter_map(|(id, items)| items.contains(&key).then_some(id))
+            .collect()
+    }
+
+    pub(in crate::world) fn admitted_mode(
+        &self,
+        task: TaskId,
+        load: u64,
+        auto: u64,
+        unload: u64,
+    ) -> EquipmentModeSpec {
+        let mut mode = EquipmentModeSpec::immediate(load, auto, unload);
+        if let Some(TaskNode::Atomic { spec, .. }) = self.tasks.find_node(task) {
+            mode.family_id = spec.facility.family_id;
+            mode.role = spec.facility.role;
+        }
+        mode
+    }
+
+    pub(super) fn workflow_followup(&self, task: TaskId) -> Option<crate::FollowupStep> {
+        let TaskNode::Atomic { spec, .. } = self.tasks.find_node(task)? else {
+            return None;
+        };
+        match &spec.material.sample_flow {
+            crate::SampleFlowSpec::Single { followup, .. } => followup.clone(),
+            _ => None,
+        }
+    }
+    pub(in crate::world) fn cancellation_requested(&self, task: TaskId) -> bool {
+        matches!(
+            self.tasks.find_node(task),
+            Some(TaskNode::Atomic {
+                cancel_requested: true,
+                ..
+            })
+        )
+    }
+
+    pub(in crate::world) fn sample_available_to_unload(
+        &self,
+        station: StationId,
+        id: SampleId,
+    ) -> bool {
+        let Some(si) = self.sample_idx(id) else {
+            return false;
+        };
+        let sample = &self.samples[si];
+        match sample.location {
+            SampleLocation::StationOutput { station_id } => station == station_id,
+            SampleLocation::InsideStation { station_id } if station == station_id => {
+                self.process(station).is_some_and(|p| {
+                    p.stage == ProcessStage::CompletedInChamber
+                        && p.sample_id == Some(id)
+                        && sample.claim == Some(MaterialClaim::Process(p.id))
+                })
+            }
+            _ => false,
+        }
+    }
+}

@@ -2,7 +2,6 @@ use super::super::World;
 use super::ValidatedEntityIds;
 use crate::GridPos;
 use crate::ids::{BatchOrderId, DoorId, RoomId, StationId, StorageSlotId, TaskId, WorkerId};
-use crate::material::Inventory;
 use crate::spatial::IMPASSABLE_COST;
 use crate::task::{TaskNode, TaskStatus, validate_sop_catalog};
 use crate::time::MAX_SAFE_SIM_TICK;
@@ -394,7 +393,7 @@ impl World {
                         "task {task_id} awaiting unload on unknown station {station_id}"
                     ));
                 }
-                if !Inventory::output_samples_of(&self.samples, *station_id).contains(sample_id) {
+                if !self.sample_available_to_unload(*station_id, *sample_id) {
                     return Err(format!(
                         "task {task_id} awaiting unload sample {sample_id} missing from station {station_id} output"
                     ));

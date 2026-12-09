@@ -77,6 +77,6 @@ pub use task::{
 pub use time::{MAX_SAFE_SIM_TICK, SimTick, TickManager};
 pub use worker::{ShiftSchedule, ShiftWindow, WorkerErgonomics, WorkerState};
 pub use world::{
-    ActionBlock, ActionCheck, Command, CommandOutcome, PhysicalAction, RejectReason, SimError,
-    StationView, WorkerView, World, WorldView,
+    ActionBlock, ActionCheck, Command, CommandOutcome, ExecutionRef, PhysicalAction,
+    PhysicalProjection, RejectReason, SimError, StationView, WorkerView, World, WorldView,
 };

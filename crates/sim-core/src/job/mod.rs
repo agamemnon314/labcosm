@@ -40,6 +40,13 @@ pub enum JobKind {
 }
 
 impl JobKind {
+    pub(crate) const fn is_physical_action(self) -> bool {
+        matches!(self, Self::Handling | Self::ChamberTransfer)
+    }
+    pub(crate) const fn requires_mode(self) -> bool {
+        matches!(self, Self::SampleLoad | Self::AutonomousSetup)
+    }
+
     #[must_use]
     pub const fn requires_station_reservation(self, carrying_sample: bool) -> bool {
         match self {
@@ -93,6 +100,8 @@ pub struct Job {
     pub start_tick: SimTick,
     #[serde(default)]
     pub lease: JobLease,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub equipment_mode: Option<crate::EquipmentModeSpec>,
 }
 
 impl Job {

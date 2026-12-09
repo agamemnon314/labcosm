@@ -94,8 +94,11 @@ impl World {
             };
 
             self.wait_queue.remove(idx);
-            let (job_id, _) =
-                self.launch_task_job(w_idx, target_station, Some(req.task_id), kind, steps, now);
+            let Some((job_id, _)) =
+                self.launch_task_job(w_idx, target_station, Some(req.task_id), kind, steps, now)
+            else {
+                continue;
+            };
             self.tasks.mark_in_progress(
                 t_idx,
                 req.worker_id,

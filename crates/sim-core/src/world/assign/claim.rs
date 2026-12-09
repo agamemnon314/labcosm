@@ -517,7 +517,7 @@ impl World {
         now: SimTick,
     ) -> Option<TaskBlockReason> {
         if self.reservations.is_reserved(station_id)
-            || !Inventory::output_samples_of(&self.samples, station_id).contains(&sample_id)
+            || !self.sample_available_to_unload(station_id, sample_id)
             || self
                 .workers
                 .iter()

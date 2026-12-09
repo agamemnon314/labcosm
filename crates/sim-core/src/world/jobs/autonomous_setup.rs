@@ -2,8 +2,7 @@ use super::World;
 use crate::ids::{JobId, StationId, TaskId, WorkerId};
 use crate::job::{Job, JobCondition, JobKind, TOIL_AUTONOMOUS_SETUP};
 use crate::scenario::GridPos;
-use crate::station::{EquipmentModeSpec, ProcessRun, ProcessStage};
-use crate::task::TaskNode;
+use crate::station::{ProcessRun, ProcessStage};
 use crate::time::SimTick;
 use crate::world::CommandOutcome;
 
@@ -18,7 +17,7 @@ pub(super) fn launch(
     steps: Vec<GridPos>,
     now: SimTick,
 ) -> (JobId, SimTick) {
-    world.launch_station_delay_job(
+    let result = world.launch_station_delay_job(
         w_idx,
         station_id,
         task_id,
@@ -28,7 +27,14 @@ pub(super) fn launch(
         auto_ticks,
         steps,
         now,
-    )
+    );
+    if let Some(task) = task_id {
+        let mode = world.admitted_mode(task, setup_ticks, auto_ticks, 0);
+        if let Some(job) = world.workers[w_idx].cur_job.as_mut() {
+            job.equipment_mode = Some(mode);
+        }
+    }
+    result
 }
 
 pub(super) fn on_end(
@@ -47,12 +53,10 @@ pub(super) fn on_end(
 
     if let Some(task_id) = job.task_id
         && let Some(t_idx) = world.tasks.index_of(task_id)
-        && let TaskNode::Atomic { spec, .. } = world.tasks.get(t_idx)
-        && spec.time.auto_ticks > 0
+        && let Some(mode) = job.equipment_mode
     {
-        let setup_ticks = spec.time.work_ticks;
-        let auto_ticks = spec.time.auto_ticks;
-        let att_permille = spec.personnel.attention_permille;
+        let auto_ticks = mode.auto_ticks;
+        let att_permille = job.lease.attention_permille;
         let station_id = job.target_station.expect("AutonomousSetup has station");
         let st_idx = world.station_idx(station_id).expect("valid target station");
         let st_name = world.stations[st_idx].name.clone();
@@ -72,7 +76,6 @@ pub(super) fn on_end(
             world.workers[wi].supervising.push((task_id, att_permille));
         }
         let process_id = world.ids.alloc_process_id();
-        let mode = EquipmentModeSpec::immediate(setup_ticks, auto_ticks, 0);
         world.stations[st_idx].stage_load(
             ProcessRun {
                 id: process_id,

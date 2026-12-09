@@ -111,8 +111,7 @@ impl World {
             self.tasks.get(t_idx).atomic_status(),
             Some(TaskStatus::AwaitingUnload { .. })
         ) || self.reservations.is_reserved(station_id)
-            || !crate::material::Inventory::output_samples_of(&self.samples, station_id)
-                .contains(&sample_id)
+            || !self.sample_available_to_unload(station_id, sample_id)
         {
             return None;
         }
@@ -287,7 +286,7 @@ impl World {
             !spec.material.consumes.is_empty(),
         )?;
         let (job_id, _) =
-            self.launch_task_job(w_idx, target_station, Some(task_id), kind, steps, now);
+            self.launch_task_job(w_idx, target_station, Some(task_id), kind, steps, now)?;
         self.tasks
             .mark_in_progress(t_idx, w_id, job_id, Some(target_station), soft_penalty, now);
         Some(job_id)

@@ -151,6 +151,7 @@ impl World {
             action: ToilAction::None,
         });
         let job = Job {
+            equipment_mode: None,
             id: job_id,
             kind,
             task_id,

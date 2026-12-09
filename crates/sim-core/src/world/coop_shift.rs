@@ -3,7 +3,7 @@ use crate::ids::{JobId, StationId, TaskId, WorkerId};
 use crate::job::{JobCondition, ToilCompleteMode};
 use crate::material::Inventory;
 use crate::record::{CancellationRecord, CompletionRecord};
-use crate::station::{EquipmentModeSpec, ProcessRun, ProcessStage};
+use crate::station::{ProcessRun, ProcessStage};
 use crate::task::precedence::{GateOutcome, eval_end_gates};
 use crate::task::{InterruptPolicy, PrecedenceKind, TaskNode, TaskStatus};
 use crate::time::SimTick;
@@ -160,7 +160,7 @@ impl World {
         end_penalty_milli: i64,
         now: SimTick,
     ) {
-        let (lead_w, lead_j, participants, station_id, work_ticks, auto_ticks, att_permille) =
+        let (lead_w, lead_j, participants, station_id, work_ticks, att_permille) =
             match self.tasks.get(t_idx) {
                 TaskNode::Atomic {
                     spec,
@@ -187,13 +187,13 @@ impl World {
                         p,
                         self.tasks.get(t_idx).effective_station(),
                         spec.time.work_ticks,
-                        spec.time.auto_ticks,
                         spec.personnel.attention_permille,
                     )
                 }
                 _ => return,
             };
 
+        let mut admitted = None;
         let mut lead_walk = 0u64;
         let mut lead_dur = work_ticks;
         let mut lead_start = now;
@@ -202,13 +202,14 @@ impl World {
                 && let Some(job) = self.release_worker_job_without_task_mutation(wi)
                 && *wid == lead_w
             {
+                admitted = job.equipment_mode;
                 lead_walk = job.walk_ticks;
                 lead_dur = job.duration_ticks;
                 lead_start = job.start_tick;
             }
         }
 
-        if auto_ticks > 0
+        if let Some(mode) = admitted
             && let Some(sid) = station_id
         {
             self.start_coop_autonomous_phase(
@@ -219,8 +220,7 @@ impl World {
                 sid,
                 lead_start,
                 lead_walk,
-                work_ticks,
-                auto_ticks,
+                mode,
                 att_permille,
                 participants.len(),
                 now,
@@ -472,8 +472,7 @@ impl World {
         station_id: StationId,
         lead_start: SimTick,
         lead_walk: u64,
-        work_ticks: u64,
-        auto_ticks: u64,
+        mode: crate::EquipmentModeSpec,
         att_permille: u16,
         participant_count: usize,
         now: SimTick,
@@ -482,6 +481,7 @@ impl World {
             return;
         };
         let st_name = self.stations[st_idx].name.clone();
+        let auto_ticks = mode.auto_ticks;
         let expected_end = SimTick(now.0.saturating_add(auto_ticks));
         self.tasks
             .mark_autonomous(t_idx, lead_w, lead_j, Some(station_id), now, expected_end);
@@ -492,7 +492,6 @@ impl World {
             self.workers[wi].supervising.push((task_id, att_permille));
         }
         let process_id = self.ids.alloc_process_id();
-        let mode = EquipmentModeSpec::immediate(work_ticks, auto_ticks, 0);
         self.stations[st_idx].stage_load(
             ProcessRun {
                 id: process_id,

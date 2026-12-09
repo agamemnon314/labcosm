@@ -35,7 +35,7 @@ RE_WORK_PROGRESS_WRITE = re.compile(r"\.work_progress_ticks\s*(?:=[^=]|\+=)")
 RE_MACHINE_STATE_WRITE = re.compile(r"\.machine_state\s*=[^=]")
 RE_CLEANLINESS_WRITE = re.compile(r"\.cleanliness_permille\s*(?:=[^=]|\+=|-=)")
 RE_LOCATION_WRITE = re.compile(r"\.location\s*=[^=]")
-RE_OWNER_TASK_WRITE = re.compile(r"\.(?:owner_task|task_ref|claim)\s*(?:=[^=]|\.take\()")
+RE_OWNER_TASK_WRITE = re.compile(r"\.(?:owner_task|claim)\s*(?:=[^=]|\.take\()")
 RE_PROCESS_STATE_WRITE = re.compile(
     r"\.(?:autonomous_process|stage|auto_start_tick)\s*(?:=[^=]|\.(?:take|replace|insert)\()"
 )
@@ -197,6 +197,8 @@ def check_r2_single_writer(
         if rel != "crates/sim-core/src/station/process.rs" and RE_PROCESS_STATE_WRITE.search(line):
             violations.append(("R2", rel, lineno, "direct process state write outside station/process.rs"))
 
+        if rel not in ("crates/sim-core/src/material/inventory.rs", "crates/sim-core/src/station/process.rs") and re.search(r"\.task_ref\s*=[^=]", line):
+            violations.append(("R2", rel, lineno, "direct task reference write outside material or process controller"))
         if rel != "crates/sim-core/src/material/inventory.rs":
             if RE_LOCATION_WRITE.search(line):
                 violations.append(("R2", rel, lineno, "direct `.location =` write outside material/inventory.rs"))

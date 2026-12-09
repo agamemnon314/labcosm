@@ -93,7 +93,11 @@ fn build_toil(
     (toil, worker_id, sample, station)
 }
 
-pub(in crate::world) fn launch(world: &mut World, action: PhysicalAction) -> CommandOutcome {
+pub(in crate::world) fn launch(
+    world: &mut World,
+    action: PhysicalAction,
+    task: Option<crate::TaskId>,
+) -> CommandOutcome {
     let (mut toil, worker_id, sample, station) = build_toil(world, action);
     let w = world.worker_idx(worker_id).expect("checked worker");
     let now = world.now_tick();
@@ -103,7 +107,7 @@ pub(in crate::world) fn launch(world: &mut World, action: PhysicalAction) -> Com
         toil.target_station = station;
     }
     if let Some(id) = sample {
-        Inventory::claim_for_job(&mut world.samples, id, job_id, None);
+        Inventory::claim_for_job(&mut world.samples, id, job_id, task);
     }
     let duration_ticks = toil.default_duration;
     let walk_ticks = toil.target_pos.map_or(0, |dest| {
@@ -114,19 +118,21 @@ pub(in crate::world) fn launch(world: &mut World, action: PhysicalAction) -> Com
         world.nav.path_ticks(&steps)
     });
     let job = Job {
+        equipment_mode: station.and_then(|id| world.stations[world.station_idx(id)?].physical_mode),
         id: job_id,
         kind: if station.is_some() {
             JobKind::ChamberTransfer
         } else {
             JobKind::Handling
         },
-        task_id: None,
+        task_id: task,
         target_station: station,
         walk_ticks,
         duration_ticks,
         start_tick: now,
         lease: JobLease {
             station,
+            tasks: task.into_iter().collect(),
             samples: sample.into_iter().collect(),
             attention_permille: 1000,
             ..Default::default()
@@ -159,7 +165,7 @@ pub(super) fn on_end(
 ) {
     if condition != JobCondition::Succeeded {
         world.cancellations.push(CancellationRecord {
-            task_id: None,
+            task_id: job.task_id,
             job_id: Some(job.id),
             worker_id: Some(worker),
             station_id: job.target_station,
@@ -175,7 +181,7 @@ pub(super) fn on_end(
         SampleLocation::StorageSlot { .. } => Inventory::release_claim(&mut world.samples[si]),
         SampleLocation::InsideStation { station_id } => {
             let i = world.station_idx(station_id).expect("loaded station");
-            let mode = world.stations[i].physical_mode.expect("checked mode");
+            let mode = job.equipment_mode.expect("checked mode");
             world.stage_sample(i, worker, &job, sample, mode, now);
         }
         SampleLocation::CarriedBy { worker_id } => {
@@ -251,6 +257,8 @@ impl World {
             if run.stage == ProcessStage::CompletedInChamber {
                 Inventory::clear_owner(&mut self.samples, sample, Some(station));
             }
+        } else {
+            Inventory::clear_owner(&mut self.samples, sample, Some(station));
         }
         Inventory::pickup_sample(&mut self.samples, sample, worker);
         Inventory::claim_for_job(&mut self.samples, sample, job, None);

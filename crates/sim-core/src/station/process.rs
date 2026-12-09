@@ -114,6 +114,12 @@ impl StationState {
         self.autonomous_process = Some(process);
     }
 
+    pub(crate) fn detach_order(&mut self) {
+        if let Some(p) = self.autonomous_process.as_mut() {
+            p.task_ref = None;
+        }
+    }
+
     pub(crate) fn take_process(&mut self) -> Option<ProcessRun> {
         self.autonomous_process.take()
     }

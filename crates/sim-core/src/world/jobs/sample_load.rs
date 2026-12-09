@@ -5,7 +5,6 @@ use crate::job::{
     TOIL_LOAD_SAMPLE, TOIL_PICKUP_SAMPLE, Toil, ToilAction, ToilCompleteMode,
 };
 use crate::material::Inventory;
-use crate::station::EquipmentModeSpec;
 use crate::task::{BatchController, CancelStage, ReagentAmount, TaskNode};
 use crate::time::SimTick;
 use crate::world::CommandOutcome;
@@ -96,6 +95,7 @@ pub(super) fn launch(
     let st_idx = world.station_idx(station_id).expect("valid station");
     let st_inter = world.stations[st_idx].interaction_pos;
     let st_name = world.stations[st_idx].name.clone();
+    let mode = world.admitted_mode(task_id, load_ticks, auto_ticks, unload_ticks);
     let load_ticks = match world.tasks.find_node(task_id) {
         Some(TaskNode::Atomic { spec, .. }) => BatchController::effective_setup_work_ticks(
             &world.stations[st_idx].batch_spec,
@@ -140,6 +140,7 @@ pub(super) fn launch(
         },
     );
     let job = Job {
+        equipment_mode: Some(mode),
         id: job_id,
         kind: JobKind::SampleLoad,
         task_id: Some(task_id),
@@ -190,16 +191,11 @@ pub(super) fn on_end(
 
     if let Some(task_id) = job.task_id
         && let Some(t_idx) = world.tasks.index_of(task_id)
-        && let TaskNode::Atomic {
-            spec,
-            cancel_requested,
-            ..
-        } = world.tasks.get(t_idx)
-        && let crate::task::SampleFlowSpec::Single { sample_id, .. } = spec.material.sample_flow
+        && let Some(sample_id) = job.primary_sample()
     {
-        let load_ticks = spec.time.work_ticks;
-        let auto_ticks = spec.time.auto_ticks;
-        let cancel_req = *cancel_requested;
+        let mode = job.equipment_mode.expect("admitted sample mode");
+        let auto_ticks = mode.auto_ticks;
+        let cancel_req = world.cancellation_requested(task_id);
         let station_id = job.target_station.expect("SampleLoad requires station");
         let expected_end = SimTick(now.0.saturating_add(auto_ticks));
         if !cancel_req {
@@ -214,7 +210,6 @@ pub(super) fn on_end(
         }
         let st_idx = world.station_idx(station_id).expect("valid target station");
         let st_name = world.stations[st_idx].name.clone();
-        let mode = EquipmentModeSpec::immediate(load_ticks, auto_ticks, 0);
         world.stage_sample(st_idx, worker_id, &job, sample_id, mode, now);
         world.logs.record(
             now,

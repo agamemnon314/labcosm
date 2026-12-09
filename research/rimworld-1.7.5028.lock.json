@@ -84,9 +84,11 @@
     {
       "path": "RimWorld/Bill_Production.cs",
       "stages": [
-        "S11.1"
+        "S11.1",
+        "S17.2"
       ],
       "symbols_reviewed": [
+        "Notify_IterationCompleted",
         "RimWorld.Bill_Production",
         "RimWorld.Bill_Production.Notify_IterationCompleted",
         "RimWorld.Bill_Production.ShouldDoNow",
@@ -100,7 +102,8 @@
     {
       "path": "RimWorld/Building_FermentingBarrel.cs",
       "stages": [
-        "S17.1"
+        "S17.1",
+        "S17.2"
       ],
       "symbols_reviewed": [
         "AddWort",
@@ -660,10 +663,12 @@
       "path": "Verse.AI/JobDriver_DoBill.cs",
       "stages": [
         "S11.3",
+        "S17.2",
         "S6"
       ],
       "symbols_reviewed": [
         "JumpToCollectNextIntoHandsForBill",
+        "MakeNewToils",
         "Verse.AI.JobDriver_DoBill.MakeNewToils"
       ],
       "bytes": 8207,
@@ -904,6 +909,7 @@
     {
       "path": "Verse.AI/Toils_Recipe.cs",
       "stages": [
+        "S17.2",
         "S6",
         "S8",
         "S9"
@@ -911,6 +917,7 @@
       "symbols_reviewed": [
         "CheckIfRecipeCanFinishNow",
         "ConsumeIngredients",
+        "FinishRecipeAndStartStoringProduct",
         "Toils_Recipe",
         "TryStartCarry",
         "Verse.AI.Toils_Recipe.CheckIfRecipeCanFinishNow",

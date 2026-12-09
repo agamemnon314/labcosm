@@ -4,7 +4,7 @@ mod coop;
 mod manual_check;
 pub(super) mod physical_sample;
 mod reagents;
-mod safe_return;
+pub(in crate::world) mod safe_return;
 mod sample_load;
 mod sample_unload;
 pub(in crate::world) mod unbound_work;
@@ -30,8 +30,22 @@ impl World {
         kind: TaskKind,
         steps: Vec<GridPos>,
         now: SimTick,
-    ) -> (JobId, SimTick) {
-        match kind {
+    ) -> Option<(JobId, SimTick)> {
+        if let TaskKind::SampleProcess {
+            sample_id,
+            reagent_cost: 0,
+            source_station: None,
+            ..
+        } = kind
+            && let Some(task) = task_id
+            && self.stations[self.station_idx(station_id)?]
+                .physical_mode
+                .is_some()
+            && self.task_consumes_and_produces(Some(task)).0.is_empty()
+        {
+            return self.begin_sample_route(w_idx, station_id, task, sample_id, false);
+        }
+        Some(match kind {
             TaskKind::SampleProcess {
                 sample_id,
                 load_ticks,
@@ -67,7 +81,7 @@ impl World {
                 steps,
                 now,
             ),
-        }
+        })
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -81,6 +95,13 @@ impl World {
         attention_permille: u16,
         now: SimTick,
     ) {
+        if self
+            .station_idx(station_id)
+            .is_some_and(|i| self.stations[i].physical_mode.is_some())
+        {
+            self.begin_sample_route(w_idx, station_id, task_id, sample_id, true);
+            return;
+        }
         sample_unload::launch(
             self,
             w_idx,
@@ -101,10 +122,6 @@ impl World {
         self.workers[w_idx].sync_gowning_with_pather();
         let worker_id = self.workers[w_idx].id;
         let mut job = self.workers[w_idx].cur_job.take()?;
-        if let Some(driver) = self.workers[w_idx].cur_driver.as_mut() {
-            driver.ended = true;
-            driver.holding_end_gate = false;
-        }
         self.workers[w_idx].cur_driver = None;
         self.reservations.release_claimed_by(worker_id, job.id);
         self.release_job_reagent_reservations(&mut job);
@@ -164,6 +181,7 @@ impl World {
         let walk_ticks = self.nav.path_ticks(&steps);
         let attention_permille = self.task_attention_permille(task_id);
         let job = Job {
+            equipment_mode: None,
             id: job_id,
             kind,
             task_id,
@@ -328,16 +346,14 @@ impl World {
         let Some(job) = self.workers[w_idx].cur_job.take() else {
             return;
         };
-        if let Some(driver) = self.workers[w_idx].cur_driver.as_mut() {
-            driver.ended = true;
-            driver.holding_end_gate = false;
-        }
         self.workers[w_idx].cur_driver = None;
         self.reservations.release_claimed_by(worker_id, job.id);
 
         match job.kind {
             JobKind::Handling | JobKind::ChamberTransfer => {
+                let id = job.id;
                 physical_sample::on_end(self, worker_id, job, condition, was_moving, now);
+                self.finish_route_leg(id, condition, now);
             }
             JobKind::ManualCheck => {
                 manual_check::on_end(
@@ -515,7 +531,7 @@ impl World {
             }
             JobKind::SafeReturn => safe_return::cancel_in_progress(task_id),
             JobKind::Handling | JobKind::ChamberTransfer => {
-                unreachable!("direct action has no task")
+                self.cancel_sample_route(t_idx, w_idx, task_id, job_id, now)
             }
         }
     }

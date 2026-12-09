@@ -105,6 +105,7 @@ impl World {
         sample_id: SampleId,
         station_id: StationId,
         load: bool,
+        task: Option<crate::TaskId>,
     ) -> ActionCheck {
         let station = &self.stations[self
             .station_idx(station_id)
@@ -139,7 +140,7 @@ impl World {
             }
         } else {
             self.check_capacity(w)?;
-            if sample.task_ref.is_some() {
+            if sample.task_ref.is_some() && sample.task_ref != task {
                 return Err(ActionBlock::SampleClaimed);
             }
             if sample.location == (SampleLocation::StationOutput { station_id }) {
@@ -163,6 +164,13 @@ impl World {
     }
 
     pub fn check_action(&self, action: &PhysicalAction) -> ActionCheck {
+        self.check_action_for(action, None)
+    }
+    fn check_action_for(
+        &self,
+        action: &PhysicalAction,
+        task: Option<crate::TaskId>,
+    ) -> ActionCheck {
         use PhysicalAction::*;
         match *action {
             PickupSample {
@@ -204,6 +212,7 @@ impl World {
                 sample_id,
                 station_id,
                 matches!(action, LoadChamber { .. }),
+                task,
             ),
             StartProcess {
                 station_id,
@@ -231,7 +240,14 @@ impl World {
     }
 
     pub(super) fn submit_action(&mut self, action: PhysicalAction) -> CommandOutcome {
-        if let Err(reason) = self.check_action(&action) {
+        self.submit_action_for(action, None)
+    }
+    pub(in crate::world) fn submit_action_for(
+        &mut self,
+        action: PhysicalAction,
+        task: Option<crate::TaskId>,
+    ) -> CommandOutcome {
+        if let Err(reason) = self.check_action_for(&action, task) {
             return CommandOutcome::Rejected {
                 reason: RejectReason::ActionBlocked { reason },
             };
@@ -257,6 +273,6 @@ impl World {
             );
             return CommandOutcome::ProcessStarted { process_id };
         }
-        super::jobs::physical_sample::launch(self, action)
+        super::jobs::physical_sample::launch(self, action, task)
     }
 }

@@ -214,7 +214,7 @@ impl World {
         } else if let Some(sid) = station_id
             && let Some(st_idx) = self.station_idx(sid)
         {
-            let _ = self.stations[st_idx].take_process();
+            self.release_finished_process(st_idx, true);
             self.release_task_supervision(task_id);
             self.tasks.mark_expired(t_idx, predecessor, kind, now);
         } else {
@@ -243,17 +243,8 @@ impl World {
             );
         } else if let Some(sid) = station_id
             && let Some(st_idx) = self.station_idx(sid)
-            && let Some(done) = self.stations[st_idx].take_process()
         {
-            self.release_task_supervision(task_id);
-            let st_name = self.stations[st_idx].name.clone();
-            self.finish_autonomous_self_check(
-                sid,
-                &st_name,
-                done.legacy_view().expect("workflow process"),
-                soft_penalty_milli,
-                now,
-            );
+            self.accept_finished_process(st_idx, soft_penalty_milli, now);
         } else if let Some(pos) = self
             .unattended_unbound
             .iter()

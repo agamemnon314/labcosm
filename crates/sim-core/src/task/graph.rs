@@ -62,6 +62,18 @@ impl TaskGraph {
         self.notify_task_changed(tid);
     }
 
+    pub(crate) fn continue_action(&mut self, idx: usize, previous: JobId, replacement: JobId) {
+        let TaskNode::Atomic {
+            status: TaskStatus::InProgress { job_id, .. },
+            ..
+        } = &mut self.nodes[idx]
+        else {
+            unreachable!("route is executing")
+        };
+        assert_eq!(*job_id, previous);
+        *job_id = replacement;
+    }
+
     pub(crate) fn mark_in_progress(
         &mut self,
         idx: usize,

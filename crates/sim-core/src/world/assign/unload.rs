@@ -78,27 +78,26 @@ impl World {
                 {
                     return None;
                 }
-                let unload_st_id = if !only_cancelling
-                    && matches!(status, TaskStatus::AwaitingUnload { .. })
-                {
-                    bound_st
-                } else if only_cancelling
-                    && *cancel_requested
-                    && matches!(status, TaskStatus::Cancelling { .. })
-                {
-                    if Inventory::output_samples_of(&self.samples, bound_st).contains(&sample_id) {
+                let unload_st_id =
+                    if !only_cancelling && matches!(status, TaskStatus::AwaitingUnload { .. }) {
                         bound_st
-                    } else if let Some(src) = source_station
-                        && Inventory::output_samples_of(&self.samples, src).contains(&sample_id)
+                    } else if only_cancelling
+                        && *cancel_requested
+                        && matches!(status, TaskStatus::Cancelling { .. })
                     {
-                        src
+                        if self.sample_available_to_unload(bound_st, sample_id) {
+                            bound_st
+                        } else if let Some(src) = source_station
+                            && Inventory::output_samples_of(&self.samples, src).contains(&sample_id)
+                        {
+                            src
+                        } else {
+                            return None;
+                        }
                     } else {
                         return None;
-                    }
-                } else {
-                    return None;
-                };
-                if Inventory::output_samples_of(&self.samples, unload_st_id).contains(&sample_id)
+                    };
+                if self.sample_available_to_unload(unload_st_id, sample_id)
                     && !self.reservations.is_reserved(unload_st_id)
                 {
                     Some((idx, *id, unload_st_id, sample_id, spec.time.unload_ticks))

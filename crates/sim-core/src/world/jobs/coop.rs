@@ -68,6 +68,8 @@ impl World {
             &consumes,
         );
         let job = Job {
+            equipment_mode: (auto_ticks > 0)
+                .then(|| self.admitted_mode(task_id, work_ticks, auto_ticks, 0)),
             id: job_id,
             kind,
             task_id: Some(task_id),

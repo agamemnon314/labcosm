@@ -37,7 +37,7 @@ fn build_safe_return_toils(
     compile_safe_return_toils(target_station, &sample_legs, &reagent_legs)
 }
 
-pub(super) fn launch(world: &mut World, t_idx: usize, w_idx: usize, now: SimTick) {
+pub(in crate::world) fn launch(world: &mut World, t_idx: usize, w_idx: usize, now: SimTick) {
     let task_id = world.tasks.get(t_idx).id();
     launch_for_tasks(world, t_idx, w_idx, vec![task_id], now);
 }
@@ -111,6 +111,7 @@ pub(super) fn launch_for_tasks(
         Inventory::claim_for_job(&mut world.samples, sample_id, job_id, task);
     }
     let job = Job {
+        equipment_mode: None,
         id: job_id,
         kind: JobKind::SafeReturn,
         task_id: Some(task_id),
@@ -154,6 +155,19 @@ pub(super) fn on_end(
         return;
     }
 
+    for &sample in &job.lease.samples {
+        let Some(si) = world.sample_idx(sample) else {
+            continue;
+        };
+        if world.samples[si].claim == Some(crate::MaterialClaim::Job(job.id))
+            && matches!(
+                world.samples[si].location,
+                crate::SampleLocation::StorageSlot { .. }
+            )
+        {
+            Inventory::release_claim(&mut world.samples[si]);
+        }
+    }
     let mut affected = job.leased_tasks().to_vec();
     if let Some(lead) = job.task_id
         && !affected.contains(&lead)

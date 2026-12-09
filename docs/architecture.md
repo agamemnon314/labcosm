@@ -38,6 +38,7 @@ flowchart TD
 | `UniqueIdsManager.next_process_id` | `ids.rs` | `alloc_process_id`，与 Job / Task 序列独立 | 仅读取 ID |
 | `StationState.autonomous_process`、`ProcessRun` 阶段与时钟 | `station/process.rs` | `stage_load`、`start_run`、`tick_run`、`take_process`。`RE_PROCESS_STATE_WRITE` 限制直接赋值 | `world/stations.rs` 推进，`world/actions.rs` 接纳，历史 `autonomous` 仅作投影 |
 | `StationState.physical_mode`、`StorageSlotState.transfer_ticks` | 从对应 Def 在世界初始化时固化 | 档内保留单次操作的正整数时长 | 执行期间只读 |
+| `WorkflowAdapter.routes`、`Job.equipment_mode` | `world/workflow/{adapter,routes}.rs` 与 `world/jobs/` | 接纳时固化模式，`continue_action` 只换作业关联，不重开业务任务。路线由 JobId 索引，任务和设备关联由当前执行者推导 | `workflow_bindings`、`tasks_for_execution`、`physical_projection` 只读 |
 | `World.physical_events` | `record.rs` | `PhysicalEventLog::push`，持久化物理边界 | 外部仅可读事件切片 |
 | `StationState.machine_state`（批家族状态与 CIP 清洁状态） | `crates/sim-core/src/task/batch.rs` | `BatchController::record_cycles_completed` / `complete_cip`（写禁令 `RE_MACHINE_STATE_WRITE`） | 只读兼容性检查与成本投影 |
 | 多品类 `ReagentLedger` / `SampleState.location` / `claim` / `task_ref` / 温敏暴露 (`ambient_exposure_ticks`, `thermally_compromised`) / 随身试剂 | `crates/sim-core/src/material/inventory.rs` + `ledger.rs` | `Inventory` 原子转移、`tick_sample_exposure`（写禁令 `RE_THERMAL_EXPOSURE_WRITE`）与 `ReagentLedger` `checked_*`（含产耗守恒）接口 | 只读查询 |

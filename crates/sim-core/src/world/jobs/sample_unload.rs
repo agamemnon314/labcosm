@@ -83,6 +83,7 @@ pub(super) fn launch(
     ];
 
     let job = Job {
+        equipment_mode: None,
         id: job_id,
         kind: JobKind::SampleUnloadReturn,
         task_id: Some(task_id),

@@ -95,6 +95,12 @@ impl Inventory {
         sample.task_ref = None;
     }
 
+    pub(crate) fn detach_order(samples: &mut [SampleState], id: SampleId) {
+        if let Some(s) = samples.iter_mut().find(|s| s.id == id) {
+            s.task_ref = None;
+        }
+    }
+
     pub(crate) fn bind_owner(samples: &mut [SampleState], sample_id: SampleId, task_id: TaskId) {
         if let Some(smp) = samples.iter_mut().find(|s| s.id == sample_id) {
             smp.task_ref = Some(task_id);

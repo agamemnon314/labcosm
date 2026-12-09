@@ -478,16 +478,18 @@ impl World {
             };
         };
 
-        let (job_id, expected_end_tick) = self.launch_task_job(
-            w_idx,
-            station_id,
-            None,
-            TaskKind::ManualCheck {
-                duration_ticks: duration,
-            },
-            steps,
-            now,
-        );
+        let (job_id, expected_end_tick) = self
+            .launch_task_job(
+                w_idx,
+                station_id,
+                None,
+                TaskKind::ManualCheck {
+                    duration_ticks: duration,
+                },
+                steps,
+                now,
+            )
+            .expect("validated manual job");
         CommandOutcome::Accepted {
             job_id,
             start_tick: now,

@@ -17,6 +17,8 @@ mod persistence;
 mod runner;
 mod sop_thermal_exec;
 mod stations;
+mod workflow;
+pub use workflow::{ExecutionRef, PhysicalProjection};
 mod toil_exec;
 pub mod view;
 
@@ -90,6 +92,7 @@ pub struct World {
     pub(super) cancellations: Vec<CancellationRecord>,
     pub(super) logs: EventLog,
     physical_events: crate::record::PhysicalEventLog,
+    workflow: workflow::WorkflowAdapter,
     #[serde(default)]
     pub(super) dispatch_policy: DispatchPolicy,
     #[serde(default = "default_next_command_seq")]
@@ -261,6 +264,7 @@ impl World {
             completions: Vec::new(),
             cancellations: Vec::new(),
             physical_events: Default::default(),
+            workflow: Default::default(),
             logs: EventLog::with_init(SimTick(0), "init", "世界初始化完成（准备接受实验指令）"),
             dispatch_policy: scenario.dispatch_policy,
             next_command_seq: 1,

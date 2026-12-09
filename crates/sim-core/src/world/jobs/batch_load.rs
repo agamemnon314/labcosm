@@ -63,6 +63,7 @@ pub(in crate::world) fn launch(
     debug_assert!(reserved, "batch_load::launch called while station busy");
 
     let job = Job {
+        equipment_mode: None,
         id: job_id,
         kind: JobKind::BatchSetupLoad,
         task_id: lead_task,

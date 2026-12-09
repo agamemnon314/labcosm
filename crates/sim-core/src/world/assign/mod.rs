@@ -9,7 +9,7 @@ pub(super) mod unload;
 
 use super::{UnattendedUnboundRun, World};
 use crate::ids::{JobId, SkillMask, TaskId, WorkerId};
-use crate::station::{EquipmentModeSpec, ProcessRun, ProcessStage};
+use crate::station::{ProcessRun, ProcessStage};
 use crate::task::precedence::{GateOutcome, eval_resume_gates, eval_start_gates};
 use crate::task::{TaskNode, TaskStatus};
 use crate::time::SimTick;
@@ -154,7 +154,7 @@ impl World {
         {
             let st_name = self.stations[st_idx].name.clone();
             let process_id = self.ids.alloc_process_id();
-            let mode = EquipmentModeSpec::immediate(0, total_ticks, 0);
+            let mode = self.admitted_mode(task_id, 0, total_ticks, 0);
             self.stations[st_idx].stage_load(
                 ProcessRun {
                     id: process_id,
