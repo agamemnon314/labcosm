@@ -7,6 +7,13 @@ impl World {
     pub(super) fn validate_path_invariants(&self) -> Result<(), String> {
         let blocked: HashSet<GridPos> = self.blocked_cells().into_iter().collect();
         for w in &self.workers {
+            if w.training.proficiency.rate_permille == 0
+                || w.cur_driver
+                    .as_ref()
+                    .is_some_and(|d| d.work_credit_permille >= 1000)
+            {
+                return Err("invalid manual work ledger".into());
+            }
             if w.cur_driver
                 .as_ref()
                 .is_some_and(|d| d.holding_for_recovery)

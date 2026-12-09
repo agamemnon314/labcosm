@@ -27,6 +27,7 @@ fn default_ergo(init: u16) -> WorkerErgonomics {
 
 fn ergo_worker(id: u32, pos: GridPos, ergo: Option<WorkerErgonomics>) -> WorkerDef {
     WorkerDef {
+        training: Default::default(),
         id: WorkerId(id),
         name: format!("W{id}"),
         role: WorkerRole::Generalist,
@@ -104,6 +105,7 @@ fn strip_corridor_scenario(worker_ergo: WorkerErgonomics) -> ScenarioDef {
 
 fn door(id: u32, name: &str, x: i32, kind: DoorKind, ticks: u16) -> DoorDef {
     DoorDef {
+        max_occupants: 1,
         id: DoorId(id),
         name: name.to_owned(),
         pos: GridPos { x, y: 1 },

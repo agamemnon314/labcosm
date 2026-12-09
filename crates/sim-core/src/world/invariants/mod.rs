@@ -21,6 +21,7 @@ impl World {
         self.validate_path_invariants()?;
         self.validate_routes()?;
         self.validate_groups()?;
+        self.validate_airlocks()?;
         self.validate_reservation_invariants(&ids.stations, &ids.workers, &ids.tasks)?;
         self.validate_material_invariants(&ids.stations, &ids.slots, &ids.tasks)?;
         Ok(())

@@ -617,15 +617,15 @@
       "scenario": "s15_cold_chain_and_sop_lab.json",
       "mode": "normal",
       "seed": 0,
-      "final_tick": 116,
-      "chain": "99cbac25cf71db9a",
-      "final_digest": "7f172371df23ed99",
+      "final_tick": 118,
+      "chain": "faa006d9a0adc0db",
+      "final_digest": "2431909b38282dde",
       "checkpoints": {
         "0": "953f499a96a328d5",
         "10": "8d5dcbc71c4aa693",
         "25": "f664f29c2e107640",
-        "50": "76976ecc2caa3eeb",
-        "100": "022aacb563f20e3f"
+        "50": "01f484355ae8b299",
+        "100": "b4fe25a750438b10"
       }
     },
     {
@@ -633,17 +633,17 @@
       "mode": "fuzz_1",
       "seed": 15824656249140719183,
       "final_tick": 800,
-      "chain": "e6dae9c85e0638b1",
-      "final_digest": "57e82dc84575685c",
+      "chain": "2925494022577e12",
+      "final_digest": "877244885c2c8860",
       "checkpoints": {
         "0": "953f499a96a328d5",
         "10": "e679c6206a0c72f1",
         "25": "652b807373a4d947",
-        "50": "16c46b4d42dbb76a",
-        "100": "4205914802024f2a",
-        "200": "8269d63a03955ad2",
-        "400": "d3d97aa295452bea",
-        "800": "57e82dc84575685c"
+        "50": "385faaf83f3d0018",
+        "100": "f5ea023c3d7a1ded",
+        "200": "a6c3234e9b778c7b",
+        "400": "7553304121daca4a",
+        "800": "877244885c2c8860"
       }
     },
     {
@@ -651,17 +651,17 @@
       "mode": "fuzz_2",
       "seed": 15824656249140719180,
       "final_tick": 800,
-      "chain": "9265a669fc716830",
-      "final_digest": "dc21e5cccbcf14f7",
+      "chain": "f9ed85aea0e34cdb",
+      "final_digest": "00e2364e2a0163fb",
       "checkpoints": {
         "0": "953f499a96a328d5",
         "10": "ea27f97b4093bbb1",
-        "25": "f67583e25b6c0246",
-        "50": "b973880b788d729f",
-        "100": "b6b67188a83a9cd7",
-        "200": "fb4184ad080c2bc1",
-        "400": "7c80273944e31033",
-        "800": "dc21e5cccbcf14f7"
+        "25": "af10901ee793e57d",
+        "50": "f05af8b629467872",
+        "100": "154d50d679f70f9b",
+        "200": "6de969ad9f234721",
+        "400": "285dc8499c9ba18b",
+        "800": "00e2364e2a0163fb"
       }
     },
     {

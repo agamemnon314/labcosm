@@ -5,6 +5,7 @@ use crate::record::{PhysicalEvent, PhysicalEventKind};
 use crate::station::{ProcessRun, ProcessStage};
 mod admissibility;
 mod batches;
+mod credentials;
 mod types;
 pub use types::{ActionBlock, ActionCategory, ActionCheck, ActionPhase, PhysicalAction};
 
@@ -124,6 +125,7 @@ impl World {
                 return Err(ActionBlock::Compromised);
             }
         } else {
+            self.credential_gate(worker.id, station_id, ActionPhase::Start)?;
             self.check_capacity(w)?;
             if sample.task_ref.is_some() && sample.task_ref != task {
                 return Err(ActionBlock::SampleClaimed);

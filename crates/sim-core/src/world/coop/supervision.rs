@@ -30,6 +30,7 @@ impl World {
         if !w.is_available_for_work(self.now_tick()) {
             return Err(ActionBlock::WorkerUnavailable);
         }
+        self.credential_gate(worker, st.id, crate::ActionPhase::Start)?;
         if !w.skills.satisfies(st.required_skills) {
             return Err(ActionBlock::MissingSkill);
         }

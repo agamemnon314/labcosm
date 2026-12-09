@@ -1,4 +1,6 @@
 mod actions;
+mod airlocks;
+pub use airlocks::{AirlockPassage, AirlockView};
 pub(super) mod assign;
 mod batch_exec;
 mod batch_tick;
@@ -126,6 +128,8 @@ fn build_workers(
     std::iter::once(primary)
         .chain(extra)
         .map(|w| WorkerState {
+            training: w.training,
+            load_experience_ticks: 0,
             id: w.id,
             name: w.name,
             role: w.role,
@@ -290,6 +294,7 @@ impl World {
         world.rebuild_nav_grid();
         world.init_workers_ergonomics();
         world.arbitrate_work(SimTick(0));
+        world.refresh_airlocks();
         Ok(world)
     }
 
@@ -413,9 +418,15 @@ impl World {
         let mut state_freed = self.tick_unattended_unbound(now);
         state_freed |= self.tick_autonomous_stations(now);
         state_freed |= self.tick_batch_stations(now);
+        for i in 0..self.workers.len() {
+            state_freed |= self.stop_expired_authorization(i, now);
+        }
         let frozen_coop_jobs = self.compute_frozen_coop_jobs(now);
+        let blocked = self.airlock_blocked_workers();
         for w_idx in 0..self.workers.len() {
-            if self.step_worker_tick(w_idx, now, &frozen_coop_jobs) {
+            if !blocked.contains(&self.workers[w_idx].id)
+                && self.step_worker_tick(w_idx, now, &frozen_coop_jobs)
+            {
                 state_freed = true;
             }
         }
@@ -438,6 +449,7 @@ impl World {
             self.sweep_expired_pending_tasks(now);
         }
         self.refresh_groups();
+        self.refresh_airlocks();
         debug_assert_eq!(self.validate_invariants(), Ok(()));
         now
     }
@@ -481,10 +493,7 @@ impl World {
             return false;
         }
 
-        let driver_out = self.workers[w_idx]
-            .cur_driver
-            .as_mut()
-            .and_then(|d| d.driver_tick(now));
+        let driver_out = self.workers[w_idx].tick_admitted_work(now);
         let mut freed = false;
         if let Some((maybe_action, end_condition)) = driver_out {
             if let Some(act) = maybe_action

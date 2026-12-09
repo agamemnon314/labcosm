@@ -95,6 +95,8 @@ impl RoomRect {
 /// Initial worker placement.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkerDef {
+    #[serde(default, skip_serializing_if = "crate::TrainingProfile::is_default")]
+    pub training: crate::TrainingProfile,
     pub id: WorkerId,
     pub name: String,
     #[serde(default, skip_serializing_if = "WorkerRole::is_default")]
@@ -113,6 +115,7 @@ pub struct WorkerDef {
 impl Default for WorkerDef {
     fn default() -> Self {
         Self {
+            training: Default::default(),
             id: WorkerId(1),
             name: String::new(),
             role: WorkerRole::Generalist,
@@ -255,6 +258,12 @@ impl Default for ScenarioDef {
 /// Validation failure returned by [`ScenarioDef::validate`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ScenarioError {
+    InvalidProficiency {
+        worker_id: WorkerId,
+    },
+    InvalidAirlock {
+        door_id: crate::DoorId,
+    },
     UnsupportedSchema {
         found: String,
         expected: &'static str,
@@ -553,6 +562,8 @@ impl ScenarioError {
             Self::InvalidSopOrOrder { reason } => {
                 write!(f, "invalid SOP/order catalog: {reason}")
             }
+            Self::InvalidProficiency { worker_id } => write!(f, "zero work rate for {worker_id}"),
+            Self::InvalidAirlock { door_id } => write!(f, "invalid capacity for {door_id}"),
             Self::InvalidWorkerErgonomics { worker_id, reason } => {
                 write!(f, "worker {worker_id} ergonomics invalid: {reason}")
             }

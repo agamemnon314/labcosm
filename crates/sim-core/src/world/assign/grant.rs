@@ -62,6 +62,7 @@ impl World {
             let worker_skills = self.workers[w_idx].skills;
             let worker_avail_att = self.workers[w_idx].available_attention_permille();
             let Ok((resolved_station, soft_penalty)) = self.check_task_preconditions(
+                Some(req.worker_id),
                 worker_pos,
                 worker_skills,
                 worker_avail_att,

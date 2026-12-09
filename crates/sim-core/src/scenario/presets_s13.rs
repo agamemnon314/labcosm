@@ -89,6 +89,7 @@ fn s13_stations() -> (StationDef, Vec<StationDef>) {
 
 fn s13_workers() -> (WorkerDef, Vec<WorkerDef>) {
     let w1 = WorkerDef {
+        training: Default::default(),
         id: WorkerId(1),
         name: "工艺师陈澄".to_owned(),
         role: WorkerRole::ProcessEngineer,
@@ -99,6 +100,7 @@ fn s13_workers() -> (WorkerDef, Vec<WorkerDef>) {
         ergonomics: None,
     };
     let w2 = WorkerDef {
+        training: Default::default(),
         id: WorkerId(2),
         name: "纯化专员林岚".to_owned(),
         role: WorkerRole::PurificationSpecialist,
@@ -109,6 +111,7 @@ fn s13_workers() -> (WorkerDef, Vec<WorkerDef>) {
         ergonomics: None,
     };
     let w3 = WorkerDef {
+        training: Default::default(),
         id: WorkerId(3),
         name: "质控员周舟".to_owned(),
         role: WorkerRole::QcAnalyst,

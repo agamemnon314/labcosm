@@ -187,6 +187,7 @@ impl World {
             }
             let can_lead = self
                 .check_task_preconditions(
+                    Some(w.id),
                     w.pos,
                     w.skills,
                     w.available_attention_permille(),
@@ -261,6 +262,7 @@ impl World {
             if need_lead
                 && self
                     .check_task_preconditions(
+                        Some(self.workers[w_idx].id),
                         self.workers[w_idx].pos,
                         self.workers[w_idx].skills,
                         1000u16

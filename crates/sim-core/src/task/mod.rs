@@ -278,6 +278,9 @@ pub struct TaskRecord {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "code", rename_all = "snake_case")]
 pub enum TaskBlockReason {
+    CredentialRequired {
+        station_id: StationId,
+    },
     MissingReagent {
         required: u32,
         reservable: u32,

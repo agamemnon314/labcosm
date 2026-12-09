@@ -307,6 +307,7 @@ pub(super) fn format_task_block_reason(reason: &TaskBlockReason) -> String {
             Some(t) => format!("终点保持 {predecessor} ({}) 至 t={t}", kind.short_code()),
             None => format!("终点保持等待 {predecessor} ({})", kind.short_code()),
         },
+        TaskBlockReason::CredentialRequired { station_id } => format!("{station_id} 缺少有效授权"),
         TaskBlockReason::NoQualifiedWorker { required_skills } => {
             format!("无人具备资质 {required_skills}")
         }

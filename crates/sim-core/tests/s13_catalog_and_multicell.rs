@@ -11,6 +11,7 @@ use std::path::PathBuf;
 
 fn make_worker(id: u32, pos: GridPos, role: WorkerRole) -> WorkerDef {
     WorkerDef {
+        training: Default::default(),
         id: WorkerId(id),
         name: format!("W{id}"),
         role,

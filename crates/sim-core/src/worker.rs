@@ -160,6 +160,10 @@ pub enum WorkerTickActivity {
 /// Authoritative runtime state for one worker.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkerState {
+    #[serde(default)]
+    pub training: TrainingProfile,
+    #[serde(default)]
+    pub load_experience_ticks: u64,
     pub id: WorkerId,
     pub name: String,
     #[serde(default, skip_serializing_if = "WorkerRole::is_default")]
@@ -393,3 +397,6 @@ impl WorkerState {
         self.supervising.retain(|(pid, _)| *pid != id);
     }
 }
+
+mod training;
+pub use training::*;

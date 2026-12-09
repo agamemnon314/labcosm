@@ -33,6 +33,7 @@ fn s16_walls_doors_and_rooms() -> (Vec<GridPos>, Vec<DoorDef>, Vec<RoomZoneDef>)
     }
     let doors = vec![
         DoorDef {
+            max_occupants: 1,
             id: DoorId(1),
             name: "B/C 互锁气闸".to_owned(),
             pos: GridPos { x: 6, y: 3 },
@@ -40,6 +41,7 @@ fn s16_walls_doors_and_rooms() -> (Vec<GridPos>, Vec<DoorDef>, Vec<RoomZoneDef>)
             traversal_ticks: Some(2),
         },
         DoorDef {
+            max_occupants: 1,
             id: DoorId(2),
             name: "冷库缓冲气闸".to_owned(),
             pos: GridPos { x: 2, y: 6 },
@@ -47,6 +49,7 @@ fn s16_walls_doors_and_rooms() -> (Vec<GridPos>, Vec<DoorDef>, Vec<RoomZoneDef>)
             traversal_ticks: Some(2),
         },
         DoorDef {
+            max_occupants: 1,
             id: DoorId(3),
             name: "更衣休整门".to_owned(),
             pos: GridPos { x: 10, y: 6 },
@@ -54,6 +57,7 @@ fn s16_walls_doors_and_rooms() -> (Vec<GridPos>, Vec<DoorDef>, Vec<RoomZoneDef>)
             traversal_ticks: Some(1),
         },
         DoorDef {
+            max_occupants: 1,
             id: DoorId(4),
             name: "冷库连通门".to_owned(),
             pos: GridPos { x: 6, y: 7 },
@@ -196,6 +200,7 @@ fn s16_stations() -> (StationDef, Vec<StationDef>) {
 
 fn s16_workers() -> (WorkerDef, Vec<WorkerDef>) {
     let w1 = WorkerDef {
+        training: Default::default(),
         id: WorkerId(1),
         name: "无菌工艺师陈澄".to_owned(),
         role: WorkerRole::ProcessEngineer,
@@ -216,6 +221,7 @@ fn s16_workers() -> (WorkerDef, Vec<WorkerDef>) {
         }),
     };
     let w2 = WorkerDef {
+        training: Default::default(),
         id: WorkerId(2),
         name: "纯化专员林岚".to_owned(),
         role: WorkerRole::PurificationSpecialist,
@@ -236,6 +242,7 @@ fn s16_workers() -> (WorkerDef, Vec<WorkerDef>) {
         }),
     };
     let w3 = WorkerDef {
+        training: Default::default(),
         id: WorkerId(3),
         name: "质控员周舟".to_owned(),
         role: WorkerRole::QcAnalyst,

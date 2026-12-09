@@ -272,7 +272,13 @@ impl World {
                 Some(&slot_targets),
                 count,
                 now,
-            ) {
+            ) && gang.iter().all(|s| {
+                self.credential_gate(s.wid, sid, crate::ActionPhase::Start)
+                    .is_ok()
+                    && self.workers[s.w_idx]
+                        .skills
+                        .satisfies(self.stations[st_idx].required_skills)
+            }) {
                 return Some((sid, gang));
             }
         }

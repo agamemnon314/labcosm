@@ -28,7 +28,8 @@ impl World {
             if !self.nav.can_reach(st_inter, home_pos) {
                 continue;
             }
-            let Some((drafted_from_wait, w_id, w_idx)) = self.pick_unload_worker(st_inter, 0, None)
+            let Some((drafted_from_wait, w_id, w_idx)) =
+                self.pick_unload_worker(st_id, st_inter, 0, None)
             else {
                 continue;
             };
@@ -110,6 +111,7 @@ impl World {
 
     pub(super) fn pick_unload_worker(
         &mut self,
+        station_id: StationId,
         st_inter: GridPos,
         required_attention: u16,
         require_on_duty_at: Option<SimTick>,
@@ -120,6 +122,9 @@ impl World {
             .enumerate()
             .filter(|(_, w)| {
                 w.cur_job.is_none()
+                    && self
+                        .credential_gate(w.id, station_id, crate::ActionPhase::Start)
+                        .is_ok()
                     && w.available_attention_permille() >= required_attention
                     && require_on_duty_at.is_none_or(|now| w.is_available_for_work(now))
             })

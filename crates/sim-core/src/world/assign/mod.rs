@@ -113,6 +113,7 @@ impl World {
         };
         let probe_pos = self.workers[0].pos;
         let Ok((resolved_station, _)) = self.check_task_preconditions(
+            None,
             probe_pos,
             SkillMask::NONE,
             1000,

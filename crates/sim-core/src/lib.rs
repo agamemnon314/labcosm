@@ -77,11 +77,13 @@ pub use task::{
 };
 pub use time::{MAX_SAFE_SIM_TICK, SimTick, TickManager};
 pub use worker::{
-    GownTransition, ShiftSchedule, ShiftWindow, WorkerErgonomics, WorkerState, WorkerTickActivity,
+    Capability, Credential, CredentialPolicy, CredentialRule, CredentialScope, GownTransition,
+    Proficiency, ShiftSchedule, ShiftWindow, TrainingProfile, WorkerErgonomics, WorkerState,
+    WorkerTickActivity,
 };
 pub use world::{
-    ActionBlock, ActionCategory, ActionCheck, ActionPhase, Command, CommandOutcome,
-    CoopExecutionSession, CoopMember, CoopRole, ExecutionRef, HoldingForRecovery, PhysicalAction,
-    PhysicalProjection, RejectReason, SimError, StationReservationView, StationView, WorkerView,
-    World, WorldView,
+    ActionBlock, ActionCategory, ActionCheck, ActionPhase, AirlockPassage, AirlockView, Command,
+    CommandOutcome, CoopExecutionSession, CoopMember, CoopRole, ExecutionRef, HoldingForRecovery,
+    PhysicalAction, PhysicalProjection, RejectReason, SimError, StationReservationView,
+    StationView, WorkerView, World, WorldView,
 };

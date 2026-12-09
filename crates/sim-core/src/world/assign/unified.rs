@@ -125,14 +125,21 @@ impl World {
         }
 
         let (drafted, w_id, w_idx) = if let Some(idle) =
-            self.pick_unload_worker(st_inter, UNLOAD_ATTENTION_PERMILLE, Some(now))
+            self.pick_unload_worker(station_id, st_inter, UNLOAD_ATTENTION_PERMILLE, Some(now))
         {
             idle
         } else {
             let (p_idx, cur_tid, cur_t_idx, delta) = self.find_preempt_target(
                 cand_meta,
                 |world, wi, freed_att, _| {
-                    freed_att >= UNLOAD_ATTENTION_PERMILLE
+                    world
+                        .credential_gate(
+                            world.workers[wi].id,
+                            station_id,
+                            crate::ActionPhase::Start,
+                        )
+                        .is_ok()
+                        && freed_att >= UNLOAD_ATTENTION_PERMILLE
                         && world.nav.can_reach(world.workers[wi].pos, st_inter)
                 },
                 now,
@@ -191,7 +198,10 @@ impl World {
             cand_meta,
             |world, wi, freed_att, _| {
                 let w = &world.workers[wi];
-                w.skills.satisfies(plan.required_skills)
+                world
+                    .credential_gate(w.id, station_id, crate::ActionPhase::Start)
+                    .is_ok()
+                    && w.skills.satisfies(plan.required_skills)
                     && freed_att >= req_att
                     && plan.assigned_worker.is_none_or(|aw| aw == w.id)
                     && world.nav.can_reach(w.pos, st_inter)
@@ -381,6 +391,7 @@ impl World {
                 continue;
             }
             let Ok((sid_opt, soft)) = self.check_task_preconditions(
+                Some(w.id),
                 w.pos,
                 w.skills,
                 w.available_attention_permille(),
@@ -420,6 +431,7 @@ impl World {
                     && freed_st.is_some_and(|fs| spec.candidate_stations().contains(&fs));
                 world
                     .check_task_preconditions(
+                        Some(w.id),
                         w.pos,
                         w.skills,
                         freed_att,
@@ -437,6 +449,7 @@ impl World {
         let w = &self.workers[p_idx];
         let (sid_opt, soft) = self
             .check_task_preconditions(
+                Some(w.id),
                 w.pos,
                 w.skills,
                 w.available_attention_permille(),
@@ -463,6 +476,9 @@ impl World {
             let w = &self.workers[w_idx];
             if w.cur_job.is_some()
                 || !w.is_available_for_work(now)
+                || self
+                    .credential_gate(w.id, plan.station_id, crate::ActionPhase::Start)
+                    .is_err()
                 || !w.skills.satisfies(plan.required_skills)
                 || w.available_attention_permille() < req_attention
                 || plan.assigned_worker.is_some_and(|aw| aw != w.id)

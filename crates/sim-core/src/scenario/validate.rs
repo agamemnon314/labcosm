@@ -299,6 +299,9 @@ impl ScenarioDef {
             if !worker_ids.insert(w.id) {
                 return Err(ScenarioError::DuplicateWorkerId { worker_id: w.id });
             }
+            if w.training.proficiency.rate_permille == 0 {
+                return Err(ScenarioError::InvalidProficiency { worker_id: w.id });
+            }
             if w.tray_capacity == 0 {
                 return Err(ScenarioError::InvalidTrayCapacity {
                     worker_id: w.id,

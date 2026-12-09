@@ -40,6 +40,7 @@ impl World {
         }
         if let Some(w) = worker {
             let operator = &self.workers[w];
+            self.credential_gate(operator.id, station, phase)?;
             if phase == ActionPhase::Start && operator.available_attention_permille() < 1000 {
                 return Err(ActionBlock::AttentionExceeded);
             }
@@ -129,12 +130,15 @@ impl World {
             self.sample_idx(id)
                 .is_some_and(|i| self.samples[i].thermally_compromised)
         });
-        let at_commit = (batch && driver.ticks_left_this_toil <= 1)
+        let finishing = driver.ticks_left_this_toil.saturating_mul(1000)
+            <= u64::from(driver.work_credit_permille)
+                + u64::from(worker.training.proficiency.rate_permille);
+        let at_commit = (batch && finishing)
             || driver.cur_toil().is_some_and(|t| {
                 matches!(
                     t.action,
                     ToilAction::LoadSampleAndStart { .. } | ToilAction::StageSampleInStation { .. }
-                ) && driver.ticks_left_this_toil <= 1
+                ) && finishing
             });
         let phase = if at_commit {
             ActionPhase::Commit

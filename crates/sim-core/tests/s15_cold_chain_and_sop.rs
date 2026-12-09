@@ -14,6 +14,7 @@ use std::path::PathBuf;
 
 fn worker(id: u32, pos: GridPos) -> WorkerDef {
     WorkerDef {
+        training: Default::default(),
         id: WorkerId(id),
         name: format!("W{id}"),
         role: WorkerRole::Generalist,
@@ -125,6 +126,7 @@ fn cold_vs_frozen_scenario(
         extra_stations: Vec::new(),
         obstacles,
         doors: vec![DoorDef {
+            max_occupants: 1,
             id: DoorId(1),
             name: "DR1".to_owned(),
             pos: GridPos { x: 4, y: 2 },

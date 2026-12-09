@@ -10,6 +10,8 @@ pub struct JobDriver {
     pub toils: Vec<Toil>,
     pub cur_toil_index: Option<usize>,
     pub ticks_left_this_toil: u64,
+    #[serde(default)]
+    pub work_credit_permille: u16,
     pub ticks_spent_this_toil: u64,
     pub start_tick: SimTick,
     /// Tick at which the current toil became active; prevents same-tick arrival + delay overlap.
@@ -32,6 +34,7 @@ impl JobDriver {
             toils,
             cur_toil_index,
             ticks_left_this_toil: first_duration,
+            work_credit_permille: 0,
             ticks_spent_this_toil: 0,
             start_tick: job.start_tick,
             toil_started_tick: job.start_tick,
@@ -55,6 +58,7 @@ impl JobDriver {
         if next_idx < self.toils.len() {
             self.cur_toil_index = Some(next_idx);
             self.ticks_left_this_toil = self.toils[next_idx].default_duration;
+            self.work_credit_permille = 0;
             self.ticks_spent_this_toil = 0;
             self.toil_started_tick = now;
             None
@@ -86,6 +90,13 @@ impl JobDriver {
         &mut self,
         now: SimTick,
     ) -> Option<(Option<ToilAction>, Option<JobCondition>)> {
+        self.tick_with_rate(now, 1000)
+    }
+    pub(crate) fn tick_with_rate(
+        &mut self,
+        now: SimTick,
+        rate: u16,
+    ) -> Option<(Option<ToilAction>, Option<JobCondition>)> {
         if self.ended || self.holding_end_gate {
             return None;
         }
@@ -110,7 +121,11 @@ impl JobDriver {
                 if now <= self.toil_started_tick {
                     return None;
                 }
-                self.ticks_left_this_toil = self.ticks_left_this_toil.saturating_sub(1);
+                let credit = u32::from(self.work_credit_permille) + u32::from(rate);
+                self.work_credit_permille = (credit % 1000) as u16;
+                self.ticks_left_this_toil = self
+                    .ticks_left_this_toil
+                    .saturating_sub(u64::from(credit / 1000));
                 self.ticks_spent_this_toil = self.ticks_spent_this_toil.saturating_add(1);
                 if self.ticks_left_this_toil == 0 {
                     let act = toil.action;

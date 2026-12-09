@@ -359,6 +359,8 @@ impl World {
             });
         }
         let station_id = station_opt.ok_or(RejectReason::StationReservationRequired { task_id })?;
+        self.credential_gate(worker_id, station_id, super::ActionPhase::Start)
+            .map_err(|reason| RejectReason::ActionBlocked { reason })?;
         let st_idx = self
             .station_idx(station_id)
             .ok_or(RejectReason::UnknownStation { station_id })?;

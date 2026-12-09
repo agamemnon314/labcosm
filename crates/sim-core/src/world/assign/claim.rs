@@ -14,6 +14,7 @@ impl World {
     #[allow(clippy::too_many_arguments)]
     pub(in crate::world) fn check_task_preconditions(
         &self,
+        worker_id: Option<crate::WorkerId>,
         worker_pos: GridPos,
         worker_skills: SkillMask,
         worker_avail_attention: u16,
@@ -53,6 +54,7 @@ impl World {
             }
             FacilityTarget::Station { .. } | FacilityTarget::CandidateStations { .. } => {
                 let mut missing = None;
+                let mut unauthorized = None;
                 for sid in feasible_stations {
                     if needs_worker
                         && let Some(i) = self.station_idx(sid)
@@ -61,9 +63,21 @@ impl World {
                         missing = Some(self.stations[i].required_skills);
                         continue;
                     }
+                    if needs_worker
+                        && worker_id.is_some_and(|id| {
+                            self.credential_gate(id, sid, crate::ActionPhase::Start)
+                                .is_err()
+                        })
+                    {
+                        unauthorized = Some(sid);
+                        continue;
+                    }
                     if self.station_path_reachable(cursor, sid, spec) {
                         return Ok((Some(sid), soft_penalty));
                     }
+                }
+                if let Some(station_id) = unauthorized {
+                    return Err(TaskBlockReason::CredentialRequired { station_id });
                 }
                 Err(
                     missing.map_or(TaskBlockReason::Unreachable, |required_skills| {
@@ -356,6 +370,7 @@ impl World {
         {
             let w = &self.workers[wi];
             if let Err(reason) = self.check_task_preconditions(
+                Some(w.id),
                 w.pos,
                 w.skills,
                 w.available_attention_permille(),
@@ -398,6 +413,7 @@ impl World {
             .unwrap_or(0);
         let w = &self.workers[probe];
         if let Err(reason) = self.check_task_preconditions(
+            Some(w.id),
             w.pos,
             w.skills,
             w.available_attention_permille(),

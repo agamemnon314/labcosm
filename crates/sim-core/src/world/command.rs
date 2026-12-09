@@ -454,6 +454,7 @@ impl World {
         };
         if !matches!(outcome, CommandOutcome::Rejected { .. }) {
             self.refresh_groups();
+            self.refresh_airlocks();
             let seq = self.next_command_seq;
             self.next_command_seq = self.next_command_seq.saturating_add(1);
             self.command_log.push(RecordedCommand {

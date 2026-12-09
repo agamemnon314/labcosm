@@ -513,6 +513,19 @@
       "git_blob_sha1": "15d41f0913e37356abce06a3fa834b2b099d4690"
     },
     {
+      "path": "RimWorld/SkillRecord.cs",
+      "stages": [
+        "S17.6"
+      ],
+      "symbols_reviewed": [
+        "Learn"
+      ],
+      "bytes": 9338,
+      "lines": 433,
+      "sha256": "1aa6b58a75b998cb40f84136c41cbdd67502526eb4a2cccc2f7455627ae76f0a",
+      "git_blob_sha1": "218f1054af6a8821a97105f395cbd50d4565b62b"
+    },
+    {
       "path": "RimWorld/SpecialThingFilterWorker_Fresh.cs",
       "stages": [
         "S15"
@@ -776,6 +789,7 @@
       "path": "Verse.AI/Pawn_PathFollower.cs",
       "stages": [
         "S14",
+        "S17.6",
         "S2"
       ],
       "symbols_reviewed": [
@@ -1475,7 +1489,8 @@
     {
       "path": "Source/RimWorld/Thing/Building/Various/Building_Door.cs",
       "stages": [
-        "S14"
+        "S14",
+        "S17.6"
       ],
       "symbols_reviewed": [
         "BlocksPawn",

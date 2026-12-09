@@ -124,6 +124,7 @@ impl World {
             let allow_busy_station =
                 matches!(spec.material.sample_flow, SampleFlowSpec::None) && !skip_busy_stations;
             if let Ok((Some(station_id), _)) = self.check_task_preconditions(
+                Some(worker_id),
                 worker_pos,
                 worker_skills,
                 worker_avail_att,

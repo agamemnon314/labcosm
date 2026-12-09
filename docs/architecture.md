@@ -48,6 +48,8 @@ flowchart TD
 | 协作会话、执行组和到位状态 | world/coop/mod.rs 按首个 JobId 创建会话，reservation/mod.rs 独写设备名额 | 执行只认 CoopGroupId。StationReservationView 的任务号由活动作业投影 | 业务层不持有第二套预约 |
 | WorkerState.supervising | worker.rs 的 supervise / release_supervision 按 ProcessId 登记负荷 | world/coop/supervision.rs 校验交接，运行完成释放 | 交接不改启动人和设备计时 |
 | JobDriver.holding_for_recovery | world/recovery.rs 与步骤入口管理等待，JobId 保持不变 | HoldingForRecovery 是只读投影，库存域保留 CarriedBy | 旧目标设备已释放 |
+| 人员能力、培训授权、累计装载经验 | worker/training.rs 和 worker.rs | 场景初始化静态能力、速率及资质。WorkerState 仅为实际手工装载拍记经验，JobDriver 单写 work_credit_permille | 只读经验与准入结果 |
+| DoorState.queue / DoorDef.max_occupants | environment/ | 环境域排序与清理待通行队列，world/airlocks.rs 依据区间起点位置分配名额，队列按到达拍、WorkerId 排序 | World::airlocks |
 | 工人手持样品集合（`CarryTray`）/ 设备输出位 | **不存储独立样品缓存字段** | 由 `Inventory::carried_samples_of` / `output_samples_of` 从 `SampleLocation` 唯一推导；容量与兼职注意力预算（`tray_capacity`、`supervising`）由 `WorkerState` 持有 | `WorldView` 只读投影 |
 | 工位预约（含 `max_claimants` 多人槽位）/ 等待队列 / `JobLease` | `crates/sim-core/src/reservation/{mod,wait_queue}.rs` + `job/lease.rs` + `world/jobs/` | `ReservationManager`（`reserve` / `reserve_multi` / `release_claimant`）、`WaitQueue` 与唯一持有权威 `Job.lease: JobLease`（与工位预约、库存预留及 `SampleState.claim` 对账，`task_ref` 仅用于追溯） | 只读查询 |
 | 仿真日志 / 完工取消记录 | `crates/sim-core/src/record.rs` | `EventLog::push`、`HistoryLog` 记录方法 | 只读切片 |

@@ -78,6 +78,10 @@ pub struct PhysicalEvent {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PhysicalEventKind {
+    AuthorizationExpired {
+        worker: WorkerId,
+        station: StationId,
+    },
     BatchLoaded {
         station: StationId,
         job: JobId,

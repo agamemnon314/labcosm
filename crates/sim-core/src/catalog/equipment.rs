@@ -160,6 +160,8 @@ pub enum SupplyLossPolicy {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EquipmentCapabilities {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credential: Option<crate::CredentialRule>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chamber_condition: Option<super::StorageCondition>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output_capacity: Option<u32>,

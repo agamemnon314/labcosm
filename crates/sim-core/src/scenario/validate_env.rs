@@ -25,6 +25,7 @@ impl ScenarioDef {
                     room: self.room,
                 });
             }
+            self.validate_airlock(d)?;
             let ticks = d.effective_traversal_ticks();
             if ticks == 0 || ticks == IMPASSABLE_COST {
                 return Err(ScenarioError::InvalidDoorTraversalTicks {
@@ -178,6 +179,22 @@ impl ScenarioDef {
                     }
                 }
             }
+        }
+        Ok(())
+    }
+}
+
+impl ScenarioDef {
+    fn validate_airlock(&self, d: &crate::DoorDef) -> Result<(), ScenarioError> {
+        if d.kind == crate::DoorKind::Airlock
+            && (d.max_occupants == 0
+                || std::iter::once(&self.worker)
+                    .chain(self.extra_workers.iter())
+                    .filter(|w| w.pos == d.pos)
+                    .count()
+                    > usize::from(d.max_occupants))
+        {
+            return Err(ScenarioError::InvalidAirlock { door_id: d.id });
         }
         Ok(())
     }

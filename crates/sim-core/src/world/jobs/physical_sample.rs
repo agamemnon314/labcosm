@@ -157,7 +157,14 @@ pub(in crate::world) fn launch(
     }
     let expected_end_tick = SimTick(
         now.0
-            .saturating_add(duration_ticks)
+            .saturating_add(if matches!(action, PhysicalAction::LoadChamber { .. }) {
+                world.workers[w]
+                    .training
+                    .proficiency
+                    .duration(duration_ticks)
+            } else {
+                duration_ticks
+            })
             .saturating_add(walk_ticks),
     );
     CommandOutcome::Accepted {

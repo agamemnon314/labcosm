@@ -63,6 +63,7 @@ pub enum PhysicalAction {
 #[serde(rename_all = "snake_case")]
 pub enum ActionBlock {
     MissingSkill,
+    InstitutionalCredential,
     RoleMismatch,
     IncompatibleBatch,
     MachineUnavailable,
@@ -108,7 +109,7 @@ impl ActionBlock {
     #[must_use]
     pub const fn category(self) -> ActionCategory {
         match self {
-            Self::MissingSkill => ActionCategory::Credential,
+            Self::MissingSkill | Self::InstitutionalCredential => ActionCategory::Credential,
             Self::ModeUnavailable
             | Self::MachineUnavailable
             | Self::RoomContaminated

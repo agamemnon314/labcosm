@@ -54,7 +54,10 @@ impl World {
         CommandOutcome::Accepted {
             job_id: id,
             start_tick: now,
-            expected_end_tick: SimTick(now.0.saturating_add(duration)),
+            expected_end_tick: SimTick(
+                now.0
+                    .saturating_add(self.workers[w].training.proficiency.duration(duration)),
+            ),
         }
     }
     pub(in crate::world) fn finish_direct_batch(
