@@ -1,5 +1,7 @@
 # PD World 架构契约与边界规范（Architecture Contract）
 
+> 2026-12-09：本页描述当前 S1–S16/UI3 实现及其现行守卫，不是下一阶段目标架构。物理执行仍有 TaskGraph/Dispatcher 依赖。后续方向为实体优先、交互其次、任务可选；先验证独立操作链，再修改本契约及静态守卫。详见 [状态页](status.md)。
+
 > 本契约自 **S10.3** 起由 [`scripts/check-architecture.py`](../scripts/check-architecture.py)（`--enforce` 零白名单）与 `clippy::too_many_lines`（`≤ 100` 行/函数）自动强制执行。任何绕过本契约的单文件膨胀或跨领域直改状态均视为构建失败。
 >
 > **游戏化本体论约定**：自 **S13** 起，领域层与基础层按 **人·机·料·法·环（5M1E）** 正交组织并贯彻 `Def`–`State` 分离，设计哲学与演进路线见 [design-philosophy-5m1e.md](design-philosophy-5m1e.md)。
@@ -55,7 +57,7 @@ flowchart TD
 | **1. 新增一种 `Job` 类型** | ① `job/mod.rs` 为 `JobKind` 增加变体；<br>② 新建 `world/jobs/<new_kind>.rs` 实现 `launch` / `on_end` / `cancel_policy`；<br>③ 在 `world/jobs/mod.rs` 唯一 `match` 中接入（编译器强制补全） | 在 `world/mod.rs`、`cancel.rs` 或 `toil_exec.rs` 内新增分支字符串判断 |
 | **2. 新增一种物理物料或容器类型** | ① `material/mod.rs` 定义位置/状态结构；<br>② `material/inventory.rs` 新增原子转移与推导查询函数；<br>③ `world/invariants/material.rs` 补充物理唯一性检查 | 在 `WorkerState` 或 `StationState` 上额外复制缓存字段并手动双写 |
 | **3. 新增一条外部 `Command`** | ① `world/command.rs` 增加 `Command` 变体与 `RejectReason`；<br>② `world/enqueue.rs`（或新建独立小处理器）校验前置条件并调用领域层写入者 | 把业务校验与状态修改直接内联塞进 `apply_command` `match` 块 |
-| **4. 新增一种设备自主运行规则** | ① `station.rs` 定义设备过程字段；<br>② `world/stations.rs` 推进设备 Tick；<br>③ 如涉及物理产出/卸载，通过 `Inventory` 与 `TaskBoard` 接口联动 | 让设备模块直接改写 `WorkerState` 或越权篡改 `TaskStatus` |
+| **4. 新增一种设备自主运行规则** | ① `station.rs` 定义设备过程字段；<br>② `world/stations.rs` 推进设备 Tick；<br>③ 如涉及物理产出/卸载，通过 `Inventory` 与 `TaskGraph` 接口联动（当前实现；未来需拆除物理层对任务身份的强依赖） | 让设备模块直接改写 `WorkerState` 或越权篡改 `TaskStatus` |
 | **5. 新增一处 UI 面板、Gizmo 或 HUD 控件** | `crates/sim-app/src/hud/` 下对应面板文件（如 `inspect_pane.rs` / `gizmo_bar.rs`），绘制图元在 `art/` 子模块（如 `overlay.rs` / `gizmo_icons.rs`）中独立成函数 | 回到 `render_rimworld_hud` 或 `draw_world` 里内联堆砌上百行 UI 代码 |
 | **6. 新增阶段验收预设或剧本** | `scenarios/*.json` + `scenario/presets_*.rs`（若单文件接近 600 行，按阶段切片为独立 preset 文件） | 在 `scenario/mod.rs` 无上限追加所有测试默认构造 |
 | **7. 新增五维实体原型（`Def`）及其功能美术** | ① `crates/sim-core/src/catalog/` 定义纯语义原型枚举与物理参数（如默认尺寸、容器形态）；<br>② 实体定义/状态（`StationDef`/`StationState` 等）与 `WorldView` 带 `#[serde(default, skip_serializing_if)]` 投影；<br>③ `crates/sim-app/src/art/` 按原型枚举在独立子模块中绘制 2.5D 矢量剪影 | 在 `sim-core` 中写入任何颜色/像素常量，或在 `sim-app` 里用 `station.id >= 2` 之类的硬编码编号猜测外观 |

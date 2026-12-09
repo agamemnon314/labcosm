@@ -1,6 +1,28 @@
-# PD World — 验收与实测记录（当前阶段 `S1–S10 + S10.1 + S10.2 + S10.3`）
+# PD World — 验收与实测记录
 
-> `legacy-v0.4`（引擎 `0.3.0`）历史基线的 `T01`–`T27` 记录已随代码封存至标签 `legacy-v0.4`；当前主干仅宣称已实际实现的阶段与本轮实际运行通过的验证项。
+> `legacy-v0.4`（引擎 `0.3.0`）历史基线的 `T01`–`T27` 记录已随代码封存至标签 `legacy-v0.4`；下方历史记录按原阶段保留，不代表最新提交已重新运行全套测试。
+
+## 2026-12-09：最新实现的验证索引（静态文档核对）
+
+基线 `5855d7a`，S1–S16 + UI1–UI3。以下索引核对了仓库内测试/阶段规格；此次文档更新没有重新执行 Rust、WASM、原生 UI、游戏源码 Harness 或性能基准，不新增“全部通过”的声明。
+
+| 机制 | 测试入口或证据 |
+| --- | --- |
+| GPR、分层 TaskGraph | [`s11_1_task_graph_gpr.rs`](../crates/sim-core/tests/s11_1_task_graph_gpr.rs) |
+| 并行/串行批、CIP | [`s11_2_batch_and_cip.rs`](../crates/sim-core/tests/s11_2_batch_and_cip.rs)、[`s11_2_serial_and_cip.rs`](../crates/sim-core/tests/s11_2_serial_and_cip.rs) |
+| 托盘、注意力、抢占、组合快照 | [`s11_3_tray_and_mind.rs`](../crates/sim-core/tests/s11_3_tray_and_mind.rs)、[`s11_3_attention_and_flagship.rs`](../crates/sim-core/tests/s11_3_attention_and_flagship.rs)、[`s11_4_lifecycle_and_windows.rs`](../crates/sim-core/tests/s11_4_lifecycle_and_windows.rs)、[`s11_4_dispatch_and_snapshots.rs`](../crates/sim-core/tests/s11_4_dispatch_and_snapshots.rs) |
+| 策略与增量索引 | [`s11_5_policy_and_readyset.rs`](../crates/sim-core/tests/s11_5_policy_and_readyset.rs)、[阶段基准记录](stages/S11.5-policy-and-readyset.md) |
+| 多人协作与班次 | [`s12_coop_and_shifts.rs`](../crates/sim-core/tests/s12_coop_and_shifts.rs)、[`s12_shifts_and_flagship.rs`](../crates/sim-core/tests/s12_shifts_and_flagship.rs) |
+| 多格设备、房间、冷链/SOP、更衣疲劳 | [`S13`](../crates/sim-core/tests/s13_catalog_and_multicell.rs)、[`S14`](../crates/sim-core/tests/s14_cleanroom_and_airlocks.rs)、[`S15`](../crates/sim-core/tests/s15_cold_chain_and_sop.rs)、[`S16`](../crates/sim-core/tests/s16_gowning_and_fatigue.rs) |
+| V3 快照、确定性轨迹与跨端 | [`golden_behavior.rs`](../crates/sim-core/tests/golden_behavior.rs)、[`wasm-parity.test.mjs`](../web/tests/wasm-parity.test.mjs)；[S16 阶段记录](stages/S16-cleanroom-gowning-and-fatigue.md)列出 23×4=92 条轨迹和 9 项 Web 测试 |
+| 地图编辑、原生/Web 实景示意 | [`maps/tests.rs`](../crates/sim-app/src/app/maps/tests.rs)、[UI3 阶段记录](stages/UI3-facility-map-editor.md)；原文记录五区合图巡检 30 个工位等结果 |
+
+阶段测试覆盖不等于真实实验室验证，也不证明新旧机制所有组合均正确。后续优先增加无 TaskGraph 操作链、动作开始/持续/提交边界、冷链×搬运、洁净度×批处理、更衣×中断及监督×休息反例。实际执行结果应标明提交 SHA、运行环境、命令、退出状态及未覆盖边界。
+
+---
+
+## 历史基线（保留原记录）
+
 
 ## 2026-12-08：`S1–S10.3` 实测汇总（Rust `57/57` + 架构护栏 `0` 违规 + Web `8/8` + E2E）
 

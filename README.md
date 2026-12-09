@@ -1,78 +1,84 @@
-# PD World（从零重建版 · 已完成 S1–S10.3）
+# PD World
 
-**基于 RimWorld `1.7.5028 rev893` 真实机制逆向、采用五步 Reference Research Harness 按阶段从零重建的工艺开发实验室仿真世界。**
+**A deterministic, spatial laboratory simulation world for AI4Lab.**
 
-旧版（`v0.4` / 引擎 `0.3.0`）已于提交 `ed6a30a` 打标签 **`legacy-v0.4`** 完整归档，现行主干采用“每阶段只啃一个最小问题、真源码追踪、最小真结构、先手算后写代码”的渐进小世界路线（见 [研究驱动工作流](docs/research/workflow.md)、[架构契约](docs/architecture.md) 与 [docs/stages/](docs/stages/)）。
+面向 AI4Lab 的 Rust 实验室仿真世界：在同一时空中表达人员、设备、物料、房间、资源竞争和工艺执行，使人、智能体与优化算法能够在可观察、可重放的环境中研究实验室运作。
 
-## 已实装范围（`S0 + S1 → S10 + S10.1 + S10.2 + S10.3 + UI1`）
+当前为研究与工程原型（S1–S16 + UI1–UI3），不是经验证的真实实验室数字孪生、GMP 生产控制软件或已完成的自主科研平台。现有实现含 TaskGraph、SOP 与中央派工；下一步拟将客观实体机制与工作流/管理策略进一步解耦，使无 TaskGraph 的物理操作也能运行。PD、CRO、NPP、生产等特定组织方式是未来的扩展，而非物理内核必须采用的管理模式。
 
-- **S0（洁净重建基线）**：多端统一编译骨架（桌面原生 `eframe` + 浏览器 WebGL2 WASM + 无头 CLI + `sim-wasm`）。
-- **S1（原地人工设备检查）**：确定性整数 Tick 时钟（`SimTick` + `TickManager`，`1 tick = 1s`，暂停严格隔绝现实时间）、`Job/JobDriver/Toil(Delay)/cleanup_current_job`，严守半开区间 `[start, end)`。
-- **S2（空间格网、占地与操作位）**：物理占地（`footprint_pos`，不可穿透）与 `interaction_pos` 分离、4 邻域静态 BFS 绕障碍、到达接力不重叠 `[0, W) + [W, W+D)`、接单前不可达原子拒绝。
-- **S3（连续接活队列）**：持久化待办任务 `TaskRecord`（`Pending` 不占设备）与在制 `Job` 分离，FIFO 同刻无间隙交接 `[0,3) + [3,8)`。
-- **S4（靶向取消与统一清场）**：支持待办、步行中或人工工作中按 `TaskId`/`JobId` 取消，统一经过 `cleanup_current_job(InterruptForced)` 释放占有，严格免疫旧任务过期取消误伤与旧任务复活。
-- **S5（双人争抢与出发前预约）**：引入多人员（`W1`/`W2`）、集中式 `ReservationManager` 出发前独占预占，以及 `WaitRequest` 请求 FIFO 公平仲裁（禁止刚完工人插队）。
-- **S6（人机时间线分离）**：引入设备自主过程 `AutonomousProcess`（`2t 人工启动 + 6t 自动运行`）；人员于 `t=2` 释放空闲、设备于 `[2,8)` 独立完成并释放、自动阶段拒绝中断（`AutonomousRunNotInterruptible`）。
-- **S7（版本化快照与命令重放）**：新增 [`snapshot.rs`](crates/sim-core/src/snapshot.rs)（`SNAPSHOT_SCHEMA_V2`、`WorldSnapshot`、`RecordedCommand`、`World::save_snapshot_json` / `load_snapshot_json` / `try_replace_from_snapshot_json` / `replay`），在途行走/人工操作/自主运行/等待队列任意时刻保存与恢复均与连续运行状态及摘要完全一致，损坏或版本不匹配档案在检验阶段原子拒绝且零副作用。
-- **S8（唯一物理样本全生命周期与安全归位）**：新增 [`material/`](crates/sim-core/src/material/)（`SampleId`、`StorageSlotId`、`Inventory` 与互斥 `SampleLocation::{StorageSlot, CarriedBy, InsideStation, StationOutput}`），实装“取样 → 携行 → 装机 → 自主运行 → 输出位占位阻塞下一单 → 卸载 → 归位家槽位”多 Toil 流程，并执行“已在手/设备中取消不可销毁或瞬移，强制安全归位”规则。
-- **S9（有限试剂台账与全局守恒）**：实装双轨 `ReagentLedger`，在每个 tick 严守 `total_received == in_stock + carried_unconsumed + total_consumed` 与 `reservable == in_stock - reserved_in_stock`；缺料生成可见 `TaskBlockReason::MissingReagent`、支持 `RestockReagent` 即时唤醒；装机前取消全额退库、装机后投入则永久核销不可退回。
-- **S10（双机串联流水线与下游背压）**：全面泛化为多设备（`stations: Vec<StationState>`）与线性 `A -> B` 工序（`FollowupStep`）；当下游 `B` 被占用时，样本物理停留在上游 `A` 的 `StationOutput` 产生阻塞链（`DownstreamStationBusy(S2)` + `StationOutputBlocked(S1)`），一旦 `B` 释放即跨站触发卸载移栽与上游连锁疏通。
-- **S10.1（基础机制巩固）**：修复下游任务取消遗留上游 `output_sample`、打破 `wait_queue` 与卸载/下游任务循环死锁、补全双向 `validate_invariants()` 逐 Tick 校验与试剂账本 `checked` 算术，并将 Research Harness 升级至 `schema_version: 2` 方法级证据锁（见 [S10.1 阶段卡](docs/stages/S10.1-foundation-consolidation.md)）。
-- **S10.2（空间格网、O(1) 可达性与复杂迷宫压测）**：引入基于 RimWorld `1.7` `PathGrid` + `Reachability` 的 `NavigationGrid`（$O(1)$ 连通分量 `can_reach`）与 `SearchWorkspace`（`generation` 版本戳零分配确定性 A*）、渲染端 `WallMask`（取代 `Vec::contains` 线性扫描），并落地 `36×22` 多区迷宫剧本 `s10_complex_detour_lab.json` 与 `pathfinding_bench` 基准验证（见 [S10.2 阶段卡](docs/stages/S10.2-navigation-grid-and-detour-bench.md)）。
-- **S10.3（基于 RimWorld 职责边界的架构重置）**：彻底拆解巨型单文件（`world.rs` 4,102 行 / `art.rs` 2,133 行 / `hud.rs` 1,645 行 → 93 个模块文件，最大 527 行）、建立 `TaskBoard` / `Inventory` / `ReservationManager` / `WaitQueue` / `EventLog` 单一写入者、删除手持/输出位冗余字段、以 `JobKind` + 两层清理替代 `JOB_DEF_*` 字符串分支，并通过 `check-architecture.py --enforce` 与 `clippy::too_many_lines` 固化上限（见 [架构契约](docs/architecture.md) 与 [S10.3 阶段卡](docs/stages/S10.3-architecture-reset.md)）。
-- **UI1（RimWorld 启发式空间 HUD、60-FPS 动画与 2.5D 程序化美术）**：完整可视化单/双工位设备、冷链样本架、试剂储存柜及剩余瓶数、人员手持样本管/试剂瓶、设备输出待取/阻塞红标、`任务单` 抽屉阻塞因果链与样本去向追踪、`快存 S7` / `读档 S7` / `+样本流转` / `补料 +1` Gizmo 与 `S1–S10` 全预设切换。
+## 当前能力
 
-## 快速启动与验证
+| 领域 | 已实现的原型机制 |
+| --- | --- |
+| 时间与空间 | 整数 tick、格网、多格设备及操作位、确定性 A*、加权门通行、静态房间拓扑 |
+| 人员 | 技能位掩码、岗位、班次、多人协作、注意力、托盘搬运、更衣与疲劳的简化模型 |
+| 设备与物料 | 人机时间线分离、自动运行、并行/串行批、清洗换型、样品位置、试剂守恒、输出阻塞、冷链暴露 |
+| 工作流与派工 | 层次 TaskGraph、四类 GPR 与时间窗、SOP/批次订单、Utility/FIFO/FixedOrder、抢占恢复、资源租约 |
+| 验证 | V3 快照、命令重放、状态不变量、golden 回归、CLI/WASM 对照 |
+| 界面 | 原生与 WebGL2 共用 Rust 2.5D 画布、HUD、任务 DAG、场景布局编辑器 |
 
-### 桌面客户端（原生 OpenGL / macOS Metal）
+详细实现范围、已知限制和下一步：[当前进度](docs/status.md) · [架构契约](docs/architecture.md) · [验证记录](docs/verification.md)。完整资质/熟练度、真正的气闸互锁与容量竞争、设备能力体系、科学实验结果模型和外部 Agent/BO 闭环仍待实现。
+
+## 快速启动
+
+在仓库根目录执行。安装 Rust/rustup（版本及目标由 `rust-toolchain.toml` 固定）；浏览器构建还需 Node.js、npm 和与 manifest 匹配的 wasm-bindgen CLI。完整环境与 Windows 便携工具链说明见 [开发指南](docs/development.md)。
+
+### 桌面
+
 ```sh
 cargo run --release --locked -p sim-app --bin pd-world
 ```
-Windows 便携工具链环境下使用 `.\scripts\dev-run.cmd cargo build --release --locked -p sim-app --bin pd-world`。
 
-### 浏览器客户端（WebGL2 + WASM）
+### 浏览器
+
 ```sh
+npm --prefix web ci
 npm --prefix web run build:wasm
 npm --prefix web run build
 python3 -m http.server 8000 --bind 127.0.0.1 --directory web/dist
 ```
-浏览器访问 [http://127.0.0.1:8000/](http://127.0.0.1:8000/)（须经静态 HTTP 服务提供 `.wasm`，不支持直接双击 `file://`）。
 
-### 无界面 CLI（含 S7 快照保存/恢复）
+打开 [http://127.0.0.1:8000/](http://127.0.0.1:8000/)。不要用 `file://` 直接打开。Web 构建可能复制宿主机字体；本地预览不代表可公开再分发，见 [第三方说明](THIRD_PARTY.md)。
+
+### 无头 CLI
+
 ```sh
-cargo run --release --locked -p sim-cli -- validate scenarios/s10_downstream_backpressure.json
+cargo run --release --locked -p sim-cli -- validate scenarios/s16_gowning_and_fatigue_lab.json
 cargo run --release --locked -p sim-cli -- run scenarios/s10_downstream_backpressure.json --until-tick 45
 cargo run --release --locked -p sim-cli -- run scenarios/s7_save_restore.json --until-tick 4 --save-snapshot tmp_snap.json
 cargo run --release --locked -p sim-cli -- run --load-snapshot tmp_snap.json --until-tick 20
 ```
 
-### 全量测试、架构护栏与源码研究 Harness
+### 车间地图
+
+在桌面或 Web 界面打开“车间地图”，查看、移动与新增工位、调整墙门、保存/导入/导出布局，或从编辑后的场景重新启动模拟。内置 NIBRT 参考布局包含整厂版本和带独立 G032 展厅的游戏合图；二者是示意性模拟场景，不是测绘图或正式设施数字孪生。参见 [UI3 阶段卡](docs/stages/UI3-facility-map-editor.md) 与 [来源及许可边界](THIRD_PARTY.md)。
+
+## 工程结构
+
+| 路径 | 职责 |
+| --- | --- |
+| [`crates/sim-core`](crates/sim-core/) | 确定性世界内核、实体状态、空间、工作执行、当前工作流和调度机制 |
+| [`crates/sim-app`](crates/sim-app/) | 原生/浏览器共用 eframe/egui 客户端、程序化美术、HUD、地图编辑器 |
+| [`crates/sim-cli`](crates/sim-cli/) | 场景校验、无头推进、命令与快照 |
+| [`crates/sim-wasm`](crates/sim-wasm/) | WASM 世界接口与跨端验证 |
+| [`web`](web/) | Web 宿主、构建与跨端测试 |
+| [`scenarios`](scenarios/) | 渐进小世界、组合场景和参考布局 JSON |
+| [`docs`](docs/README.md) | 当前状态、架构、开发/验证指南、阶段规格与历史档案 |
+| [`scripts/research`](scripts/research/) / [`research`](research/) | 本地机制研究工具、来源与证据指纹锁 |
+
+## 开发与研究
+
 ```sh
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo clippy -p sim-core --all-targets --locked -- -D warnings -W clippy::too-many-lines
-cargo clippy -p sim-core -p sim-wasm -p sim-app --lib --target wasm32-unknown-unknown --locked -- -D warnings
 cargo test --workspace --locked
 python scripts/check-architecture.py --enforce
 npm --prefix web run check
 npm --prefix web test
-npm --prefix web run test:e2e
-python scripts/research/verify-rimworld-1.7-local.py
 ```
 
-## 仓库结构
-
-| 路径 | 职责 |
-| --- | --- |
-| [crates/sim-core](crates/sim-core/) | 分层纯 Rust 确定性内核（`world/` 编排 · `task/board.rs`、`material/inventory.rs`、`reservation/`、`record.rs` 单一写入者 · `job/` + `world/jobs/` 两层清理 · `spatial/` `NavigationGrid` + 零分配 A* · `snapshot.rs` `V2` 快照） |
-| [crates/sim-app](crates/sim-app/) | 模块化 `egui/eframe` 桌面 / WebGL2 客户端（`app/` 生命周期、`art/` 2.5D 程序化美术、`hud/` RimWorld 启发式面板与控件、`tween.rs` / `camera.rs` / `theme.rs`） |
-| [crates/sim-cli](crates/sim-cli/) | 无界面场景校验与确定性推进 CLI（支持 `--commands-json`、`--save-snapshot` 与 `--load-snapshot`） |
-| [crates/sim-wasm](crates/sim-wasm/) | 无头 `WasmWorld` 绑定（`S1–S10` 默认预设、`apply_command_json`、快照存取与跨端摘要校验） |
-| [web](web/) | 浏览器 WebGL2 宿主、`WorldClient` 与 `S1–S10` Node/E2E 对齐测试 |
-| [scenarios](scenarios/) | `S1–S10.2` 微世界场景剧本（共 15 份校验场景 JSON，含 `s10_complex_detour_lab.json`） |
-| [scripts/research](scripts/research/) | 仓库外 ILSpy 反编译、符号/XML Def 索引检索与 `RimWorld 1.7.5028` SHA-256 指纹校验 |
-| [docs](docs/) | 五步研究工作流、[S1–S10 阶段卡规格](docs/stages/)、实测记录与 `legacy-v0.4` 归档 |
+遵循 [AGENTS.md](AGENTS.md) 与 [五步研究工作流](docs/research/workflow.md)：先明确一个最小机制问题，核实参考证据，写出独立设计与手算反例，再实现、验证并停步 review。RimWorld 的本地版本证据锁只记录指纹和机制研究；运行 PD World 不需要安装 RimWorld。Factorio、Oxygen Not Included 等参考尚未建立同等深度的源码证据链。历史重建基线保留于 `legacy-v0.4` 标签（`ed6a30a`）。
 
 ## License
 
-项目许可证尚未确定。[第三方依赖与来源说明](THIRD_PARTY.md)。
+本项目可授权的原创软件与文档采用 [Apache License 2.0](LICENSE)（SPDX: `Apache-2.0`）。允许商业使用、修改、再分发及独立扩展，须遵守原协议的通知、修改标注等条件。第三方代码、字体、游戏或设施参考内容仍受各自权利约束；本项目不授予未持有的第三方权利。参见 [NOTICE](NOTICE) 和 [THIRD_PARTY.md](THIRD_PARTY.md)。

@@ -11,7 +11,7 @@
 | E3：社区技术文档、Mod 源码 | 架构导航、扩展方式、已知痛点 | 未核实的原版调用链或当前版本行为 |
 | E4：第三方机制拆解 | 提出问题与研究假设 | 原版事实或 PD 领域参数的真实性 |
 
-E1 证据以 [来源登记](source-register.md)、[1.7.5028 本地源码指纹锁](../../research/rimworld-1.7.5028.lock.json) 与各阶段规格卡（[docs/stages/](../stages/S1-single-manual-work.md)）为准；历史 1.0 对照基线保留在 [固定源码审计](rimworld-source-audit.md) 和 [1.0 source lock](../../research/rimworld-source.lock.json)。现在仓库已接入本地 **`RimWorld 1.7.5028 rev893`** 全量反编译 + XML Def Harness（`scripts/research/rw_harness.py` + 仓库外 `ILSpy` GUI/CLI）。
+E1 证据以 [来源登记](source-register.md)、[1.7.5028 本地源码指纹锁](../../research/rimworld-1.7.5028.lock.json) 与各阶段规格卡（[阶段规格索引](../README.md)）为准；历史 1.0 对照基线保留在 [固定源码审计](rimworld-source-audit.md) 和 [1.0 source lock](../../research/rimworld-source.lock.json)。现在仓库已接入本地 **`RimWorld 1.7.5028 rev893`** 全量反编译 + XML Def Harness（`scripts/research/rw_harness.py` + 仓库外 `ILSpy` GUI/CLI）。
 
 ## 按主题查资料
 
@@ -93,4 +93,6 @@ PD 的目标是可供管理者与科学 Agent 进行策略实验的世界，而�
 
 先读 [研究工作流](workflow.md)。新主题可新建独立研究笔记，使用该文件的证据模板；机制变更通过 ADR 或规格链接回笔记。不要把所有资料复制进 AGENTS.md，也不要将历史审计当作覆盖新版本的证据。
 
-现有记录：[来源登记](source-register.md) · [源码审计](rimworld-source-audit.md) · [历史机制映射](rimworld-architecture-mapping.md) · [人员运行 ADR](../adr/0004-pawn-runtime-foundation.md)。
+现有记录：[来源登记](source-register.md) · [源码审计](rimworld-source-audit.md) · [历史机制映射](rimworld-architecture-mapping.md) · [人员运行 ADR](../archive/legacy-v0.4/adr/0004-pawn-runtime-foundation.md)。
+
+> 2026-12-09：历史 1.0 对照资料中的旧运行时、接口和测试名称不代表 S16/UI3 主干。当前阶段实现以 [状态页](../status.md) 为准；RimWorld 1.7 证据链以 lockfile 为准，Factorio/ONI 尚未达到同等源码审计深度。后续应按领域纵向追踪完整状态、调用链、失败处理与资源归属，而非仅寻找类名相似的参考点。

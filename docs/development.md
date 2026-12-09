@@ -1,14 +1,16 @@
 # 开发指南
 
-适用于从零重建架构的四 crate Rust workspace（当前阶段 **S1–S6**）。Windows 便携工具链环境下命令前加 `.\scripts\dev-run.cmd`。
+适用于从零重建架构的四 crate Rust workspace（当前原型 S1–S16 + UI1–UI3）。Windows 便携工具链环境下命令前加 `.\scripts\dev-run.cmd`。
 
 ## 工具链
 
 - Rust：`1.100.1`（锁定于 [rust-toolchain.toml](../rust-toolchain.toml)，含 `rustfmt`、`clippy` 与 `wasm32-unknown-unknown` target）。
 - Web：Node.js `>= 24`、npm `>= 11`、`wasm-bindgen-cli` `0.2.130`。
-- 本地逆向 Harness（Windows）：`Microsoft.NETCore.App 8.0.21`（`dotnet`）、Python `3.13+`，仓库外 `C:\Users\agame\Documents\Codex\tools\ilspy\`（`ILSpy GUI` + `ilspycmd`）。
+- 本地逆向 Harness（Windows）：`Microsoft.NETCore.App 8.0.21`（`dotnet`）、Python `3.13+`，安装在仓库外的 `ILSpy GUI` + `ilspycmd`；具体路径按本机脚本参数配置。
 
-## 阶段研究工作流（每个新阶段必走）
+运行和普通贡献不要求安装 RimWorld。仅在有权访问本地游戏并开展源码机制研究时运行下述 Harness；不可提交游戏本体、反编译源码和临时探针。工具链版本以 manifest 与脚本实际值为准。
+
+## 阶段研究工作流（每个新机制阶段）
 
 ```powershell
 # 首次或更新反编译输出（仓库外）：
@@ -20,7 +22,7 @@ python scripts/research/rw_harness.py find-type Pawn_JobTracker
 python scripts/research/rw_harness.py show-method Verse.AI.Pawn_JobTracker StartJob
 python scripts/research/rw_harness.py show-def JobDef Wait
 
-# 锁入当前阶段实际核对的文件指纹并校验：
+# 以下以历史 S1 为命令示例；实际执行时替换为正在核对的阶段与方法：
 python scripts/research/rw_harness.py lock-stage --stage S1 --entry "decompiled:Verse.AI/JobDriver.cs" --symbols "JobDriver.DriverTick"
 python scripts/research/verify-rimworld-1.7-local.py
 ```
@@ -37,23 +39,35 @@ cargo run --release --locked -p sim-cli -- validate scenarios/s1_manual_check.js
 cargo run --release --locked -p sim-cli -- run scenarios/s1_manual_check.json --start --until-tick 5
 
 # 浏览器 WebGL2 客户端
+npm --prefix web ci
 npm --prefix web run build:wasm
 npm --prefix web run build
 python3 -m http.server 8000 --bind 127.0.0.1 --directory web/dist
 ```
 
-## 全量自动化验证
+## 全量自动化验证（命令清单，非最新通过声明）
 
 ```sh
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo clippy -p sim-app --lib --target wasm32-unknown-unknown --locked -- -D warnings
+cargo clippy -p sim-core -p sim-wasm -p sim-app --lib --target wasm32-unknown-unknown --locked -- -D warnings
 cargo test --workspace --locked
+python scripts/check-architecture.py --enforce
 cargo build --release --locked -p sim-cli -p sim-app
+npm --prefix web ci
 npm --prefix web run build:wasm
 npm --prefix web run check
 npm --prefix web run build
 npm --prefix web test
 npm --prefix web run test:e2e
+```
+
+仅在本地专有研究资料齐备时运行：
+
+```sh
 python scripts/research/verify-rimworld-1.7-local.py
 ```
+
+## 分发前检查
+
+Workspace 当前 `publish = false`，Web 包仍为 `private: true`，开源许可不等于发布到包注册表。发布二进制或 Web dist 前，核对实际依赖及通知、宿主字体许可、NIBRT 参考布局权利，并随产物包含适用的 LICENSE/NOTICE。参见 [第三方说明](../THIRD_PARTY.md)。

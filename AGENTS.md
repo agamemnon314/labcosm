@@ -2,22 +2,30 @@
 
 ## Core development loop: 5-step Reference Research Harness
 
-Every development stage (`S1`, `S2`, ..., `S10`, and subsequent modular bricks)
+Every development stage (`S1`, `S2`, ..., `S16`, UI stages, and subsequent modular bricks)
 follows the same repeatable five-step loop in [docs/research/workflow.md](docs/research/workflow.md):
 
 1. **Minimal Stage Question**: isolate one new problem per stage card (`docs/stages/Sx-*.md`); do not research unrelated subsystems prematurely.
 2. **Reference Research (`rw_harness.py` + ILSpy)**: trace exact behavior in local `RimWorld 1.7.5028 rev893` (`Assembly-CSharp.dll` decompiled outside the repo via `scripts/research/decompile-rimworld-local.ps1`, official `Source/`, and `Data/*/Defs/*.xml`), resolve `ParentName` XML inheritance, and lock audited file SHA-256 fingerprints into `research/rimworld-1.7.5028.lock.json` via `python scripts/research/rw_harness.py lock-stage`.
 3. **Reference Experiment**: when static C#/XML traces leave a tick-boundary or runtime ambiguity, run a targeted check against the local `RimWorldWin.exe` copy (outside the repo) and record observations.
-11: 4. **Independent Design**: extract the structural invariant ("minimal true shape" that won't force later rewrites), document explicit domain differences/simplifications, fill out the **Architecture Impact** table (state owner / single writer, touched module boundaries, line-budget check `<= 600` lines/file and `<= 100` lines/fn), and write hand-calculated expected timelines and counterexamples before coding.
-12: 5. **Implement & Verify (stop after stage card)**: implement only the current stage's Rust core, minimal visual runner, and direct state assertions (plus regressions for prior stages), report verified vs unverified bounds, and stop for review before starting the next card.
+4. **Independent Design**: extract the structural invariant ("minimal true shape" that won't force later rewrites), document explicit domain differences/simplifications, fill out the **Architecture Impact** table (state owner / single writer, touched module boundaries, line-budget check `<= 600` lines/file and `<= 100` lines/fn), and write hand-calculated expected timelines and counterexamples before coding.
+5. **Implement & Verify (stop after stage card)**: implement only the current stage's Rust core, minimal visual runner, and direct state assertions (plus regressions for prior stages), report verified vs unverified bounds, and stop for review before starting the next card.
 
 ## Hard rules
 
 - Never fabricate RimWorld or algorithm behavior when sources were not checked; cite exact decompiled/official symbols and locked SHA-256 digests.
 - Keep unauthorized DLLs, decompiled `.cs` files, XML `Defs`, runtime experiment mods, and third-party assets strictly outside tracked repository paths (and local search caches under gitignored `artifacts/research/`).
 - Preserve separation of simulation kernel (`core`), management rules, and client UI (`app`), deterministic integer progression, read-only views, and native/WebGL2 parity.
-- Preserve 5M1E orthogonal balance (Man · Machine · Material · Method · Environment) and `Def`–`State` separation as codified in [docs/design-philosophy-5m1e.md](docs/design-philosophy-5m1e.md): `catalog` defines pure semantic/physical archetypes without UI colors or pixels, while `sim-app` drives procedural 2.5D diegetic art from read-only `WorldView`.
+- Preserve the five existing domain boundaries (Man · Machine · Material · Method · Environment; the historical `5M1E` filename does not imply Measurement is implemented) and `Def`–`State` separation as codified in [docs/design-philosophy-5m1e.md](docs/design-philosophy-5m1e.md): `catalog` defines pure semantic/physical archetypes without UI colors or pixels, while `sim-app` drives procedural 2.5D diegetic art from read-only `WorldView`.
 - Enforce architecture guardrails continuously: pass `python scripts/check-architecture.py --enforce` (`<= 600` lines/file, single-writer `R2`, domain layering `R3`, root API `R4`, zero allowlists), keep `#![warn(clippy::too_many_lines)]` (`<= 100` lines/fn under `-D warnings`), and register any new persistent state field's single writer in [docs/architecture.md](docs/architecture.md).
 - Do not call `cargo test` green or claim reality calibration from game source code alone; distinguish static code audit, runtime game experiments, and hand-calculated/unit verification.
 
-Read [docs/research/README.md](docs/research/README.md) for the persistent research index and [docs/stages/S1-single-manual-work.md](docs/stages/S1-single-manual-work.md) for the active S1 specification.
+Read [docs/status.md](docs/status.md) for current scope and next-stage direction, [docs/architecture.md](docs/architecture.md) for as-built contracts, [docs/research/README.md](docs/research/README.md) for evidence, and the explicitly selected stage card under `docs/stages/`. S1 is historical, not the active stage.
+
+## Next-stage direction (proposal, not implemented)
+
+Prioritize the objective laboratory simulation core. Keep physical actions and process lifetimes independent of business task/plan identity where possible; preserve existing behavior as a migration baseline. TaskGraph, SOP workflows and dispatch strategies should become optional upper-layer clients of the same checked physical execution interface. Start with a minimal no-TaskGraph sample chain and one stage at a time. Do not introduce BO, autonomous science, a general mod loader or organization-management architecture without a separately approved stage.
+
+## Licensing and contributions
+
+Original project code and documentation are licensed under Apache-2.0; see [LICENSE](LICENSE), [NOTICE](NOTICE), and [THIRD_PARTY.md](THIRD_PARTY.md). Submit only contributions you have authority to license. Do not commit proprietary game material, employer/client confidential data, or unlicensed assets. Verify third-party notices and distribution rights before publishing builds.

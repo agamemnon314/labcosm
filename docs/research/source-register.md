@@ -8,7 +8,7 @@
 
 - **来源**：用户准备的本地正版/研究副本 `RimWorld 1.7.5028 rev893`（`Assembly-CSharp.dll` `15,654,400` 字节，SHA-256 `2c7329071431f108378cc1d2c2b0d2a3dcebd5d3053d7bd4f60684fd00966919`，含 `Data/*/Defs/*.xml` 全套官方扩展包与随附 `Source/` 43 个参考文件）。
 - **反编译工具**：仓库外独立部署 `ilspycmd` `9.1.0.7988`（`ICSharpCode.Decompiler`）与 `ILSpy` GUI `11.2.0.10050`，全量反编译输出至仓库外 `tools/rimworld-1.7-decompiled/Assembly-CSharp`（`9,256` 个 `.cs` 文件）。
-- **索引与校验工具**：`scripts/research/decompile-rimworld-local.ps1`、`scripts/research/rw_harness.py`、`scripts/research/verify-rimworld-1.7-local.py`；已由各递增阶段实际阅读并锁定的文件指纹见 [rimworld-1.7.5028.lock.json](../../research/rimworld-1.7.5028.lock.json)（目前已锁入 **S1** 阶段的 13 个反编译 `.cs`、1 个官方 `Source/` `.cs` 与 2 个 `JobDefs` `.xml`）。
+- **索引与校验工具**：`scripts/research/decompile-rimworld-local.ps1`、`scripts/research/rw_harness.py`、`scripts/research/verify-rimworld-1.7-local.py`；已由各递增阶段实际阅读并锁定的文件指纹见 [rimworld-1.7.5028.lock.json](../../research/rimworld-1.7.5028.lock.json)（截至 `5855d7a` 的 lockfile 含 50 条方法级行为声明，逐阶段文件与行区间以实际 JSON 为准；S1 的旧统计不再代表全集）。
 
 ```bash
 python scripts/research/verify-rimworld-1.7-local.py
