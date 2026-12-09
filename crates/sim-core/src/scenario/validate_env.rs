@@ -1,10 +1,10 @@
-use super::{ScenarioDef, ScenarioError};
+use super::{PhysicalScenarioDef, ScenarioError};
 use crate::GridPos;
 use crate::environment::{EnvTopologyError, build_environment};
 use crate::spatial::IMPASSABLE_COST;
 use std::collections::HashSet;
 
-impl ScenarioDef {
+impl PhysicalScenarioDef {
     pub(super) fn validate_environment(
         &self,
         station_footprints: &HashSet<GridPos>,
@@ -25,6 +25,7 @@ impl ScenarioDef {
                     room: self.room,
                 });
             }
+            self.validate_airlock(d)?;
             let ticks = d.effective_traversal_ticks();
             if ticks == 0 || ticks == IMPASSABLE_COST {
                 return Err(ScenarioError::InvalidDoorTraversalTicks {
@@ -178,6 +179,34 @@ impl ScenarioDef {
                     }
                 }
             }
+        }
+        Ok(())
+    }
+}
+
+impl PhysicalScenarioDef {
+    fn validate_airlock(&self, d: &crate::DoorDef) -> Result<(), ScenarioError> {
+        if d.kind == crate::DoorKind::Airlock
+            && (d.max_occupants == 0
+                || std::iter::once(&self.worker)
+                    .chain(self.extra_workers.iter())
+                    .any(|w| w.pos == d.pos)
+                || std::iter::once(&self.station)
+                    .chain(&self.extra_stations)
+                    .any(|s| {
+                        s.interaction_pos == d.pos || s.extra_interaction_pos.contains(&d.pos)
+                    })
+                || self
+                    .storage_slots
+                    .iter()
+                    .any(|s| s.interaction_pos == d.pos)
+                || self.reagents.iter().any(|r| r.interaction_pos == d.pos)
+                || self
+                    .reagent
+                    .as_ref()
+                    .is_some_and(|r| r.interaction_pos == d.pos))
+        {
+            return Err(ScenarioError::InvalidAirlock { door_id: d.id });
         }
         Ok(())
     }

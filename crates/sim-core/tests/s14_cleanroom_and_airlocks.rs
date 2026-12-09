@@ -11,6 +11,7 @@ use std::path::PathBuf;
 
 fn worker(id: u32, pos: GridPos) -> WorkerDef {
     WorkerDef {
+        training: Default::default(),
         id: WorkerId(id),
         name: format!("W{id}"),
         role: WorkerRole::ProcessEngineer,
@@ -24,6 +25,9 @@ fn worker(id: u32, pos: GridPos) -> WorkerDef {
 
 fn station(id: u32, footprint: GridPos, spot: GridPos) -> StationDef {
     StationDef {
+        physical_mode: None,
+        required_skills: None,
+        equipment: Default::default(),
         id: StationId(id),
         name: format!("ST{id}"),
         archetype: EquipmentArchetype::Bioreactor,
@@ -85,6 +89,7 @@ fn two_room_airlock_scenario(airlock_cost: u16, include_lower_door: bool) -> Sce
         obstacles.sort_by_key(|p| (p.y, p.x));
     }
     let mut doors = vec![DoorDef {
+        max_occupants: 1,
         id: DoorId(1),
         name: "DR-Airlock".to_owned(),
         pos: GridPos { x: 4, y: 1 },
@@ -93,6 +98,7 @@ fn two_room_airlock_scenario(airlock_cost: u16, include_lower_door: bool) -> Sce
     }];
     if include_lower_door {
         doors.push(DoorDef {
+            max_occupants: 1,
             id: DoorId(2),
             name: "DR-Std".to_owned(),
             pos: GridPos { x: 4, y: 3 },

@@ -3,7 +3,7 @@ use super::coop::CoopPickSlot;
 use crate::GridPos;
 use crate::ids::{TaskId, WorkerId};
 use crate::job::CandidatePolicyMeta;
-use crate::task::{AtomicTaskSpec, TaskKind, TaskNode};
+use crate::task::{AtomicTaskSpec, TaskKind};
 use crate::time::SimTick;
 
 pub(super) type IdlePoolEntry = (bool, bool, u64, WorkerId, usize);
@@ -187,6 +187,7 @@ impl World {
             }
             let can_lead = self
                 .check_task_preconditions(
+                    Some(w.id),
                     w.pos,
                     w.skills,
                     w.available_attention_permille(),
@@ -261,6 +262,7 @@ impl World {
             if need_lead
                 && self
                     .check_task_preconditions(
+                        Some(self.workers[w_idx].id),
                         self.workers[w_idx].pos,
                         self.workers[w_idx].skills,
                         1000u16
@@ -338,39 +340,12 @@ impl World {
         now: SimTick,
     ) -> bool {
         let w = &self.workers[w_idx];
-        if !w.is_available_for_work(now) || !w.skills.satisfies(spec.personnel.required_skills) {
+        if !w.skills.satisfies(spec.personnel.required_skills) {
             return false;
         }
-        let Some(job) = w.cur_job.as_ref() else {
+        let Some((cur_tid, ..)) = self.preemptible_job(w_idx, now) else {
             return false;
         };
-        if !job.kind.supports_preempt_resume()
-            || job.lease.tasks.len() > 1
-            || w.total_carried_reagents() > 0
-            || crate::material::Inventory::carried_sample_of(&self.samples, w.id).is_some()
-        {
-            return false;
-        }
-        let Some(driver) = w.cur_driver.as_ref() else {
-            return false;
-        };
-        if driver.ended || driver.holding_end_gate {
-            return false;
-        }
-        let Some(cur_tid) = job.task_id else {
-            return false;
-        };
-        let Some(cur_t_idx) = self.tasks.index_of(cur_tid) else {
-            return false;
-        };
-        let TaskNode::Atomic { spec: cur_spec, .. } = self.tasks.get(cur_t_idx) else {
-            return false;
-        };
-        if cur_spec.personnel.worker_count > 1
-            || cur_spec.time.interrupt_policy != crate::task::InterruptPolicy::PreemptResume
-        {
-            return false;
-        }
         let freed_att = 1000u16.saturating_sub(w.supervision_attention_permille());
         if freed_att < spec.personnel.attention_permille.min(1000) {
             return false;

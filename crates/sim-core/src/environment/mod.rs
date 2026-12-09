@@ -18,6 +18,8 @@ fn default_cleanliness_1000() -> u16 {
 /// Declarative interior door / airlock placement in a scenario (`S14+`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DoorDef {
+    #[serde(default = "one_occupant", skip_serializing_if = "one_place")]
+    pub max_occupants: u8,
     pub id: DoorId,
     #[serde(default)]
     pub name: String,
@@ -26,6 +28,13 @@ pub struct DoorDef {
     pub kind: DoorKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub traversal_ticks: Option<u16>,
+}
+
+fn one_occupant() -> u8 {
+    1
+}
+fn one_place(value: &u8) -> bool {
+    *value == 1
 }
 
 impl DoorDef {
@@ -75,6 +84,10 @@ pub struct RoomZoneDef {
 /// Runtime state of an interior door / airlock (`S14+`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DoorState {
+    #[serde(default = "one_occupant")]
+    pub max_occupants: u8,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub queue: Vec<(SimTick, crate::WorkerId)>,
     pub id: DoorId,
     pub name: String,
     pub pos: GridPos,
@@ -243,5 +256,25 @@ impl EnvironmentState {
             })
             .collect();
         (doors, rooms)
+    }
+}
+
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum EnvironmentImpact {
+    #[default]
+    Neutral,
+    ShedsParticles,
+    SanitizesRoom(crate::RoomId),
+}
+
+impl DoorState {
+    pub(crate) fn update_queue(&mut self, waiting: Vec<crate::WorkerId>, now: SimTick) {
+        self.queue.retain(|(_, w)| waiting.contains(w));
+        for id in waiting {
+            if !self.queue.iter().any(|(_, w)| *w == id) {
+                self.queue.push((now, id));
+            }
+        }
+        self.queue.sort_unstable();
     }
 }

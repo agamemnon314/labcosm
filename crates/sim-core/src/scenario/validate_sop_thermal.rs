@@ -7,7 +7,7 @@ use crate::task::{
 };
 use std::collections::{HashMap, HashSet};
 
-impl ScenarioDef {
+impl super::PhysicalScenarioDef {
     pub(super) fn validate_thermal_samples(&self) -> Result<(), ScenarioError> {
         for smp in &self.samples {
             if let Some(limit) = smp.max_ambient_exposure_ticks {
@@ -27,7 +27,8 @@ impl ScenarioDef {
         }
         Ok(())
     }
-
+}
+impl ScenarioDef {
     pub(super) fn validate_sops_and_orders(
         &self,
         station_ids: &HashSet<StationId>,

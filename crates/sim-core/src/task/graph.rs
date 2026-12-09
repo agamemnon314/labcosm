@@ -62,6 +62,18 @@ impl TaskGraph {
         self.notify_task_changed(tid);
     }
 
+    pub(crate) fn continue_action(&mut self, idx: usize, previous: JobId, replacement: JobId) {
+        let TaskNode::Atomic {
+            status: TaskStatus::InProgress { job_id, .. },
+            ..
+        } = &mut self.nodes[idx]
+        else {
+            unreachable!("route is executing")
+        };
+        assert_eq!(*job_id, previous);
+        *job_id = replacement;
+    }
+
     pub(crate) fn mark_in_progress(
         &mut self,
         idx: usize,
@@ -238,7 +250,9 @@ impl TaskGraph {
             debug_assert!(
                 matches!(
                     status,
-                    TaskStatus::InProgress { .. } | TaskStatus::AutonomousRunning { .. }
+                    TaskStatus::InProgress { .. }
+                        | TaskStatus::AwaitingUnload { .. }
+                        | TaskStatus::AutonomousRunning { .. }
                 ),
                 "invalid transition to HoldingForEndGate from {:?}",
                 status
@@ -276,7 +290,9 @@ impl TaskGraph {
             debug_assert!(
                 matches!(
                     status,
-                    TaskStatus::AutonomousRunning { .. } | TaskStatus::HoldingForEndGate { .. }
+                    TaskStatus::AutonomousRunning { .. }
+                        | TaskStatus::HoldingForEndGate { .. }
+                        | TaskStatus::InProgress { .. }
                 ),
                 "invalid transition to AwaitingUnload from {:?}",
                 status
@@ -347,6 +363,7 @@ impl TaskGraph {
                     matches!(
                         status,
                         TaskStatus::InProgress { .. }
+                            | TaskStatus::AwaitingUnload { .. }
                             | TaskStatus::AutonomousRunning { .. }
                             | TaskStatus::HoldingForEndGate { .. }
                     ),
@@ -396,6 +413,8 @@ impl TaskGraph {
                     matches!(
                         status,
                         TaskStatus::Pending
+                            | TaskStatus::AwaitingUnload { .. }
+                            | TaskStatus::AutonomousRunning { .. }
                             | TaskStatus::Suspended { .. }
                             | TaskStatus::InProgress { .. }
                             | TaskStatus::HoldingForEndGate { .. }

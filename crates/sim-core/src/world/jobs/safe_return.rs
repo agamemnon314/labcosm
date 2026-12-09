@@ -37,7 +37,25 @@ fn build_safe_return_toils(
     compile_safe_return_toils(target_station, &sample_legs, &reagent_legs)
 }
 
-pub(super) fn launch(world: &mut World, t_idx: usize, w_idx: usize, now: SimTick) {
+fn prepend_egress(toils: &mut Vec<Toil>, exiting: Option<crate::GridPos>) {
+    // Keep the active chamber's remaining dwell and egress path. Only after
+    // arrival may the return job plan a new route or wait for a free slot.
+    if let Some(exit) = exiting {
+        toils.insert(
+            0,
+            Toil {
+                debug_name: crate::job::TOIL_GOTO_INTERACTION.into(),
+                complete_mode: crate::ToilCompleteMode::PatherArrival,
+                default_duration: 0,
+                target_station: None,
+                target_pos: Some(exit),
+                action: crate::ToilAction::None,
+            },
+        );
+    }
+}
+
+pub(in crate::world) fn launch(world: &mut World, t_idx: usize, w_idx: usize, now: SimTick) {
     let task_id = world.tasks.get(t_idx).id();
     launch_for_tasks(world, t_idx, w_idx, vec![task_id], now);
 }
@@ -54,8 +72,7 @@ pub(super) fn launch_for_tasks(
     let worker_id = world.workers[w_idx].id;
 
     if let Some(mut old_job) = world.workers[w_idx].cur_job.take() {
-        world.workers[w_idx].pather.stop_dead();
-        world.workers[w_idx].sync_gowning_with_pather();
+        world.stop_or_exit(w_idx);
         if let Some(driver) = world.workers[w_idx].cur_driver.as_mut() {
             driver.ended = true;
         }
@@ -79,12 +96,12 @@ pub(super) fn launch_for_tasks(
             .request_cancel(t_idx, CancelStage::ReturningCarriedMaterials);
     }
 
-    let carried_samples = Inventory::carried_samples_of(&world.samples, worker_id);
     let lease_tasks = if batch_tasks.is_empty() {
         vec![task_id]
     } else {
         batch_tasks
     };
+    let carried_samples = world.recovery_samples(worker_id, &lease_tasks);
     let unpicked_storage_owners: Vec<(SampleId, TaskId)> = world
         .samples
         .iter()
@@ -95,7 +112,7 @@ pub(super) fn launch_for_tasks(
             )
         })
         .filter_map(|s| {
-            s.owner_task
+            s.task_ref
                 .filter(|tid| lease_tasks.contains(tid))
                 .map(|tid| (s.id, tid))
         })
@@ -104,9 +121,17 @@ pub(super) fn launch_for_tasks(
         Inventory::clear_owner_matching_task(&mut world.samples, smp_id, Some(tid));
     }
 
-    let toils = build_safe_return_toils(world, w_idx, station_id, &carried_samples);
+    let mut toils = build_safe_return_toils(world, w_idx, station_id, &carried_samples);
+    let exiting = world.workers[w_idx].pather.destination;
+    prepend_egress(&mut toils, exiting);
     let job_id = world.ids.alloc_job_id();
+    for &sample_id in &carried_samples {
+        let task = world.samples[world.sample_idx(sample_id).expect("carried sample")].task_ref;
+        Inventory::claim_for_job(&mut world.samples, sample_id, job_id, task);
+    }
     let job = Job {
+        environment_impact: crate::EnvironmentImpact::Neutral,
+        equipment_mode: None,
         id: job_id,
         kind: JobKind::SafeReturn,
         task_id: Some(task_id),
@@ -115,6 +140,7 @@ pub(super) fn launch_for_tasks(
         duration_ticks: 0,
         start_tick: now,
         lease: JobLease {
+            batch_members: Vec::new(),
             tasks: lease_tasks,
             station: None,
             samples: carried_samples,
@@ -130,7 +156,9 @@ pub(super) fn launch_for_tasks(
         "cancel_requested",
         format!("任务 {task_id} 已请求取消：设备已释放，{worker_id} 正在安全退回携带物料"),
     );
-    if let Some(cond) = world.settle_instant_and_zero_walk_toils(w_idx, now) {
+    if exiting.is_none()
+        && let Some(cond) = world.settle_instant_and_zero_walk_toils(w_idx, now)
+    {
         world.cleanup_current_job(w_idx, cond, now);
         world.arbitrate_work(now);
     }
@@ -150,6 +178,19 @@ pub(super) fn on_end(
         return;
     }
 
+    for &sample in &job.lease.samples {
+        let Some(si) = world.sample_idx(sample) else {
+            continue;
+        };
+        if world.samples[si].claim == Some(crate::MaterialClaim::Job(job.id))
+            && matches!(
+                world.samples[si].location,
+                crate::SampleLocation::StorageSlot { .. }
+            )
+        {
+            Inventory::release_claim(&mut world.samples[si]);
+        }
+    }
     let mut affected = job.leased_tasks().to_vec();
     if let Some(lead) = job.task_id
         && !affected.contains(&lead)
@@ -189,6 +230,7 @@ pub(super) fn on_end(
             Inventory::clear_owner_matching_task(&mut world.samples, smp_id, Some(task_id));
         }
         Inventory::clear_owner_for_task(&mut world.samples, task_id);
+        world.discard_settlement(task_id);
         world.tasks.mark_cancelled(t_idx, now);
         world.cancellations.push(CancellationRecord {
             task_id: Some(task_id),
@@ -209,5 +251,15 @@ pub(super) fn on_end(
 pub(super) fn cancel_in_progress(task_id: TaskId) -> CommandOutcome {
     CommandOutcome::Rejected {
         reason: RejectReason::TaskAlreadyCancelling { task_id },
+    }
+}
+
+impl World {
+    fn recovery_samples(&self, worker: WorkerId, tasks: &[TaskId]) -> Vec<SampleId> {
+        let mut samples = Inventory::carried_samples_of(&self.samples, worker);
+        samples.retain(|&id|tasks.iter().any(|&t|{
+            matches!(self.tasks.find_node(t),Some(crate::TaskNode::Atomic{spec,..}) if matches!(spec.material.sample_flow,crate::SampleFlowSpec::Single{sample_id,..} if id==sample_id))
+        }));
+        samples
     }
 }

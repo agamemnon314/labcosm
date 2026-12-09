@@ -62,6 +62,7 @@ impl World {
             let worker_skills = self.workers[w_idx].skills;
             let worker_avail_att = self.workers[w_idx].available_attention_permille();
             let Ok((resolved_station, soft_penalty)) = self.check_task_preconditions(
+                Some(req.worker_id),
                 worker_pos,
                 worker_skills,
                 worker_avail_att,
@@ -94,8 +95,11 @@ impl World {
             };
 
             self.wait_queue.remove(idx);
-            let (job_id, _) =
-                self.launch_task_job(w_idx, target_station, Some(req.task_id), kind, steps, now);
+            let Some((job_id, _)) =
+                self.launch_task_job(w_idx, target_station, Some(req.task_id), kind, steps, now)
+            else {
+                continue;
+            };
             self.tasks.mark_in_progress(
                 t_idx,
                 req.worker_id,

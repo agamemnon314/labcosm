@@ -1,3 +1,5 @@
+mod assembly;
+pub use assembly::{PhysicalScenarioDef, WorkflowScenarioOverlay};
 mod presets_s11;
 mod presets_s11_2;
 mod presets_s11_3;
@@ -6,6 +8,7 @@ mod presets_s13;
 mod presets_s14;
 mod presets_s15;
 mod presets_s16;
+mod presets_s17;
 mod presets_s1_s5;
 mod presets_s6_s10;
 mod validate;
@@ -56,6 +59,8 @@ pub const SCENARIO_SCHEMA_S14: &str = "pd-world-s14-scenario-v1";
 pub const SCENARIO_SCHEMA_S15: &str = "pd-world-s15-scenario-v1";
 /// Schema version tag for S16 scenarios (cleanroom gowning + piecewise fatigue / rest-zone recovery).
 pub const SCENARIO_SCHEMA_S16: &str = "pd-world-s16-scenario-v1";
+/// Physical commands and independent station processes.
+pub const SCENARIO_SCHEMA_S17: &str = "pd-world-s17-scenario-v1";
 
 fn default_auto_setup_ticks() -> u64 {
     2
@@ -93,6 +98,8 @@ impl RoomRect {
 /// Initial worker placement.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkerDef {
+    #[serde(default, skip_serializing_if = "crate::TrainingProfile::is_default")]
+    pub training: crate::TrainingProfile,
     pub id: WorkerId,
     pub name: String,
     #[serde(default, skip_serializing_if = "WorkerRole::is_default")]
@@ -111,6 +118,7 @@ pub struct WorkerDef {
 impl Default for WorkerDef {
     fn default() -> Self {
         Self {
+            training: Default::default(),
             id: WorkerId(1),
             name: String::new(),
             role: WorkerRole::Generalist,
@@ -143,6 +151,15 @@ pub struct StationDef {
     pub default_auto_run_ticks: u64,
     #[serde(default)]
     pub batch_spec: StationBatchSpec,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub physical_mode: Option<crate::station::EquipmentModeSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required_skills: Option<crate::ids::SkillMask>,
+    #[serde(
+        default,
+        skip_serializing_if = "crate::EquipmentCapabilities::is_default"
+    )]
+    pub equipment: crate::EquipmentCapabilities,
 }
 
 /// Initial pending task pre-seeded into the world task board at t=0.
@@ -244,6 +261,12 @@ impl Default for ScenarioDef {
 /// Validation failure returned by [`ScenarioDef::validate`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ScenarioError {
+    InvalidProficiency {
+        worker_id: WorkerId,
+    },
+    InvalidAirlock {
+        door_id: crate::DoorId,
+    },
     UnsupportedSchema {
         found: String,
         expected: &'static str,
@@ -314,6 +337,9 @@ pub enum ScenarioError {
     },
     DuplicateSampleId {
         sample_id: SampleId,
+    },
+    OccupiedHomeSlot {
+        slot_id: StorageSlotId,
     },
     UnknownSampleHomeSlot {
         sample_id: SampleId,
@@ -482,6 +508,9 @@ impl ScenarioError {
             Self::DuplicateSampleId { sample_id } => {
                 write!(f, "duplicate sample ID {sample_id}")
             }
+            Self::OccupiedHomeSlot { slot_id } => {
+                write!(f, "multiple initial samples in {slot_id}")
+            }
             Self::UnknownSampleHomeSlot { sample_id, slot_id } => {
                 write!(
                     f,
@@ -500,6 +529,12 @@ impl ScenarioError {
             Self::InvalidTaskGraph { reason } => {
                 write!(f, "invalid task_graph: {reason}")
             }
+            _ => self.fmt_environment_and_worker_error(f),
+        }
+    }
+
+    fn fmt_environment_and_worker_error(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
             Self::DuplicateDoorId { door_id } => {
                 write!(f, "duplicate door ID {door_id}")
             }
@@ -542,6 +577,8 @@ impl ScenarioError {
             Self::InvalidSopOrOrder { reason } => {
                 write!(f, "invalid SOP/order catalog: {reason}")
             }
+            Self::InvalidProficiency { worker_id } => write!(f, "zero work rate for {worker_id}"),
+            Self::InvalidAirlock { door_id } => write!(f, "invalid capacity for {door_id}"),
             Self::InvalidWorkerErgonomics { worker_id, reason } => {
                 write!(f, "worker {worker_id} ergonomics invalid: {reason}")
             }
@@ -551,3 +588,11 @@ impl ScenarioError {
 }
 
 impl std::error::Error for ScenarioError {}
+
+impl ScenarioDef {
+    #[must_use]
+    pub fn s17_physical() -> Self {
+        serde_json::from_str(include_str!("../../../../scenarios/s17_physical.json"))
+            .expect("built-in physical scenario")
+    }
+}

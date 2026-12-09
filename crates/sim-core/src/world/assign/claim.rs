@@ -1,12 +1,12 @@
 use super::super::World;
 use crate::ids::{ReagentId, SampleId, SkillMask, StationId, TaskId};
 use crate::job::UNLOAD_ATTENTION_PERMILLE;
-use crate::material::{Inventory, ReagentLedger, SampleLocation};
+use crate::material::{Inventory, ReagentLedger};
 use crate::scenario::GridPos;
 use crate::task::precedence::{GateOutcome, eval_end_gates, eval_resume_gates, eval_start_gates};
 use crate::task::{
-    AtomicTaskSpec, BatchController, FacilityRole, FacilityTarget, SampleFlowSpec, TaskBlockInfo,
-    TaskBlockReason, TaskKind, TaskNode, TaskStatus,
+    AtomicTaskSpec, FacilityRole, FacilityTarget, SampleFlowSpec, TaskBlockInfo, TaskBlockReason,
+    TaskKind, TaskNode, TaskStatus,
 };
 use crate::time::SimTick;
 
@@ -14,6 +14,7 @@ impl World {
     #[allow(clippy::too_many_arguments)]
     pub(in crate::world) fn check_task_preconditions(
         &self,
+        worker_id: Option<crate::WorkerId>,
         worker_pos: GridPos,
         worker_skills: SkillMask,
         worker_avail_attention: u16,
@@ -28,20 +29,22 @@ impl World {
         // 2–4 (non-spatial). FacilityStateGate, BatchFormationGate, and MaterialReservoirGate
         let feasible_stations = self.collect_feasible_stations(allow_busy_station, spec, now)?;
         self.check_reagent_availability(&spec.material.consumes, legacy_kind)?;
+        self.check_source_order(task_id, spec)?;
         // 5. WorkerQualificationGate (skills & semi-attended attention budget)
-        if spec.personnel.worker_count > 0
-            && !worker_skills.satisfies(spec.personnel.required_skills)
-        {
-            return Err(TaskBlockReason::NoQualifiedWorker {
-                required_skills: spec.personnel.required_skills,
-            });
+        if spec.personnel.worker_count > 0 {
+            Self::check_personnel_gate(
+                worker_skills,
+                worker_avail_attention,
+                spec.personnel.required_skills,
+                spec.personnel.attention_permille.min(1000),
+            )?;
         }
-        let req_attention = spec.personnel.attention_permille.min(1000);
-        if spec.personnel.worker_count > 0 && worker_avail_attention < req_attention {
-            return Err(TaskBlockReason::WorkerAttentionExceeded {
-                required_permille: req_attention,
-                available_permille: worker_avail_attention,
-            });
+        if let SampleFlowSpec::Single { sample_id, .. } = spec.material.sample_flow
+            && let Some(w) = worker_id.and_then(|id| self.worker_idx(id))
+            && self.workers[w].cur_job.is_none()
+            && self.tray_space(w) == 0
+        {
+            return Err(TaskBlockReason::SampleUnavailable { sample_id });
         }
         // 6. RegionReachabilityGate (O(1) connectivity)
         let needs_worker = spec.personnel.worker_count > 0;
@@ -51,19 +54,45 @@ impl World {
             FacilityTarget::Unbound { work_pos } => {
                 if let Some(pos) = work_pos {
                     self.check_room_cleanliness_gate(*pos, spec.facility.role)?;
-                    if needs_worker && !self.nav.can_reach(cursor, *pos) {
+                    if needs_worker && (self.in_airlock(*pos) || !self.nav.can_reach(cursor, *pos))
+                    {
                         return Err(TaskBlockReason::Unreachable);
                     }
                 }
                 Ok((None, soft_penalty))
             }
             FacilityTarget::Station { .. } | FacilityTarget::CandidateStations { .. } => {
+                let mut missing = None;
+                let mut unauthorized = None;
                 for sid in feasible_stations {
+                    if needs_worker
+                        && let Some(i) = self.station_idx(sid)
+                        && !worker_skills.satisfies(self.stations[i].required_skills)
+                    {
+                        missing = Some(self.stations[i].required_skills);
+                        continue;
+                    }
+                    if needs_worker
+                        && worker_id.is_some_and(|id| {
+                            self.credential_gate(id, sid, crate::ActionPhase::Start)
+                                .is_err()
+                        })
+                    {
+                        unauthorized = Some(sid);
+                        continue;
+                    }
                     if self.station_path_reachable(cursor, sid, spec) {
                         return Ok((Some(sid), soft_penalty));
                     }
                 }
-                Err(TaskBlockReason::Unreachable)
+                if let Some(station_id) = unauthorized {
+                    return Err(TaskBlockReason::CredentialRequired { station_id });
+                }
+                Err(
+                    missing.map_or(TaskBlockReason::Unreachable, |required_skills| {
+                        TaskBlockReason::NoQualifiedWorker { required_skills }
+                    }),
+                )
             }
         }
     }
@@ -158,17 +187,11 @@ impl World {
         spec: &AtomicTaskSpec,
         now: SimTick,
     ) -> Result<(), TaskBlockReason> {
-        let Some(st_idx) = self.station_idx(station_id) else {
-            return Err(TaskBlockReason::Unreachable);
-        };
-        let st = &self.stations[st_idx];
-        BatchController::check_machine_compatibility(
+        self.check_facility_environment_gate(
             station_id,
-            &st.machine_state,
             spec.facility.role,
             spec.facility.family_id,
         )?;
-        self.check_room_cleanliness_gate(st.footprint_pos, spec.facility.role)?;
         let source_station = match &spec.material.sample_flow {
             SampleFlowSpec::Single { source_station, .. } => *source_station,
             SampleFlowSpec::None => None,
@@ -241,38 +264,6 @@ impl World {
         }
     }
 
-    pub(in crate::world) fn resolve_sample_pickup(
-        &self,
-        sample_id: SampleId,
-        source_station: Option<StationId>,
-    ) -> Result<GridPos, TaskBlockReason> {
-        let Some(s_idx) = self.sample_idx(sample_id) else {
-            return Err(TaskBlockReason::SampleUnavailable { sample_id });
-        };
-        let smp = &self.samples[s_idx];
-        if smp.thermally_compromised {
-            return Err(TaskBlockReason::SampleThermallyCompromised {
-                sample_id,
-                exposure_ticks: smp.ambient_exposure_ticks,
-                max_exposure_ticks: smp.max_ambient_exposure_ticks.unwrap_or(0),
-            });
-        }
-        if smp.owner_task.is_some() {
-            return Err(TaskBlockReason::SampleUnavailable { sample_id });
-        }
-        let pickup_pos = match (source_station, smp.location) {
-            (Some(src), SampleLocation::StationOutput { station_id: loc_st }) if src == loc_st => {
-                self.station_idx(src)
-                    .map(|i| self.stations[i].interaction_pos)
-            }
-            (None, SampleLocation::StorageSlot { slot_id }) => self
-                .slot_idx(slot_id)
-                .map(|i| self.storage_slots[i].interaction_pos),
-            _ => None,
-        };
-        pickup_pos.ok_or(TaskBlockReason::SampleUnavailable { sample_id })
-    }
-
     pub(in crate::world) fn compute_task_blocks(&self) -> Vec<TaskBlockInfo> {
         let now = self.clock.ticks_game;
         let mut out = Vec::new();
@@ -343,12 +334,16 @@ impl World {
         assigned_worker: Option<crate::ids::WorkerId>,
         now: SimTick,
     ) -> Option<TaskBlockReason> {
+        if let Some(reason) = self.compromised_output(spec) {
+            return Some(reason);
+        }
         let req_count = usize::from(spec.personnel.worker_count);
         if let Some(wid) = assigned_worker
             && let Some(wi) = self.worker_idx(wid)
         {
             let w = &self.workers[wi];
             if let Err(reason) = self.check_task_preconditions(
+                Some(w.id),
                 w.pos,
                 w.skills,
                 w.available_attention_permille(),
@@ -391,6 +386,7 @@ impl World {
             .unwrap_or(0);
         let w = &self.workers[probe];
         if let Err(reason) = self.check_task_preconditions(
+            Some(w.id),
             w.pos,
             w.skills,
             w.available_attention_permille(),
@@ -510,7 +506,7 @@ impl World {
         now: SimTick,
     ) -> Option<TaskBlockReason> {
         if self.reservations.is_reserved(station_id)
-            || !Inventory::output_samples_of(&self.samples, station_id).contains(&sample_id)
+            || !self.sample_available_to_unload(station_id, sample_id)
             || self
                 .workers
                 .iter()

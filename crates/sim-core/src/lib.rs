@@ -18,17 +18,18 @@ pub mod worker;
 pub mod world;
 
 pub use catalog::{
-    CleanroomGown, ContainerKind, DoorKind, EquipmentArchetype, EquipmentProfile, FatigueStage,
-    FootprintSize, RoomZoneKind, StorageCondition, WorkerRole, expand_footprint_cells,
+    CleanroomGown, ContainerKind, DoorKind, EquipmentArchetype, EquipmentCapabilities,
+    EquipmentProfile, FatigueStage, FootprintSize, RoomZoneKind, StorageCondition,
+    SupplyLossPolicy, WorkerRole, expand_footprint_cells,
 };
 pub use environment::{
-    DoorDef, DoorState, DoorView, EnvTopologyError, EnvironmentState, FloorMarking,
-    FloorMarkingKind, Furnishing, FurnitureKind, RoomState, RoomView, RoomZoneDef,
+    DoorDef, DoorState, DoorView, EnvTopologyError, EnvironmentImpact, EnvironmentState,
+    FloorMarking, FloorMarkingKind, Furnishing, FurnitureKind, RoomState, RoomView, RoomZoneDef,
     build_environment,
 };
 pub use ids::{
-    BatchOrderId, DoorId, FamilyId, JobId, ReagentId, RequestId, RoomId, SampleId, SkillMask,
-    SopId, StationId, StorageSlotId, TaskId, UniqueIdsManager, WorkerId,
+    BatchOrderId, CoopGroupId, DoorId, FamilyId, JobId, ProcessId, ReagentId, RequestId, RoomId,
+    SampleId, SkillMask, SopId, StationId, StorageSlotId, TaskId, UniqueIdsManager, WorkerId,
 };
 pub use job::{
     DispatchPolicy, Job, JobCondition, JobDriver, JobLease, PREEMPT_HYSTERESIS, PawnPather,
@@ -39,24 +40,31 @@ pub use job::{
     UNLOAD_UTILITY,
 };
 pub use material::{
-    FollowupStep, ReagentLedger, ReagentLedgerView, ReagentSupplyDef, SampleDef, SampleLocation,
-    SampleState, SampleView, StorageSlotDef, StorageSlotState, StorageSlotView,
+    FollowupStep, MaterialClaim, ReagentLedger, ReagentLedgerView, ReagentSupplyDef, SampleDef,
+    SampleLocation, SampleState, SampleView, StorageSlotDef, StorageSlotState, StorageSlotView,
     TypedReagentLedgerView, TypedReagentSupplyDef,
 };
-pub use record::{CancellationRecord, CompletionRecord, SimLogEntry};
+pub use record::{
+    CancellationRecord, CompletionRecord, PhysicalEvent, PhysicalEventKind, SimLogEntry,
+};
 pub use reservation::{ReservationManager, StationReservation, WaitRequest};
 pub use scenario::{
-    GridPos, InitialTaskDef, RoomRect, SCENARIO_SCHEMA_S1, SCENARIO_SCHEMA_S2, SCENARIO_SCHEMA_S3,
-    SCENARIO_SCHEMA_S4, SCENARIO_SCHEMA_S5, SCENARIO_SCHEMA_S6, SCENARIO_SCHEMA_S7,
-    SCENARIO_SCHEMA_S8, SCENARIO_SCHEMA_S9, SCENARIO_SCHEMA_S10, SCENARIO_SCHEMA_S11,
-    SCENARIO_SCHEMA_S13, SCENARIO_SCHEMA_S14, SCENARIO_SCHEMA_S15, SCENARIO_SCHEMA_S16,
-    ScenarioDef, ScenarioError, StationDef, WorkerDef,
+    GridPos, InitialTaskDef, PhysicalScenarioDef, RoomRect, SCENARIO_SCHEMA_S1, SCENARIO_SCHEMA_S2,
+    SCENARIO_SCHEMA_S3, SCENARIO_SCHEMA_S4, SCENARIO_SCHEMA_S5, SCENARIO_SCHEMA_S6,
+    SCENARIO_SCHEMA_S7, SCENARIO_SCHEMA_S8, SCENARIO_SCHEMA_S9, SCENARIO_SCHEMA_S10,
+    SCENARIO_SCHEMA_S11, SCENARIO_SCHEMA_S13, SCENARIO_SCHEMA_S14, SCENARIO_SCHEMA_S15,
+    SCENARIO_SCHEMA_S16, SCENARIO_SCHEMA_S17, ScenarioDef, ScenarioError, StationDef, WorkerDef,
+    WorkflowScenarioOverlay,
 };
 pub use snapshot::{
-    RecordedCommand, ReplayError, SNAPSHOT_SCHEMA_V3, SnapshotError, WorldSnapshot,
+    RecordedCommand, ReplayError, SNAPSHOT_SCHEMA_V3, SNAPSHOT_SCHEMA_V5, SnapshotError,
+    WorldSnapshot,
 };
 pub use spatial::{IMPASSABLE_COST, NavigationGrid, SearchWorkspace, find_shortest_path};
-pub use station::{AutonomousProcess, StationOccupancy, StationState};
+pub use station::{
+    AutonomousProcess, BatchProcessRun, CompletionDisposition, EquipmentModeSpec, ProcessRun,
+    ProcessStage, StartTrigger, StationOccupancy, StationState,
+};
 pub use task::{
     ActiveBatchRun, AtomicTaskSpec, AvailabilityMode, BatchDemand, BatchMemberRun, BatchOrderDef,
     BatchOrderRecord, BatchOrderView, BatchProcessMode, CancelStage, CompositeStatus,
@@ -69,7 +77,14 @@ pub use task::{
     lower_batch_order, validate_sop_catalog,
 };
 pub use time::{MAX_SAFE_SIM_TICK, SimTick, TickManager};
-pub use worker::{ShiftSchedule, ShiftWindow, WorkerErgonomics, WorkerState};
+pub use worker::{
+    Capability, Credential, CredentialPolicy, CredentialRule, CredentialScope, GownTransition,
+    Proficiency, ShiftSchedule, ShiftWindow, TrainingProfile, WorkerErgonomics, WorkerState,
+    WorkerTickActivity,
+};
 pub use world::{
-    Command, CommandOutcome, RejectReason, SimError, StationView, WorkerView, World, WorldView,
+    ActionBlock, ActionCategory, ActionCheck, ActionPhase, AirlockPassage, AirlockView, Command,
+    CommandOutcome, CoopExecutionSession, CoopMember, CoopRole, ExecutionRef, HoldingForRecovery,
+    PhysicalAction, PhysicalProjection, RejectReason, SimError, StationReservationView,
+    StationView, WorkerView, World, WorldView,
 };

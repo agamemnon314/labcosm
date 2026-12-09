@@ -1,6 +1,6 @@
 use sim_core::{
     AtomicTaskSpec, CostSpec, FacilitySpec, FacilityTarget, GridPos, InterruptPolicy, MachineState,
-    MaterialSpec, PersonnelSpec, RoomRect, SCENARIO_SCHEMA_S11, SNAPSHOT_SCHEMA_V3, SampleLocation,
+    MaterialSpec, PersonnelSpec, RoomRect, SCENARIO_SCHEMA_S11, SNAPSHOT_SCHEMA_V5, SampleLocation,
     ScenarioDef, SimTick, SkillMask, StationDef, StationHoldPolicy, StationId, StorageSlotId,
     TaskBlockReason, TaskGraphDef, TaskId, TaskNodeDef, TaskNodeView, TaskStatus, TimeSpec,
     WorkerDef, WorkerId, World,
@@ -175,11 +175,11 @@ fn s11_3_05_flagship_bioprocess_completes_mid_preempt_snapshot_v3_roundtrips_and
         .expect("T11 completed");
     assert!(t11.1.0 - t11.0.0 > 18 && t11.2 > 0);
 
-    // Mid-preempt SNAPSHOT_SCHEMA_V3 roundtrip & replay determinism
+    // Mid-preempt SNAPSHOT_SCHEMA_V5 roundtrip & replay determinism
     let mut cont = World::new(default_scenario.clone()).unwrap();
     cont.advance_to(SimTick(preempt_t)).unwrap();
     let snap = cont.save_snapshot_json().unwrap();
-    assert!(snap.contains(SNAPSHOT_SCHEMA_V3));
+    assert!(snap.contains(SNAPSHOT_SCHEMA_V5));
     let mut restored = World::load_snapshot_json(&snap).unwrap();
     cont.advance_to(SimTick(150)).unwrap();
     restored.advance_to(SimTick(150)).unwrap();
@@ -202,4 +202,53 @@ fn s11_3_05_flagship_bioprocess_completes_mid_preempt_snapshot_v3_roundtrips_and
     let tampered = valid_snap.replacen("\"tray_capacity\": 3", "\"tray_capacity\": 2", 1);
     assert_ne!(tampered, valid_snap);
     assert!(World::load_snapshot_json(&tampered).is_err());
+}
+
+#[test]
+fn a14_supervision_uses_attention_and_work_time() {
+    use sim_core::{ActionBlock, Command, CommandOutcome, RejectReason};
+    let mut sc = ScenarioDef::s17_physical();
+    sc.storage_slots.clear();
+    sc.samples.clear();
+    sc.station = semi_attended_station(1, 1);
+    sc.extra_stations = vec![semi_attended_station(2, 2)];
+    sc.worker.skills = SkillMask::ALL;
+    sc.worker.pos = sc.station.interaction_pos;
+    sc.worker.ergonomics = Some(sim_core::WorkerErgonomics {
+        initial_fatigue_permille: 0,
+        work_fatigue_per_tick_permille: 40,
+        move_fatigue_per_tick_permille: 20,
+        sterile_suit_fatigue_bonus_permille: 10,
+        idle_recovery_per_tick_permille: 10,
+        rest_room_recovery_per_tick_permille: 100,
+        rest_threshold_permille: 700,
+        resume_threshold_permille: 200,
+        enforce_cleanroom_gown: true,
+    });
+    sc.task_graph = Some(TaskGraphDef {
+        nodes: vec![semi_attended_node(1, 1, 6, 0)],
+        edges: vec![],
+    });
+    let mut w = World::new(sc).unwrap();
+    w.advance_to(SimTick(1)).unwrap();
+    let setup = w.view().worker;
+    assert_eq!(setup.active_attention_permille, 400);
+    assert!(matches!(
+        w.apply_command(Command::StartManualCheck {
+            worker_id: WorkerId(1),
+            station_id: StationId(2),
+            duration_ticks: None
+        }),
+        CommandOutcome::Rejected {
+            reason: RejectReason::ActionBlocked {
+                reason: ActionBlock::AttentionExceeded
+            }
+        }
+    ));
+    w.advance_to(SimTick(3)).unwrap();
+    assert_eq!(
+        w.view().worker.fatigue_permille,
+        setup.fatigue_permille + 80
+    );
+    assert_eq!(w.view().worker.pos, setup.pos);
 }

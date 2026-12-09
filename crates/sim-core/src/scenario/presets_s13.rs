@@ -17,6 +17,9 @@ use crate::time::SimTick;
 
 fn s13_stations() -> (StationDef, Vec<StationDef>) {
     let bioreactor = StationDef {
+        physical_mode: None,
+        required_skills: None,
+        equipment: Default::default(),
         id: StationId(1),
         name: "200L 生物反应器".to_owned(),
         archetype: EquipmentArchetype::Bioreactor,
@@ -30,6 +33,9 @@ fn s13_stations() -> (StationDef, Vec<StationDef>) {
         batch_spec: StationBatchSpec::default(),
     };
     let akta = StationDef {
+        physical_mode: None,
+        required_skills: None,
+        equipment: Default::default(),
         id: StationId(2),
         name: "AKTA 层析纯化系统".to_owned(),
         archetype: EquipmentArchetype::ChromatographySkid,
@@ -47,6 +53,9 @@ fn s13_stations() -> (StationDef, Vec<StationDef>) {
         },
     };
     let centrifuge = StationDef {
+        physical_mode: None,
+        required_skills: None,
+        equipment: Default::default(),
         id: StationId(3),
         name: "冷冻离心机".to_owned(),
         archetype: EquipmentArchetype::Centrifuge,
@@ -60,6 +69,9 @@ fn s13_stations() -> (StationDef, Vec<StationDef>) {
         batch_spec: StationBatchSpec::default(),
     };
     let uplc = StationDef {
+        physical_mode: None,
+        required_skills: None,
+        equipment: Default::default(),
         id: StationId(4),
         name: "UPLC-A 质控仪".to_owned(),
         archetype: EquipmentArchetype::QcAnalyzer,
@@ -77,6 +89,7 @@ fn s13_stations() -> (StationDef, Vec<StationDef>) {
 
 fn s13_workers() -> (WorkerDef, Vec<WorkerDef>) {
     let w1 = WorkerDef {
+        training: Default::default(),
         id: WorkerId(1),
         name: "工艺师陈澄".to_owned(),
         role: WorkerRole::ProcessEngineer,
@@ -87,6 +100,7 @@ fn s13_workers() -> (WorkerDef, Vec<WorkerDef>) {
         ergonomics: None,
     };
     let w2 = WorkerDef {
+        training: Default::default(),
         id: WorkerId(2),
         name: "纯化专员林岚".to_owned(),
         role: WorkerRole::PurificationSpecialist,
@@ -97,6 +111,7 @@ fn s13_workers() -> (WorkerDef, Vec<WorkerDef>) {
         ergonomics: None,
     };
     let w3 = WorkerDef {
+        training: Default::default(),
         id: WorkerId(3),
         name: "质控员周舟".to_owned(),
         role: WorkerRole::QcAnalyst,
@@ -116,6 +131,7 @@ fn s13_materials() -> (
 ) {
     let slots = vec![
         StorageSlotDef {
+            transfer_ticks: 1,
             id: StorageSlotId(1),
             name: "4°C 冷藏架".to_owned(),
             pos: GridPos { x: 1, y: 6 },
@@ -123,6 +139,7 @@ fn s13_materials() -> (
             storage_condition: StorageCondition::Cold4C,
         },
         StorageSlotDef {
+            transfer_ticks: 1,
             id: StorageSlotId(2),
             name: "收获液暂存架".to_owned(),
             pos: GridPos { x: 2, y: 6 },

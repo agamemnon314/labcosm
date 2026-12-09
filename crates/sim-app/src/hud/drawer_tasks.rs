@@ -256,6 +256,11 @@ fn task_status_style(t: &TaskRecord) -> (&'static str, egui::Color32, bool) {
             }
         }
         TaskStatus::AutonomousRunning { .. } => ("自动运行", AUTO_CYAN, !t.cancel_requested),
+        TaskStatus::HoldingForEndGate {
+            station_id: Some(_),
+            worker_id: None,
+            ..
+        } => ("等待业务放行", WARN_YELLOW, !t.cancel_requested),
         TaskStatus::HoldingForEndGate { .. } => ("终点保持", WARN_YELLOW, !t.cancel_requested),
         TaskStatus::AwaitingUnload { .. } => ("待卸载", AUTO_CYAN, !t.cancel_requested),
         TaskStatus::Cancelling { .. } => ("安全归位", WARN_YELLOW, false),
@@ -307,6 +312,7 @@ pub(super) fn format_task_block_reason(reason: &TaskBlockReason) -> String {
             Some(t) => format!("终点保持 {predecessor} ({}) 至 t={t}", kind.short_code()),
             None => format!("终点保持等待 {predecessor} ({})", kind.short_code()),
         },
+        TaskBlockReason::CredentialRequired { station_id } => format!("{station_id} 缺少有效授权"),
         TaskBlockReason::NoQualifiedWorker { required_skills } => {
             format!("无人具备资质 {required_skills}")
         }

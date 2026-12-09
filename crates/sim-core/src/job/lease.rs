@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 pub struct JobLease {
     #[serde(default)]
     pub tasks: Vec<TaskId>,
+    /// Immutable physical load plan, computed before the first pickup.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub batch_members: Vec<crate::BatchMemberRun>,
     #[serde(default)]
     pub station: Option<StationId>,
     #[serde(default)]

@@ -1,0 +1,254 @@
+mod supervision;
+use super::{ActionBlock, ActionCheck, ActionPhase, CommandOutcome, World};
+use crate::{
+    CoopGroupId, FacilityRole, JobCondition, JobId, SimTick, SkillMask, StationId, TaskId,
+    ToilCompleteMode, WorkerId,
+};
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CoopRole {
+    Operator,
+    Witness,
+    Assistant,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CoopMember {
+    pub role: CoopRole,
+    pub worker: WorkerId,
+    pub job: JobId,
+    pub ready: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CoopExecutionSession {
+    pub id: CoopGroupId,
+    pub station: Option<StationId>,
+    pub members: Vec<CoopMember>,
+}
+
+impl World {
+    #[must_use]
+    pub fn cooperative_sessions(&self) -> &[CoopExecutionSession] {
+        &self.coop_sessions
+    }
+
+    pub(in crate::world) fn register_group(
+        &mut self,
+        station: Option<StationId>,
+        lead: (WorkerId, JobId),
+        others: &[(WorkerId, JobId)],
+    ) {
+        let witness = station
+            .and_then(|id| self.station_idx(id))
+            .is_some_and(|i| self.stations[i].equipment.joint_witness);
+        let members = std::iter::once(lead)
+            .chain(others.iter().copied())
+            .enumerate()
+            .map(|(i, (worker, job))| CoopMember {
+                role: if i == 0 {
+                    CoopRole::Operator
+                } else if i == 1 && witness {
+                    CoopRole::Witness
+                } else {
+                    CoopRole::Assistant
+                },
+                worker,
+                job,
+                ready: self.member_ready(worker, job),
+            })
+            .collect();
+        self.coop_sessions.push(CoopExecutionSession {
+            id: CoopGroupId(lead.1.0),
+            station,
+            members,
+        });
+    }
+    fn member_ready(&self, worker: WorkerId, job: JobId) -> bool {
+        self.worker_idx(worker)
+            .and_then(|i| self.workers[i].cur_driver.as_ref())
+            .is_some_and(|d| {
+                d.job_id == job
+                    && !d.ended
+                    && !d.holding_end_gate
+                    && d.cur_toil()
+                        .is_some_and(|t| t.complete_mode == ToilCompleteMode::Delay)
+            })
+    }
+    pub(super) fn refresh_groups(&mut self) {
+        if self.coop_sessions.is_empty() {
+            return;
+        }
+        let mut groups = std::mem::take(&mut self.coop_sessions);
+        groups.retain_mut(|s| {
+            for m in &mut s.members {
+                if !self.worker_idx(m.worker).is_some_and(|w| {
+                    self.workers[w]
+                        .cur_job
+                        .as_ref()
+                        .is_some_and(|j| j.id == m.job)
+                }) {
+                    return false;
+                }
+                m.ready = self.member_ready(m.worker, m.job);
+            }
+            true
+        });
+        self.coop_sessions = groups;
+    }
+
+    pub(super) fn compute_frozen_coop_jobs(&self, now: SimTick) -> HashSet<JobId> {
+        self.coop_sessions
+            .iter()
+            .filter(|s| {
+                !s.members.iter().all(|m| {
+                    m.ready
+                        && self
+                            .worker_idx(m.worker)
+                            .and_then(|w| self.workers[w].cur_driver.as_ref())
+                            .is_some_and(|d| d.toil_started_tick < now)
+                })
+            })
+            .flat_map(|s| s.members.iter().map(|m| m.job))
+            .collect()
+    }
+    fn group_for(&self, w: usize) -> Option<&CoopExecutionSession> {
+        let job = self.workers[w].cur_job.as_ref()?.id;
+        self.coop_sessions
+            .iter()
+            .find(|s| s.members.iter().any(|m| m.job == job))
+    }
+    pub(in crate::world) fn worker_active_coop_task(&self, w: usize) -> Option<TaskId> {
+        self.group_for(w)?;
+        self.workers[w].cur_job.as_ref()?.task_id
+    }
+    pub(in crate::world) fn check_joint(
+        &self,
+        station: StationId,
+        operator: WorkerId,
+        witness: WorkerId,
+        skill: SkillMask,
+        ticks: u64,
+    ) -> ActionCheck {
+        let st = &self.stations[self
+            .station_idx(station)
+            .ok_or(ActionBlock::UnknownStation)?];
+        if operator == witness || ticks == 0 || st.extra_interaction_pos.is_empty() {
+            return Err(ActionBlock::RoleMismatch);
+        }
+        if self.station_is_busy(station) {
+            return Err(ActionBlock::StationBusy);
+        }
+        for (slot, id) in [operator, witness].into_iter().enumerate() {
+            let i = self.available_operator(id)?;
+            self.check_station_action(
+                Some(i),
+                station,
+                FacilityRole::Process,
+                None,
+                ActionPhase::Start,
+            )?;
+            if slot == 1 && !self.workers[i].skills.satisfies(skill) {
+                return Err(ActionBlock::MissingSkill);
+            }
+            if !self.can_reach(self.workers[i].pos, st.interaction_spot_for_slot(slot)) {
+                return Err(ActionBlock::Unreachable);
+            }
+        }
+        Ok(())
+    }
+    pub(in crate::world) fn start_joint(
+        &mut self,
+        station: StationId,
+        operator: WorkerId,
+        witness: WorkerId,
+        ticks: u64,
+    ) -> CommandOutcome {
+        let now = self.now_tick();
+        let group = CoopGroupId(self.ids.next_job_id);
+        let mut members = Vec::new();
+        let mut walk = 0;
+        for (slot, id) in [operator, witness].into_iter().enumerate() {
+            let i = self.worker_idx(id).expect("validated joint operator");
+            let job = self
+                .launch_coop_station_worker_job(i, station, None, group, 2, slot, ticks, 0, now)
+                .expect("checked path");
+            walk = walk.max(
+                self.workers[i]
+                    .cur_job
+                    .as_ref()
+                    .expect("joint job")
+                    .walk_ticks,
+            );
+            members.push((id, job));
+        }
+        self.register_group(Some(station), members[0], &members[1..]);
+        self.coop_sessions.last_mut().expect("registered").members[1].role = CoopRole::Witness;
+        CommandOutcome::Accepted {
+            job_id: members[0].1,
+            start_tick: now,
+            expected_end_tick: SimTick(now.0.saturating_add(walk).saturating_add(ticks)),
+        }
+    }
+    pub(in crate::world) fn finish_direct_group(
+        &mut self,
+        w: usize,
+        cond: JobCondition,
+        now: SimTick,
+    ) -> bool {
+        let Some(s) = self.group_for(w) else {
+            return false;
+        };
+        if self.workers[w]
+            .cur_job
+            .as_ref()
+            .is_some_and(|j| j.task_id.is_some())
+        {
+            return false;
+        }
+        let members = s.members.clone();
+        for m in members {
+            let i = self.worker_idx(m.worker).expect("registered worker");
+            self.cleanup_current_job(i, cond, now);
+        }
+        true
+    }
+    pub(in crate::world) fn validate_groups(&self) -> Result<(), String> {
+        let mut seen = HashSet::new();
+        for s in &self.coop_sessions {
+            if s.members.len() < 2 || s.members[0].job.0 != s.id.0 {
+                return Err("invalid cooperative identity".into());
+            }
+            let mut order = None;
+            for (i, m) in s.members.iter().enumerate() {
+                let j = self
+                    .worker_idx(m.worker)
+                    .and_then(|w| self.workers[w].cur_job.as_ref())
+                    .ok_or("missing group worker")?;
+                if i == 0 {
+                    order = j.task_id;
+                }
+                if j.task_id != order
+                    || j.id != m.job
+                    || !seen.insert(m.job)
+                    || j.target_station != s.station
+                    || (i == 0) != (m.role == CoopRole::Operator)
+                    || self.member_ready(m.worker, m.job) != m.ready
+                {
+                    return Err("invalid cooperative member".into());
+                }
+                if let Some(station) = s.station
+                    && !self
+                        .reservations
+                        .reserved_by_claimant(station, m.worker)
+                        .is_some_and(|r| r.coop_group == Some(s.id))
+                {
+                    return Err("missing shared claim".into());
+                }
+            }
+        }
+        self.validate_supervision()
+    }
+}

@@ -6,7 +6,7 @@ use crate::ids::{JobId, ReagentId, SampleId, SkillMask, StationId, WorkerId};
 use crate::job::DispatchPolicy;
 use crate::material::{ReagentLedgerView, SampleView, StorageSlotView, TypedReagentLedgerView};
 use crate::record::{CancellationRecord, CompletionRecord, SimLogEntry};
-use crate::reservation::{StationReservation, WaitRequest};
+use crate::reservation::WaitRequest;
 use crate::scenario::{GridPos, RoomRect};
 use crate::station::{AutonomousProcess, StationOccupancy};
 use crate::task::{
@@ -56,6 +56,8 @@ pub struct WorkerView {
     pub cur_toil_kind: Option<String>,
     pub path_remaining: Vec<GridPos>,
     pub active_job_id: Option<JobId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovery: Option<crate::HoldingForRecovery>,
     pub ticks_spent: u64,
     pub ticks_remaining: u64,
     pub total_duration: u64,
@@ -74,6 +76,8 @@ pub struct WorkerView {
     pub gown: CleanroomGown,
     #[serde(default, skip_serializing_if = "is_zero_u16")]
     pub gowning_ticks_left: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gown_transition: Option<crate::GownTransition>,
     #[serde(default, skip_serializing_if = "is_zero_u16")]
     pub fatigue_permille: u16,
     #[serde(default, skip_serializing_if = "is_false")]
@@ -103,8 +107,12 @@ pub struct StationView {
     pub machine_state: MachineState,
     #[serde(default)]
     pub active_batch: Option<ActiveBatchRun>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub supply_interrupted: bool,
     pub occupied_by: Option<StationOccupancy>,
     pub autonomous: Option<AutonomousProcess>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process: Option<crate::ProcessRun>,
     pub output_sample: Option<SampleId>,
     #[serde(default)]
     pub output_samples: Vec<SampleId>,
@@ -156,7 +164,7 @@ pub struct WorldView {
     pub cost_summary: TaskCostBreakdown,
     pub task_blocks: Vec<TaskBlockInfo>,
     pub wait_queue: Vec<WaitRequest>,
-    pub reservations: Vec<StationReservation>,
+    pub reservations: Vec<StationReservationView>,
     pub completed_count: u64,
     pub completions: Vec<CompletionRecord>,
     pub cancelled_count: u64,
@@ -234,10 +242,11 @@ impl World {
             airlock_ticks_left: w
                 .pather
                 .step_ticks_left
-                .saturating_sub(w.gowning_ticks_left),
+                .saturating_sub(w.gowning_ticks_left()),
             cur_toil_kind,
             path_remaining: w.pather.remaining_steps.iter().copied().collect(),
             active_job_id,
+            recovery: self.recovery_hold(w.id),
             ticks_spent,
             ticks_remaining,
             total_duration,
@@ -249,7 +258,8 @@ impl World {
             shift: w.shift.clone(),
             on_duty: w.is_on_duty(self.clock.ticks_game),
             gown: w.gown,
-            gowning_ticks_left: w.gowning_ticks_left,
+            gowning_ticks_left: w.gowning_ticks_left(),
+            gown_transition: w.gown_transition,
             fatigue_permille: w.fatigue_permille,
             recovering_fatigue: w.recovering_fatigue,
             has_ergonomics: w.ergonomics.is_some(),
@@ -264,12 +274,20 @@ impl World {
                 worker_id: r.claimant,
                 job_id: r.job_id,
             });
-        let autonomous = st.autonomous_process.clone();
+        let autonomous = st
+            .autonomous_process
+            .as_ref()
+            .and_then(crate::ProcessRun::legacy_view);
+        let process = st
+            .autonomous_process
+            .as_ref()
+            .filter(|p| p.task_ref.is_none() || st.physical_mode.is_some())
+            .cloned();
         let active_batch = st.active_batch.clone();
         let output_samples = Inventory::output_samples_of(&self.samples, st.id);
         let output_sample = output_samples.first().copied();
         let is_busy = occupied_by.is_some()
-            || autonomous.is_some()
+            || st.autonomous_process.is_some()
             || active_batch.is_some()
             || !output_samples.is_empty();
         StationView {
@@ -284,10 +302,12 @@ impl World {
             default_auto_setup_ticks: st.default_auto_setup_ticks,
             default_auto_run_ticks: st.default_auto_run_ticks,
             batch_spec: st.batch_spec.clone(),
+            supply_interrupted: st.supply_interrupted,
             machine_state: st.machine_state.clone(),
             active_batch,
             occupied_by,
             autonomous,
+            process,
             output_sample,
             output_samples,
             is_busy,
@@ -310,6 +330,62 @@ impl World {
             .collect();
         let primary_station = station_views[0].clone();
 
+        let (storage_slots, samples) = self.project_materials();
+        let (reagent, reagent_catalog) = self.project_reagents();
+
+        let task_graph = self
+            .tasks
+            .installed_ref()
+            .map(|graph| graph.project_graph_view())
+            .unwrap_or_default();
+        let cost_summary = task_graph.cost_breakdown.clone();
+        let task_blocks = if self.has_workflow() {
+            self.compute_task_blocks()
+        } else {
+            Vec::new()
+        };
+        let (doors, rooms) = self.environment.project_views(self.clock.ticks_game);
+        let (sops, batch_orders) = self.project_sops_and_orders();
+
+        WorldView {
+            scenario_id: self.scenario_id.clone(),
+            scenario_title: self.scenario_title.clone(),
+            room: self.room,
+            obstacles: self.obstacles.clone(),
+            now_tick: self.clock.ticks_game,
+            paused: self.clock.paused,
+            worker: primary_worker,
+            workers: worker_views,
+            station: primary_station,
+            stations: station_views,
+            storage_slots,
+            samples,
+            reagent,
+            reagent_catalog,
+            tasks: self
+                .tasks
+                .installed_ref()
+                .map(|graph| graph.project_legacy_records())
+                .unwrap_or_default(),
+            task_graph,
+            cost_summary,
+            task_blocks,
+            wait_queue: self.wait_queue.to_vec(),
+            reservations: self.reservation_views(),
+            completed_count: self.completions.len() as u64,
+            completions: self.completions.clone(),
+            cancelled_count: self.cancellations.len() as u64,
+            cancellations: self.cancellations.clone(),
+            logs: self.logs.to_vec(),
+            dispatch_policy: self.mounted_policy().cloned().unwrap_or_default(),
+            doors,
+            rooms,
+            sops,
+            batch_orders,
+        }
+    }
+
+    pub(in crate::world) fn project_materials(&self) -> (Vec<StorageSlotView>, Vec<SampleView>) {
         let storage_slots: Vec<StorageSlotView> = self
             .storage_slots
             .iter()
@@ -338,7 +414,11 @@ impl World {
                 name: smp.name.clone(),
                 home_slot: smp.home_slot,
                 location: smp.location,
-                owner_task: smp.owner_task,
+                owner_task: smp.task_ref,
+                claim: smp.claim.filter(|_| {
+                    smp.task_ref.is_none()
+                        && self.stations.iter().any(|s| s.physical_mode.is_some())
+                }),
                 completed_stations: smp.completed_stations.clone(),
                 container: smp.container,
                 storage_condition: smp.storage_condition,
@@ -348,49 +428,12 @@ impl World {
             })
             .collect();
 
-        let (reagent, reagent_catalog) = self.project_reagents();
-
-        let task_graph = self.tasks.project_graph_view();
-        let cost_summary = task_graph.cost_breakdown.clone();
-        let task_blocks = self.compute_task_blocks();
-        let (doors, rooms) = self.environment.project_views(self.clock.ticks_game);
-        let (sops, batch_orders) = self.project_sops_and_orders();
-
-        WorldView {
-            scenario_id: self.scenario_id.clone(),
-            scenario_title: self.scenario_title.clone(),
-            room: self.room,
-            obstacles: self.obstacles.clone(),
-            now_tick: self.clock.ticks_game,
-            paused: self.clock.paused,
-            worker: primary_worker,
-            workers: worker_views,
-            station: primary_station,
-            stations: station_views,
-            storage_slots,
-            samples,
-            reagent,
-            reagent_catalog,
-            tasks: self.tasks.project_legacy_records(),
-            task_graph,
-            cost_summary,
-            task_blocks,
-            wait_queue: self.wait_queue.to_vec(),
-            reservations: self.reservations.all().to_vec(),
-            completed_count: self.completions.len() as u64,
-            completions: self.completions.clone(),
-            cancelled_count: self.cancellations.len() as u64,
-            cancellations: self.cancellations.clone(),
-            logs: self.logs.to_vec(),
-            dispatch_policy: self.dispatch_policy.clone(),
-            doors,
-            rooms,
-            sops,
-            batch_orders,
-        }
+        (storage_slots, samples)
     }
 
-    fn project_reagents(&self) -> (Option<ReagentLedgerView>, Vec<TypedReagentLedgerView>) {
+    pub(in crate::world) fn project_reagents(
+        &self,
+    ) -> (Option<ReagentLedgerView>, Vec<TypedReagentLedgerView>) {
         let reagent = self.reagents.get(&ReagentId(1)).map(|r| ReagentLedgerView {
             name: r.name.clone(),
             stock_pos: r.stock_pos,
@@ -469,5 +512,46 @@ impl World {
     #[must_use]
     pub fn command_log(&self) -> &[RecordedCommand] {
         &self.command_log
+    }
+}
+
+/// Backward compatible order annotation derived only when building a view.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StationReservationView {
+    pub station_id: StationId,
+    pub claimant: WorkerId,
+    pub job_id: JobId,
+    pub task_id: Option<crate::TaskId>,
+    pub reserved_tick: SimTick,
+    #[serde(
+        default = "crate::reservation::default_one_u8",
+        skip_serializing_if = "crate::reservation::is_one_u8"
+    )]
+    pub max_claimants: u8,
+}
+
+impl super::World {
+    pub(in crate::world) fn reservation_order(&self, worker: WorkerId) -> Option<crate::TaskId> {
+        let job = self.workers[self.worker_idx(worker)?].cur_job.as_ref()?;
+        // Individual physical route legs have never represented an order-level facility lease.
+        if job.kind.is_physical_action() {
+            None
+        } else {
+            job.task_id
+        }
+    }
+    fn reservation_views(&self) -> Vec<StationReservationView> {
+        self.reservations
+            .all()
+            .iter()
+            .map(|r| StationReservationView {
+                station_id: r.station_id,
+                claimant: r.claimant,
+                job_id: r.job_id,
+                reserved_tick: r.reserved_tick,
+                max_claimants: r.max_claimants,
+                task_id: self.reservation_order(r.claimant),
+            })
+            .collect()
     }
 }

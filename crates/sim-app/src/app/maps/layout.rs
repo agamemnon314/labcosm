@@ -173,6 +173,7 @@ pub(super) fn door(plan: &mut ScenarioDef, p: GridPos) -> Result<(), String> {
         .checked_add(1)
         .ok_or("门编号已满")?;
     plan.doors.push(DoorDef {
+        max_occupants: 1,
         id: DoorId(id),
         name: "通行门".into(),
         pos: p,

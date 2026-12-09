@@ -2,8 +2,7 @@ use super::World;
 use crate::ids::{JobId, StationId, TaskId, WorkerId};
 use crate::job::{Job, JobCondition, JobKind, TOIL_AUTONOMOUS_SETUP};
 use crate::scenario::GridPos;
-use crate::station::AutonomousProcess;
-use crate::task::TaskNode;
+use crate::station::{ProcessRun, ProcessStage};
 use crate::time::SimTick;
 use crate::world::CommandOutcome;
 
@@ -18,7 +17,7 @@ pub(super) fn launch(
     steps: Vec<GridPos>,
     now: SimTick,
 ) -> (JobId, SimTick) {
-    world.launch_station_delay_job(
+    let result = world.launch_station_delay_job(
         w_idx,
         station_id,
         task_id,
@@ -28,7 +27,14 @@ pub(super) fn launch(
         auto_ticks,
         steps,
         now,
-    )
+    );
+    if let Some(task) = task_id {
+        let mode = world.admitted_mode(task, setup_ticks, auto_ticks, 0);
+        if let Some(job) = world.workers[w_idx].cur_job.as_mut() {
+            job.equipment_mode = Some(mode);
+        }
+    }
+    result
 }
 
 pub(super) fn on_end(
@@ -47,12 +53,10 @@ pub(super) fn on_end(
 
     if let Some(task_id) = job.task_id
         && let Some(t_idx) = world.tasks.index_of(task_id)
-        && let TaskNode::Atomic { spec, .. } = world.tasks.get(t_idx)
-        && spec.time.auto_ticks > 0
+        && let Some(mode) = job.equipment_mode
     {
-        let setup_ticks = spec.time.work_ticks;
-        let auto_ticks = spec.time.auto_ticks;
-        let att_permille = spec.personnel.attention_permille;
+        let auto_ticks = mode.auto_ticks;
+        let att_permille = job.lease.attention_permille;
         let station_id = job.target_station.expect("AutonomousSetup has station");
         let st_idx = world.station_idx(station_id).expect("valid target station");
         let st_name = world.stations[st_idx].name.clone();
@@ -65,26 +69,30 @@ pub(super) fn on_end(
             now,
             expected_end,
         );
+        let process_id = world.ids.alloc_process_id();
         if att_permille > 0
             && att_permille < 1000
             && let Some(wi) = world.worker_idx(worker_id)
         {
-            world.workers[wi].supervising.push((task_id, att_permille));
+            world.workers[wi].supervise(process_id, att_permille);
         }
-        world.stations[st_idx].autonomous_process = Some(AutonomousProcess {
-            task_id,
-            started_by: worker_id,
-            setup_job_id: job.id,
-            task_start_tick: job.start_tick,
-            auto_start_tick: now,
-            walk_ticks: job.walk_ticks,
-            setup_ticks,
-            ticks_spent: 0,
-            ticks_remaining: auto_ticks,
-            total_auto_ticks: auto_ticks,
-            sample_id: None,
-            holding_end_gate: false,
-        });
+        world.stations[st_idx].stage_load(
+            ProcessRun {
+                environment_impact: job.environment_impact,
+                id: process_id,
+                stage: ProcessStage::Loaded,
+                mode,
+                task_ref: Some(task_id),
+                ticks_remaining: auto_ticks,
+                started_by: worker_id,
+                setup_job_id: job.id,
+                task_start_tick: job.start_tick,
+                auto_start_tick: now,
+                walk_ticks: job.walk_ticks,
+                sample_id: None,
+            },
+            now,
+        );
         world.logs.record(
             now,
             "auto_start",

@@ -1,6 +1,6 @@
 use sim_core::{
     AtomicTaskSpec, Command, CostSpec, FacilitySpec, FacilityTarget, GridPos, InterruptPolicy,
-    MaterialSpec, PersonnelSpec, RoomRect, SCENARIO_SCHEMA_S11, SNAPSHOT_SCHEMA_V3, SampleDef,
+    MaterialSpec, PersonnelSpec, RoomRect, SCENARIO_SCHEMA_S11, SNAPSHOT_SCHEMA_V5, SampleDef,
     SampleFlowSpec, SampleId, SampleLocation, ScenarioDef, SimTick, SkillMask, StationDef,
     StationHoldPolicy, StationId, StorageSlotDef, StorageSlotId, TaskBlockReason, TaskGraphDef,
     TaskId, TaskNodeDef, TaskNodeView, TaskStatus, TimeSpec, UNLOAD_ATTENTION_PERMILLE, WorkerDef,
@@ -373,7 +373,7 @@ fn s11_4_06_mid_suspended_mid_tray_and_mid_supervision_snapshot_v3_roundtrips() 
     let mut w_att = World::new(s_att.clone()).unwrap();
     w_att.advance_to(SimTick(12)).unwrap();
     let snap_att = w_att.save_snapshot_json().unwrap();
-    assert!(snap_att.contains(SNAPSHOT_SCHEMA_V3));
+    assert!(snap_att.contains(SNAPSHOT_SCHEMA_V5));
     let mut restored_att = World::load_snapshot_json(&snap_att).unwrap();
     w_att.advance_to(SimTick(28)).unwrap();
     restored_att.advance_to(SimTick(28)).unwrap();

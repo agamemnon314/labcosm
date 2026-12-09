@@ -1,7 +1,7 @@
 use sim_core::{
     AtomicTaskSpec, ContainerKind, CostSpec, EquipmentArchetype, FacilitySpec, FacilityTarget,
     FootprintSize, GridPos, InterruptPolicy, MaterialSpec, PersonnelSpec, RoomRect,
-    SCENARIO_SCHEMA_S13, SNAPSHOT_SCHEMA_V3, ScenarioDef, ScenarioError, SimTick, SkillMask,
+    SCENARIO_SCHEMA_S13, SNAPSHOT_SCHEMA_V5, ScenarioDef, ScenarioError, SimTick, SkillMask,
     StationBatchSpec, StationDef, StationId, StorageCondition, StorageSlotDef, StorageSlotId,
     TaskBlockReason, TaskGraphDef, TaskId, TaskNodeDef, TaskStatus, TimeSpec, WorkerDef, WorkerId,
     WorkerRole, World,
@@ -11,6 +11,7 @@ use std::path::PathBuf;
 
 fn make_worker(id: u32, pos: GridPos, role: WorkerRole) -> WorkerDef {
     WorkerDef {
+        training: Default::default(),
         id: WorkerId(id),
         name: format!("W{id}"),
         role,
@@ -31,6 +32,9 @@ fn make_multicell_station(
     extra_interaction_pos: Vec<GridPos>,
 ) -> StationDef {
     StationDef {
+        physical_mode: None,
+        required_skills: None,
+        equipment: Default::default(),
         id: StationId(id),
         name: format!("ST{id}"),
         archetype,
@@ -417,6 +421,7 @@ fn s13_04b_validation_rejects_duplicate_spots_slot_overlap_and_bad_snapshot() {
         Vec::new(),
     );
     slot_on_cell.storage_slots.push(StorageSlotDef {
+        transfer_ticks: 1,
         id: StorageSlotId(1),
         name: "BadSlot".to_owned(),
         pos: GridPos { x: 4, y: 3 },
@@ -461,7 +466,7 @@ fn s13_05_flagship_snapshot_replay_and_json_parity() {
 
     continuous.advance_to(SimTick(3)).expect("t=3");
     let snap_t3 = continuous.save_snapshot_json().expect("save t=3");
-    assert!(snap_t3.contains(SNAPSHOT_SCHEMA_V3));
+    assert!(snap_t3.contains(SNAPSHOT_SCHEMA_V5));
     let mut restored_t3 = World::load_snapshot_json(&snap_t3).expect("load t=3");
 
     continuous.advance_to(SimTick(80)).expect("end t=80");

@@ -126,7 +126,7 @@ impl World {
         let job_id = self.ids.alloc_job_id();
         let reserved = self
             .reservations
-            .reserve(station_id, worker_id, job_id, task_id, now);
+            .reserve(station_id, worker_id, job_id, None, now);
         debug_assert!(reserved, "launch_station_reagent_delay_job station busy");
 
         let reserved_reagents = self.reserve_job_reagents(consumes);
@@ -141,6 +141,8 @@ impl World {
             target_pos: Some(st_inter),
             action: ToilAction::None,
         });
+        // Reagent-only setup physically consumes its charge as preparation begins.
+        // A failed later start retains that cost. Sample loading consumes on commit.
         self.append_reagent_consume_toils(&mut toils, Some(station_id), Some(st_inter), consumes);
         toils.push(Toil {
             debug_name: work_toil_name.to_owned(),
@@ -151,6 +153,8 @@ impl World {
             action: ToilAction::None,
         });
         let job = Job {
+            environment_impact: self.admitted_impact(task_id, Some(station_id)),
+            equipment_mode: None,
             id: job_id,
             kind,
             task_id,
@@ -159,6 +163,7 @@ impl World {
             duration_ticks: work_ticks,
             start_tick: now,
             lease: JobLease {
+                batch_members: Vec::new(),
                 tasks: task_id.into_iter().collect(),
                 station: Some(station_id),
                 samples: Vec::new(),

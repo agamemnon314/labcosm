@@ -73,6 +73,8 @@ fn launch_with_reagents(
     });
 
     let job = Job {
+        environment_impact: world.admitted_impact(Some(task_id), None),
+        equipment_mode: None,
         id: job_id,
         kind: JobKind::UnboundWork,
         task_id: Some(task_id),
@@ -81,6 +83,7 @@ fn launch_with_reagents(
         duration_ticks,
         start_tick: now,
         lease: JobLease {
+            batch_members: Vec::new(),
             tasks: vec![task_id],
             station: None,
             samples: Vec::new(),
@@ -121,8 +124,7 @@ pub(super) fn on_end(
         && let Some(t_idx) = world.tasks.index_of(task_id)
     {
         world.commit_task_produces(Some(task_id), now);
-        let fallback_pos = world.worker_idx(worker_id).map(|wi| world.workers[wi].pos);
-        let _ = world.apply_room_sanitize_if_needed(Some(task_id), fallback_pos, now);
+        world.commit_room_impact(task_id, job.environment_impact, now);
         world
             .tasks
             .mark_completed(t_idx, worker_id, job.id, end_penalty_milli, now);

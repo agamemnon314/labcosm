@@ -1,0 +1,123 @@
+{
+  "nodes": [
+    {
+      "node_kind": "atomic",
+      "id": 1,
+      "name": "T1",
+      "parent_id": null,
+      "optional": false,
+      "spec": {
+        "facility": {
+          "target": {
+            "kind": "station",
+            "station_id": 1
+          },
+          "hold_policy": "release_on_end",
+          "family_id": null,
+          "role": "process",
+          "batch": {
+            "units": 1,
+            "min_batch_units": 1,
+            "max_wait_ticks": null
+          }
+        },
+        "personnel": {
+          "worker_count": 1,
+          "required_skills": 4294967295,
+          "attention_permille": 1000
+        },
+        "material": {
+          "consumes": [],
+          "produces": [],
+          "sample_flow": {
+            "kind": "single",
+            "sample_id": 1,
+            "source_station": null,
+            "followup": null
+          }
+        },
+        "time": {
+          "work_ticks": 2,
+          "auto_ticks": 3,
+          "unload_ticks": 1,
+          "release_tick": 0,
+          "due_tick": null,
+          "interrupt_policy": "non_preemptive"
+        },
+        "cost": {
+          "fixed_cost_milli": 0,
+          "facility_rate_milli_per_tick": 0,
+          "labor_rate_milli_per_tick": 0,
+          "tardiness_penalty_milli_per_tick": 0,
+          "priority": 0
+        }
+      },
+      "assigned_worker": null,
+      "auto_claim": true
+    },
+    {
+      "node_kind": "atomic",
+      "id": 2,
+      "name": "T2",
+      "parent_id": null,
+      "optional": false,
+      "spec": {
+        "facility": {
+          "target": {
+            "kind": "unbound",
+            "work_pos": null
+          },
+          "hold_policy": "release_on_end",
+          "family_id": null,
+          "role": "process",
+          "batch": {
+            "units": 1,
+            "min_batch_units": 1,
+            "max_wait_ticks": null
+          }
+        },
+        "personnel": {
+          "worker_count": 0,
+          "required_skills": 0,
+          "attention_permille": 0
+        },
+        "material": {
+          "consumes": [],
+          "produces": [],
+          "sample_flow": {
+            "kind": "none"
+          }
+        },
+        "time": {
+          "work_ticks": 0,
+          "auto_ticks": 1,
+          "unload_ticks": 1,
+          "release_tick": 0,
+          "due_tick": null,
+          "interrupt_policy": "non_preemptive"
+        },
+        "cost": {
+          "fixed_cost_milli": 0,
+          "facility_rate_milli_per_tick": 0,
+          "labor_rate_milli_per_tick": 0,
+          "tardiness_penalty_milli_per_tick": 0,
+          "priority": 0
+        }
+      },
+      "assigned_worker": null,
+      "auto_claim": true
+    }
+  ],
+  "edges": [
+    {
+      "from": 2,
+      "to": 1,
+      "kind": "end_to_end",
+      "min_lag": 15,
+      "max_lag": null,
+      "window_policy": {
+        "policy": "hard_expire"
+      }
+    }
+  ]
+}

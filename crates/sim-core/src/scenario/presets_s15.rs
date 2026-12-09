@@ -32,6 +32,7 @@ fn s15_walls_doors_and_rooms() -> (Vec<GridPos>, Vec<DoorDef>, Vec<RoomZoneDef>)
     }
     let doors = vec![
         DoorDef {
+            max_occupants: 1,
             id: DoorId(1),
             name: "B/C 互锁气闸".to_owned(),
             pos: GridPos { x: 6, y: 3 },
@@ -39,6 +40,7 @@ fn s15_walls_doors_and_rooms() -> (Vec<GridPos>, Vec<DoorDef>, Vec<RoomZoneDef>)
             traversal_ticks: Some(2),
         },
         DoorDef {
+            max_occupants: 1,
             id: DoorId(2),
             name: "冷库风幕气闸".to_owned(),
             pos: GridPos { x: 2, y: 6 },
@@ -46,6 +48,7 @@ fn s15_walls_doors_and_rooms() -> (Vec<GridPos>, Vec<DoorDef>, Vec<RoomZoneDef>)
             traversal_ticks: Some(2),
         },
         DoorDef {
+            max_occupants: 1,
             id: DoorId(3),
             name: "质控传递门".to_owned(),
             pos: GridPos { x: 11, y: 6 },
@@ -104,6 +107,9 @@ fn s15_walls_doors_and_rooms() -> (Vec<GridPos>, Vec<DoorDef>, Vec<RoomZoneDef>)
 
 fn s15_stations() -> (StationDef, Vec<StationDef>) {
     let bioreactor = StationDef {
+        physical_mode: None,
+        required_skills: None,
+        equipment: Default::default(),
         id: StationId(1),
         name: "200L 生物反应器".to_owned(),
         archetype: EquipmentArchetype::Bioreactor,
@@ -117,6 +123,9 @@ fn s15_stations() -> (StationDef, Vec<StationDef>) {
         batch_spec: StationBatchSpec::default(),
     };
     let cent_a = StationDef {
+        physical_mode: None,
+        required_skills: None,
+        equipment: Default::default(),
         id: StationId(2),
         name: "冷冻离心机-A".to_owned(),
         archetype: EquipmentArchetype::Centrifuge,
@@ -130,6 +139,9 @@ fn s15_stations() -> (StationDef, Vec<StationDef>) {
         batch_spec: StationBatchSpec::default(),
     };
     let cent_b = StationDef {
+        physical_mode: None,
+        required_skills: None,
+        equipment: Default::default(),
         id: StationId(3),
         name: "冷冻离心机-B".to_owned(),
         archetype: EquipmentArchetype::Centrifuge,
@@ -143,6 +155,9 @@ fn s15_stations() -> (StationDef, Vec<StationDef>) {
         batch_spec: StationBatchSpec::default(),
     };
     let akta = StationDef {
+        physical_mode: None,
+        required_skills: None,
+        equipment: Default::default(),
         id: StationId(4),
         name: "AKTA 层析系统".to_owned(),
         archetype: EquipmentArchetype::ChromatographySkid,
@@ -156,6 +171,9 @@ fn s15_stations() -> (StationDef, Vec<StationDef>) {
         batch_spec: StationBatchSpec::default(),
     };
     let uplc = StationDef {
+        physical_mode: None,
+        required_skills: None,
+        equipment: Default::default(),
         id: StationId(5),
         name: "UPLC-A 质控仪".to_owned(),
         archetype: EquipmentArchetype::QcAnalyzer,
@@ -169,6 +187,9 @@ fn s15_stations() -> (StationDef, Vec<StationDef>) {
         batch_spec: StationBatchSpec::default(),
     };
     let desk = StationDef {
+        physical_mode: None,
+        required_skills: None,
+        equipment: Default::default(),
         id: StationId(6),
         name: "GMP 批记录台".to_owned(),
         archetype: EquipmentArchetype::ReportDesk,
@@ -186,6 +207,7 @@ fn s15_stations() -> (StationDef, Vec<StationDef>) {
 
 fn s15_workers() -> (WorkerDef, Vec<WorkerDef>) {
     let w1 = WorkerDef {
+        training: Default::default(),
         id: WorkerId(1),
         name: "发酵工艺师陈澄".to_owned(),
         role: WorkerRole::ProcessEngineer,
@@ -196,6 +218,7 @@ fn s15_workers() -> (WorkerDef, Vec<WorkerDef>) {
         ergonomics: None,
     };
     let w2 = WorkerDef {
+        training: Default::default(),
         id: WorkerId(2),
         name: "纯化专员林岚".to_owned(),
         role: WorkerRole::PurificationSpecialist,
@@ -206,6 +229,7 @@ fn s15_workers() -> (WorkerDef, Vec<WorkerDef>) {
         ergonomics: None,
     };
     let w3 = WorkerDef {
+        training: Default::default(),
         id: WorkerId(3),
         name: "质控员周舟".to_owned(),
         role: WorkerRole::QcAnalyst,
@@ -341,6 +365,7 @@ impl ScenarioDef {
         let (worker, extra_workers) = s15_workers();
         let storage_slots = vec![
             StorageSlotDef {
+                transfer_ticks: 1,
                 id: StorageSlotId(1),
                 name: "-80°C 超低温种子库 A".to_owned(),
                 pos: GridPos { x: 1, y: 8 },
@@ -348,6 +373,7 @@ impl ScenarioDef {
                 storage_condition: StorageCondition::FrozenMinus80,
             },
             StorageSlotDef {
+                transfer_ticks: 1,
                 id: StorageSlotId(2),
                 name: "-80°C 超低温备用库 B".to_owned(),
                 pos: GridPos { x: 3, y: 8 },

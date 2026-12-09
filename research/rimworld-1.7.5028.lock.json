@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "verified_on": "2026-12-08",
+  "verified_on": "2026-12-09",
   "purpose": "Cryptographic E1 evidence lock for local RimWorld 1.7.5028 rev893 files actually audited by PD World stages. No upstream DLLs, C#, or XML files are copied into git.",
   "game_version": "1.7.5028 rev893",
   "assemblies": [
@@ -57,14 +57,17 @@
         "S10",
         "S11.1",
         "S11.2",
+        "S17.1",
         "S6",
         "S7",
         "S8"
       ],
       "symbols_reviewed": [
+        "BillTick",
         "Bill_Autonomous",
         "Building_WorkTableAutonomous",
         "ExposeData",
+        "Notify_BillWorkFinished",
         "PawnAllowedToStartAnew",
         "RimWorld.Bill_Autonomous",
         "RimWorld.Bill_Autonomous.BillTick",
@@ -81,9 +84,12 @@
     {
       "path": "RimWorld/Bill_Production.cs",
       "stages": [
-        "S11.1"
+        "S11.1",
+        "S17.2",
+        "S17.8"
       ],
       "symbols_reviewed": [
+        "Notify_IterationCompleted",
         "RimWorld.Bill_Production",
         "RimWorld.Bill_Production.Notify_IterationCompleted",
         "RimWorld.Bill_Production.ShouldDoNow",
@@ -95,10 +101,48 @@
       "git_blob_sha1": "52aa67745700721e5631d255b3b534b4885e96d4"
     },
     {
+      "path": "RimWorld/Building_FermentingBarrel.cs",
+      "stages": [
+        "S17.1",
+        "S17.2",
+        "S17.8"
+      ],
+      "symbols_reviewed": [
+        "AddWort",
+        "ExposeData",
+        "Fermented",
+        "RimWorld.Building_FermentingBarrel.TakeOutBeer",
+        "RimWorld.Building_FermentingBarrel.TickRare",
+        "TakeOutBeer",
+        "TickRare"
+      ],
+      "bytes": 6249,
+      "lines": 269,
+      "sha256": "4b12d0d321e0f514fe409635c75723ba1c37bc573ea229b484483aafcda1f311",
+      "git_blob_sha1": "bb3167a4cbe0c77a30c9d91ace2387c8112f7562"
+    },
+    {
+      "path": "RimWorld/Building_SubcoreScanner.cs",
+      "stages": [
+        "S17.1"
+      ],
+      "symbols_reviewed": [
+        "CanAcceptPawn",
+        "ExposeData",
+        "Tick"
+      ],
+      "bytes": 18842,
+      "lines": 632,
+      "sha256": "97017b5b289da785452a24fbf5ebf0ea959c7bbf5fd72b0f22e422f0ae526365",
+      "git_blob_sha1": "e1c00068f5238c978b599507c2cb97d33bbb0b1d"
+    },
+    {
       "path": "RimWorld/Building_WorkTableAutonomous.cs",
       "stages": [
         "S10",
         "S11.2",
+        "S17.1",
+        "S17.5",
         "S6",
         "S7",
         "S8"
@@ -106,12 +150,15 @@
       "symbols_reviewed": [
         "Bill_Autonomous",
         "Building_WorkTableAutonomous",
+        "CanWork",
         "ExposeData",
+        "Notify_BillDeleted",
         "Notify_FormingCompleted",
         "RimWorld.Building_WorkTableAutonomous",
         "RimWorld.Building_WorkTableAutonomous.Notify_FormingCompleted",
         "RimWorld.Building_WorkTableAutonomous.Tick",
-        "ThingOwner"
+        "ThingOwner",
+        "Tick"
       ],
       "bytes": 3712,
       "lines": 175,
@@ -146,6 +193,19 @@
       "lines": 573,
       "sha256": "aef3251cd1c7997d1750a23f4d0ca06f6b2b9166a57a29100fc513aaf1fb3432",
       "git_blob_sha1": "6df1ae672d8fe0cd1edc400a661cc814cda7dd84"
+    },
+    {
+      "path": "RimWorld/CompPowerTrader.cs",
+      "stages": [
+        "S17.5"
+      ],
+      "symbols_reviewed": [
+        "ReceiveCompSignal"
+      ],
+      "bytes": 7625,
+      "lines": 329,
+      "sha256": "3dbb45749a790d96ee46643748c202720db2faa8e531079b09f0979ce54f99e6",
+      "git_blob_sha1": "912b4bb2b5ad639eb387419f999ad376c04bfc21"
     },
     {
       "path": "RimWorld/CompRottable.cs",
@@ -221,9 +281,38 @@
       "git_blob_sha1": "742a41f199d5d3d4b44c93e8cce4c5be6fe95f51"
     },
     {
+      "path": "RimWorld/JobDriver_FillFermentingBarrel.cs",
+      "stages": [
+        "S17.1"
+      ],
+      "symbols_reviewed": [
+        "MakeNewToils",
+        "TryMakePreToilReservations"
+      ],
+      "bytes": 2153,
+      "lines": 54,
+      "sha256": "c6f6e159764f99ae9ac17c0298319a566c44d8f9404610d8f3ac48682e71f451",
+      "git_blob_sha1": "05ea73f962d9a42656053cb00eb9647f1fd7bbf1"
+    },
+    {
+      "path": "RimWorld/JobDriver_TakeBeerOutOfFermentingBarrel.cs",
+      "stages": [
+        "S17.1"
+      ],
+      "symbols_reviewed": [
+        "MakeNewToils",
+        "TryMakePreToilReservations"
+      ],
+      "bytes": 2305,
+      "lines": 61,
+      "sha256": "50e8e75a2c26f8c259b4cf0dd5ab1a29f67a1c0d45f1fb551572450eed4f7b47",
+      "git_blob_sha1": "3dddd6100f083485fe5d1e5e8df39f34e6969c06"
+    },
+    {
       "path": "RimWorld/JobDriver_Wear.cs",
       "stages": [
-        "S16"
+        "S16",
+        "S17.3"
       ],
       "symbols_reviewed": [
         "JobDriver_Wear",
@@ -426,6 +515,19 @@
       "git_blob_sha1": "15d41f0913e37356abce06a3fa834b2b099d4690"
     },
     {
+      "path": "RimWorld/SkillRecord.cs",
+      "stages": [
+        "S17.6"
+      ],
+      "symbols_reviewed": [
+        "Learn"
+      ],
+      "bytes": 9338,
+      "lines": 433,
+      "sha256": "1aa6b58a75b998cb40f84136c41cbdd67502526eb4a2cccc2f7455627ae76f0a",
+      "git_blob_sha1": "218f1054af6a8821a97105f395cbd50d4565b62b"
+    },
+    {
       "path": "RimWorld/SpecialThingFilterWorker_Fresh.cs",
       "stages": [
         "S15"
@@ -490,6 +592,37 @@
       "git_blob_sha1": "63d8aac6a4a5dc72f1cdce14bfbbbc6ccf65ad08"
     },
     {
+      "path": "RimWorld/WorkGiver_FillFermentingBarrel.cs",
+      "stages": [
+        "S17.1"
+      ],
+      "symbols_reviewed": [
+        "HasJobOnThing",
+        "JobOnThing"
+      ],
+      "bytes": 2160,
+      "lines": 67,
+      "sha256": "5e4295c6cd461281a0918bd5de618ffe5753304db01a1a78c0f757ee08d6dfe6",
+      "git_blob_sha1": "64255a324fe1fd942f1537201db0543f9bdb2473"
+    },
+    {
+      "path": "RimWorld/WorkGiver_TakeBeerOutOfFermentingBarrel.cs",
+      "stages": [
+        "S17.1",
+        "S17.8"
+      ],
+      "symbols_reviewed": [
+        "HasJobOnThing",
+        "JobOnThing",
+        "RimWorld.WorkGiver_TakeBeerOutOfFermentingBarrel.ShouldSkip",
+        "ShouldSkip"
+      ],
+      "bytes": 1143,
+      "lines": 47,
+      "sha256": "ea9b351295032150eb39f96fade32e5bf82244cf22cf5d20864c9e97dbb2edeb",
+      "git_blob_sha1": "54f5097bad54807cda402c2067dcb8e984f7a812"
+    },
+    {
       "path": "Verse.AI/GenPath.cs",
       "stages": [
         "S2"
@@ -539,10 +672,13 @@
       "stages": [
         "S1",
         "S10.3",
+        "S17.3",
         "S4"
       ],
       "symbols_reviewed": [
+        "CheckCurrentToilEndOrFail",
         "Cleanup",
+        "DriverTick",
         "JobDriver.Cleanup",
         "JobDriver.DriverTick",
         "JobDriver.DriverTickInterval",
@@ -562,10 +698,12 @@
       "path": "Verse.AI/JobDriver_DoBill.cs",
       "stages": [
         "S11.3",
+        "S17.2",
         "S6"
       ],
       "symbols_reviewed": [
         "JumpToCollectNextIntoHandsForBill",
+        "MakeNewToils",
         "Verse.AI.JobDriver_DoBill.MakeNewToils"
       ],
       "bytes": 8207,
@@ -620,6 +758,8 @@
         "S1",
         "S10.3",
         "S11.3",
+        "S17.1",
+        "S17.4",
         "S3",
         "S4",
         "S5",
@@ -637,6 +777,7 @@
         "Pawn_JobTracker.JobTrackerTickInterval",
         "Pawn_JobTracker.StartJob",
         "Pawn_JobTracker.TryFindAndStartJob",
+        "StartJob",
         "SuspendCurrentJob",
         "TickManager",
         "Verse.AI.Pawn_JobTracker.CleanupCurrentJob",
@@ -651,6 +792,7 @@
       "path": "Verse.AI/Pawn_PathFollower.cs",
       "stages": [
         "S14",
+        "S17.6",
         "S2"
       ],
       "symbols_reviewed": [
@@ -687,6 +829,7 @@
       "path": "Verse.AI/ReservationManager.cs",
       "stages": [
         "S12",
+        "S17.4",
         "S5"
       ],
       "symbols_reviewed": [
@@ -804,6 +947,9 @@
     {
       "path": "Verse.AI/Toils_Recipe.cs",
       "stages": [
+        "S17.2",
+        "S17.3",
+        "S17.8",
         "S6",
         "S8",
         "S9"
@@ -811,11 +957,14 @@
       "symbols_reviewed": [
         "CheckIfRecipeCanFinishNow",
         "ConsumeIngredients",
+        "DoRecipeWork",
+        "FinishRecipeAndStartStoringProduct",
         "Toils_Recipe",
         "TryStartCarry",
         "Verse.AI.Toils_Recipe.CheckIfRecipeCanFinishNow",
         "Verse.AI.Toils_Recipe.ConsumeIngredients",
-        "Verse.AI.Toils_Recipe.DoRecipeWork"
+        "Verse.AI.Toils_Recipe.DoRecipeWork",
+        "Verse.AI.Toils_Recipe.FinishRecipeAndStartStoringProduct"
       ],
       "bytes": 14704,
       "lines": 392,
@@ -850,6 +999,19 @@
       "lines": 312,
       "sha256": "cbe477a903885d1ea19c551d77f8fde6a833a727ac8b9cd792cf0f8235af8264",
       "git_blob_sha1": "cce1c4b7fc8c7682f4cf712d23f321c11f9d4c8a"
+    },
+    {
+      "path": "Verse/Game.cs",
+      "stages": [
+        "S17.7"
+      ],
+      "symbols_reviewed": [
+        "InitNewGame"
+      ],
+      "bytes": 20737,
+      "lines": 851,
+      "sha256": "f3d3e989388aa80bbf80a787b9de855e3ff636c683b154dade3c0dc923500a5c",
+      "git_blob_sha1": "cec44a38d90e0a12cf2bcbdcaae5960c1ef5d531"
     },
     {
       "path": "Verse/GameDataSaveLoader.cs",
@@ -975,10 +1137,13 @@
     {
       "path": "Verse/Map.cs",
       "stages": [
-        "S10.3"
+        "S10.3",
+        "S17.7"
       ],
       "symbols_reviewed": [
+        "ConstructComponents",
         "Verse.Map",
+        "Verse.Map.ConstructComponents",
         "listerThings",
         "mapPawns",
         "pathFinder",
@@ -1247,11 +1412,15 @@
       "path": "Verse/ThingOwner.cs",
       "stages": [
         "S10.3",
+        "S17.1",
+        "S17.5",
         "S8"
       ],
       "symbols_reviewed": [
+        "GetCountCanAccept",
         "Remove",
         "ThingOwner",
+        "TryTransferToContainer",
         "Verse.ThingOwner.Remove",
         "Verse.ThingOwner.TryTransferToContainer",
         "holdingOwner"
@@ -1341,7 +1510,8 @@
     {
       "path": "Source/RimWorld/Thing/Building/Various/Building_Door.cs",
       "stages": [
-        "S14"
+        "S14",
+        "S17.6"
       ],
       "symbols_reviewed": [
         "BlocksPawn",
@@ -1401,9 +1571,13 @@
     {
       "path": "Data/Core/Defs/JobDefs/Jobs_Misc.xml",
       "stages": [
-        "S1"
+        "S1",
+        "S17.1"
       ],
-      "symbols_reviewed": [],
+      "symbols_reviewed": [
+        "FillFermentingBarrel",
+        "TakeBeerOutOfFermentingBarrel"
+      ],
       "bytes": 24803,
       "lines": 727,
       "sha256": "537728d9066def61890253439953631e86afb7f2d5f08501a2a70172bcf5d714",
@@ -1450,9 +1624,13 @@
     {
       "path": "Data/Core/Defs/ThingDefs_Buildings/Buildings_Base.xml",
       "stages": [
+        "S17.1",
+        "S17.8",
         "S2"
       ],
-      "symbols_reviewed": [],
+      "symbols_reviewed": [
+        "BuildingBase"
+      ],
       "bytes": 1199,
       "lines": 33,
       "sha256": "b16e3a7934febd9ffb7883f18392d524ba376c9657da4c788d1951552f86d142",
@@ -1462,9 +1640,13 @@
       "path": "Data/Core/Defs/ThingDefs_Buildings/Buildings_Production.xml",
       "stages": [
         "S13",
+        "S17.1",
+        "S17.8",
         "S2"
       ],
-      "symbols_reviewed": [],
+      "symbols_reviewed": [
+        "FermentingBarrel"
+      ],
       "bytes": 69530,
       "lines": 1867,
       "sha256": "3221c30adc223498636ac7b6ca86ef9c50fce681b138be8f0919c6e652045a31",
@@ -1483,6 +1665,20 @@
       "lines": 526,
       "sha256": "5e4f3958b557e14513eb1dc06fc58bb14aabf10148b96b3d69db5aa9d9d3d523",
       "git_blob_sha1": "021e92f0b369fe0fde0f0228b5db1d2229de2131"
+    },
+    {
+      "path": "Data/Core/Defs/WorkGiverDefs/WorkGivers.xml",
+      "stages": [
+        "S17.1"
+      ],
+      "symbols_reviewed": [
+        "FillFermentingBarrel",
+        "TakeBeerOutOfFermentingBarrel"
+      ],
+      "bytes": 48655,
+      "lines": 1550,
+      "sha256": "fb7066001bb87f1533e0708c915ad5d81c02388e9cb94bd6b6ff5d469e89147c",
+      "git_blob_sha1": "b5df5562ce8d88366a428444fb7fb7234d4cb545"
     }
   ],
   "evidence_claims": [
@@ -2040,6 +2236,156 @@
       "caller": "JobDriver_Wear.MakeNewToils completion toil",
       "failure_path": "Aborts and warns if body parts missing, biocoded mismatch, or incompatible apparel cannot drop.",
       "pd_design_decision": "Store canonical CleanroomGown tier in WorkerState with single-writer R2 enforcement (RE_WORKER_ERGO_WRITE) in worker.rs."
+    },
+    {
+      "stage": "S17.1",
+      "kind": "decompiled",
+      "file": "RimWorld/Building_FermentingBarrel.cs",
+      "method": "RimWorld.Building_FermentingBarrel.TickRare",
+      "lines": [
+        114,
+        121
+      ],
+      "sha256": "4b12d0d321e0f514fe409635c75723ba1c37bc573ea229b484483aafcda1f311",
+      "observed_behavior": "The building advances its stored progress using elapsed rare-tick work and its current environment. The method reads no pawn job or bill.",
+      "caller": "Rare ticker selected by the effective FermentingBarrel ThingDef.",
+      "failure_path": "An empty barrel does no work. Progress is capped at completion.",
+      "pd_design_decision": "Keep equipment time and completion in a durable run after the operator leaves."
+    },
+    {
+      "stage": "S17.1",
+      "kind": "decompiled",
+      "file": "RimWorld/Building_FermentingBarrel.cs",
+      "method": "RimWorld.Building_FermentingBarrel.TakeOutBeer",
+      "lines": [
+        203,
+        214
+      ],
+      "sha256": "4b12d0d321e0f514fe409635c75723ba1c37bc573ea229b484483aafcda1f311",
+      "observed_behavior": "Extraction materializes the output and resets the building after the process is ready.",
+      "caller": "JobDriver_TakeBeerOutOfFermentingBarrel.MakeNewToils extraction action.",
+      "failure_path": "Early extraction returns null before resetting the building.",
+      "pd_design_decision": "Distinguish physical completion, transfer of output and availability for another run."
+    },
+    {
+      "stage": "S17.1",
+      "kind": "decompiled",
+      "file": "RimWorld/WorkGiver_TakeBeerOutOfFermentingBarrel.cs",
+      "method": "RimWorld.WorkGiver_TakeBeerOutOfFermentingBarrel.ShouldSkip",
+      "lines": [
+        13,
+        24
+      ],
+      "sha256": "ea9b351295032150eb39f96fade32e5bf82244cf22cf5d20864c9e97dbb2edeb",
+      "observed_behavior": "The work giver queries existing barrels and offers a scan when one is ready for extraction.",
+      "caller": "Work scanning via the work-giver configured in Core WorkGivers.xml.",
+      "failure_path": "With no finished barrel the giver skips. Discovery does not mutate or advance the barrel.",
+      "pd_design_decision": "An adapter may discover work from equipment readiness while the physical state evolves independently."
+    },
+    {
+      "stage": "S17.2",
+      "kind": "decompiled",
+      "file": "Verse.AI/Toils_Recipe.cs",
+      "method": "Verse.AI.Toils_Recipe.FinishRecipeAndStartStoringProduct",
+      "lines": [
+        171,
+        206
+      ],
+      "sha256": "e32ecb4f5e25430f24ad95dffb92b62f369fa20148a811d822f25b1668be5e0e",
+      "observed_behavior": "Finalization produces results, then notifies the bill and separately attempts placement.",
+      "caller": "JobDriver_DoBill.MakeNewToils",
+      "failure_path": "Placement can fail after the iteration notification.",
+      "pd_design_decision": "Separate physical completion, custody and workflow closure."
+    },
+    {
+      "stage": "S17.3",
+      "kind": "decompiled",
+      "file": "RimWorld/JobDriver_Wear.cs",
+      "method": "RimWorld.JobDriver_Wear.MakeNewToils",
+      "lines": [
+        69,
+        102
+      ],
+      "sha256": "f771e71a69fd16b1794900bb15e2a45f1f6d313bf0db1579b3ffabb766f5ccf2",
+      "observed_behavior": "The delayed toil has a target failure condition before the wear operation.",
+      "caller": "JobDriver toil sequence",
+      "failure_path": "A missing or forbidden target can interrupt the delay.",
+      "pd_design_decision": "Commit a gown change only when the transition completes."
+    },
+    {
+      "stage": "S17.4",
+      "kind": "decompiled",
+      "file": "Verse.AI/Pawn_JobTracker.cs",
+      "method": "Verse.AI.Pawn_JobTracker.CleanupCurrentJob",
+      "lines": [
+        475,
+        522
+      ],
+      "sha256": "44168aa031a7f9802c334c129ef38abb59db47800989cd463b90c8ba5f9ce267",
+      "observed_behavior": "Reservation cleanup and retention of a carried thing are separate decisions.",
+      "caller": "Pawn_JobTracker.EndCurrentJob",
+      "failure_path": "Clearing a reservation does not guarantee a legal destination for a carried item.",
+      "pd_design_decision": "Preserve custody while waiting for an available slot."
+    },
+    {
+      "stage": "S17.5",
+      "kind": "decompiled",
+      "file": "RimWorld/Building_WorkTableAutonomous.cs",
+      "method": "RimWorld.Building_WorkTableAutonomous.Tick",
+      "lines": [
+        93,
+        100
+      ],
+      "sha256": "9245efe232245afdb728035159c51caa79d2db3e7c8ed985b45ceabd4e658ce6",
+      "observed_behavior": "The active bill only receives a tick when the work table can work.",
+      "caller": "Building_WorkTableAutonomous.Tick via building tick",
+      "failure_path": "A missing bill or failed work predicate suppresses advancement.",
+      "pd_design_decision": "PD owns the running cycle on the station and defines its own supply policy."
+    },
+    {
+      "stage": "S17.6",
+      "kind": "decompiled",
+      "file": "Verse.AI/Pawn_PathFollower.cs",
+      "method": "Verse.AI.Pawn_PathFollower.TryEnterNextPathCell",
+      "lines": [
+        586,
+        634
+      ],
+      "sha256": "8d4b5cb0ad2503c0c37cc4d731f7f865bbfc9a9016513eab2493769b129e20a1",
+      "observed_behavior": "Before entering the next cell the path follower handles door access and opening delay.",
+      "caller": "Pawn_PathFollower movement tick",
+      "failure_path": "A forbidden passage requests a new path and returns.",
+      "pd_design_decision": "Use explicit capacity and FIFO admission for PD airlocks."
+    },
+    {
+      "stage": "S17.7",
+      "kind": "decompiled",
+      "file": "Verse/Map.cs",
+      "method": "Verse.Map.ConstructComponents",
+      "lines": [
+        510,
+        521
+      ],
+      "sha256": "88452c48f6353930941ed552a99e66e64e536a7171ae78de6a6a97b00cb86daa",
+      "observed_behavior": "Map construction instantiates the spatial index, entity lists and reservation managers separately.",
+      "caller": "Map initialization",
+      "failure_path": "Component creation does not itself guarantee an admissible job.",
+      "pd_design_decision": "Assemble the physical world independently from optional workflow modules."
+    },
+    {
+      "stage": "S17.8",
+      "kind": "decompiled",
+      "file": "RimWorld/Bill_Production.cs",
+      "method": "RimWorld.Bill_Production.Notify_IterationCompleted",
+      "lines": [
+        245,
+        259
+      ],
+      "sha256": "4f054a0eb07386e3807288737fecafb9fb0a31684d332e8c8669e559dc734bb6",
+      "observed_behavior": "Repeat count and iteration notification are bill-side effects.",
+      "caller": "Verse.AI.Toils_Recipe.FinishRecipeAndStartStoringProduct, line 200.",
+      "failure_path": "No placement acknowledgement is required here and placement may still fail afterwards.",
+      "pd_design_decision": "Keep business settlement separate from physical output placement and custody."
     },
     {
       "stage": "S3",

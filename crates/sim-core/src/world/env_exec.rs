@@ -1,12 +1,14 @@
-use super::{CommandOutcome, RejectReason, World};
-use crate::GridPos;
-use crate::ids::{RoomId, TaskId, WorkerId};
-use crate::task::{
-    AtomicTaskSpec, FacilityRole, FacilitySpec, FacilityTarget, TaskBlockReason, TaskNode,
-    TaskStatus, TimeSpec,
+use super::World;
+use crate::{
+    CleanroomGown, EnvironmentImpact, FacilityRole, GridPos, ProcessStage, RoomId, RoomZoneKind,
+    SimTick, TaskBlockReason, TaskId, WorkerTickActivity,
 };
-use crate::time::SimTick;
 use std::collections::BTreeSet;
+
+pub(super) struct Interval {
+    pub(super) workers: Vec<(WorkerTickActivity, CleanroomGown, bool)>,
+    shedding: BTreeSet<RoomId>,
+}
 
 impl World {
     pub(in crate::world) fn check_room_cleanliness_gate(
@@ -29,110 +31,104 @@ impl World {
         Ok(())
     }
 
-    pub(in crate::world) fn step_environment_tick(&mut self, now: SimTick) {
-        let mut active_rooms: BTreeSet<RoomId> = BTreeSet::new();
+    pub(super) fn sample_interval(
+        &self,
+        blocked: &std::collections::HashSet<crate::WorkerId>,
+    ) -> Interval {
+        let mut interval = Interval {
+            workers: Vec::with_capacity(self.workers.len()),
+            shedding: BTreeSet::new(),
+        };
+        let mut shed = |pos: GridPos| {
+            if let Some(r) = self.environment.room_at(pos) {
+                interval.shedding.insert(r.id);
+            }
+        };
+        for w in &self.workers {
+            let activity = if blocked.contains(&w.id) {
+                if w.supervising.is_empty() {
+                    WorkerTickActivity::Waiting
+                } else {
+                    WorkerTickActivity::Supervising
+                }
+            } else {
+                w.interval_activity()
+            };
+            let resting = self
+                .environment
+                .room_at(w.pos)
+                .is_some_and(|r| r.kind == RoomZoneKind::OfficeRest);
+            interval.workers.push((activity, w.gown, resting));
+            if w.pather.moving {
+                continue;
+            }
+            if let Some(job) = &w.cur_job
+                && job.environment_impact == EnvironmentImpact::ShedsParticles
+            {
+                shed(
+                    job.target_station
+                        .and_then(|id| self.station_idx(id))
+                        .map_or(w.pos, |i| self.stations[i].footprint_pos),
+                );
+            }
+        }
+        for station in &self.stations {
+            if station
+                .active_batch
+                .as_ref()
+                .is_some_and(|b| !b.awaiting_start && b.ticks_remaining > 0)
+                && station.can_run()
+                || station.autonomous_process.as_ref().is_some_and(|p| {
+                    station.can_run()
+                        && p.stage == ProcessStage::Running
+                        && p.environment_impact == EnvironmentImpact::ShedsParticles
+                })
+            {
+                shed(station.footprint_pos);
+            }
+        }
+        for run in &self.unattended_unbound {
+            if run.environment_impact == EnvironmentImpact::ShedsParticles
+                && let Some(p) = run.work_pos
+            {
+                shed(p);
+            }
+        }
+        interval
+    }
 
+    pub(super) fn step_environment_tick(&mut self, interval: &Interval, now: SimTick) {
         for w in &self.workers {
             if w.pather.moving {
                 self.environment.notify_door_activity(w.pos, now);
-                continue;
-            }
-            let Some(job) = &w.cur_job else {
-                continue;
-            };
-            let Some(tid) = job.task_id else {
-                continue;
-            };
-            let Some(TaskNode::Atomic {
-                spec,
-                bound_station,
-                ..
-            }) = self.tasks.find_node(tid)
-            else {
-                continue;
-            };
-            if spec.facility.role != FacilityRole::Process {
-                continue;
-            }
-            let ref_pos = bound_station
-                .or(job.target_station)
-                .and_then(|sid| self.station_idx(sid))
-                .map(|idx| self.stations[idx].footprint_pos)
-                .or(match spec.facility.target {
-                    FacilityTarget::Unbound { work_pos: Some(p) } => Some(p),
-                    _ => None,
-                })
-                .unwrap_or(w.pos);
-            if let Some(rm) = self.environment.room_at(ref_pos) {
-                active_rooms.insert(rm.id);
             }
         }
-
-        for st in &self.stations {
-            let process_running = st.active_batch.is_some()
-                || st.autonomous_process.as_ref().is_some_and(|proc| {
-                    matches!(
-                        self.tasks.find_node(proc.task_id),
-                        Some(TaskNode::Atomic { spec, .. }) if spec.facility.role == FacilityRole::Process
-                    )
-                });
-            if process_running && let Some(rm) = self.environment.room_at(st.footprint_pos) {
-                active_rooms.insert(rm.id);
-            }
-        }
-
-        for run in &self.unattended_unbound {
-            if let Some(TaskNode::Atomic { spec, .. }) = self.tasks.find_node(run.task_id)
-                && spec.facility.role == FacilityRole::Process
-                && let FacilityTarget::Unbound { work_pos: Some(p) } = spec.facility.target
-                && let Some(rm) = self.environment.room_at(p)
-            {
-                active_rooms.insert(rm.id);
-            }
-        }
-
-        if !active_rooms.is_empty() {
-            let list: Vec<RoomId> = active_rooms.into_iter().collect();
-            self.environment.shed_active_rooms(&list);
+        if !interval.shedding.is_empty() {
+            self.environment
+                .shed_active_rooms(&interval.shedding.iter().copied().collect::<Vec<_>>());
         }
     }
 
-    pub(in crate::world) fn apply_room_sanitize_if_needed(
+    pub(in crate::world) fn sanitize_physical_room(&mut self, rid: crate::RoomId, now: SimTick) {
+        if self.environment.sanitize_room(rid) {
+            self.logs.record(
+                now,
+                "room_sanitized",
+                format!("{rid} 洁净消杀完成，洁净度恢复 1000‰"),
+            );
+        }
+    }
+
+    pub(in crate::world) fn commit_room_impact(
         &mut self,
-        task_id: Option<TaskId>,
-        fallback_pos: Option<GridPos>,
+        tid: TaskId,
+        impact: EnvironmentImpact,
         now: SimTick,
     ) -> bool {
-        let Some(tid) = task_id else {
+        let EnvironmentImpact::SanitizesRoom(rid) = impact else {
             return false;
         };
-        let Some(TaskNode::Atomic {
-            spec,
-            bound_station,
-            ..
-        }) = self.tasks.find_node(tid)
-        else {
-            return false;
-        };
-        if spec.facility.role != FacilityRole::RoomSanitize {
-            return false;
-        }
-        let target_pos = bound_station
-            .and_then(|sid| self.station_idx(sid))
-            .map(|idx| self.stations[idx].footprint_pos)
-            .or(match spec.facility.target {
-                FacilityTarget::Unbound { work_pos: Some(p) } => Some(p),
-                _ => None,
-            })
-            .or(fallback_pos);
-        let Some(pos) = target_pos else {
-            return false;
-        };
-        let Some((rid, rname)) = self
-            .environment
-            .room_at(pos)
-            .map(|r| (r.id, r.name.clone()))
-        else {
+        let Some(rname) = self.environment.room_by_id(rid).map(|r| r.name.clone()) else {
             return false;
         };
         if self.environment.sanitize_room(rid) {
@@ -144,96 +140,5 @@ impl World {
             return true;
         }
         false
-    }
-
-    pub(in crate::world) fn enqueue_room_sanitize(
-        &mut self,
-        room_id: RoomId,
-        duration_ticks: Option<u64>,
-        assigned_worker: Option<WorkerId>,
-    ) -> CommandOutcome {
-        let Some(rm) = self.environment.room_by_id(room_id) else {
-            return CommandOutcome::Rejected {
-                reason: RejectReason::UnknownRoom { room_id },
-            };
-        };
-        let room_name = rm.name.clone();
-        let sanitize_pos = rm
-            .cells
-            .iter()
-            .copied()
-            .find(|&p| self.nav.is_walkable(p) && self.environment.door_at(p).is_none());
-        let Some(work_pos) = sanitize_pos else {
-            return CommandOutcome::Rejected {
-                reason: RejectReason::UnknownRoom { room_id },
-            };
-        };
-        if let Some(wid) = assigned_worker
-            && self.worker_idx(wid).is_none()
-        {
-            return CommandOutcome::Rejected {
-                reason: RejectReason::UnknownWorker { worker_id: wid },
-            };
-        }
-        let duration = duration_ticks.unwrap_or(3);
-        if duration == 0 {
-            return CommandOutcome::Rejected {
-                reason: RejectReason::InvalidDuration {
-                    duration_ticks: duration,
-                },
-            };
-        }
-
-        let now = self.clock.ticks_game;
-        let task_id = self.ids.alloc_task_id();
-        let spec = AtomicTaskSpec {
-            facility: FacilitySpec {
-                target: FacilityTarget::Unbound {
-                    work_pos: Some(work_pos),
-                },
-                role: FacilityRole::RoomSanitize,
-                ..FacilitySpec::default()
-            },
-            time: TimeSpec {
-                work_ticks: duration,
-                ..TimeSpec::default()
-            },
-            ..AtomicTaskSpec::default()
-        };
-        self.tasks.push_node(TaskNode::Atomic {
-            id: task_id,
-            name: format!("洁净区消杀 {room_name}"),
-            parent_id: None,
-            optional: false,
-            legacy_kind: None,
-            spec: Box::new(spec),
-            bound_station: None,
-            assigned_worker,
-            auto_claim: true,
-            status: TaskStatus::Pending,
-            created_tick: now,
-            started_tick: None,
-            completed_tick: None,
-            estimated_end_tick: None,
-            work_progress_ticks: 0,
-            cancel_requested: false,
-            legacy_parent_task_id: None,
-            accrued_cost: Default::default(),
-        });
-        self.logs.record(
-            now,
-            "room_sanitize_enqueued",
-            format!("已派发 {task_id}：对 {room_name}({room_id}) 执行洁净消杀（{duration} ticks）"),
-        );
-
-        let started_job_id = self
-            .arbitrate_work(now)
-            .into_iter()
-            .find(|(tid, _)| *tid == task_id)
-            .map(|(_, jid)| jid);
-        CommandOutcome::TaskEnqueued {
-            task_id,
-            started_job_id,
-        }
     }
 }

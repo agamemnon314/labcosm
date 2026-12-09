@@ -64,10 +64,12 @@ impl World {
 
         let (lead_w_idx, lead_w_id, co_worker_slots) = self.commit_gang_selection(gang, now);
         self.wait_queue.remove_by_task(task_id);
+        let group = crate::CoopGroupId(self.ids.next_job_id);
         let lead_jid = self.launch_coop_station_worker_job(
             lead_w_idx,
             sid,
-            task_id,
+            Some(task_id),
+            group,
             spec.personnel.worker_count,
             0,
             remaining_work,
@@ -79,7 +81,8 @@ impl World {
             let cw_jid = self.launch_coop_station_worker_job(
                 cw_idx,
                 sid,
-                task_id,
+                Some(task_id),
+                group,
                 spec.personnel.worker_count,
                 idx + 1,
                 remaining_work,
@@ -88,6 +91,7 @@ impl World {
             )?;
             co_workers.push((cw_id, cw_jid));
         }
+        self.register_group(Some(sid), (lead_w_id, lead_jid), &co_workers);
         self.tasks.mark_in_progress_coop(
             t_idx,
             lead_w_id,
@@ -178,6 +182,7 @@ impl World {
             );
             co_workers.push((cw_id, cw_jid));
         }
+        self.register_group(None, (lead_w_id, lead_jid), &co_workers);
         self.tasks.mark_in_progress_coop(
             t_idx,
             lead_w_id,
@@ -267,7 +272,13 @@ impl World {
                 Some(&slot_targets),
                 count,
                 now,
-            ) {
+            ) && gang.iter().all(|s| {
+                self.credential_gate(s.wid, sid, crate::ActionPhase::Start)
+                    .is_ok()
+                    && self.workers[s.w_idx]
+                        .skills
+                        .satisfies(self.stations[st_idx].required_skills)
+            }) {
                 return Some((sid, gang));
             }
         }

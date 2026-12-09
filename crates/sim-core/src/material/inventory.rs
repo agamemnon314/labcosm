@@ -1,4 +1,4 @@
-use super::{ReagentLedger, SampleLocation, SampleState};
+use super::{MaterialClaim, ReagentLedger, SampleLocation, SampleState};
 use crate::ids::{ReagentId, SampleId, StationId, StorageSlotId, TaskId, WorkerId};
 use crate::job::Job;
 use crate::worker::WorkerState;
@@ -59,9 +59,60 @@ impl Inventory {
             .collect()
     }
 
+    pub(crate) fn claim_for_job(
+        samples: &mut [SampleState],
+        sample_id: SampleId,
+        job: crate::JobId,
+        task: Option<TaskId>,
+    ) {
+        let sample = samples
+            .iter_mut()
+            .find(|s| s.id == sample_id)
+            .expect("validated sample");
+        sample.claim = Some(MaterialClaim::Job(job));
+        sample.task_ref = task;
+    }
+
+    pub(crate) fn handoff_to_process(sample: &mut SampleState, process_id: crate::ProcessId) {
+        sample.claim = Some(MaterialClaim::Process(process_id));
+    }
+
+    pub(crate) fn handoff_to_batch(samples: &mut [SampleState], station_id: StationId) {
+        for sample in samples {
+            if sample.location == (SampleLocation::InsideStation { station_id }) {
+                sample.claim = Some(MaterialClaim::Batch(station_id));
+            }
+        }
+    }
+
+    pub(crate) fn release_claim(sample: &mut SampleState) {
+        sample.claim = match sample.location {
+            SampleLocation::StationOutput { station_id } => {
+                Some(MaterialClaim::OutputBuffer(station_id))
+            }
+            _ => None,
+        };
+        sample.task_ref = None;
+    }
+
+    pub(crate) fn record_processing(samples: &mut [SampleState], id: SampleId, station: StationId) {
+        if let Some(s) = samples.iter_mut().find(|s| s.id == id) {
+            s.completed_stations.push(station);
+        }
+    }
+
+    pub(crate) fn detach_order(samples: &mut [SampleState], id: SampleId) {
+        if let Some(s) = samples.iter_mut().find(|s| s.id == id) {
+            s.task_ref = None;
+        }
+    }
+
     pub(crate) fn bind_owner(samples: &mut [SampleState], sample_id: SampleId, task_id: TaskId) {
         if let Some(smp) = samples.iter_mut().find(|s| s.id == sample_id) {
-            smp.owner_task = Some(task_id);
+            smp.task_ref = Some(task_id);
+            if let SampleLocation::StationOutput { station_id } = smp.location {
+                smp.claim = Some(MaterialClaim::OutputBuffer(station_id));
+            }
         }
     }
 
@@ -71,7 +122,7 @@ impl Inventory {
         record_completed_station: Option<StationId>,
     ) {
         if let Some(smp) = samples.iter_mut().find(|s| s.id == sample_id) {
-            smp.owner_task = None;
+            Self::release_claim(smp);
             if let Some(sid) = record_completed_station {
                 smp.completed_stations.push(sid);
             }
@@ -84,16 +135,16 @@ impl Inventory {
         expected_task_id: Option<TaskId>,
     ) {
         if let Some(smp) = samples.iter_mut().find(|s| s.id == sample_id)
-            && smp.owner_task == expected_task_id
+            && smp.task_ref == expected_task_id
         {
-            smp.owner_task = None;
+            Self::release_claim(smp);
         }
     }
 
     pub(crate) fn clear_owner_for_task(samples: &mut [SampleState], task_id: TaskId) {
         for smp in samples {
-            if smp.owner_task == Some(task_id) {
-                smp.owner_task = None;
+            if smp.task_ref == Some(task_id) {
+                Self::release_claim(smp);
             }
         }
     }
@@ -130,6 +181,7 @@ impl Inventory {
                 smp.location
             );
             smp.location = SampleLocation::StationOutput { station_id };
+            smp.claim = Some(MaterialClaim::OutputBuffer(station_id));
         }
     }
 
@@ -154,6 +206,12 @@ impl Inventory {
         sample_id: SampleId,
         slot_id: StorageSlotId,
     ) {
+        assert!(
+            !samples
+                .iter()
+                .any(|s| s.location == (SampleLocation::StorageSlot { slot_id })),
+            "occupied storage slot"
+        );
         if let Some(smp) = samples.iter_mut().find(|s| s.id == sample_id) {
             smp.location = SampleLocation::StorageSlot { slot_id };
         }

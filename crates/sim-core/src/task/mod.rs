@@ -8,8 +8,8 @@ mod ready;
 pub mod sop;
 pub mod spec;
 
-pub(crate) use batch::BatchController;
-pub use batch::{
+pub(crate) use crate::station::batch::BatchController;
+pub use crate::station::batch::{
     ActiveBatchRun, AvailabilityMode, BatchMemberRun, BatchProcessMode, MachineState,
     StationBatchSpec,
 };
@@ -278,6 +278,9 @@ pub struct TaskRecord {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "code", rename_all = "snake_case")]
 pub enum TaskBlockReason {
+    CredentialRequired {
+        station_id: StationId,
+    },
     MissingReagent {
         required: u32,
         reservable: u32,

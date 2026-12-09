@@ -68,3 +68,94 @@ impl EventLog {
         self.entries.clone()
     }
 }
+
+/// Ordered physical effects. Business identifiers never participate in event ordering.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PhysicalEvent {
+    pub tick: SimTick,
+    pub kind: PhysicalEventKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PhysicalEventKind {
+    SupervisionChanged {
+        process: crate::ProcessId,
+        previous: Option<WorkerId>,
+        current: Option<WorkerId>,
+        attention_permille: u16,
+    },
+    AuthorizationExpired {
+        worker: WorkerId,
+        station: StationId,
+    },
+    BatchLoaded {
+        station: StationId,
+        job: JobId,
+    },
+    BatchStarted {
+        station: StationId,
+        job: JobId,
+    },
+    BatchMemberCompleted {
+        station: StationId,
+        job: JobId,
+        member: usize,
+        sample: Option<crate::SampleId>,
+    },
+    BatchCompleted {
+        station: StationId,
+        job: JobId,
+    },
+    SupplyChanged {
+        station: StationId,
+        available: bool,
+    },
+    SampleCompromisedInTransit {
+        worker: WorkerId,
+        sample: crate::SampleId,
+    },
+    SamplePickedUp {
+        job: JobId,
+        worker: WorkerId,
+        sample: crate::SampleId,
+    },
+    SampleLoaded {
+        station: StationId,
+        sample: crate::SampleId,
+        process: crate::ProcessId,
+    },
+    ProcessStarted {
+        station: StationId,
+        process: crate::ProcessId,
+    },
+    ProcessPhysicallyCompleted {
+        station: StationId,
+        process: crate::ProcessId,
+    },
+    OutputAvailable {
+        station: StationId,
+        sample: crate::SampleId,
+    },
+    SampleUnloaded {
+        job: JobId,
+        worker: WorkerId,
+        sample: crate::SampleId,
+    },
+    SamplePlaced {
+        sample: crate::SampleId,
+        slot: crate::StorageSlotId,
+    },
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub(crate) struct PhysicalEventLog(Vec<PhysicalEvent>);
+
+impl PhysicalEventLog {
+    pub(crate) fn push(&mut self, tick: SimTick, kind: PhysicalEventKind) {
+        self.0.push(PhysicalEvent { tick, kind });
+    }
+    pub(crate) fn entries(&self) -> &[PhysicalEvent] {
+        &self.0
+    }
+}

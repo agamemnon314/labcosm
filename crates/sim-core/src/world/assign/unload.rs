@@ -28,7 +28,8 @@ impl World {
             if !self.nav.can_reach(st_inter, home_pos) {
                 continue;
             }
-            let Some((drafted_from_wait, w_id, w_idx)) = self.pick_unload_worker(st_inter, 0, None)
+            let Some((drafted_from_wait, w_id, w_idx)) =
+                self.pick_unload_worker(st_id, st_inter, 0, None)
             else {
                 continue;
             };
@@ -78,27 +79,26 @@ impl World {
                 {
                     return None;
                 }
-                let unload_st_id = if !only_cancelling
-                    && matches!(status, TaskStatus::AwaitingUnload { .. })
-                {
-                    bound_st
-                } else if only_cancelling
-                    && *cancel_requested
-                    && matches!(status, TaskStatus::Cancelling { .. })
-                {
-                    if Inventory::output_samples_of(&self.samples, bound_st).contains(&sample_id) {
+                let unload_st_id =
+                    if !only_cancelling && matches!(status, TaskStatus::AwaitingUnload { .. }) {
                         bound_st
-                    } else if let Some(src) = source_station
-                        && Inventory::output_samples_of(&self.samples, src).contains(&sample_id)
+                    } else if only_cancelling
+                        && *cancel_requested
+                        && matches!(status, TaskStatus::Cancelling { .. })
                     {
-                        src
+                        if self.sample_available_to_unload(bound_st, sample_id) {
+                            bound_st
+                        } else if let Some(src) = source_station
+                            && Inventory::output_samples_of(&self.samples, src).contains(&sample_id)
+                        {
+                            src
+                        } else {
+                            return None;
+                        }
                     } else {
                         return None;
-                    }
-                } else {
-                    return None;
-                };
-                if Inventory::output_samples_of(&self.samples, unload_st_id).contains(&sample_id)
+                    };
+                if self.sample_available_to_unload(unload_st_id, sample_id)
                     && !self.reservations.is_reserved(unload_st_id)
                 {
                     Some((idx, *id, unload_st_id, sample_id, spec.time.unload_ticks))
@@ -111,6 +111,7 @@ impl World {
 
     pub(super) fn pick_unload_worker(
         &mut self,
+        station_id: StationId,
         st_inter: GridPos,
         required_attention: u16,
         require_on_duty_at: Option<SimTick>,
@@ -121,6 +122,12 @@ impl World {
             .enumerate()
             .filter(|(_, w)| {
                 w.cur_job.is_none()
+                    && !w.pather.moving
+                    && Inventory::carried_samples_of(&self.samples, w.id).len()
+                        < w.tray_capacity as usize
+                    && self
+                        .credential_gate(w.id, station_id, crate::ActionPhase::Start)
+                        .is_ok()
                     && w.available_attention_permille() >= required_attention
                     && require_on_duty_at.is_none_or(|now| w.is_available_for_work(now))
             })

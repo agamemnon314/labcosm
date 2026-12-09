@@ -1,35 +1,50 @@
 use super::PdLabApp;
 use crate::tween::SelectedTarget;
 use sim_core::{
-    BatchOrderDef, BatchOrderId, Command, CommandOutcome, FollowupStep, SopId, TaskStatus, World,
+    BatchOrderDef, BatchOrderId, Command, CommandOutcome, FollowupStep, SopId, TaskStatus,
     WorldView,
 };
 
 impl PdLabApp {
     pub(super) fn run_command(&mut self, cmd: Command, unpause_on_accept: bool, now_secs: f64) {
-        let toast = match self.world.apply_command(cmd) {
+        let outcome = self.world.apply_command(cmd);
+        if unpause_on_accept
+            && matches!(
+                outcome,
+                CommandOutcome::Accepted { .. }
+                    | CommandOutcome::TaskEnqueued { .. }
+                    | CommandOutcome::TaskGraphEnqueued { .. }
+            )
+        {
+            self.world.set_paused(false);
+        }
+        let toast = Self::command_toast(outcome);
+        self.visuals.push_toast(toast.0, toast.1, now_secs, false);
+    }
+
+    fn command_toast(outcome: CommandOutcome) -> (String, bool) {
+        match outcome {
+            CommandOutcome::EquipmentUpdated { station_id } => {
+                (format!("{station_id} 设备状态已更新"), false)
+            }
+            CommandOutcome::SupervisionTransferred {
+                process_id,
+                worker_id,
+            } => (format!("{worker_id} 已接手 {process_id} 的监护"), false),
             CommandOutcome::Accepted {
                 job_id,
                 start_tick,
                 expected_end_tick,
-            } => {
-                if unpause_on_accept {
-                    self.world.set_paused(false);
-                }
-                (
-                    format!(
-                        "已启动作业 {job_id}（t={start_tick} 开始，预计 t={expected_end_tick} 完成）"
-                    ),
-                    false,
-                )
-            }
+            } => (
+                format!(
+                    "已启动作业 {job_id}（t={start_tick} 开始，预计 t={expected_end_tick} 完成）"
+                ),
+                false,
+            ),
             CommandOutcome::TaskEnqueued {
                 task_id,
                 started_job_id,
             } => {
-                if unpause_on_accept {
-                    self.world.set_paused(false);
-                }
                 let msg = match started_job_id {
                     Some(jid) => format!("已新增待办 {task_id} 并立即开跑 {jid}"),
                     None => format!("已新增待办 {task_id}（排队等待设备/人员空闲）"),
@@ -81,25 +96,22 @@ impl PdLabApp {
             CommandOutcome::TaskGraphEnqueued {
                 task_ids,
                 started_jobs,
-            } => {
-                if unpause_on_accept {
-                    self.world.set_paused(false);
-                }
-                (
-                    format!(
-                        "已提交任务图（{} 个节点，立即启动 {} 个作业）",
-                        task_ids.len(),
-                        started_jobs.len()
-                    ),
-                    false,
-                )
-            }
+            } => (
+                format!(
+                    "已提交任务图（{} 个节点，立即启动 {} 个作业）",
+                    task_ids.len(),
+                    started_jobs.len()
+                ),
+                false,
+            ),
             CommandOutcome::DispatchPolicyUpdated { policy } => {
                 (format!("已切换中央调度策略：{policy:?}"), false)
             }
+            CommandOutcome::ProcessStarted { process_id } => {
+                (format!("过程 {process_id} 已启动"), false)
+            }
             CommandOutcome::Rejected { reason } => (format!("命令被拒绝：{reason}"), true),
-        };
-        self.visuals.push_toast(toast.0, toast.1, now_secs, false);
+        }
     }
 
     pub(super) fn cancel_most_relevant(&mut self, view: &WorldView, now_secs: f64) {
@@ -136,7 +148,8 @@ impl PdLabApp {
     }
 
     pub(super) fn reset_world(&mut self, now_secs: f64) {
-        self.world = World::new(self.scenario.clone()).expect("valid scenario");
+        self.world = super::physical_demo::assemble(self.preset, self.scenario.clone())
+            .expect("valid scenario");
         self.tasks_ui.selected_task = None;
         self.tasks_ui.hovered_task = None;
         let view = self.world.view();

@@ -359,6 +359,8 @@ impl World {
             });
         }
         let station_id = station_opt.ok_or(RejectReason::StationReservationRequired { task_id })?;
+        self.credential_gate(worker_id, station_id, super::ActionPhase::Start)
+            .map_err(|reason| RejectReason::ActionBlocked { reason })?;
         let st_idx = self
             .station_idx(station_id)
             .ok_or(RejectReason::UnknownStation { station_id })?;
@@ -393,6 +395,59 @@ impl World {
             ),
         );
         CommandOutcome::WaitRequestCancelled { request_id }
+    }
+
+    fn manual_station_block(
+        &self,
+        w_idx: usize,
+        st_idx: usize,
+        station_id: StationId,
+    ) -> Option<CommandOutcome> {
+        if let Some(res) = self.reservations.reserved_by(station_id) {
+            return Some(CommandOutcome::Rejected {
+                reason: RejectReason::StationOccupied {
+                    station_id,
+                    occupied_by: StationOccupancy {
+                        worker_id: res.claimant,
+                        job_id: res.job_id,
+                    },
+                },
+            });
+        }
+        if let Some(proc) = &self.stations[st_idx].autonomous_process {
+            return Some(CommandOutcome::Rejected {
+                reason: match proc.task_ref {
+                    Some(task_id) => RejectReason::StationRunningAutonomous {
+                        station_id,
+                        task_id,
+                    },
+                    None => RejectReason::ActionBlocked {
+                        reason: super::ActionBlock::StationBusy,
+                    },
+                },
+            });
+        }
+        if let Some(smp_id) = Inventory::output_sample_of(&self.samples, station_id) {
+            return Some(CommandOutcome::Rejected {
+                reason: RejectReason::StationOutputOccupied {
+                    station_id,
+                    sample_id: smp_id,
+                },
+            });
+        }
+
+        if let Err(reason) = self.check_station_action(
+            Some(w_idx),
+            station_id,
+            crate::FacilityRole::Process,
+            None,
+            super::ActionPhase::Start,
+        ) {
+            return Some(CommandOutcome::Rejected {
+                reason: RejectReason::ActionBlocked { reason },
+            });
+        }
+        None
     }
 
     pub(in crate::world) fn start_manual_check(
@@ -431,34 +486,9 @@ impl World {
                 },
             };
         }
-        if let Some(res) = self.reservations.reserved_by(station_id) {
-            return CommandOutcome::Rejected {
-                reason: RejectReason::StationOccupied {
-                    station_id,
-                    occupied_by: StationOccupancy {
-                        worker_id: res.claimant,
-                        job_id: res.job_id,
-                    },
-                },
-            };
+        if let Some(rejection) = self.manual_station_block(w_idx, st_idx, station_id) {
+            return rejection;
         }
-        if let Some(proc) = &self.stations[st_idx].autonomous_process {
-            return CommandOutcome::Rejected {
-                reason: RejectReason::StationRunningAutonomous {
-                    station_id,
-                    task_id: proc.task_id,
-                },
-            };
-        }
-        if let Some(smp_id) = Inventory::output_sample_of(&self.samples, station_id) {
-            return CommandOutcome::Rejected {
-                reason: RejectReason::StationOutputOccupied {
-                    station_id,
-                    sample_id: smp_id,
-                },
-            };
-        }
-
         let worker_pos = self.workers[w_idx].pos;
         let interaction_pos = self.stations[st_idx].interaction_pos;
         let Some(steps) = self
@@ -473,16 +503,18 @@ impl World {
             };
         };
 
-        let (job_id, expected_end_tick) = self.launch_task_job(
-            w_idx,
-            station_id,
-            None,
-            TaskKind::ManualCheck {
-                duration_ticks: duration,
-            },
-            steps,
-            now,
-        );
+        let (job_id, expected_end_tick) = self
+            .launch_task_job(
+                w_idx,
+                station_id,
+                None,
+                TaskKind::ManualCheck {
+                    duration_ticks: duration,
+                },
+                steps,
+                now,
+            )
+            .expect("validated manual job");
         CommandOutcome::Accepted {
             job_id,
             start_tick: now,
@@ -490,12 +522,17 @@ impl World {
         }
     }
 
-    fn check_worker_available_for_command(
+    pub(super) fn check_worker_available_for_command(
         &self,
         w_idx: usize,
         now: SimTick,
     ) -> Result<(), RejectReason> {
         let w = &self.workers[w_idx];
+        if w.cur_job.is_none() && w.pather.moving && self.in_airlock(w.pos) {
+            return Err(RejectReason::ActionBlocked {
+                reason: super::ActionBlock::WorkerUnavailable,
+            });
+        }
         if !w.is_on_duty(now) {
             return Err(RejectReason::WorkerOffShift {
                 worker_id: w.id,

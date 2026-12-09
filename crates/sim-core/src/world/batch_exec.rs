@@ -87,7 +87,7 @@ impl World {
         let mut total_units = 0u32;
         let mut min_units = 1u32;
         let mut earliest_deadline: Option<SimTick> = None;
-        let mut required_skills = SkillMask::NONE;
+        let mut required_skills = st.required_skills;
         let mut assigned_worker: Option<WorkerId> = None;
         let mut member_tasks = Vec::new();
         let mut used_samples = HashSet::new();
@@ -115,6 +115,7 @@ impl World {
                     eval_start_gates(&self.tasks, *id, now),
                     GateOutcome::Open { .. }
                 )
+                || self.check_source_order(*id, spec).is_err()
                 || !self.member_sample_and_worker_ok(
                     station_id,
                     spec,
@@ -147,8 +148,8 @@ impl World {
             }
         }
 
-        let is_ready_to_launch = !member_tasks.is_empty()
-            && (total_units >= min_units || earliest_deadline.is_some_and(|d| now >= d));
+        let is_ready_to_launch =
+            crate::task::batch::ready(total_units, min_units, earliest_deadline, now);
         let consumes = reagent_totals
             .into_iter()
             .map(|(reagent_id, amount)| ReagentAmount { reagent_id, amount })

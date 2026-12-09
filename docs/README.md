@@ -13,7 +13,7 @@
 - [开发指南](development.md)：工具链、桌面/WebGL2 构建、CLI、跨端与研究 Harness 命令。
 - [五维领域设计总纲（历史文件名 5M1E）](design-philosophy-5m1e.md)：人·机·料·法·环正交领域模型、`Def`–`State` 分离、叙事性功能美术与路线 A（`S13 → UI2 → S14 → S15 → S16`）总览。
 - [架构契约与单向边界](architecture.md)：四层依赖铁律、单一写入者登记表与体量守卫门禁。
-- [当前进度与范围](status.md)：S1–S16、UI1–UI3、已知限制与下一阶段方向。
+- [当前进度与范围](status.md)：S1–S17、UI1–UI3、已知限制与分支状态。
 - 阶段设计卡（五步研究闭环）：
   - `S1–S6` 基础闭环：[S1](stages/S1-single-manual-work.md) · [S2](stages/S2-walk-to-station.md) · [S3](stages/S3-sequential-task-queue.md) · [S4](stages/S4-cancel-and-cleanup.md) · [S5](stages/S5-two-workers-reservation.md) · [S6](stages/S6-autonomous-station.md)
   - `S7–S10.3` 物料、流水线与架构重置：[S7](stages/S7-save-load-replay.md) · [S8](stages/S8-physical-sample-lifecycle.md) · [S9](stages/S9-reagent-consumables.md) · [S10](stages/S10-two-station-pipeline.md) · [S10.1](stages/S10.1-foundation-consolidation.md) · [S10.2](stages/S10.2-navigation-grid-and-detour-bench.md) · [S10.3](stages/S10.3-architecture-reset.md)
@@ -25,6 +25,7 @@
   - `S15`（冷链温敏样本暴露与 `SopDef` 标准工艺模板）：[S15](stages/S15-cold-chain-and-sop.md)
   - `S16`（洁净更衣分段驻留与人员疲劳/休整滞回闭环）：[S16](stages/S16-cleanroom-gowning-and-fatigue.md)
 
+  - `S17` 独立物理世界与可选工作流 · [总计划](stages/S17-physical-world-core-plan.md) · [过程和持有](stages/S17.1-process-and-custody.md) · [适配器](stages/S17.2-workflow-adapter.md) · [准入](stages/S17.3-action-gates.md) · [协同](stages/S17.4-cooperation-and-recovery.md) · [批处理](stages/S17.5-equipment-batches.md) · [人员与气闸](stages/S17.6-personnel-and-airlocks.md) · [装配](stages/S17.7-physical-assembly.md) · [评审](stages/S17-review.md)
   - `UI3`（车间地图编辑与共享画布）：[UI3](stages/UI3-facility-map-editor.md)
 
 ## 长期研究知识库（Reference Research Harness）

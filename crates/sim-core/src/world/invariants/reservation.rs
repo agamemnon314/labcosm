@@ -52,9 +52,10 @@ impl World {
                         w.id, job.id
                     ));
                 };
-                if !self.samples[si]
-                    .owner_task
-                    .is_some_and(|tid| job.lease.tasks.contains(&tid))
+                if self.samples[si].claim != Some(crate::MaterialClaim::Job(job.id))
+                    || self.samples[si]
+                        .task_ref
+                        .is_some_and(|t| !job.lease.tasks.contains(&t))
                 {
                     return Err(format!(
                         "worker {} job {} lease sample {smp_id} owner mismatch",
@@ -166,14 +167,6 @@ impl World {
                     job.id
                 ));
             }
-            if let Some(tid) = res.task_id {
-                let Some(node) = self.tasks.find_node(tid) else {
-                    return Err(format!("reservation references unknown task {tid}"));
-                };
-                if node.is_terminal() {
-                    return Err(format!("reservation references terminal task {tid}"));
-                }
-            }
             per_station.entry(res.station_id).or_default().push(res);
         }
         for (sid, list) in per_station {
@@ -192,28 +185,32 @@ impl World {
                         r.claimant
                     ));
                 }
-                if r.max_claimants != max_c || r.task_id != list[0].task_id {
+                if r.max_claimants != max_c || r.coop_group != list[0].coop_group {
                     return Err(format!(
                         "mismatched multi-claimant reservation on station {sid}"
                     ));
                 }
             }
             if max_c > 1 {
-                let Some(tid) = list[0].task_id else {
-                    return Err(format!(
-                        "multi-claimant reservation on station {sid} requires task_id"
-                    ));
-                };
-                let Some(crate::task::TaskNode::Atomic { spec, .. }) = self.tasks.find_node(tid)
-                else {
-                    return Err(format!("multi-claimant task {tid} missing atomic node"));
-                };
-                if spec.personnel.worker_count != max_c {
-                    return Err(format!(
-                        "station {sid} max_claimants {max_c} != task {tid} worker_count {}",
-                        spec.personnel.worker_count
-                    ));
+                let group = list[0].coop_group.ok_or("missing cooperative group")?;
+                let session = self
+                    .coop_sessions
+                    .iter()
+                    .find(|s| s.id == group && s.station == Some(sid))
+                    .ok_or("orphan shared reservation")?;
+                if session.members.len() != max_c as usize
+                    || list.len() != session.members.len()
+                    || !list.iter().all(|r| {
+                        session
+                            .members
+                            .iter()
+                            .any(|m| m.worker == r.claimant && m.job == r.job_id)
+                    })
+                {
+                    return Err(format!("incomplete group on {sid}"));
                 }
+            } else if list[0].coop_group.is_some() {
+                return Err("exclusive reservation has group".into());
             }
         }
         Ok(())

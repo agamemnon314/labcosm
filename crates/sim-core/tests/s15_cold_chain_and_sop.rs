@@ -14,6 +14,7 @@ use std::path::PathBuf;
 
 fn worker(id: u32, pos: GridPos) -> WorkerDef {
     WorkerDef {
+        training: Default::default(),
         id: WorkerId(id),
         name: format!("W{id}"),
         role: WorkerRole::Generalist,
@@ -27,17 +28,20 @@ fn worker(id: u32, pos: GridPos) -> WorkerDef {
 
 fn centrifuge(id: u32, pos: GridPos, spot: GridPos) -> StationDef {
     StationDef {
+        equipment: sim_core::EquipmentCapabilities {
+            chamber_condition: Some(StorageCondition::Cold4C),
+            ..Default::default()
+        },
         id: StationId(id),
         name: format!("CF{id}"),
         archetype: EquipmentArchetype::Centrifuge,
         footprint_pos: pos,
         footprint_size: FootprintSize::ONE,
         interaction_pos: spot,
-        extra_interaction_pos: Vec::new(),
         default_check_duration_ticks: 2,
         default_auto_setup_ticks: 1,
         default_auto_run_ticks: 3,
-        batch_spec: StationBatchSpec::default(),
+        ..Default::default()
     }
 }
 
@@ -122,6 +126,7 @@ fn cold_vs_frozen_scenario(
         extra_stations: Vec::new(),
         obstacles,
         doors: vec![DoorDef {
+            max_occupants: 1,
             id: DoorId(1),
             name: "DR1".to_owned(),
             pos: GridPos { x: 4, y: 2 },
@@ -146,6 +151,7 @@ fn cold_vs_frozen_scenario(
         })
         .collect(),
         storage_slots: vec![StorageSlotDef {
+            transfer_ticks: 1,
             id: StorageSlotId(1),
             name: "Rack".to_owned(),
             pos: slot_pos,
@@ -192,12 +198,10 @@ fn s15_01_cold_room_vs_freezer_thermal_exposure_and_inside_station_protection() 
         froz_log.push((t, sf.location, sf.ambient_exposure_ticks));
     }
 
-    // Both sit safely inside RM1 at t=2 (Cold4C vs FrozenMinus80 carried inside ColdStorage4C):
-    // Cold4C sample gets 0 exposure while inside RM1 (4°C), FrozenMinus80 gets +1/tick once picked up!
     assert_eq!(cold_log[2].2, 0);
     assert!(froz_log[2].2 > cold_log[2].2);
 
-    // While InsideStation, exposure freezes completely (+0 delta across inside ticks)!
+    // Only the declared chilled chamber protects the cold sample.
     let inside_cold: Vec<u32> = cold_log
         .iter()
         .filter(|(_, loc, _)| matches!(loc, SampleLocation::InsideStation { .. }))
@@ -206,7 +210,6 @@ fn s15_01_cold_room_vs_freezer_thermal_exposure_and_inside_station_protection() 
     assert!(inside_cold.len() >= 2);
     assert!(inside_cold.windows(2).all(|w| w[0] == w[1]));
 
-    // After returning to StorageSlot, exposure stays frozen through t=20.
     let fin_cold = w_cold.view().samples[0].ambient_exposure_ticks;
     let fin_froz = w_froz.view().samples[0].ambient_exposure_ticks;
     assert_eq!(
@@ -243,6 +246,7 @@ fn s15_02_thermal_compromise_blocks_downstream_claim_while_allowing_unload_and_c
         doors: Vec::new(),
         room_zones: Vec::new(),
         storage_slots: vec![StorageSlotDef {
+            transfer_ticks: 1,
             id: StorageSlotId(1),
             name: "Freezer".to_owned(),
             pos: GridPos { x: 1, y: 3 },
@@ -376,6 +380,9 @@ fn sop_dual_centrifuge_scenario() -> ScenarioDef {
         extra_stations: vec![
             centrifuge(2, GridPos { x: 4, y: 1 }, GridPos { x: 4, y: 2 }),
             StationDef {
+                physical_mode: None,
+                required_skills: None,
+                equipment: Default::default(),
                 id: StationId(3),
                 name: "Desk".to_owned(),
                 archetype: EquipmentArchetype::ReportDesk,
@@ -394,6 +401,7 @@ fn sop_dual_centrifuge_scenario() -> ScenarioDef {
         room_zones: Vec::new(),
         storage_slots: vec![
             StorageSlotDef {
+                transfer_ticks: 1,
                 id: StorageSlotId(1),
                 name: "S1".to_owned(),
                 pos: GridPos { x: 1, y: 4 },
@@ -401,6 +409,7 @@ fn sop_dual_centrifuge_scenario() -> ScenarioDef {
                 storage_condition: StorageCondition::Cold4C,
             },
             StorageSlotDef {
+                transfer_ticks: 1,
                 id: StorageSlotId(2),
                 name: "S2".to_owned(),
                 pos: GridPos { x: 3, y: 4 },
@@ -445,7 +454,6 @@ fn sop_dual_centrifuge_scenario() -> ScenarioDef {
 fn s15_03_sop_archetype_lowering_multi_order_instantiation_and_runtime_submit() {
     let sc = sop_dual_centrifuge_scenario();
 
-    // Counterexamples: duplicate order, missing archetype, invalid zero thermal limit
     let mut bad_lim = sc.clone();
     bad_lim.samples[0].max_ambient_exposure_ticks = Some(0);
     assert!(matches!(
@@ -465,7 +473,6 @@ fn s15_03_sop_archetype_lowering_multi_order_instantiation_and_runtime_submit() 
     assert_eq!(world.view().batch_orders.len(), 2);
     assert_eq!(world.view().tasks.len(), 4);
 
-    // Dynamic runtime SubmitBatchOrder for ORD3 + reject duplicate ORD1 / unknown SOP99.
     let rej_dup = world.apply_command(Command::SubmitBatchOrder {
         order: BatchOrderDef {
             id: BatchOrderId(1),
@@ -538,7 +545,6 @@ fn s15_04_mid_exposure_and_dynamic_order_snapshot_v3_roundtrip_and_tamper_reject
         assert_eq!(world.state_digest(), restored.state_digest());
     }
 
-    // Tamper thermally_compromised mismatch -> rejected cleanly.
     let mut val: serde_json::Value = serde_json::from_str(&snap).unwrap();
     val["world"]["samples"][0]["thermally_compromised"] = serde_json::json!(true);
     let tampered = serde_json::to_string(&val).unwrap();

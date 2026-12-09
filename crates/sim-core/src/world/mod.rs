@@ -1,9 +1,18 @@
+mod assembly;
+use assembly::Mount;
+mod actions;
+mod airlocks;
+pub use airlocks::{AirlockPassage, AirlockView};
 pub(super) mod assign;
 mod batch_exec;
 mod batch_tick;
 mod cancel;
 pub mod command;
+mod coop;
 mod coop_shift;
+mod recovery;
+pub use coop::{CoopExecutionSession, CoopMember, CoopRole};
+pub use recovery::HoldingForRecovery;
 mod end_gates;
 mod enqueue;
 mod enqueue_graph;
@@ -13,13 +22,17 @@ mod invariants;
 mod jobs;
 mod mind_exec;
 mod persistence;
+mod runner;
 mod sop_thermal_exec;
 mod stations;
+mod workflow;
+pub use workflow::{ExecutionRef, PhysicalProjection};
 mod toil_exec;
 pub mod view;
 
+pub use actions::{ActionBlock, ActionCategory, ActionCheck, ActionPhase, PhysicalAction};
 pub use command::{Command, CommandOutcome, RejectReason, SimError};
-pub use view::{StationView, WorkerView, WorldView};
+pub use view::{StationReservationView, StationView, WorkerView, WorldView};
 
 use crate::environment::{EnvironmentState, build_environment};
 use crate::ids::{
@@ -59,6 +72,8 @@ pub struct UnattendedUnboundRun {
     pub started_tick: SimTick,
     pub ticks_remaining: u64,
     pub total_ticks: u64,
+    pub work_pos: Option<GridPos>,
+    pub environment_impact: crate::EnvironmentImpact,
 }
 
 /// Single authoritative S1–S11.1 simulation world.
@@ -79,15 +94,22 @@ pub struct World {
     #[serde(default)]
     pub(super) reagents: BTreeMap<ReagentId, ReagentLedger>,
     pub(super) reservations: ReservationManager,
-    pub(super) tasks: TaskGraph,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    coop_sessions: Vec<CoopExecutionSession>,
+    #[serde(default, skip_serializing_if = "Mount::is_absent")]
+    pub(super) tasks: Mount<TaskGraph>,
+    #[serde(default, skip_serializing_if = "WaitQueue::is_empty")]
     pub(super) wait_queue: WaitQueue,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) unattended_unbound: Vec<UnattendedUnboundRun>,
     pub(super) completions: Vec<CompletionRecord>,
     pub(super) cancellations: Vec<CancellationRecord>,
     pub(super) logs: EventLog,
-    #[serde(default)]
-    pub(super) dispatch_policy: DispatchPolicy,
+    physical_events: crate::record::PhysicalEventLog,
+    #[serde(default, skip_serializing_if = "Mount::is_absent")]
+    workflow: Mount<workflow::WorkflowAdapter>,
+    #[serde(default, skip_serializing_if = "Mount::is_absent")]
+    pub(super) dispatch_policy: Mount<DispatchPolicy>,
     #[serde(default = "default_next_command_seq")]
     pub(super) next_command_seq: u64,
     #[serde(default)]
@@ -104,171 +126,7 @@ pub struct World {
     pub(super) path_ws: ScratchSearchWorkspace,
 }
 
-fn build_workers(
-    primary: crate::scenario::WorkerDef,
-    extra: Vec<crate::scenario::WorkerDef>,
-) -> Vec<WorkerState> {
-    std::iter::once(primary)
-        .chain(extra)
-        .map(|w| WorkerState {
-            id: w.id,
-            name: w.name,
-            role: w.role,
-            pos: w.pos,
-            skills: w.skills,
-            tray_capacity: w.tray_capacity.max(1),
-            shift: w.shift,
-            ergonomics: w.ergonomics,
-            gown: crate::catalog::CleanroomGown::LabCoat,
-            gowning_ticks_left: 0,
-            fatigue_permille: 0,
-            recovering_fatigue: false,
-            supervising: Vec::new(),
-            pather: PawnPather::idle(),
-            cur_job: None,
-            cur_driver: None,
-            carried_reagents: BTreeMap::new(),
-        })
-        .collect()
-}
-
-fn build_stations(
-    primary: crate::scenario::StationDef,
-    extra: Vec<crate::scenario::StationDef>,
-) -> Vec<StationState> {
-    std::iter::once(primary)
-        .chain(extra)
-        .map(|st| StationState {
-            id: st.id,
-            name: st.name,
-            archetype: st.archetype,
-            footprint_pos: st.footprint_pos,
-            footprint_size: st.footprint_size,
-            interaction_pos: st.interaction_pos,
-            extra_interaction_pos: st.extra_interaction_pos,
-            default_check_duration_ticks: st.default_check_duration_ticks,
-            default_auto_setup_ticks: st.default_auto_setup_ticks,
-            default_auto_run_ticks: st.default_auto_run_ticks,
-            batch_spec: st.batch_spec,
-            autonomous_process: None,
-            active_batch: None,
-            machine_state: crate::task::MachineState::CleanReady,
-        })
-        .collect()
-}
-
-fn build_reagents(scenario: &ScenarioDef) -> BTreeMap<ReagentId, ReagentLedger> {
-    let mut map = BTreeMap::new();
-    if let Some(def) = &scenario.reagent {
-        map.insert(ReagentId(1), ReagentLedger::from_def(def));
-    }
-    for typed in &scenario.reagents {
-        map.insert(typed.id, ReagentLedger::from_typed_def(typed));
-    }
-    map
-}
-
 impl World {
-    pub fn new(scenario: ScenarioDef) -> Result<Self, ScenarioError> {
-        scenario.validate()?;
-        let initial_tasks = scenario.initial_tasks.clone();
-        let workers = build_workers(scenario.worker.clone(), scenario.extra_workers.clone());
-        let stations = build_stations(scenario.station.clone(), scenario.extra_stations.clone());
-        let storage_slots = scenario
-            .storage_slots
-            .iter()
-            .cloned()
-            .map(|s| StorageSlotState {
-                id: s.id,
-                name: s.name,
-                pos: s.pos,
-                interaction_pos: s.interaction_pos,
-                reserved_for_sample: None,
-                storage_condition: s.storage_condition,
-            })
-            .collect();
-        let samples = scenario
-            .samples
-            .iter()
-            .cloned()
-            .map(|smp| SampleState {
-                id: smp.id,
-                name: smp.name,
-                home_slot: smp.home_slot,
-                location: SampleLocation::StorageSlot {
-                    slot_id: smp.home_slot,
-                },
-                owner_task: None,
-                completed_stations: Vec::new(),
-                container: smp.container,
-                storage_condition: smp.storage_condition,
-                max_ambient_exposure_ticks: smp.max_ambient_exposure_ticks,
-                ambient_exposure_ticks: 0,
-                thermally_compromised: false,
-            })
-            .collect();
-        let reagents = build_reagents(&scenario);
-
-        let (mut tasks, next_tid, batch_orders) =
-            sop_thermal_exec::assemble_initial_graph_and_orders(&scenario, &stations)?;
-        let sops = scenario.sops;
-        let mut ids = UniqueIdsManager {
-            next_task_id: next_tid,
-            ..UniqueIdsManager::default()
-        };
-        for t in initial_tasks {
-            let task_id = ids.alloc_task_id();
-            let st_idx = stations
-                .iter()
-                .position(|s| s.id == t.station_id)
-                .expect("validated initial task station");
-            tasks.push_node(lower_initial_task(task_id, t, &stations[st_idx]));
-        }
-
-        let environment = build_environment(
-            scenario.room,
-            &scenario.obstacles,
-            &scenario.doors,
-            &scenario.room_zones,
-        )
-        .map_err(|err| ScenarioError::InvalidTaskGraph {
-            reason: format!("environment topology error: {err:?}"),
-        })?;
-
-        let mut world = Self {
-            scenario_id: scenario.id,
-            scenario_title: scenario.title,
-            room: scenario.room,
-            obstacles: scenario.obstacles,
-            clock: TickManager::new(),
-            ids,
-            workers,
-            stations,
-            storage_slots,
-            samples,
-            reagents,
-            reservations: ReservationManager::default(),
-            tasks,
-            wait_queue: WaitQueue::default(),
-            unattended_unbound: Vec::new(),
-            completions: Vec::new(),
-            cancellations: Vec::new(),
-            logs: EventLog::with_init(SimTick(0), "init", "世界初始化完成（准备接受实验指令）"),
-            dispatch_policy: scenario.dispatch_policy,
-            next_command_seq: 1,
-            command_log: Vec::new(),
-            environment,
-            sops,
-            batch_orders,
-            nav: NavigationGrid::default(),
-            path_ws: ScratchSearchWorkspace::default(),
-        };
-        world.rebuild_nav_grid();
-        world.init_workers_ergonomics();
-        world.arbitrate_work(SimTick(0));
-        Ok(world)
-    }
-
     #[must_use]
     pub fn now_tick(&self) -> SimTick {
         self.clock.ticks_game
@@ -296,7 +154,9 @@ impl World {
 
     #[must_use]
     pub fn dispatch_policy(&self) -> &DispatchPolicy {
-        &self.dispatch_policy
+        static FALLBACK: std::sync::LazyLock<DispatchPolicy> =
+            std::sync::LazyLock::new(DispatchPolicy::default);
+        self.mounted_policy().unwrap_or_else(|| &FALLBACK)
     }
 
     pub(in crate::world) fn worker_idx(&self, worker_id: WorkerId) -> Option<usize> {
@@ -313,12 +173,6 @@ impl World {
 
     pub(in crate::world) fn slot_idx(&self, slot_id: StorageSlotId) -> Option<usize> {
         self.storage_slots.iter().position(|s| s.id == slot_id)
-    }
-
-    pub(in crate::world) fn release_task_supervision(&mut self, task_id: TaskId) {
-        for w in &mut self.workers {
-            w.release_supervision(task_id);
-        }
     }
 
     pub(in crate::world) fn station_is_busy(&self, station_id: StationId) -> bool {
@@ -387,36 +241,63 @@ impl World {
     }
 
     pub fn step_tick(&mut self) -> SimTick {
+        if self.has_workflow() {
+            for i in 0..self.workers.len() {
+                self.account_route_interval(i);
+            }
+        }
+        let blocked = self.airlock_blocked_workers();
+        let activity = self.sample_interval(&blocked);
         let now = self.clock.increment_tick();
-        self.accrue_step_tick_costs();
+        if self.has_workflow() {
+            self.accrue_step_tick_costs();
+        }
+        self.step_thermal_exposure_tick(now);
 
-        let mut state_freed = self.tick_unattended_unbound(now);
+        let mut state_freed = self.has_workflow() && self.tick_unattended_unbound(now);
         state_freed |= self.tick_autonomous_stations(now);
         state_freed |= self.tick_batch_stations(now);
+        for i in 0..self.workers.len() {
+            state_freed |= self.stop_expired_authorization(i, now);
+        }
         let frozen_coop_jobs = self.compute_frozen_coop_jobs(now);
         for w_idx in 0..self.workers.len() {
-            if self.step_worker_tick(w_idx, now, &frozen_coop_jobs) {
+            if blocked.contains(&self.workers[w_idx].id) {
+                continue;
+            }
+            let before = self.workers[w_idx].pos;
+            state_freed |= self.step_worker_tick(w_idx, now, &frozen_coop_jobs);
+            // A pending urgent job may now preempt this worker. A move
+            // between adjacent chambers is still part of the same passage.
+            let after = self.workers[w_idx].pos;
+            state_freed |= before != after
+                && self.in_airlock(before)
+                && self.preemptible_job(w_idx, now).is_some();
+        }
+        self.step_environment_tick(&activity, now);
+        state_freed |= self.step_worker_ergonomics_tick(&activity, now);
+        if self.has_workflow() {
+            if self.settle_holding_end_gates(now) {
                 state_freed = true;
             }
-        }
-        self.step_environment_tick(now);
-        self.step_thermal_exposure_tick(now);
-        state_freed |= self.step_worker_ergonomics_tick(now);
-        if self.settle_holding_end_gates(now) {
-            state_freed = true;
-        }
-        if self.suspend_off_shift_preemptible_tasks(now) {
-            state_freed = true;
-        }
-        let shift_entered = self.any_worker_entered_shift(now);
-        if state_freed || shift_entered || self.any_time_gated_task_ready(now) {
-            self.arbitrate_work(now);
-            if self.settle_holding_end_gates(now) {
+            if self.suspend_off_shift_preemptible_tasks(now) {
+                state_freed = true;
+            }
+            self.handoff_off_duty(now);
+            let shift_entered = self.any_worker_entered_shift(now);
+            if state_freed || shift_entered || self.any_time_gated_task_ready(now) {
                 self.arbitrate_work(now);
+                if self.settle_holding_end_gates(now) {
+                    self.arbitrate_work(now);
+                }
+            } else {
+                self.sweep_expired_pending_tasks(now);
             }
         } else {
-            self.sweep_expired_pending_tasks(now);
+            self.handoff_off_duty(now);
         }
+        self.refresh_groups();
+        self.refresh_airlocks();
         debug_assert_eq!(self.validate_invariants(), Ok(()));
         now
     }
@@ -427,8 +308,22 @@ impl World {
         now: SimTick,
         frozen_coop_jobs: &HashSet<crate::ids::JobId>,
     ) -> bool {
+        if self.workers[w_idx]
+            .cur_driver
+            .as_ref()
+            .is_some_and(|d| d.holding_for_recovery)
+        {
+            return self.resume_recovery(w_idx, now);
+        }
+        if self.stop_invalid_installation(w_idx, now) {
+            return true;
+        }
         let arrived = self.step_worker_pather_with_gowning(w_idx, now);
         if arrived {
+            if self.workers[w_idx].cur_job.is_none() {
+                self.hold_blocked_direct_return(w_idx);
+                return true;
+            }
             self.log_station_arrival(w_idx, now);
             let arrival_cond = self.workers[w_idx]
                 .cur_driver
@@ -450,10 +345,7 @@ impl World {
             return false;
         }
 
-        let driver_out = self.workers[w_idx]
-            .cur_driver
-            .as_mut()
-            .and_then(|d| d.driver_tick(now));
+        let driver_out = self.workers[w_idx].tick_admitted_work(now);
         let mut freed = false;
         if let Some((maybe_action, end_condition)) = driver_out {
             if let Some(act) = maybe_action
@@ -478,6 +370,9 @@ impl World {
         cond: JobCondition,
         now: SimTick,
     ) -> bool {
+        if self.finish_direct_group(w_idx, cond, now) {
+            return true;
+        }
         if let Some(coop_tid) = self.worker_active_coop_task(w_idx) {
             return self.handle_coop_worker_job_end(w_idx, coop_tid, cond, now);
         }
@@ -531,10 +426,6 @@ impl World {
     }
 
     pub fn advance_real_time(&mut self, dt_secs: f64, speed_multiplier: u32) -> u64 {
-        let ticks = self.clock.consume_real_time(dt_secs, speed_multiplier);
-        for _ in 0..ticks {
-            self.step_tick();
-        }
-        ticks
+        self.advance_real_time_with(dt_secs, speed_multiplier, |_| {})
     }
 }

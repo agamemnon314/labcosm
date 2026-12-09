@@ -2,7 +2,6 @@ use super::super::World;
 use super::ValidatedEntityIds;
 use crate::GridPos;
 use crate::ids::{BatchOrderId, DoorId, RoomId, StationId, StorageSlotId, TaskId, WorkerId};
-use crate::material::Inventory;
 use crate::spatial::IMPASSABLE_COST;
 use crate::task::{TaskNode, TaskStatus, validate_sop_catalog};
 use crate::time::MAX_SAFE_SIM_TICK;
@@ -27,8 +26,13 @@ impl World {
         let workers = self.validate_workers_structure(&footprints)?;
         let slots = self.validate_slots_structure()?;
         self.validate_environment_structure(&footprints)?;
-        let tasks = self.validate_tasks_structure(&stations)?;
-        self.validate_sops_and_orders_structure(&tasks)?;
+        let tasks = if self.has_workflow() {
+            let tasks = self.validate_tasks_structure(&stations)?;
+            self.validate_sops_and_orders_structure(&tasks)?;
+            tasks
+        } else {
+            HashSet::new()
+        };
         self.validate_history_job_ids()?;
         Ok(ValidatedEntityIds {
             stations,
@@ -75,10 +79,23 @@ impl World {
 
     fn validate_station_processes(&self, st: &crate::station::StationState) -> Result<(), String> {
         if let Some(proc) = &st.autonomous_process
-            && proc.setup_job_id.0 >= self.ids.next_job_id
+            && (proc.setup_job_id.0 >= self.ids.next_job_id
+                || if proc.setup_job_id.0 == 0 {
+                    proc.started_by.0 != 0
+                        || proc.task_ref.is_none()
+                        || proc.mode.load_ticks != 0
+                        || proc.sample_id.is_some()
+                } else {
+                    self.worker_idx(proc.started_by).is_none()
+                }
+                || proc.mode.auto_ticks == 0
+                || proc.auto_start_tick > self.now_tick()
+                || (proc.task_ref.is_none()
+                    && proc.stage != crate::ProcessStage::CompletedInChamber
+                    && st.physical_mode != Some(proc.mode)))
         {
             return Err(format!(
-                "autonomous setup job {} exceeds next_job_id {}",
+                "invalid process or setup job {} (next_job_id {})",
                 proc.setup_job_id, self.ids.next_job_id
             ));
         }
@@ -89,19 +106,37 @@ impl World {
                     st.id
                 ));
             }
+            if batch.members.is_empty()
+                || batch.mode != st.batch_spec.mode
+                || batch.auto_start_tick > self.now_tick()
+                || batch.ticks_remaining > batch.total_auto_ticks
+                || batch.cur_member_idx >= batch.members.len()
+                || (batch.awaiting_start
+                    && (st.physical_mode.is_none()
+                        || batch.ticks_remaining != batch.total_auto_ticks))
+                || batch.members.iter().any(|m| {
+                    m.units == 0
+                        || m.ticks_remaining > m.total_auto_ticks
+                        || m.task_ref.is_none() && m.sample_id.is_none()
+                        || m.task_ref
+                            .is_some_and(|t| self.tasks.find_node(t).is_none())
+                })
+            {
+                return Err(format!("invalid batch on {}", st.id));
+            }
             if batch.setup_job_id.0 >= self.ids.next_job_id {
                 return Err(format!(
                     "active batch setup job {} exceeds next_job_id {}",
                     batch.setup_job_id, self.ids.next_job_id
                 ));
             }
-            let used_units: u32 = batch
+            let used_units: u64 = batch
                 .members
                 .iter()
                 .filter(|m| !m.released)
-                .map(|m| m.units)
+                .map(|m| u64::from(m.units))
                 .sum();
-            if used_units > st.batch_spec.capacity_units.max(1) {
+            if used_units > u64::from(st.batch_spec.capacity_units.max(1)) {
                 return Err(format!(
                     "station {} active batch units {used_units} exceeds capacity {}",
                     st.id, st.batch_spec.capacity_units
@@ -204,14 +239,6 @@ impl World {
                     w.active_attention_permille()
                 ));
             }
-            for (tid, _) in &w.supervising {
-                let Some(node) = self.tasks.find_node(*tid) else {
-                    return Err(format!("worker {} supervises unknown task {tid}", w.id));
-                };
-                if node.is_terminal() {
-                    return Err(format!("worker {} supervises terminal task {tid}", w.id));
-                }
-            }
             if w.cur_job.is_some() != w.cur_driver.is_some() {
                 return Err(format!("worker {} job/driver state mismatch", w.id));
             }
@@ -227,7 +254,7 @@ impl World {
             } else if w.fatigue_permille != 0
                 || w.recovering_fatigue
                 || w.gown != crate::catalog::CleanroomGown::LabCoat
-                || w.gowning_ticks_left != 0
+                || w.gowning_ticks_left() != 0
             {
                 return Err(format!(
                     "worker {} holds non-default gown/fatigue state without ergonomics config",
@@ -241,6 +268,9 @@ impl World {
     fn validate_slots_structure(&self) -> Result<HashSet<StorageSlotId>, String> {
         let mut seen_slots = HashSet::new();
         for slot in &self.storage_slots {
+            if slot.transfer_ticks == 0 {
+                return Err("zero slot duration".into());
+            }
             if !seen_slots.insert(slot.id) {
                 return Err(format!("duplicate storage slot id {}", slot.id));
             }
@@ -337,12 +367,12 @@ impl World {
                     let in_auto = self.stations[si]
                         .autonomous_process
                         .as_ref()
-                        .map(|p| p.task_id)
+                        .and_then(|p| p.task_ref)
                         == Some(task_id);
                     let in_batch = self.stations[si].active_batch.as_ref().is_some_and(|b| {
                         b.members
                             .iter()
-                            .any(|m| !m.released && m.task_id == task_id)
+                            .any(|m| !m.released && m.task_ref == Some(task_id))
                     });
                     if !in_auto && !in_batch {
                         return Err(format!(
@@ -380,7 +410,9 @@ impl World {
                         "task {task_id} awaiting unload on unknown station {station_id}"
                     ));
                 }
-                if !Inventory::output_samples_of(&self.samples, *station_id).contains(sample_id) {
+                if !self.sample_available_to_unload(*station_id, *sample_id)
+                    && !self.manually_carried(task_id, *sample_id)
+                {
                     return Err(format!(
                         "task {task_id} awaiting unload sample {sample_id} missing from station {station_id} output"
                     ));
@@ -459,15 +491,8 @@ impl World {
             let Some(si) = self.station_idx(sid) else {
                 return Err(format!("holding task {task_id} unknown station {sid}"));
             };
-            if self.stations[si]
-                .autonomous_process
-                .as_ref()
-                .map(|p| p.task_id)
-                != Some(task_id)
-            {
-                return Err(format!(
-                    "holding task {task_id} missing autonomous on {sid}"
-                ));
+            if !self.has_delivered(task_id, self.stations[si].id) {
+                return Err(format!("holding task {task_id} missing receipt for {sid}"));
             }
         }
         Ok(())

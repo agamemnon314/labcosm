@@ -18,7 +18,10 @@ impl World {
         let Some(job) = self.workers[w_idx].cur_job.as_ref() else {
             return Some(0);
         };
-        if !job.kind.completes_task_on_job_end() {
+        if !job.kind.completes_task_on_job_end()
+            || job.kind.is_unload_return()
+            || self.is_return_commit(job.id)
+        {
             return Some(0);
         }
         let Some(task_id) = job.task_id else {
@@ -75,8 +78,7 @@ impl World {
         kind: crate::task::PrecedenceKind,
         now: SimTick,
     ) {
-        self.workers[w_idx].pather.stop_dead();
-        self.workers[w_idx].sync_gowning_with_pather();
+        self.stop_or_exit(w_idx);
         let worker_id = self.workers[w_idx].id;
         if let Some(driver) = self.workers[w_idx].cur_driver.as_mut() {
             driver.ended = true;
@@ -84,6 +86,7 @@ impl World {
         }
         self.workers[w_idx].cur_driver = None;
         if let Some(mut job) = self.workers[w_idx].cur_job.take() {
+            self.discard_route(job.id);
             self.reservations.release_claimed_by(worker_id, job.id);
             self.release_job_reagent_reservations(&mut job);
             for &smp_id in &job.lease.samples {
@@ -152,6 +155,13 @@ impl World {
             for c in candidates {
                 let (t_idx, task_id, station_id, worker_id, is_coop) =
                     (c.t_idx, c.task_id, c.station_id, c.worker_id, c.is_coop);
+                // Releasing one chamber can settle more than one member of this snapshot.
+                if !matches!(
+                    self.tasks.get(t_idx).atomic_status(),
+                    Some(TaskStatus::HoldingForEndGate { .. })
+                ) {
+                    continue;
+                }
                 match eval_end_gates(&self.tasks, task_id, now) {
                     GateOutcome::Wait(_) => {}
                     GateOutcome::HardExpired { predecessor, kind } => {
@@ -211,11 +221,8 @@ impl World {
             && let Some(w_idx) = self.worker_idx(wid)
         {
             self.expire_active_worker_job(w_idx, t_idx, task_id, predecessor, kind, now);
-        } else if let Some(sid) = station_id
-            && let Some(st_idx) = self.station_idx(sid)
-        {
-            let _ = self.stations[st_idx].autonomous_process.take();
-            self.release_task_supervision(task_id);
+        } else if station_id.is_some() {
+            self.discard_settlement(task_id);
             self.tasks.mark_expired(t_idx, predecessor, kind, now);
         } else {
             self.unattended_unbound.retain(|r| r.task_id != task_id);
@@ -241,13 +248,8 @@ impl World {
                 soft_penalty_milli,
                 now,
             );
-        } else if let Some(sid) = station_id
-            && let Some(st_idx) = self.station_idx(sid)
-            && let Some(done) = self.stations[st_idx].autonomous_process.take()
-        {
-            self.release_task_supervision(task_id);
-            let st_name = self.stations[st_idx].name.clone();
-            self.finish_autonomous_self_check(sid, &st_name, done, soft_penalty_milli, now);
+        } else if station_id.is_some() {
+            self.close_settlement(task_id, soft_penalty_milli, now);
         } else if let Some(pos) = self
             .unattended_unbound
             .iter()
@@ -290,21 +292,21 @@ impl World {
         }
         for st in &self.stations {
             if let Some(res) = self.reservations.reserved_by(st.id) {
-                if let Some(tid) = res.task_id {
+                if let Some(tid) = self.reservation_order(res.claimant) {
                     facility_tasks.push(tid);
                 }
             } else if let Some(proc) = &st.autonomous_process {
-                facility_tasks.push(proc.task_id);
+                facility_tasks.extend(proc.task_ref);
             } else if let Some(batch) = &st.active_batch {
                 for m in &batch.members {
                     if !m.released {
-                        facility_tasks.push(m.task_id);
+                        facility_tasks.extend(m.task_ref);
                     }
                 }
             } else {
                 for smp_id in Inventory::output_samples_of(&self.samples, st.id) {
                     if let Some(si) = self.sample_idx(smp_id)
-                        && let Some(tid) = self.samples[si].owner_task
+                        && let Some(tid) = self.samples[si].task_ref
                     {
                         facility_tasks.push(tid);
                     }

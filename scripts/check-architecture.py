@@ -5,8 +5,8 @@ Rules enforced:
   R1: Max 600 lines per Rust source file under crates/ (excluding target/).
   R2: Single-writer rules in crates/sim-core/src (outside comments/strings):
       - `.status =` / `.cancel_requested =` / `.accrued_cost` writes only in `crates/sim-core/src/task/graph.rs`
-      - `.machine_state =` writes only in `crates/sim-core/src/task/batch.rs`
-      - `.location =` / `.owner_task =` / `.carried_reagent =` only in crates/sim-core/src/material/inventory.rs
+      - `.machine_state =` writes only in `crates/sim-core/src/station/batch.rs`
+      - `.location =` / `.claim = / .task_ref =` / `.carried_reagent =` only in crates/sim-core/src/material/inventory.rs
       - `logs.push(` only in crates/sim-core/src/record.rs
       - `JobKind::` only in crates/sim-core/src/job/ and crates/sim-core/src/world/jobs/
   R3: Layering: domain & base modules under crates/sim-core/src must NOT reference `crate::world`.
@@ -35,12 +35,15 @@ RE_WORK_PROGRESS_WRITE = re.compile(r"\.work_progress_ticks\s*(?:=[^=]|\+=)")
 RE_MACHINE_STATE_WRITE = re.compile(r"\.machine_state\s*=[^=]")
 RE_CLEANLINESS_WRITE = re.compile(r"\.cleanliness_permille\s*(?:=[^=]|\+=|-=)")
 RE_LOCATION_WRITE = re.compile(r"\.location\s*=[^=]")
-RE_OWNER_TASK_WRITE = re.compile(r"\.owner_task\s*=[^=]")
+RE_OWNER_TASK_WRITE = re.compile(r"\.(?:owner_task|claim)\s*(?:=[^=]|\.take\()")
+RE_PROCESS_STATE_WRITE = re.compile(
+    r"\.(?:autonomous_process|stage|auto_start_tick)\s*(?:=[^=]|\.(?:take|replace|insert)\()"
+)
 RE_THERMAL_EXPOSURE_WRITE = re.compile(
     r"\.(?:ambient_exposure_ticks|thermally_compromised)\s*(?:=[^=]|\+=|-=)"
 )
 RE_WORKER_ERGO_WRITE = re.compile(
-    r"\.(?:fatigue_permille|recovering_fatigue|gowning_ticks_left|gown)\s*(?:=[^=]|\+=|-=)"
+    r"\.(?:fatigue_permille|recovering_fatigue|gowning_ticks_left|gown_transition|gown)\s*(?:=[^=]|\+=|-=)"
 )
 RE_CARRIED_REAGENT_WRITE = re.compile(
     r"\.carried_reagents?(?:\.(?:insert|remove|clear|entry|get_mut|retain)\(|\s*=[^=])"
@@ -54,7 +57,6 @@ DOMAIN_OR_BASE_SINGLE_FILES = {
     "crates/sim-core/src/ids.rs",
     "crates/sim-core/src/time.rs",
     "crates/sim-core/src/worker.rs",
-    "crates/sim-core/src/station.rs",
     "crates/sim-core/src/record.rs",
     "crates/sim-core/src/scenario.rs",
     "crates/sim-core/src/spatial.rs",
@@ -63,6 +65,8 @@ DOMAIN_OR_BASE_SINGLE_FILES = {
     "crates/sim-core/src/reservation.rs",
 }
 DOMAIN_OR_BASE_DIRS = (
+    "crates/sim-core/src/station/",
+    "crates/sim-core/src/worker/",
     "crates/sim-core/src/catalog/",
     "crates/sim-core/src/environment/",
     "crates/sim-core/src/scenario/",
@@ -183,19 +187,27 @@ def check_r2_single_writer(
                     ("R2", rel, lineno, "direct `.work_progress_ticks` write outside task/graph.rs")
                 )
 
-        if rel != "crates/sim-core/src/task/batch.rs" and RE_MACHINE_STATE_WRITE.search(line):
-            violations.append(("R2", rel, lineno, "direct `.machine_state =` write outside task/batch.rs"))
+        if rel in ("crates/sim-core/src/world/stations.rs", "crates/sim-core/src/world/batch_tick.rs", "crates/sim-core/src/station/process.rs", "crates/sim-core/src/station/batch.rs") and re.search(r"\b(eval_end_gates|TaskGraph|TaskStatus|batch_release_gate)\b", line):
+            violations.append(("R3", rel, lineno, "equipment release depends on workflow state"))
+
+        if rel != "crates/sim-core/src/station/batch.rs" and RE_MACHINE_STATE_WRITE.search(line):
+            violations.append(("R2", rel, lineno, "direct `.machine_state =` write outside station/batch.rs"))
 
         if not rel.startswith("crates/sim-core/src/environment/") and RE_CLEANLINESS_WRITE.search(line):
             violations.append(
                 ("R2", rel, lineno, "direct `.cleanliness_permille` write outside environment/")
             )
 
+        if rel != "crates/sim-core/src/station/process.rs" and RE_PROCESS_STATE_WRITE.search(line):
+            violations.append(("R2", rel, lineno, "direct process state write outside station/process.rs"))
+
+        if rel not in ("crates/sim-core/src/material/inventory.rs", "crates/sim-core/src/station/process.rs") and re.search(r"\.task_ref\s*=[^=]", line):
+            violations.append(("R2", rel, lineno, "direct task reference write outside material or process controller"))
         if rel != "crates/sim-core/src/material/inventory.rs":
             if RE_LOCATION_WRITE.search(line):
                 violations.append(("R2", rel, lineno, "direct `.location =` write outside material/inventory.rs"))
             if RE_OWNER_TASK_WRITE.search(line):
-                violations.append(("R2", rel, lineno, "direct `.owner_task =` write outside material/inventory.rs"))
+                violations.append(("R2", rel, lineno, "direct material claim or task reference write outside material/inventory.rs"))
             if RE_THERMAL_EXPOSURE_WRITE.search(line):
                 violations.append(
                     ("R2", rel, lineno, "direct thermal exposure write outside material/inventory.rs")

@@ -274,7 +274,7 @@ fn draw_station_card(
         &st_painter,
         st_icon_rect,
         station.archetype,
-        station.autonomous.is_some() || station.active_batch.is_some(),
+        station.process.is_some() || station.autonomous.is_some() || station.active_batch.is_some(),
         station.occupied_by.is_some(),
     );
     let st_band = Rect::from_min_max(
@@ -296,6 +296,14 @@ fn draw_station_card(
         && station.autonomous.is_none()
     {
         (format!("待卸 {out_s}"), WARN_YELLOW)
+    } else if let Some(run) = &station.process {
+        match run.stage {
+            sim_core::ProcessStage::Loaded => ("待启动".to_owned(), WARN_YELLOW),
+            sim_core::ProcessStage::Running => {
+                (format!("余 {} 拍", run.ticks_remaining), AUTO_CYAN)
+            }
+            sim_core::ProcessStage::CompletedInChamber => ("腔内待取".to_owned(), WARN_YELLOW),
+        }
     } else if let Some(auto) = &station.autonomous {
         (
             format!("自动 {}/{}", auto.ticks_spent, auto.total_auto_ticks),

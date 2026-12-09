@@ -1,6 +1,6 @@
 # PD World 架构契约与边界规范（Architecture Contract）
 
-> 2026-12-09：本页描述当前 S1–S16/UI3 实现及其现行守卫，不是下一阶段目标架构。物理执行仍有 TaskGraph/Dispatcher 依赖。后续方向为实体优先、交互其次、任务可选；先验证独立操作链，再修改本契约及静态守卫。详见 [状态页](status.md)。
+> 2026-12-09。本页描述 S1–S17 和 UI3。纯物理入口只装配空间、人员、设备、库存与命令执行。工作流叠加层可装配图、订单和调度策略。原型边界见[状态页](status.md)，验证依据见[评审记录](stages/S17-review.md)。
 
 > 本契约自 **S10.3** 起由 [`scripts/check-architecture.py`](../scripts/check-architecture.py)（`--enforce` 零白名单）与 `clippy::too_many_lines`（`≤ 100` 行/函数）自动强制执行。任何绕过本契约的单文件膨胀或跨领域直改状态均视为构建失败。
 >
@@ -35,16 +35,32 @@ flowchart TD
 | 房间地面铺装与地面标线 | 场景 RoomZoneDef.floor_markings 声明，构建环境时写入 RoomState | 校验矩形归属房间，地面标记可与设备重合，不占导航格 | RoomView 只读投影，编辑器与模拟共用绘制 |
 | NIBRT 参观图的设备和房间分类 | 场景沿用 StationDef 和 RoomZoneDef，实例如前由 World 构造 | 设备目录定义类别、占地建议与操作位数，房间类别定义分析区。模型外形和分析区地坪表现归 sim-app 的共用绘制层 | 五区使用标准场景 JSON，可编辑、导出、在原生和 Web 运行 |
 | `TaskNode.status` / `co_workers` / `cancel_requested` / `accrued_cost` / `work_progress_ticks` / `ready_set` | `crates/sim-core/src/task/graph.rs`（`ReadyIndex` 派生索引维护在 `task/ready.rs`） | `TaskGraph` 的具名状态迁移（含 `mark_in_progress_coop` / `mark_holding_end_gate_coop`）、`suspend_for_preemption`、`refresh_ready_set` 与成本记账方法（写禁令 `RE_WORK_PROGRESS_WRITE`） | 只读查询 |
-| `StationState.machine_state`（批家族状态与 CIP 清洁状态） | `crates/sim-core/src/task/batch.rs` | `BatchController::record_cycles_completed` / `complete_cip`（写禁令 `RE_MACHINE_STATE_WRITE`） | 只读兼容性检查与成本投影 |
-| 多品类 `ReagentLedger` / `SampleState.location` / `owner_task` / 温敏暴露 (`ambient_exposure_ticks`, `thermally_compromised`) / 随身试剂 | `crates/sim-core/src/material/inventory.rs` + `ledger.rs` | `Inventory` 原子转移、`tick_sample_exposure`（写禁令 `RE_THERMAL_EXPOSURE_WRITE`）与 `ReagentLedger` `checked_*`（含产耗守恒）接口 | 只读查询 |
+| `UniqueIdsManager.next_process_id` | `ids.rs` | `alloc_process_id`，与 Job / Task 序列独立 | 仅读取 ID |
+| `StationState.autonomous_process`、`ProcessRun` 阶段与时钟 | `station/process.rs` | `stage_load`、`start_run`、`tick_run`、`take_process`。`RE_PROCESS_STATE_WRITE` 限制直接赋值 | `world/stations.rs` 推进，`world/actions.rs` 接纳，历史 `autonomous` 仅作投影 |
+| `StationState.physical_mode`、`StorageSlotState.transfer_ticks` | 从对应 Def 在世界初始化时固化 | 档内保留单次操作的正整数时长 | 执行期间只读 |
+| 工作流行程统计 · WorkflowAdapter.timings | world/workflow/ | 按 TaskId 累加实际行走和操作区间，排除恢复等待和终点等待。作业结束时生成 CompletionRecord | 业务统计不参与物理资源竞争 |
+| JobLease.batch_members 和批成员的订单关联 | world/jobs/batch_load.rs 创建，station/process.rs 解除关联 | 接单时冻结每个成员的身份、单位和时长。工作流负责终点等待，批次物理到点后只发布一次完成事件 | 读档核对租约与成员，不再从待办图反查运行参数 |
+| 相邻气闸与中断通行 | world/airlocks.rs 按区间推导，PawnPather 保存余程 | 连通门组限额为最窄门容量，出门优先，取消时保留余下驻留和到首个非气闸格的路径 | 等待者不计行走或空闲恢复 |
+| `WorkflowAdapter.routes`、`Job.equipment_mode` | `world/workflow/{adapter,routes}.rs` 与 `world/jobs/` | 接纳时固化模式，`continue_action` 只换作业关联，不重开业务任务。路线由 JobId 索引，任务和设备关联由当前执行者推导 | `workflow_bindings`、`tasks_for_execution`、`physical_projection` 只读 |
+| `World.physical_events` | `record.rs` | `PhysicalEventLog::push`，持久化物理边界 | 外部仅可读事件切片 |
+| StationState.active_batch、equipment、supply_interrupted | station/batch.rs 持有腔体成员和计时，设备动作设置供给，world/batch_tick.rs 编排释放 | 同一周期只结算一次，只有实际空位才能接受输出，工作流只消费释放通知 | 物理投影去掉可选任务引用 |
+| `StationState.machine_state`（批家族状态与 CIP 清洁状态） | `crates/sim-core/src/station/batch.rs` | `BatchController::record_cycles_completed` / `complete_cip`（写禁令 `RE_MACHINE_STATE_WRITE`） | 只读兼容性检查与成本投影 |
+| 多品类 `ReagentLedger` / `SampleState.location` / `claim` / `task_ref` / 温敏暴露 (`ambient_exposure_ticks`, `thermally_compromised`) / 随身试剂 | `crates/sim-core/src/material/inventory.rs` + `ledger.rs` | `Inventory` 原子转移、`tick_sample_exposure`（写禁令 `RE_THERMAL_EXPOSURE_WRITE`）与 `ReagentLedger` `checked_*`（含产耗守恒）接口 | 只读查询 |
 | 可复用标准工艺模板与批次订单（`SopDef` / `BatchOrderDef` / `BatchOrderRecord`） | `crates/sim-core/src/task/sop.rs` + `world/sop_thermal_exec.rs` | `validate_sop_catalog`、`lower_batch_order`、`assemble_initial_graph_and_orders`、`Command::SubmitBatchOrder` | `WorldView.sops` / `batch_orders` 只读投影 |
+| StationState.required_skills、Job.environment_impact、ProcessRun.environment_impact | 工位初始化冻结能力要求，动作和设备接纳时冻结各自影响 | world/actions/admissibility.rs 只读判定。world/env_exec.rs 采样区间起点，交由环境域结算 | WorkerTickActivity 和剩余更衣时间均为投影 |
+| 协作会话、执行组和到位状态 | world/coop/mod.rs 按首个 JobId 创建会话，reservation/mod.rs 独写设备名额 | 执行只认 CoopGroupId。StationReservationView 的任务号由活动作业投影 | 业务层不持有第二套预约 |
+| WorkerState.supervising | worker.rs 的 supervise / release_supervision 按 ProcessId 登记负荷 | world/coop/supervision.rs 校验交接，运行完成释放 | 交接不改启动人和设备计时 |
+| JobDriver.holding_for_recovery | world/recovery.rs 与步骤入口管理等待，JobId 保持不变 | HoldingForRecovery 是只读投影，库存域保留 CarriedBy | 旧目标设备已释放 |
+| 可选工作流挂载（tasks / workflow / dispatch_policy） | world/assembly.rs 仅装配一次 | 三者共存或均缺席。恢复先验证挂载完整性和引用，业务入口在未挂载时拒绝。运行期仍由任务、适配器与派工模块分别更新 | has_workflow / mounted_policy / physical_projection |
+| 人员能力、培训授权、累计装载经验 | worker/training.rs 和 worker.rs | 场景初始化静态能力、速率及资质。WorkerState 仅为实际手工装载拍记经验，JobDriver 单写 work_credit_permille | 只读经验与准入结果 |
+| DoorState.queue / DoorDef.max_occupants | environment/ | 环境域排序与清理待通行队列，world/airlocks.rs 依据区间起点位置分配名额，队列按到达拍、WorkerId 排序 | World::airlocks |
 | 工人手持样品集合（`CarryTray`）/ 设备输出位 | **不存储独立样品缓存字段** | 由 `Inventory::carried_samples_of` / `output_samples_of` 从 `SampleLocation` 唯一推导；容量与兼职注意力预算（`tray_capacity`、`supervising`）由 `WorkerState` 持有 | `WorldView` 只读投影 |
-| 工位预约（含 `max_claimants` 多人槽位）/ 等待队列 / `JobLease` | `crates/sim-core/src/reservation/{mod,wait_queue}.rs` + `job/lease.rs` + `world/jobs/` | `ReservationManager`（`reserve` / `reserve_multi` / `release_claimant`）、`WaitQueue` 与唯一持有权威 `Job.lease: JobLease`（与工位预约、库存预留及 `SampleState.owner_task` 强双向双射守恒） | 只读查询 |
+| 工位预约（含 `max_claimants` 多人槽位）/ 等待队列 / `JobLease` | `crates/sim-core/src/reservation/{mod,wait_queue}.rs` + `job/lease.rs` + `world/jobs/` | `ReservationManager`（`reserve` / `reserve_multi` / `release_claimant`）、`WaitQueue` 与唯一持有权威 `Job.lease: JobLease`（与工位预约、库存预留及 `SampleState.claim` 对账，`task_ref` 仅用于追溯） | 只读查询 |
 | 仿真日志 / 完工取消记录 | `crates/sim-core/src/record.rs` | `EventLog::push`、`HistoryLog` 记录方法 | 只读切片 |
 | Job 生命周期语义（启动 / 收尾 / 取消） | `crates/sim-core/src/world/jobs/<kind>.rs` | `world/jobs/mod.rs` 通用清理 + 全仓唯一 `match job.kind` 穷尽派发 | 禁止外部按 `JobKind` 分支 |
 | `NavigationGrid` 与 `SearchWorkspace` | `crates/sim-core/src/spatial/` | `NavigationGrid::from_blocked` 与 `find_path` | 只读 `can_reach` 查询 |
 | `World.dispatch_policy`（中央策略切换） | `crates/sim-core/src/job/policy.rs` + `crates/sim-core/src/world/mind_exec.rs` | `Command::SetDispatchPolicy`（`World::set_dispatch_policy`）与场景初始配置 | 候选排名与抢占判定只读查询 |
-| `WorkerState.{shift, ergonomics, gown, gowning_ticks_left, fatigue_permille, recovering_fatigue}`（班次日历、更衣与疲劳恢复） | `crates/sim-core/src/worker.rs`（由 `world/mod.rs` 从 `WorkerDef` 装配并经 `ergo_exec.rs` 驱动） | `init_ergonomics`、`on_enter_room_gowning`、`tick_gowning_dwell`、`sync_gowning_with_pather`、`tick_fatigue`（写禁令 `RE_WORKER_ERGO_WRITE`） | 调度/指令/视图层只读 |
+| `WorkerState.{shift, ergonomics, gown, gown_transition, fatigue_permille, recovering_fatigue}`（班次日历、更衣与疲劳恢复） | `crates/sim-core/src/worker.rs`（由 `world/mod.rs` 从 `WorkerDef` 装配并经 `ergo_exec.rs` 驱动） | `init_ergonomics`、`on_enter_room_gowning`、`tick_gowning_dwell`、`sync_gowning_with_pather`、`tick_fatigue`（写禁令 `RE_WORKER_ERGO_WRITE`） | 调度/指令/视图层只读 |
 | 五维静态原型目录（`EquipmentArchetype` / `FootprintSize` / `WorkerRole` / `ContainerKind` / `StorageCondition` / `RoomZoneKind` / `DoorKind` / `CleanroomGown` / `FatigueStage`） | `crates/sim-core/src/catalog/`（静态不可变定义，零 UI 依赖） | 由 `World::new` 从 `ScenarioDef` 一次性装配至实体、`scenario/validate.rs` 与 `world/invariants/structure.rs` 校验几何/阈值与状态边界 | 全仓只读；`WorldView` 默认态需配 `skip_serializing_if` 以保障旧 Golden 摘要兼容 |
 | `EnvironmentState`（`RoomState.cleanliness_permille` / `DoorState.open_until_tick`） | `crates/sim-core/src/environment/`（`build_environment`、`shed_active_rooms`、`sanitize_room`、`notify_door_activity`） | 写禁令 `RE_CLEANLINESS_WRITE` 仅允许 `environment/` 内部迁移；门开启与房间洁净度由 `world/env_exec.rs` 按 Tick 驱动 | `WorldView.rooms` / `WorldView.doors` 只读投影 |
 
@@ -63,6 +79,16 @@ flowchart TD
 | **7. 新增五维实体原型（`Def`）及其功能美术** | ① `crates/sim-core/src/catalog/` 定义纯语义原型枚举与物理参数（如默认尺寸、容器形态）；<br>② 实体定义/状态（`StationDef`/`StationState` 等）与 `WorldView` 带 `#[serde(default, skip_serializing_if)]` 投影；<br>③ `crates/sim-app/src/art/` 按原型枚举在独立子模块中绘制 2.5D 矢量剪影 | 在 `sim-core` 中写入任何颜色/像素常量，或在 `sim-app` 里用 `station.id >= 2` 之类的硬编码编号猜测外观 |
 
 ---
+
+### S17.8 设备与订单结算
+
+| 持久状态 | 写入位置 | 可验证的约束 |
+| --- | --- | --- |
+| 单件阶段、批成员可取、物料位置与加工履历 | 单件由 station/process 推进，成员由 world/batch_tick 推进。Inventory 记录实物转移 | 输出容量和设备模式决定排出或留腔。履历在排出或从完成的腔内取出时追加一次 |
+| WorkflowAdapter.pending、handoffs | world/workflow/settlement | 凭据引用同轮物理完成及可取事件。归位引用实际放置事件。任何等待业务结束窗的设备订单均无工人或工位预约 |
+| 结束状态、软罚和产出 | TaskGraph 和工作流结算 | 交接与窗口都满足后结算一次。人员手工、协作终点保持沿用原策略 |
+
+V5 保存执行来源、交付证据和已交接轮次。加载时检查来源和状态，V4 文件在解码正文前拒绝。外部命令格式保持不变。
 
 ## 四、反模式警示（均来自 S10.3 之前实测历史教训）
 

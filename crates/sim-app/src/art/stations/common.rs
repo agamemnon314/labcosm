@@ -6,14 +6,36 @@ use crate::theme::{
 };
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, Rounding, Stroke, Vec2};
 use sim_core::{
-    AutonomousProcess, ContainerKind, EquipmentArchetype, MachineState, SampleLocation,
-    StationOccupancy, StationView, StorageCondition, TaskBlockReason, WorkerView, WorldView,
+    ContainerKind, EquipmentArchetype, MachineState, SampleLocation, StationOccupancy, StationView,
+    StorageCondition, TaskBlockReason, WorkerView, WorldView,
 };
+
+#[derive(Clone, Copy)]
+pub(super) struct RunProgress {
+    ticks_spent: u64,
+    total_auto_ticks: u64,
+    auto_start_tick: sim_core::SimTick,
+}
+
+fn progress(station: &StationView) -> Option<RunProgress> {
+    if let Some(p) = &station.process {
+        return (p.stage == sim_core::ProcessStage::Running).then_some(RunProgress {
+            ticks_spent: p.mode.auto_ticks.saturating_sub(p.ticks_remaining),
+            total_auto_ticks: p.mode.auto_ticks,
+            auto_start_tick: p.auto_start_tick,
+        });
+    }
+    station.autonomous.as_ref().map(|p| RunProgress {
+        ticks_spent: p.ticks_spent,
+        total_auto_ticks: p.total_auto_ticks,
+        auto_start_tick: p.auto_start_tick,
+    })
+}
 
 pub(super) struct StationDrawCtx<'a> {
     pub bench: Rect,
     pub cell: f32,
-    pub auto: Option<&'a AutonomousProcess>,
+    pub auto: Option<RunProgress>,
     pub batch_running: bool,
     pub occ: Option<StationOccupancy>,
     pub human_active_worker: Option<&'a WorkerView>,
@@ -93,7 +115,7 @@ pub(super) fn build_station_ctx<'a>(
 ) -> StationDrawCtx<'a> {
     let cell = cell_rect.width().min(cell_rect.height());
     let bench = cell_rect.shrink(cell * 0.06_f32);
-    let auto = station.autonomous.as_ref();
+    let auto = progress(station);
     let batch_running = station.active_batch.is_some();
     let occ = station.occupied_by;
     let human_active_worker = occ.and_then(|o| {

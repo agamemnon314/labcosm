@@ -1,5 +1,5 @@
 use crate::catalog::{CleanroomGown, FatigueStage, RoomZoneKind, WorkerRole};
-use crate::ids::{ReagentId, SkillMask, TaskId, WorkerId};
+use crate::ids::{ProcessId, ReagentId, SkillMask, WorkerId};
 use crate::job::{Job, JobDriver, PawnPather};
 use crate::scenario::GridPos;
 use crate::time::SimTick;
@@ -143,9 +143,28 @@ impl ShiftSchedule {
     }
 }
 
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GownTransition {
+    pub target: CleanroomGown,
+    pub ticks_left: u16,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum WorkerTickActivity {
+    Waiting,
+    Moving,
+    Working,
+    Supervising,
+    Idle,
+}
+
 /// Authoritative runtime state for one worker.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkerState {
+    #[serde(default)]
+    pub training: TrainingProfile,
+    #[serde(default)]
+    pub load_experience_ticks: u64,
     pub id: WorkerId,
     pub name: String,
     #[serde(default, skip_serializing_if = "WorkerRole::is_default")]
@@ -161,14 +180,14 @@ pub struct WorkerState {
     pub ergonomics: Option<WorkerErgonomics>,
     #[serde(default, skip_serializing_if = "CleanroomGown::is_default")]
     pub gown: CleanroomGown,
-    #[serde(default, skip_serializing_if = "is_zero_u16")]
-    pub gowning_ticks_left: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gown_transition: Option<GownTransition>,
     #[serde(default, skip_serializing_if = "is_zero_u16")]
     pub fatigue_permille: u16,
     #[serde(default, skip_serializing_if = "is_false")]
     pub recovering_fatigue: bool,
     #[serde(default)]
-    pub supervising: Vec<(TaskId, u16)>,
+    pub supervising: Vec<(ProcessId, u16)>,
     pub pather: PawnPather,
     pub cur_job: Option<Job>,
     pub cur_driver: Option<JobDriver>,
@@ -184,7 +203,9 @@ impl WorkerState {
 
     #[must_use]
     pub fn is_available_for_work(&self, now: SimTick) -> bool {
-        self.is_on_duty(now) && !self.recovering_fatigue
+        self.is_on_duty(now)
+            && !self.recovering_fatigue
+            && !(self.cur_job.is_none() && self.pather.moving)
     }
 
     #[must_use]
@@ -221,7 +242,7 @@ impl WorkerState {
         } else {
             CleanroomGown::LabCoat
         };
-        self.gowning_ticks_left = 0;
+        self.gown_transition = None;
     }
 
     pub fn on_enter_room_gowning(
@@ -232,60 +253,94 @@ impl WorkerState {
             return None;
         }
         let req = room_kind.required_gown();
-        if req.rank() > self.gown.rank() {
-            let old = self.gown;
-            let extra = CleanroomGown::upgrade_ticks(old, req);
-            self.gown = req;
-            self.gowning_ticks_left = extra;
-            Some((old, req, extra))
+        let (target, extra) = if req.rank() > self.gown.rank() {
+            (req, CleanroomGown::upgrade_ticks(self.gown, req))
         } else if room_kind == RoomZoneKind::OfficeRest && self.gown.rank() > 0 {
-            let old = self.gown;
-            let extra = CleanroomGown::degown_to_lab_coat_ticks(old);
-            self.gown = CleanroomGown::LabCoat;
-            self.gowning_ticks_left = extra;
-            Some((old, CleanroomGown::LabCoat, extra))
+            (
+                CleanroomGown::LabCoat,
+                CleanroomGown::degown_to_lab_coat_ticks(self.gown),
+            )
         } else {
-            None
+            return None;
+        };
+        let old = self.gown;
+        if extra == 0 {
+            self.gown = target;
+        } else {
+            self.gown_transition = Some(GownTransition {
+                target,
+                ticks_left: extra,
+            });
         }
+        Some((old, target, extra))
+    }
+
+    pub fn gowning_ticks_left(&self) -> u16 {
+        self.gown_transition.map_or(0, |t| t.ticks_left)
     }
 
     pub fn tick_gowning_dwell(&mut self) {
-        if self.gowning_ticks_left > 0 {
-            self.gowning_ticks_left -= 1;
+        if let Some(t) = &mut self.gown_transition {
+            t.ticks_left = t.ticks_left.saturating_sub(1);
+            if t.ticks_left == 0 {
+                self.gown = t.target;
+                self.gown_transition = None;
+            }
         }
     }
 
     pub fn sync_gowning_with_pather(&mut self) {
         if !self.pather.moving || self.pather.step_ticks_left == 0 {
-            self.gowning_ticks_left = 0;
-        } else if self.gowning_ticks_left > self.pather.step_ticks_left {
-            self.gowning_ticks_left = self.pather.step_ticks_left;
+            self.gown_transition = None;
         }
     }
 
-    pub fn tick_fatigue(&mut self, now: SimTick, in_rest_room: bool) -> FatigueTickOutcome {
+    pub(crate) fn interval_activity(&self) -> WorkerTickActivity {
+        if self.pather.moving {
+            WorkerTickActivity::Moving
+        } else if self.cur_job.is_some() {
+            WorkerTickActivity::Working
+        } else if !self.supervising.is_empty() {
+            WorkerTickActivity::Supervising
+        } else {
+            WorkerTickActivity::Idle
+        }
+    }
+
+    pub fn tick_fatigue(
+        &mut self,
+        now: SimTick,
+        in_rest_room: bool,
+        activity: WorkerTickActivity,
+        gown: CleanroomGown,
+    ) -> FatigueTickOutcome {
         let Some(ergo) = self.ergonomics else {
             return FatigueTickOutcome::Unchanged;
         };
-        let suit_bonus = match self.gown {
+        let suit_bonus = match gown {
             CleanroomGown::SterileSuitB => ergo.sterile_suit_fatigue_bonus_permille,
             CleanroomGown::CleanSuitC => ergo.sterile_suit_fatigue_bonus_permille / 2,
             CleanroomGown::LabCoat => 0,
         };
-        if self.pather.moving {
+        if activity == WorkerTickActivity::Moving {
             self.fatigue_permille = self
                 .fatigue_permille
                 .saturating_add(ergo.move_fatigue_per_tick_permille)
                 .saturating_add(suit_bonus)
                 .min(1000);
-        } else if self.cur_job.is_some() {
+        } else if matches!(
+            activity,
+            WorkerTickActivity::Working | WorkerTickActivity::Supervising
+        ) {
             self.fatigue_permille = self
                 .fatigue_permille
                 .saturating_add(ergo.work_fatigue_per_tick_permille)
                 .saturating_add(suit_bonus)
                 .min(1000);
         } else {
-            let rec = if in_rest_room || !self.is_on_duty(now) {
+            let rec = if activity == WorkerTickActivity::Waiting {
+                0
+            } else if in_rest_room || !self.is_on_duty(now) {
                 ergo.rest_room_recovery_per_tick_permille
             } else {
                 ergo.idle_recovery_per_tick_permille
@@ -295,6 +350,7 @@ impl WorkerState {
 
         if !self.recovering_fatigue
             && self.cur_job.is_none()
+            && self.supervising.is_empty()
             && self.fatigue_permille >= ergo.rest_threshold_permille
         {
             self.recovering_fatigue = true;
@@ -339,7 +395,13 @@ impl WorkerState {
         1000u16.saturating_sub(self.active_attention_permille())
     }
 
-    pub fn release_supervision(&mut self, task_id: TaskId) {
-        self.supervising.retain(|(tid, _)| *tid != task_id);
+    pub(crate) fn supervise(&mut self, id: ProcessId, load: u16) {
+        self.supervising.push((id, load));
+    }
+    pub fn release_supervision(&mut self, id: ProcessId) {
+        self.supervising.retain(|(pid, _)| *pid != id);
     }
 }
+
+mod training;
+pub use training::*;

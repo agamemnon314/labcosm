@@ -32,6 +32,8 @@ pub fn build_environment(
     let door_states = doors
         .iter()
         .map(|d| DoorState {
+            max_occupants: d.max_occupants,
+            queue: vec![],
             id: d.id,
             name: if d.name.is_empty() {
                 d.kind.label_cn().to_owned()

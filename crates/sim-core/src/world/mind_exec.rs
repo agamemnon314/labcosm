@@ -14,7 +14,7 @@ impl World {
         policy: DispatchPolicy,
     ) -> super::CommandOutcome {
         let now = self.clock.ticks_game;
-        self.dispatch_policy = policy.clone();
+        *self.dispatch_policy = policy.clone();
         self.logs.record(
             now,
             "dispatch_policy_updated",
@@ -171,6 +171,37 @@ impl World {
             && Inventory::output_sample_of(&self.samples, station_id).is_none()
     }
 
+    /// A worker becomes a candidate for either kind of replacement only
+    /// after leaving the entire airlock and releasing material custody.
+    pub(in crate::world) fn preemptible_job(
+        &self,
+        w_idx: usize,
+        now: SimTick,
+    ) -> Option<(TaskId, usize, &crate::job::Job, &crate::job::JobDriver)> {
+        let w = &self.workers[w_idx];
+        let job = w.cur_job.as_ref()?;
+        let tid = job.task_id?;
+        let driver = w.cur_driver.as_ref()?;
+        if !w.is_available_for_work(now)
+            || self.in_airlock(w.pos)
+            || !job.kind.supports_preempt_resume()
+            || job.lease.tasks.len() > 1
+            || w.total_carried_reagents() > 0
+            || Inventory::carried_sample_of(&self.samples, w.id).is_some()
+            || driver.ended
+            || driver.holding_end_gate
+        {
+            return None;
+        }
+        let t_idx = self.tasks.index_of(tid)?;
+        let TaskNode::Atomic { spec, .. } = self.tasks.get(t_idx) else {
+            return None;
+        };
+        (spec.personnel.worker_count <= 1
+            && spec.time.interrupt_policy == InterruptPolicy::PreemptResume)
+            .then_some((tid, t_idx, job, driver))
+    }
+
     /// Finds the lowest-ranked `PreemptResume` worker that would qualify once freed,
     /// without releasing the worker until the caller atomically launches the replacement job.
     pub(in crate::world) fn find_preempt_target<F>(
@@ -190,39 +221,9 @@ impl World {
             u64,
         )> = None;
         for (w_idx, w) in self.workers.iter().enumerate() {
-            if !w.is_available_for_work(now) {
-                continue;
-            }
-            let Some(job) = &w.cur_job else {
+            let Some((cur_tid, cur_t_idx, job, driver)) = self.preemptible_job(w_idx, now) else {
                 continue;
             };
-            if !job.kind.supports_preempt_resume()
-                || job.lease.tasks.len() > 1
-                || w.total_carried_reagents() > 0
-                || Inventory::carried_sample_of(&self.samples, w.id).is_some()
-            {
-                continue;
-            }
-            let Some(driver) = &w.cur_driver else {
-                continue;
-            };
-            if driver.ended || driver.holding_end_gate {
-                continue;
-            }
-            let Some(cur_tid) = job.task_id else {
-                continue;
-            };
-            let Some(cur_t_idx) = self.tasks.index_of(cur_tid) else {
-                continue;
-            };
-            let TaskNode::Atomic { spec, .. } = self.tasks.get(cur_t_idx) else {
-                continue;
-            };
-            if spec.personnel.worker_count > 1
-                || spec.time.interrupt_policy != InterruptPolicy::PreemptResume
-            {
-                continue;
-            }
             let cur_meta = self.task_policy_meta(cur_tid, vec![cur_tid], now);
             if !self.dispatch_policy.should_preempt(cand_meta, &cur_meta) {
                 continue;

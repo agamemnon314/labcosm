@@ -34,13 +34,14 @@ fn load_scenario(path: &str) -> Result<ScenarioDef, String> {
 
 fn print_usage() {
     eprintln!(
-        "Usage:\n  sim-cli validate <scenario.json>\n  sim-cli run <scenario.json> [--load-snapshot <snap.json>] [--save-snapshot <snap.json>] [--start] [--duration-ticks N] [--commands-json <json>] [--until-tick T]"
+        "Usage:\n  sim-cli validate <scenario.json>\n  sim-cli run <scenario.json> [--physical-only] [--load-snapshot <snap.json>] [--save-snapshot <snap.json>] [--start] [--duration-ticks N] [--commands-json <json>] [--until-tick T]"
     );
 }
 
 struct RunArgs {
     scenario_path: Option<String>,
     do_start: bool,
+    physical_only: bool,
     duration_override: Option<u64>,
     commands_json: Option<String>,
     load_snapshot_path: Option<String>,
@@ -60,6 +61,7 @@ fn parse_run_args(args: &[String]) -> Result<RunArgs, ExitCode> {
     let mut parsed = RunArgs {
         scenario_path: None,
         do_start: false,
+        physical_only: false,
         duration_override: None,
         commands_json: None,
         load_snapshot_path: None,
@@ -74,6 +76,10 @@ fn parse_run_args(args: &[String]) -> Result<RunArgs, ExitCode> {
     }
     while idx < args.len() {
         match args[idx].as_str() {
+            "--physical-only" => {
+                parsed.physical_only = true;
+                idx += 1;
+            }
             "--start" => {
                 parsed.do_start = true;
                 idx += 1;
@@ -138,6 +144,10 @@ fn cmd_validate(args: &[String]) -> ExitCode {
 }
 
 fn load_or_init_world(opts: &RunArgs) -> Result<World, ExitCode> {
+    if opts.physical_only && opts.load_snapshot_path.is_some() {
+        eprintln!("The snapshot already defines the mounted modules. Omit --physical-only.");
+        return Err(ExitCode::from(2));
+    }
     if let Some(snap_path) = &opts.load_snapshot_path {
         let raw = fs::read_to_string(snap_path).map_err(|e| {
             eprintln!("Error reading snapshot '{snap_path}': {e}");
@@ -152,6 +162,20 @@ fn load_or_init_world(opts: &RunArgs) -> Result<World, ExitCode> {
         print_usage();
         return Err(ExitCode::from(2));
     };
+    if opts.physical_only {
+        let raw = fs::read_to_string(path).map_err(|e| {
+            eprintln!("Cannot read physical blueprint: {e}");
+            ExitCode::from(1)
+        })?;
+        let blueprint = serde_json::from_str(&raw).map_err(|e| {
+            eprintln!("Invalid physical blueprint: {e}");
+            ExitCode::from(1)
+        })?;
+        return World::new_physical_only(blueprint).map_err(|e| {
+            eprintln!("Invalid physical world: {e}");
+            ExitCode::from(1)
+        });
+    }
     let scenario = load_scenario(path).map_err(|err| {
         eprintln!("Error: {err}");
         ExitCode::from(1)

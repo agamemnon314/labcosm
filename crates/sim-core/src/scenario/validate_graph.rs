@@ -6,7 +6,7 @@ use crate::task::{
 };
 use std::collections::{HashMap, HashSet};
 
-impl ScenarioDef {
+impl super::PhysicalScenarioDef {
     pub(super) fn validate_reagent_catalog(
         &self,
         station_footprints: &HashSet<GridPos>,
@@ -46,7 +46,8 @@ impl ScenarioDef {
         }
         Ok(reagent_ids)
     }
-
+}
+impl ScenarioDef {
     pub(super) fn validate_task_graph(
         &self,
         station_ids: &HashSet<StationId>,

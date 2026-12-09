@@ -13,7 +13,8 @@ impl World {
         &mut self,
         w_idx: usize,
         station_id: StationId,
-        task_id: TaskId,
+        task_id: Option<TaskId>,
+        group: crate::CoopGroupId,
         worker_count: u8,
         slot_idx: usize,
         work_ticks: u64,
@@ -30,7 +31,7 @@ impl World {
             (JobKind::ManualCheck, TOIL_MANUAL_CHECK)
         };
         let consumes = if is_lead {
-            self.task_consumes_and_produces(Some(task_id)).0
+            self.task_consumes_and_produces(task_id).0
         } else {
             Vec::new()
         };
@@ -48,7 +49,7 @@ impl World {
             station_id,
             worker_id,
             job_id,
-            Some(task_id),
+            Some(group),
             worker_count,
             now,
         );
@@ -58,7 +59,7 @@ impl World {
         );
 
         let reserved_reagents = self.reserve_job_reagents(&consumes);
-        let attention_permille = self.task_attention_permille(Some(task_id));
+        let attention_permille = self.task_attention_permille(task_id);
         let toils = self.build_coop_station_toils(
             station_id,
             st_inter,
@@ -68,15 +69,25 @@ impl World {
             &consumes,
         );
         let job = Job {
+            environment_impact: self.admitted_impact(task_id, Some(station_id)),
+            equipment_mode: (auto_ticks > 0).then(|| {
+                self.admitted_mode(
+                    task_id.expect("automatic workflow"),
+                    work_ticks,
+                    auto_ticks,
+                    0,
+                )
+            }),
             id: job_id,
             kind,
-            task_id: Some(task_id),
+            task_id,
             target_station: Some(station_id),
             walk_ticks,
             duration_ticks: work_ticks,
             start_tick: now,
             lease: JobLease {
-                tasks: vec![task_id],
+                batch_members: Vec::new(),
+                tasks: task_id.into_iter().collect(),
                 station: Some(station_id),
                 samples: Vec::new(),
                 reserved_reagents,
@@ -103,7 +114,10 @@ impl World {
         self.logs.record(
             now,
             "coop_job_start",
-            format!("[{task_id}] {worker_name}({worker_id}) 加入协同 {st_name}（{job_id}）"),
+            format!(
+                "{} {worker_name}({worker_id}) 加入协同 {st_name}（{job_id}）",
+                task_id.map_or_else(|| format!("[G{}]", group.0), |id| format!("[{id}]"))
+            ),
         );
         Some(job_id)
     }

@@ -63,6 +63,10 @@ pub enum ToilAction {
         reagent_id: ReagentId,
         consume_reagent: u32,
     },
+    UnloadChamber {
+        sample_id: SampleId,
+        station_id: StationId,
+    },
     UnloadSampleFromOutput {
         sample_id: SampleId,
         station_id: StationId,

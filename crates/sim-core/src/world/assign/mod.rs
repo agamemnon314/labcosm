@@ -3,19 +3,23 @@ mod coop;
 mod coop_pick;
 pub(super) mod grant;
 pub(super) mod refresh;
+mod sample;
 mod unified;
 mod unified_collect;
 pub(super) mod unload;
 
 use super::{UnattendedUnboundRun, World};
 use crate::ids::{JobId, SkillMask, TaskId, WorkerId};
-use crate::station::AutonomousProcess;
+use crate::station::{ProcessRun, ProcessStage};
 use crate::task::precedence::{GateOutcome, eval_resume_gates, eval_start_gates};
 use crate::task::{TaskNode, TaskStatus};
 use crate::time::SimTick;
 
 impl World {
     pub(in crate::world) fn arbitrate_work(&mut self, now: SimTick) -> Vec<(TaskId, JobId)> {
+        if !self.has_workflow() || self.tasks.iter_nodes().next().is_none() {
+            return Vec::new();
+        }
         self.sweep_expired_pending_tasks(now);
         self.tasks.refresh_ready_set(now);
         let mut granted = self.grant_station_requests(now);
@@ -110,6 +114,7 @@ impl World {
         };
         let probe_pos = self.workers[0].pos;
         let Ok((resolved_station, _)) = self.check_task_preconditions(
+            None,
             probe_pos,
             SkillMask::NONE,
             1000,
@@ -136,6 +141,7 @@ impl World {
             self.tasks
                 .record_material_cost(task_id, i64::from(item.amount).saturating_mul(unit_cost));
         }
+        let impact = self.admitted_impact(Some(task_id), resolved_station);
         let total_ticks = spec.nominal_min_duration();
         let expected_end = SimTick(now.0.saturating_add(total_ticks));
         self.tasks.mark_autonomous(
@@ -150,20 +156,25 @@ impl World {
             && let Some(st_idx) = self.station_idx(sid)
         {
             let st_name = self.stations[st_idx].name.clone();
-            self.stations[st_idx].autonomous_process = Some(AutonomousProcess {
-                task_id,
-                started_by: WorkerId(0),
-                setup_job_id: JobId(0),
-                task_start_tick: now,
-                auto_start_tick: now,
-                walk_ticks: 0,
-                setup_ticks: 0,
-                ticks_spent: 0,
-                ticks_remaining: total_ticks,
-                total_auto_ticks: total_ticks,
-                sample_id: None,
-                holding_end_gate: false,
-            });
+            let process_id = self.ids.alloc_process_id();
+            let mode = self.admitted_mode(task_id, 0, total_ticks, 0);
+            self.stations[st_idx].stage_load(
+                ProcessRun {
+                    environment_impact: impact,
+                    id: process_id,
+                    stage: ProcessStage::Loaded,
+                    mode,
+                    task_ref: Some(task_id),
+                    ticks_remaining: total_ticks,
+                    started_by: WorkerId(0),
+                    setup_job_id: JobId(0),
+                    task_start_tick: now,
+                    auto_start_tick: now,
+                    walk_ticks: 0,
+                    sample_id: None,
+                },
+                now,
+            );
             self.logs.record(
                 now,
                 "unattended_start",
@@ -171,6 +182,11 @@ impl World {
             );
         } else {
             self.unattended_unbound.push(UnattendedUnboundRun {
+                environment_impact: impact,
+                work_pos: match spec.facility.target {
+                    crate::FacilityTarget::Unbound { work_pos } => work_pos,
+                    _ => None,
+                },
                 task_id,
                 started_tick: now,
                 ticks_remaining: total_ticks,

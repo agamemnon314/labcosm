@@ -3,11 +3,10 @@ use crate::ids::{JobId, StationId, TaskId, WorkerId};
 use crate::job::{JobCondition, ToilCompleteMode};
 use crate::material::Inventory;
 use crate::record::{CancellationRecord, CompletionRecord};
-use crate::station::AutonomousProcess;
+use crate::station::{ProcessRun, ProcessStage};
 use crate::task::precedence::{GateOutcome, eval_end_gates};
 use crate::task::{InterruptPolicy, PrecedenceKind, TaskNode, TaskStatus};
 use crate::time::SimTick;
-use std::collections::HashSet;
 
 impl World {
     pub(in crate::world) fn any_worker_entered_shift(&self, now: SimTick) -> bool {
@@ -18,63 +17,6 @@ impl World {
         self.workers
             .iter()
             .any(|w| w.is_on_duty(now) && !w.is_on_duty(prev))
-    }
-
-    pub(in crate::world) fn compute_frozen_coop_jobs(&self, now: SimTick) -> HashSet<JobId> {
-        let mut frozen = HashSet::new();
-        for node in self.tasks.iter_nodes() {
-            let TaskNode::Atomic {
-                status:
-                    TaskStatus::InProgress {
-                        worker_id,
-                        job_id,
-                        co_workers,
-                        ..
-                    },
-                ..
-            } = node
-            else {
-                continue;
-            };
-            if co_workers.is_empty() {
-                continue;
-            }
-            let all_ready = std::iter::once((*worker_id, *job_id))
-                .chain(co_workers.iter().copied())
-                .all(|(wid, jid)| {
-                    self.worker_idx(wid).is_some_and(|wi| {
-                        let w = &self.workers[wi];
-                        w.cur_job.as_ref().is_some_and(|j| j.id == jid)
-                            && w.cur_driver.as_ref().is_some_and(|d| {
-                                !d.ended
-                                    && !d.holding_end_gate
-                                    && d.toil_started_tick < now
-                                    && d.cur_toil()
-                                        .is_some_and(|t| t.complete_mode == ToilCompleteMode::Delay)
-                            })
-                    })
-                });
-            if !all_ready {
-                frozen.insert(*job_id);
-                for &(_, cw_jid) in co_workers {
-                    frozen.insert(cw_jid);
-                }
-            }
-        }
-        frozen
-    }
-
-    pub(in crate::world) fn worker_active_coop_task(&self, w_idx: usize) -> Option<TaskId> {
-        let tid = self.workers[w_idx].cur_job.as_ref()?.task_id?;
-        match self.tasks.find_node(tid)? {
-            TaskNode::Atomic {
-                status:
-                    TaskStatus::InProgress { co_workers, .. }
-                    | TaskStatus::HoldingForEndGate { co_workers, .. },
-                ..
-            } if !co_workers.is_empty() => Some(tid),
-            _ => None,
-        }
     }
 
     pub(in crate::world) fn handle_coop_worker_job_end(
@@ -160,7 +102,7 @@ impl World {
         end_penalty_milli: i64,
         now: SimTick,
     ) {
-        let (lead_w, lead_j, participants, station_id, work_ticks, auto_ticks, att_permille) =
+        let (lead_w, lead_j, participants, station_id, work_ticks, att_permille) =
             match self.tasks.get(t_idx) {
                 TaskNode::Atomic {
                     spec,
@@ -187,13 +129,17 @@ impl World {
                         p,
                         self.tasks.get(t_idx).effective_station(),
                         spec.time.work_ticks,
-                        spec.time.auto_ticks,
                         spec.personnel.attention_permille,
                     )
                 }
                 _ => return,
             };
 
+        if self.abort_invalid_coop_commit(station_id, &participants, task_id, now) {
+            return;
+        }
+        let mut admitted = None;
+        let mut impact = crate::EnvironmentImpact::Neutral;
         let mut lead_walk = 0u64;
         let mut lead_dur = work_ticks;
         let mut lead_start = now;
@@ -202,13 +148,15 @@ impl World {
                 && let Some(job) = self.release_worker_job_without_task_mutation(wi)
                 && *wid == lead_w
             {
+                admitted = job.equipment_mode;
+                impact = job.environment_impact;
                 lead_walk = job.walk_ticks;
                 lead_dur = job.duration_ticks;
                 lead_start = job.start_tick;
             }
         }
 
-        if auto_ticks > 0
+        if let Some(mode) = admitted
             && let Some(sid) = station_id
         {
             self.start_coop_autonomous_phase(
@@ -219,15 +167,15 @@ impl World {
                 sid,
                 lead_start,
                 lead_walk,
-                work_ticks,
-                auto_ticks,
+                mode,
+                impact,
                 att_permille,
                 participants.len(),
                 now,
             );
         } else {
             self.commit_task_produces(Some(task_id), now);
-            let _ = self.apply_room_sanitize_if_needed(Some(task_id), None, now);
+            let _ = self.commit_room_impact(task_id, impact, now);
             self.tasks
                 .mark_completed(t_idx, lead_w, lead_j, end_penalty_milli, now);
             if let Some(sid) = station_id
@@ -472,8 +420,8 @@ impl World {
         station_id: StationId,
         lead_start: SimTick,
         lead_walk: u64,
-        work_ticks: u64,
-        auto_ticks: u64,
+        mode: crate::EquipmentModeSpec,
+        impact: crate::EnvironmentImpact,
         att_permille: u16,
         participant_count: usize,
         now: SimTick,
@@ -482,29 +430,34 @@ impl World {
             return;
         };
         let st_name = self.stations[st_idx].name.clone();
+        let auto_ticks = mode.auto_ticks;
         let expected_end = SimTick(now.0.saturating_add(auto_ticks));
         self.tasks
             .mark_autonomous(t_idx, lead_w, lead_j, Some(station_id), now, expected_end);
+        let process_id = self.ids.alloc_process_id();
         if att_permille > 0
             && att_permille < 1000
             && let Some(wi) = self.worker_idx(lead_w)
         {
-            self.workers[wi].supervising.push((task_id, att_permille));
+            self.workers[wi].supervise(process_id, att_permille);
         }
-        self.stations[st_idx].autonomous_process = Some(AutonomousProcess {
-            task_id,
-            started_by: lead_w,
-            setup_job_id: lead_j,
-            task_start_tick: lead_start,
-            auto_start_tick: now,
-            walk_ticks: lead_walk,
-            setup_ticks: work_ticks,
-            ticks_spent: 0,
-            ticks_remaining: auto_ticks,
-            total_auto_ticks: auto_ticks,
-            sample_id: None,
-            holding_end_gate: false,
-        });
+        self.stations[st_idx].stage_load(
+            ProcessRun {
+                environment_impact: impact,
+                id: process_id,
+                stage: ProcessStage::Loaded,
+                mode,
+                task_ref: Some(task_id),
+                ticks_remaining: auto_ticks,
+                started_by: lead_w,
+                setup_job_id: lead_j,
+                task_start_tick: lead_start,
+                auto_start_tick: now,
+                walk_ticks: lead_walk,
+                sample_id: None,
+            },
+            now,
+        );
         self.logs.record(
             now,
             "coop_auto_start",
@@ -512,5 +465,41 @@ impl World {
                 "[{task_id}] {participant_count} 人协同启动完成；{st_name} 进入自动运行（{auto_ticks}t）"
             ),
         );
+    }
+}
+
+impl World {
+    fn abort_invalid_coop_commit(
+        &mut self,
+        station_id: Option<crate::StationId>,
+        participants: &[(crate::WorkerId, crate::JobId)],
+        task_id: TaskId,
+        now: SimTick,
+    ) -> bool {
+        if let Some(sid) = station_id
+            && participants.iter().any(|(w, _)| {
+                let Some(i) = self.worker_idx(*w) else {
+                    return true;
+                };
+                self.workers[i]
+                    .cur_job
+                    .as_ref()
+                    .and_then(|j| j.equipment_mode)
+                    .is_some_and(|mode| {
+                        self.check_station_action(
+                            Some(i),
+                            sid,
+                            mode.role,
+                            mode.family_id,
+                            crate::ActionPhase::Commit,
+                        )
+                        .is_err()
+                    })
+            })
+        {
+            self.abort_coop_gang(task_id, JobCondition::InterruptForced, now);
+            return true;
+        }
+        false
     }
 }

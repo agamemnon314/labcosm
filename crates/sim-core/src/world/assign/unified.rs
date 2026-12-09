@@ -4,8 +4,7 @@ use crate::ids::{FamilyId, JobId, SampleId, StationId, TaskId, WorkerId};
 use crate::job::{CandidatePolicyMeta, UNLOAD_ATTENTION_PERMILLE};
 use crate::task::precedence::{GateOutcome, eval_start_gates};
 use crate::task::{
-    AtomicTaskSpec, BatchController, FacilityRole, FacilityTarget, SampleFlowSpec, TaskKind,
-    TaskNode, TaskStatus,
+    AtomicTaskSpec, FacilityRole, FacilityTarget, SampleFlowSpec, TaskKind, TaskNode, TaskStatus,
 };
 use crate::time::SimTick;
 use crate::world::batch_exec::BatchCohortPlan;
@@ -111,8 +110,7 @@ impl World {
             self.tasks.get(t_idx).atomic_status(),
             Some(TaskStatus::AwaitingUnload { .. })
         ) || self.reservations.is_reserved(station_id)
-            || !crate::material::Inventory::output_samples_of(&self.samples, station_id)
-                .contains(&sample_id)
+            || !self.sample_available_to_unload(station_id, sample_id)
         {
             return None;
         }
@@ -127,14 +125,22 @@ impl World {
         }
 
         let (drafted, w_id, w_idx) = if let Some(idle) =
-            self.pick_unload_worker(st_inter, UNLOAD_ATTENTION_PERMILLE, Some(now))
+            self.pick_unload_worker(station_id, st_inter, UNLOAD_ATTENTION_PERMILLE, Some(now))
         {
             idle
         } else {
             let (p_idx, cur_tid, cur_t_idx, delta) = self.find_preempt_target(
                 cand_meta,
                 |world, wi, freed_att, _| {
-                    freed_att >= UNLOAD_ATTENTION_PERMILLE
+                    world
+                        .credential_gate(
+                            world.workers[wi].id,
+                            station_id,
+                            crate::ActionPhase::Start,
+                        )
+                        .is_ok()
+                        && world.tray_space(wi) > 0
+                        && freed_att >= UNLOAD_ATTENTION_PERMILLE
                         && world.nav.can_reach(world.workers[wi].pos, st_inter)
                 },
                 now,
@@ -171,13 +177,9 @@ impl World {
             return Vec::new();
         }
         let st_idx = self.station_idx(station_id).expect("valid station");
-        if BatchController::check_machine_compatibility(
-            station_id,
-            &self.stations[st_idx].machine_state,
-            FacilityRole::Process,
-            family_id,
-        )
-        .is_err()
+        if self
+            .check_facility_environment_gate(station_id, FacilityRole::Process, family_id)
+            .is_err()
         {
             return Vec::new();
         }
@@ -197,7 +199,11 @@ impl World {
             cand_meta,
             |world, wi, freed_att, _| {
                 let w = &world.workers[wi];
-                w.skills.satisfies(plan.required_skills)
+                world
+                    .credential_gate(w.id, station_id, crate::ActionPhase::Start)
+                    .is_ok()
+                    && world.tray_space(wi) > 0
+                    && w.skills.satisfies(plan.required_skills)
                     && freed_att >= req_att
                     && plan.assigned_worker.is_none_or(|aw| aw == w.id)
                     && world.nav.can_reach(w.pos, st_inter)
@@ -287,7 +293,7 @@ impl World {
             !spec.material.consumes.is_empty(),
         )?;
         let (job_id, _) =
-            self.launch_task_job(w_idx, target_station, Some(task_id), kind, steps, now);
+            self.launch_task_job(w_idx, target_station, Some(task_id), kind, steps, now)?;
         self.tasks
             .mark_in_progress(t_idx, w_id, job_id, Some(target_station), soft_penalty, now);
         Some(job_id)
@@ -387,6 +393,7 @@ impl World {
                 continue;
             }
             let Ok((sid_opt, soft)) = self.check_task_preconditions(
+                Some(w.id),
                 w.pos,
                 w.skills,
                 w.available_attention_permille(),
@@ -419,13 +426,17 @@ impl World {
             cand_meta,
             |world, wi, freed_att, freed_st| {
                 let w = &world.workers[wi];
-                if assigned_worker.is_some_and(|aw| aw != w.id) {
+                if assigned_worker.is_some_and(|aw| aw != w.id)
+                    || (!matches!(spec.material.sample_flow, SampleFlowSpec::None)
+                        && world.tray_space(wi) == 0)
+                {
                     return false;
                 }
                 let allow_busy = allow_same_station_preempt
                     && freed_st.is_some_and(|fs| spec.candidate_stations().contains(&fs));
                 world
                     .check_task_preconditions(
+                        Some(w.id),
                         w.pos,
                         w.skills,
                         freed_att,
@@ -443,6 +454,7 @@ impl World {
         let w = &self.workers[p_idx];
         let (sid_opt, soft) = self
             .check_task_preconditions(
+                Some(w.id),
                 w.pos,
                 w.skills,
                 w.available_attention_permille(),
@@ -469,6 +481,10 @@ impl World {
             let w = &self.workers[w_idx];
             if w.cur_job.is_some()
                 || !w.is_available_for_work(now)
+                || self
+                    .credential_gate(w.id, plan.station_id, crate::ActionPhase::Start)
+                    .is_err()
+                || self.tray_space(w_idx) == 0
                 || !w.skills.satisfies(plan.required_skills)
                 || w.available_attention_permille() < req_attention
                 || plan.assigned_worker.is_some_and(|aw| aw != w.id)

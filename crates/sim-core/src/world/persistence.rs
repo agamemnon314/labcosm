@@ -1,14 +1,14 @@
 use super::World;
 use crate::scenario::ScenarioDef;
 use crate::snapshot::{
-    RecordedCommand, ReplayError, SNAPSHOT_SCHEMA_V3, SnapshotError, WorldSnapshot,
+    RecordedCommand, ReplayError, SNAPSHOT_SCHEMA_V5, SnapshotError, WorldSnapshot,
 };
 use crate::time::SimTick;
 
 impl World {
     pub fn save_snapshot(&self) -> WorldSnapshot {
         WorldSnapshot {
-            schema_version: SNAPSHOT_SCHEMA_V3.to_owned(),
+            schema_version: SNAPSHOT_SCHEMA_V5.to_owned(),
             world: self.clone(),
         }
     }
@@ -20,10 +20,10 @@ impl World {
 
     /// Validates schema version and world invariants before returning a restored [`World`].
     pub fn load_snapshot(mut snapshot: WorldSnapshot) -> Result<Self, SnapshotError> {
-        if snapshot.schema_version != SNAPSHOT_SCHEMA_V3 {
+        if snapshot.schema_version != SNAPSHOT_SCHEMA_V5 {
             return Err(SnapshotError::UnsupportedSchema {
                 found: snapshot.schema_version,
-                expected: SNAPSHOT_SCHEMA_V3,
+                expected: SNAPSHOT_SCHEMA_V5,
             });
         }
         snapshot.world.clock.real_time_accum_secs = 0.0;
@@ -36,6 +36,18 @@ impl World {
     }
 
     pub fn load_snapshot_json(json: &str) -> Result<Self, SnapshotError> {
+        #[derive(serde::Deserialize)]
+        struct Header {
+            schema_version: String,
+        }
+        let header: Header =
+            serde_json::from_str(json).map_err(|e| SnapshotError::Parse(e.to_string()))?;
+        if header.schema_version != SNAPSHOT_SCHEMA_V5 {
+            return Err(SnapshotError::UnsupportedSchema {
+                found: header.schema_version,
+                expected: SNAPSHOT_SCHEMA_V5,
+            });
+        }
         let snapshot: WorldSnapshot =
             serde_json::from_str(json).map_err(|e| SnapshotError::Parse(e.to_string()))?;
         Self::load_snapshot(snapshot)
@@ -54,7 +66,30 @@ impl World {
         commands: &[RecordedCommand],
         target_tick: SimTick,
     ) -> Result<Self, ReplayError> {
-        let mut world = Self::new(scenario).map_err(ReplayError::Scenario)?;
+        Self::replay_from(
+            Self::new(scenario).map_err(ReplayError::Scenario)?,
+            commands,
+            target_tick,
+        )
+    }
+
+    pub fn replay_physical(
+        scenario: crate::PhysicalScenarioDef,
+        commands: &[RecordedCommand],
+        target_tick: SimTick,
+    ) -> Result<Self, ReplayError> {
+        Self::replay_from(
+            Self::new_physical_only(scenario).map_err(ReplayError::Scenario)?,
+            commands,
+            target_tick,
+        )
+    }
+
+    fn replay_from(
+        mut world: Self,
+        commands: &[RecordedCommand],
+        target_tick: SimTick,
+    ) -> Result<Self, ReplayError> {
         let mut last_seq = 0u64;
         for entry in commands {
             if entry.seq <= last_seq || entry.tick < world.now_tick() {

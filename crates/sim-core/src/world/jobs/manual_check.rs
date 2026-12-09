@@ -59,11 +59,7 @@ pub(super) fn on_end(
         && let Some(crate::task::TaskNode::Atomic { spec, .. }) = world.tasks.find_node(tid)
     {
         if spec.facility.role == crate::task::FacilityRole::RoomSanitize {
-            let _ = world.apply_room_sanitize_if_needed(
-                Some(tid),
-                Some(world.stations[st_idx].footprint_pos),
-                now,
-            );
+            world.commit_room_impact(tid, job.environment_impact, now);
         } else if spec.facility.role == crate::task::FacilityRole::CleanInPlace {
             crate::task::BatchController::complete_cip(&mut world.stations[st_idx].machine_state);
             world.logs.record(

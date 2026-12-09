@@ -2,7 +2,7 @@ use sim_core::{
     AtomicTaskSpec, CleanroomGown, Command, CommandOutcome, ContainerKind, CostSpec, DoorDef,
     DoorId, DoorKind, EquipmentArchetype, FacilityRole, FacilitySpec, FacilityTarget, FatigueStage,
     FootprintSize, GridPos, InterruptPolicy, MaterialSpec, PersonnelSpec, RejectReason, RoomId,
-    RoomRect, RoomZoneDef, RoomZoneKind, SCENARIO_SCHEMA_S16, SNAPSHOT_SCHEMA_V3, SampleDef,
+    RoomRect, RoomZoneDef, RoomZoneKind, SCENARIO_SCHEMA_S16, SNAPSHOT_SCHEMA_V5, SampleDef,
     SampleFlowSpec, SampleId, SampleLocation, ScenarioDef, ScenarioError, SimTick, SkillMask,
     StationBatchSpec, StationDef, StationHoldPolicy, StationId, StorageCondition, StorageSlotDef,
     StorageSlotId, TaskBlockReason, TaskGraphDef, TaskId, TaskNodeDef, TaskStatus, TimeSpec,
@@ -27,6 +27,7 @@ fn default_ergo(init: u16) -> WorkerErgonomics {
 
 fn ergo_worker(id: u32, pos: GridPos, ergo: Option<WorkerErgonomics>) -> WorkerDef {
     WorkerDef {
+        training: Default::default(),
         id: WorkerId(id),
         name: format!("W{id}"),
         role: WorkerRole::Generalist,
@@ -40,6 +41,9 @@ fn ergo_worker(id: u32, pos: GridPos, ergo: Option<WorkerErgonomics>) -> WorkerD
 
 fn bench(id: u32, pos: GridPos, spot: GridPos) -> StationDef {
     StationDef {
+        physical_mode: None,
+        required_skills: None,
+        equipment: Default::default(),
         id: StationId(id),
         name: format!("ST{id}"),
         archetype: EquipmentArchetype::Centrifuge,
@@ -101,6 +105,7 @@ fn strip_corridor_scenario(worker_ergo: WorkerErgonomics) -> ScenarioDef {
 
 fn door(id: u32, name: &str, x: i32, kind: DoorKind, ticks: u16) -> DoorDef {
     DoorDef {
+        max_occupants: 1,
         id: DoorId(id),
         name: name.to_owned(),
         pos: GridPos { x, y: 1 },
@@ -174,7 +179,6 @@ fn s16_01_cleanroom_gowning_upgrade_retention_and_rest_degown_exact_ticks() {
     let mut world = World::new(strip_corridor_scenario(ergo)).expect("valid scenario");
     assert_eq!(world.view().worker.gown, CleanroomGown::LabCoat);
 
-    // Send W1 from OfficeRest (0,1) -> ST1 (9,1 in ColdStorage4C) across GradeC (x=3) & GradeB (x=6).
     let out = world.apply_command(Command::StartManualCheck {
         worker_id: WorkerId(1),
         station_id: StationId(1),
@@ -182,29 +186,25 @@ fn s16_01_cleanroom_gowning_upgrade_retention_and_rest_degown_exact_ticks() {
     });
     assert!(matches!(out, CommandOutcome::Accepted { .. }));
 
-    // t=1:(1,1), t=2:(2,1 door 1t), t=3:(3,1 enters GradeC -> +2t gowning! step_ticks_left = (1+2)-1 = 2)
     world.advance_to(SimTick(3)).expect("advance t3");
     let v3 = world.view();
     assert_eq!(v3.worker.pos, GridPos { x: 3, y: 1 });
-    assert_eq!(v3.worker.gown, CleanroomGown::CleanSuitC);
+    assert_eq!(v3.worker.gown, CleanroomGown::LabCoat);
     assert_eq!(v3.worker.gowning_ticks_left, 2);
     assert_eq!(v3.worker.airlock_ticks_left, 0);
 
-    // Dwells at (3,1) on t=4 (left=1) and t=5 (left=0), advances to (4,1) on t=6, (5,1 airlock 2t) on t=7, dwells t=8
     world.advance_to(SimTick(7)).expect("advance t7");
     let v7 = world.view();
     assert_eq!(v7.worker.pos, GridPos { x: 5, y: 1 });
     assert_eq!(v7.worker.airlock_ticks_left, 1);
     assert_eq!(v7.worker.gowning_ticks_left, 0);
 
-    // t=9: enters GradeB (6,1) -> CleanSuitC -> SterileSuitB (+2t gowning => step_ticks_left=2)
     world.advance_to(SimTick(9)).expect("advance t9");
     let v9 = world.view();
     assert_eq!(v9.worker.pos, GridPos { x: 6, y: 1 });
-    assert_eq!(v9.worker.gown, CleanroomGown::SterileSuitB);
+    assert_eq!(v9.worker.gown, CleanroomGown::CleanSuitC);
     assert_eq!(v9.worker.gowning_ticks_left, 2);
 
-    // t=10,11 dwell at (6,1); t=12:(7,1); t=13:(8,1 door 1t); t=14:(9,1 ColdStorage4C retains SterileSuitB, +0t!)
     world.advance_to(SimTick(14)).expect("advance t14");
     let v14 = world.view();
     assert_eq!(v14.worker.pos, GridPos { x: 9, y: 1 });
@@ -212,7 +212,6 @@ fn s16_01_cleanroom_gowning_upgrade_retention_and_rest_degown_exact_ticks() {
     assert_eq!(v14.worker.gowning_ticks_left, 0);
     assert!(v14.worker.busy);
 
-    // Wait for completion (t=16), then send W1 to ST2 in OfficeRest (1,1) -> triggers SterileSuitB -> LabCoat (+1t degown)
     world.advance_to(SimTick(17)).expect("advance t17");
     assert_eq!(world.view().completed_count, 1);
     let back = world.apply_command(Command::StartManualCheck {
@@ -228,7 +227,7 @@ fn s16_01_cleanroom_gowning_upgrade_retention_and_rest_degown_exact_ticks() {
         world.step_tick();
         let vw = world.view().worker;
         if vw.pos == (GridPos { x: 1, y: 1 }) && vw.gowning_ticks_left == 1 {
-            assert_eq!(vw.gown, CleanroomGown::LabCoat);
+            assert_eq!(vw.gown, CleanroomGown::SterileSuitB);
             saw_degown = true;
             break;
         }
@@ -264,11 +263,11 @@ fn s16_02_piecewise_suit_weighted_fatigue_rest_walk_and_hysteresis_resume() {
     assert_eq!(v0.worker.gown, CleanroomGown::CleanSuitC);
     assert_eq!(v0.worker.fatigue_permille, 600);
 
-    // Active work in CleanSuitC on t=1..3: +36‰/t -> 708‰; at t=4 job completes then idle recovery -5‰ -> 703‰ (>= 700), latching rest!
+    // Four full work intervals at 36 per tick, including the completion interval.
     world.advance_to(SimTick(4)).expect("advance t4");
     let v4 = world.view();
     assert_eq!(v4.completed_count, 1);
-    assert_eq!(v4.worker.fatigue_permille, 703);
+    assert_eq!(v4.worker.fatigue_permille, 744);
     assert!(v4.worker.recovering_fatigue);
     assert!(v4.worker.moving); // headed towards OfficeRest!
     assert_eq!(
@@ -283,7 +282,7 @@ fn s16_02_piecewise_suit_weighted_fatigue_rest_walk_and_hysteresis_resume() {
                 b.reason,
                 TaskBlockReason::WorkerFatigued {
                     worker_id: WorkerId(1),
-                    fatigue_permille: 703,
+                    fatigue_permille: 744,
                     resume_threshold_permille: 200
                 }
             )
@@ -350,6 +349,9 @@ fn s16_03_non_preemptive_job_completion_cancel_unload_non_deadlock_and_validatio
     scen.worker.pos = GridPos { x: 1, y: 1 };
     scen.extra_stations.clear();
     scen.station = StationDef {
+        physical_mode: None,
+        required_skills: None,
+        equipment: Default::default(),
         id: StationId(1),
         name: "Centrifuge".to_owned(),
         archetype: EquipmentArchetype::Centrifuge,
@@ -363,6 +365,7 @@ fn s16_03_non_preemptive_job_completion_cancel_unload_non_deadlock_and_validatio
         batch_spec: StationBatchSpec::default(),
     };
     scen.storage_slots = vec![StorageSlotDef {
+        transfer_ticks: 1,
         id: StorageSlotId(1),
         name: "Home".to_owned(),
         pos: GridPos { x: 1, y: 2 },
@@ -508,7 +511,7 @@ fn s16_04_snapshot_v3_roundtrip_mid_gowning_mid_rest_and_tamper_reject() {
 
     // Capture a second snapshot while W1 is mid-rest recovery and verify roundtrip
     let snap_b = world.save_snapshot_json().expect("save rest snap");
-    assert!(snap_b.contains(SNAPSHOT_SCHEMA_V3));
+    assert!(snap_b.contains(SNAPSHOT_SCHEMA_V5));
     let mut restored_b = World::load_snapshot_json(&snap_b).expect("restore rest snap");
     world.advance_to(SimTick(150)).expect("orig finish");
     restored_b
@@ -572,4 +575,25 @@ fn s16_05_flagship_s16_json_parity_and_full_5m1e_completion() {
     assert!(end.logs.iter().any(|l| l.kind == "fatigue_rest_start"));
     assert!(end.logs.iter().any(|l| l.kind == "fatigue_recovered"));
     assert_eq!(world.validate_invariants(), Ok(()));
+}
+
+#[test]
+fn a9_cancel_discards_only_the_unfinished_gown_change() {
+    let mut world = World::new(strip_corridor_scenario(default_ergo(0))).unwrap();
+    let CommandOutcome::Accepted { job_id, .. } = world.apply_command(Command::StartManualCheck {
+        worker_id: WorkerId(1),
+        station_id: StationId(1),
+        duration_ticks: None,
+    }) else {
+        panic!("manual check")
+    };
+    world.advance_to(SimTick(4)).unwrap();
+    let before = world.view().worker;
+    assert_eq!(before.gowning_ticks_left, 1);
+    world.apply_command(Command::CancelJob { job_id });
+    let after = world.view().worker;
+    assert_eq!(after.gown, CleanroomGown::LabCoat);
+    assert_eq!(after.gown_transition, None);
+    assert_eq!(before.fatigue_permille, after.fatigue_permille);
+    assert_eq!(before.pos, after.pos);
 }

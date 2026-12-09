@@ -28,6 +28,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum JobKind {
+    Handling,
+    ChamberTransfer,
     ManualCheck,
     UnboundWork,
     AutonomousSetup,
@@ -38,10 +40,36 @@ pub enum JobKind {
 }
 
 impl JobKind {
+    pub(crate) const fn is_unload_return(self) -> bool {
+        matches!(self, Self::SampleUnloadReturn)
+    }
+    pub(crate) const fn is_setup(self) -> bool {
+        matches!(self, Self::AutonomousSetup)
+    }
+    pub(crate) const fn can_return_samples(self) -> bool {
+        matches!(
+            self,
+            Self::SafeReturn | Self::Handling | Self::SampleUnloadReturn
+        )
+    }
+    pub(crate) const fn is_batch_load(self) -> bool {
+        matches!(self, Self::BatchSetupLoad)
+    }
+    pub(crate) const fn is_physical_action(self) -> bool {
+        matches!(self, Self::Handling | Self::ChamberTransfer)
+    }
+    pub(crate) const fn requires_mode(self) -> bool {
+        matches!(
+            self,
+            Self::SampleLoad | Self::AutonomousSetup | Self::BatchSetupLoad
+        )
+    }
+
     #[must_use]
     pub const fn requires_station_reservation(self, carrying_sample: bool) -> bool {
         match self {
-            Self::SafeReturn | Self::UnboundWork => false,
+            Self::SafeReturn | Self::UnboundWork | Self::Handling => false,
+            Self::ChamberTransfer => true,
             Self::SampleUnloadReturn => !carrying_sample,
             Self::ManualCheck | Self::AutonomousSetup | Self::SampleLoad | Self::BatchSetupLoad => {
                 true
@@ -90,6 +118,8 @@ pub struct Job {
     pub start_tick: SimTick,
     #[serde(default)]
     pub lease: JobLease,
+    pub environment_impact: crate::EnvironmentImpact,
+    pub equipment_mode: Option<crate::EquipmentModeSpec>,
 }
 
 impl Job {
