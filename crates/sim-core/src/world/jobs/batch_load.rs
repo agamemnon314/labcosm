@@ -62,8 +62,16 @@ pub(in crate::world) fn launch(
     }
     let setup_ticks = max_work_ticks.saturating_add(cold_extra_setup).max(1);
     let reserved_reagents = world.reserve_job_reagents(&plan.consumes);
-    let toils = build_batch_load_toils(world, plan, st_inter, setup_ticks, world.tray_space(w_idx));
+    let mut toils =
+        build_batch_load_toils(world, plan, st_inter, setup_ticks, world.tray_space(w_idx));
 
+    if world.stations[st_idx].equipment.operation.is_some() {
+        prepare_defined_members(world, &mut toils, &mut batch_members);
+        lease_samples = batch_members.iter().filter_map(|m| m.sample_id).collect();
+    }
+    if world.workers[w_idx].training.load_practice.is_some() {
+        super::separate_changeover(&mut toils, crate::job::TOIL_BATCH_RUN, cold_extra_setup);
+    }
     let lead_task = plan.member_tasks.first().copied();
     let attention_permille = world.task_attention_permille(lead_task);
     let reserved = world
@@ -83,15 +91,16 @@ pub(in crate::world) fn launch(
         duration_ticks: setup_ticks,
         start_tick: now,
         lease: JobLease {
+            tasks: batch_members.iter().filter_map(|m| m.task_ref).collect(),
             batch_members,
-            tasks: plan.member_tasks.clone(),
             station: Some(station_id),
             samples: lease_samples,
             reserved_reagents,
             attention_permille,
         },
     };
-    let driver = JobDriver::start(&job, toils);
+    let driver =
+        JobDriver::start(&job, toils).with_operation(world.stations[st_idx].equipment.operation);
     world.workers[w_idx].cur_job = Some(job);
     world.workers[w_idx].cur_driver = Some(driver);
     world.logs.record(
@@ -203,9 +212,16 @@ pub(super) fn on_end(
         }
     }
 
-    Inventory::handoff_to_batch(&mut world.samples, station_id);
+    let process = world.ids.alloc_process_id();
+    Inventory::handoff_to_batch(&mut world.samples, station_id, process);
+    let explicit = world.stations[st_idx]
+        .physical_mode
+        .is_some_and(|m| m.start_trigger == crate::StartTrigger::ExplicitStart);
     world.stations[st_idx].active_batch = Some(ActiveBatchRun {
-        awaiting_start: false,
+        member_ordinals: Vec::new(),
+        operation: world.stations[st_idx].equipment.operation,
+        id: process,
+        awaiting_start: explicit,
         mode,
         family_id,
         started_by: worker_id,
@@ -219,17 +235,35 @@ pub(super) fn on_end(
         total_auto_ticks,
         members,
     });
-    for event in [
+    world.physical_events.push(
+        now,
         crate::PhysicalEventKind::BatchLoaded {
             station: station_id,
-            job: job.id,
+            process,
         },
-        crate::PhysicalEventKind::BatchStarted {
-            station: station_id,
-            job: job.id,
-        },
-    ] {
-        world.physical_events.push(now, event);
+    );
+    if explicit {
+        let request = crate::PhysicalAction::StartRun {
+            station_id,
+            process_id: process,
+            operator: worker_id,
+            remote: false,
+        };
+        if matches!(
+            world.submit_action_for(request, job.task_id),
+            crate::CommandOutcome::Rejected { .. }
+        ) {
+            refuse_loaded_batch(world, &job, station_id, now);
+            return;
+        }
+    } else {
+        world.physical_events.push(
+            now,
+            crate::PhysicalEventKind::BatchStarted {
+                station: station_id,
+                process,
+            },
+        );
     }
     world.logs.record(
         now,
@@ -384,8 +418,12 @@ fn collect_and_eject_staged_samples(
         }
     }
     if !retained.is_empty() {
-        Inventory::handoff_to_batch(&mut world.samples, sid);
+        let process = world.ids.alloc_process_id();
+        Inventory::handoff_to_batch(&mut world.samples, sid, process);
         world.stations[st].active_batch = Some(ActiveBatchRun {
+            member_ordinals: Vec::new(),
+            operation: world.stations[st].equipment.operation,
+            id: process,
             awaiting_start: false,
             mode: world.stations[st].batch_spec.mode,
             family_id: None,
@@ -402,4 +440,45 @@ fn collect_and_eject_staged_samples(
         });
     }
     stranded_tasks
+}
+
+fn refuse_loaded_batch(world: &mut World, job: &Job, station_id: crate::StationId, now: SimTick) {
+    for &task in job.leased_tasks() {
+        if let Some(idx) = world.tasks.index_of(task) {
+            world
+                .tasks
+                .request_cancel(idx, crate::CancelStage::AwaitingUnloadForCancel);
+        }
+    }
+    world.logs.record(
+        now,
+        "batch_awaiting_start",
+        format!("{station_id} 已装入，等待授权启动"),
+    );
+}
+
+fn prepare_defined_members(
+    world: &World,
+    toils: &mut Vec<crate::Toil>,
+    members: &mut [BatchMemberRun],
+) {
+    for toil in toils.iter_mut() {
+        if let crate::ToilAction::PickupSample {
+            sample_id,
+            from_station_output: None,
+        } = toil.action
+            && let Some(i) = world.sample_idx(sample_id)
+            && let SampleLocation::StorageSlot { slot_id } = world.samples[i].location
+            && let Some(slot) = world.slot_idx(slot_id)
+        {
+            toil.default_duration = world.storage_slots[slot].transfer_ticks;
+            toil.complete_mode = crate::ToilCompleteMode::Delay;
+        }
+    }
+    let (stage, mut rest): (Vec<_>, Vec<_>) = std::mem::take(toils)
+        .into_iter()
+        .partition(|t| matches!(t.action, crate::ToilAction::StageSampleInStation { .. }));
+    rest.extend(stage);
+    *toils = rest;
+    members.sort_by_key(|m| m.sample_id);
 }

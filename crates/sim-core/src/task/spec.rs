@@ -50,15 +50,7 @@ pub enum StationHoldPolicy {
     HoldUntilOutputCleared,
 }
 
-/// Functional role of an atomic task at its target station (`S11.2+`) or room (`S14+`).
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum FacilityRole {
-    #[default]
-    Process,
-    CleanInPlace,
-    RoomSanitize,
-}
+pub use crate::catalog::FacilityRole;
 
 /// Batch capacity demand & `[MBS+TW]` formation threshold (`S11.2+`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

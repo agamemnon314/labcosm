@@ -204,3 +204,110 @@ fn a11_handoff_moves_load_without_restarting_equipment() {
     assert_eq!(w.supervisor(id), None);
     assert_eq!(w.process(E).unwrap().ticks_remaining, 0);
 }
+
+#[test]
+fn course_completion_needs_an_independent_assessor_and_expires() {
+    let mut sc = pair();
+    let a = WorkerId(3);
+    sc.worker.pos = sc.station.interaction_pos;
+    sc.extra_workers[0].pos = sc.station.extra_interaction_pos[0];
+    sc.extra_workers.push(WorkerDef {
+        id: a,
+        name: "assessor".into(),
+        pos: sc.worker.pos,
+        ..Default::default()
+    });
+    let scope = CredentialScope::Station(E);
+    sc.station.equipment.course = Some(CourseDef {
+        mentor: W,
+        assessor: a,
+        scope,
+        ticks: 2.try_into().unwrap(),
+        validity: 3.try_into().unwrap(),
+    });
+    sc.station.equipment.credential = Some(CredentialRule {
+        scope,
+        policy: CredentialPolicy::Continuous,
+    });
+    for who in [&mut sc.worker, &mut sc.extra_workers[1]] {
+        who.training.credentials.push(Credential {
+            issued_by_session: None,
+            scope,
+            expires_at: None,
+        });
+    }
+    let mut incapable = sc.clone();
+    incapable.station.required_skills = Some(SkillMask::ALL);
+    incapable.extra_workers[0].skills = SkillMask::NONE;
+    let incapable = World::new_physical_only(incapable.split().0).unwrap();
+    assert_eq!(
+        incapable.check_action(&Train {
+            station_id: E,
+            mentor: W,
+            trainee: V
+        }),
+        Err(ActionBlock::MissingSkill)
+    );
+    let mut w = World::new_physical_only(sc.split().0).unwrap();
+    let id = accept(
+        &mut w,
+        Train {
+            station_id: E,
+            mentor: W,
+            trainee: V,
+        },
+    );
+    let assess = |assessor| Assess {
+        station_id: E,
+        assessor,
+        trainee: V,
+        session: CoopGroupId(id.0),
+    };
+    assert!(w.check_action(&assess(a)).is_err());
+    w.advance_to(SimTick(4)).unwrap();
+    let mut w = restore(&w);
+    assert_eq!(w.training(V).unwrap().0.courses.len(), 1);
+    let rule = CredentialRule {
+        scope,
+        policy: CredentialPolicy::Continuous,
+    };
+    assert!(!w.training(V).unwrap().0.permits(rule, w.now_tick()));
+    assert!(w.check_action(&assess(W)).is_err());
+    assert!(w.check_action(&assess(a)).is_ok());
+    let independent = Command::StartManualCheck {
+        station_id: E,
+        worker_id: V,
+        duration_ticks: Some(1),
+    };
+    assert!(matches!(
+        w.apply_command(independent.clone()),
+        CommandOutcome::Rejected { .. }
+    ));
+    submit(&mut w, assess(a));
+    assert!(w.training(V).unwrap().0.permits(rule, w.now_tick()));
+    assert_eq!(
+        w.training(V)
+            .unwrap()
+            .0
+            .credentials
+            .last()
+            .unwrap()
+            .issued_by_session,
+        Some(CoopGroupId(id.0))
+    );
+    let mut tampered: serde_json::Value =
+        serde_json::from_str(&w.save_snapshot_json().unwrap()).unwrap();
+    let issued =
+        &mut tampered["world"]["workers"][1]["training"]["credentials"][0]["issued_by_session"];
+    assert!(issued.is_number());
+    *issued = serde_json::json!(9999);
+    assert!(World::load_snapshot_json(&tampered.to_string()).is_err());
+    assert!(w.check_action(&assess(a)).is_err());
+    let mut certified = restore(&w);
+    assert!(matches!(
+        certified.apply_command(independent),
+        CommandOutcome::Accepted { .. }
+    ));
+    w.advance_to(SimTick(7)).unwrap();
+    assert!(!w.training(V).unwrap().0.permits(rule, w.now_tick()));
+}

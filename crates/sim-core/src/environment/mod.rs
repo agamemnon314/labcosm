@@ -18,6 +18,8 @@ fn default_cleanliness_1000() -> u16 {
 /// Declarative interior door / airlock placement in a scenario (`S14+`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DoorDef {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interlock: Option<InterlockDef>,
     #[serde(default = "one_occupant", skip_serializing_if = "one_place")]
     pub max_occupants: u8,
     pub id: DoorId,
@@ -30,6 +32,46 @@ pub struct DoorDef {
     pub traversal_ticks: Option<u16>,
 }
 
+/// One chamber tile between two independently gated thresholds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InterlockDef {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bay_a: Option<GridPos>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bay_b: Option<GridPos>,
+    pub side_a: GridPos,
+    pub side_b: GridPos,
+    pub supply: Option<crate::StationId>,
+}
+impl InterlockDef {
+    pub(crate) fn bay(self, side: GridPos) -> Option<GridPos> {
+        if side == self.side_a {
+            self.bay_a
+        } else if side == self.side_b {
+            self.bay_b
+        } else {
+            None
+        }
+    }
+    pub(crate) fn side_for_bay(self, bay: GridPos) -> Option<GridPos> {
+        if self.bay_a == Some(bay) {
+            Some(self.side_a)
+        } else if self.bay_b == Some(bay) {
+            Some(self.side_b)
+        } else {
+            None
+        }
+    }
+    pub fn opposite(self, p: GridPos) -> Option<GridPos> {
+        if p == self.side_a {
+            Some(self.side_b)
+        } else if p == self.side_b {
+            Some(self.side_a)
+        } else {
+            None
+        }
+    }
+}
 fn one_occupant() -> u8 {
     1
 }
@@ -84,6 +126,8 @@ pub struct RoomZoneDef {
 /// Runtime state of an interior door / airlock (`S14+`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DoorState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interlock: Option<InterlockDef>,
     #[serde(default = "one_occupant")]
     pub max_occupants: u8,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

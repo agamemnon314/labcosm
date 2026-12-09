@@ -118,8 +118,12 @@ impl World {
                     m.units == 0
                         || m.ticks_remaining > m.total_auto_ticks
                         || m.task_ref.is_none() && m.sample_id.is_none()
-                        || m.task_ref
-                            .is_some_and(|t| self.tasks.find_node(t).is_none())
+                        || m.task_ref.is_some_and(|t| {
+                            self.tasks
+                                .installed_ref()
+                                .and_then(|g| g.find_node(t))
+                                .is_none()
+                        })
                 })
             {
                 return Err(format!("invalid batch on {}", st.id));
@@ -286,7 +290,12 @@ impl World {
         seen_stations: &HashSet<StationId>,
     ) -> Result<HashSet<TaskId>, String> {
         let mut seen_tasks = HashSet::new();
-        for n in self.tasks.iter_nodes() {
+        let graph = self.tasks.installed_ref().ok_or("task graph missing")?;
+        for n in graph.iter_nodes() {
+            if matches!(n,crate::TaskNode::Atomic{resume_credit_permille,..} if *resume_credit_permille>=1000)
+            {
+                return Err("invalid resumed work credit".into());
+            }
             let tid = n.id();
             if !seen_tasks.insert(tid) {
                 return Err(format!("duplicate task id {tid}"));
@@ -318,7 +327,7 @@ impl World {
                 )?;
             }
         }
-        self.tasks.validate_stn().map_err(|e| e.to_string())?;
+        graph.validate_stn().map_err(|e| e.to_string())?;
         Ok(seen_tasks)
     }
 

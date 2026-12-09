@@ -383,6 +383,7 @@ fn expiry_on_the_unload_boundary_releases_the_job_for_an_authorized_replacement(
         policy: CredentialPolicy::Continuous,
     });
     sc.worker.training.credentials = vec![Credential {
+        issued_by_session: None,
         scope,
         expires_at: Some(SimTick(9)),
     }];
@@ -470,4 +471,81 @@ fn soft_end_window_charges_only_the_actual_return_boundary() {
         panic!()
     };
     assert_eq!(accrued_cost.window_penalty_milli, 14);
+}
+
+#[test]
+fn exact_recipe_order_and_named_direct_action_share_the_same_timeline() {
+    let mut sc = ScenarioDef::s17_physical();
+    sc.station.equipment.operation = Some(OperationDef::Load {
+        version: std::num::NonZeroU32::MIN,
+        container: sc.samples[0].container,
+    });
+    let mut a = World::new_physical_only(sc.clone().split().0).unwrap();
+    let mut b = World::new(sc.clone()).unwrap();
+    b.apply_command(Command::EnqueueTaskGraph { graph: graph() });
+    for t in 0..=12 {
+        if let Some(mut action) = direct_action(t) {
+            if let StartProcess {
+                station_id,
+                process_id,
+            } = action
+            {
+                action = StartRun {
+                    station_id,
+                    process_id,
+                    operator: W,
+                    remote: false,
+                };
+            }
+            if let UnloadChamber {
+                station_id,
+                sample_id,
+                worker_id,
+            } = action
+            {
+                action = TakeFromRun {
+                    station_id,
+                    sample_id,
+                    worker_id,
+                    process_id: a.sample_process(sample_id).unwrap(),
+                };
+            }
+            let outcome = a.apply_command(
+                if let LoadChamber {
+                    worker_id,
+                    sample_id,
+                    station_id,
+                } = action
+                {
+                    Command::LoadSelection {
+                        worker_id,
+                        station_id,
+                        version: 1,
+                        samples: vec![sample_id],
+                    }
+                } else {
+                    Command::SubmitAction { action }
+                },
+            );
+            assert!(
+                !matches!(outcome, CommandOutcome::Rejected { .. }),
+                "{outcome:?}"
+            );
+        }
+        assert_eq!(a.physical_projection(), b.physical_projection(), "tick {t}");
+        if t < 12 {
+            a.step_tick();
+            b.step_tick();
+        }
+    }
+    assert!(matches!(status(&b), TaskStatus::Completed { .. }));
+    let mut invalid = graph();
+    if let TaskNodeDef::Atomic { spec, .. } = &mut invalid.nodes[0] {
+        spec.time.auto_ticks = 1;
+    }
+    let mut c = World::new(sc).unwrap();
+    c.apply_command(Command::EnqueueTaskGraph { graph: invalid });
+    c.advance_to(SimTick(12)).unwrap();
+    assert!(c.process(E).is_none() && c.view().worker.carried_samples.is_empty());
+    assert!(c.physical_events().is_empty());
 }

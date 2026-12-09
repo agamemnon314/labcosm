@@ -131,6 +131,7 @@ fn s13_materials() -> (
 ) {
     let slots = vec![
         StorageSlotDef {
+            room_supplied: false,
             transfer_ticks: 1,
             id: StorageSlotId(1),
             name: "4°C 冷藏架".to_owned(),
@@ -139,6 +140,7 @@ fn s13_materials() -> (
             storage_condition: StorageCondition::Cold4C,
         },
         StorageSlotDef {
+            room_supplied: false,
             transfer_ticks: 1,
             id: StorageSlotId(2),
             name: "收获液暂存架".to_owned(),
@@ -155,6 +157,7 @@ fn s13_materials() -> (
             container: ContainerKind::WellPlate96,
             storage_condition: StorageCondition::Cold4C,
             max_ambient_exposure_ticks: None,
+            container_protection: None,
         },
         SampleDef {
             id: SampleId(2),
@@ -163,6 +166,7 @@ fn s13_materials() -> (
             container: ContainerKind::EluateBag,
             storage_condition: StorageCondition::Ambient,
             max_ambient_exposure_ticks: None,
+            container_protection: None,
         },
     ];
     let reagents = vec![

@@ -1,6 +1,6 @@
+use crate::catalog::FacilityRole;
 use crate::ids::{FamilyId, JobId, SampleId, StationId, TaskId, WorkerId};
 use crate::time::SimTick;
-use crate::{FacilityRole, TaskBlockReason};
 use serde::{Deserialize, Serialize};
 
 fn default_capacity_units() -> u32 {
@@ -91,6 +91,12 @@ pub type ActiveBatchRun = BatchProcessRun;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BatchProcessRun {
+    /// Empty while storage positions equal original ordinals. Withdrawals never renumber survivors.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub member_ordinals: Vec<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operation: Option<crate::OperationDef>,
+    pub id: crate::ProcessId,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub awaiting_start: bool,
     pub mode: BatchProcessMode,
@@ -111,13 +117,25 @@ pub struct BatchProcessRun {
 /// Single authoritative writer for `StationState.machine_state` and batch compatibility rules (`R2`).
 pub(crate) struct BatchController;
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum MachineRefusal {
+    MachineNeedsCip {
+        station_id: StationId,
+        last_family: crate::ids::FamilyId,
+    },
+    MachineNeedsChangeover {
+        station_id: StationId,
+        current_family: crate::ids::FamilyId,
+        required_family: crate::ids::FamilyId,
+    },
+}
 impl BatchController {
     pub(crate) fn check_machine_compatibility(
         station_id: StationId,
         machine_state: &MachineState,
         role: FacilityRole,
         family_id: Option<FamilyId>,
-    ) -> Result<(), TaskBlockReason> {
+    ) -> Result<(), MachineRefusal> {
         if matches!(
             role,
             FacilityRole::CleanInPlace | FacilityRole::RoomSanitize
@@ -127,7 +145,7 @@ impl BatchController {
         match machine_state {
             MachineState::CleanReady => Ok(()),
             MachineState::DirtyNeedsCip { last_family, .. } => {
-                Err(TaskBlockReason::MachineNeedsCip {
+                Err(MachineRefusal::MachineNeedsCip {
                     station_id,
                     last_family: *last_family,
                 })
@@ -138,7 +156,7 @@ impl BatchController {
                 max_cycles,
             } => {
                 if *max_cycles > 0 && *cycles_used >= *max_cycles {
-                    return Err(TaskBlockReason::MachineNeedsCip {
+                    return Err(MachineRefusal::MachineNeedsCip {
                         station_id,
                         last_family: *cur_family,
                     });
@@ -146,7 +164,7 @@ impl BatchController {
                 if let Some(req_family) = family_id
                     && *cur_family != req_family
                 {
-                    return Err(TaskBlockReason::MachineNeedsChangeover {
+                    return Err(MachineRefusal::MachineNeedsChangeover {
                         station_id,
                         current_family: *cur_family,
                         required_family: req_family,
@@ -241,6 +259,28 @@ impl BatchController {
 }
 
 impl BatchProcessRun {
+    pub fn member_ordinal(&self, index: usize) -> usize {
+        self.member_ordinals.get(index).copied().unwrap_or(index)
+    }
+    pub(crate) fn withdraw(&mut self, sample: SampleId) {
+        let Some(idx) = self
+            .members
+            .iter()
+            .position(|m| m.sample_id == Some(sample))
+        else {
+            return;
+        };
+        if self.member_ordinals.is_empty() {
+            self.member_ordinals = (0..self.members.len()).collect();
+        }
+        self.member_ordinals.remove(idx);
+        self.members.remove(idx);
+        self.cur_member_idx = self
+            .cur_member_idx
+            .saturating_sub(usize::from(idx < self.cur_member_idx))
+            .min(self.members.len().saturating_sub(1));
+    }
+
     /// One physical tick. Return true once per equipment cycle, independently of output transfer.
     pub(crate) fn tick_cycle(&mut self) -> bool {
         if self.awaiting_start || self.ticks_remaining == 0 {

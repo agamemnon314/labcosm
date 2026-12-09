@@ -289,6 +289,9 @@ pub(super) fn format_task_block_reason(reason: &TaskBlockReason) -> String {
             station_id,
             blocking_sample,
         } => format!("{station_id} 输出位被 {blocking_sample} 占用"),
+        TaskBlockReason::EquipmentFault { station_id } => format!("{station_id} 故障停机"),
+        TaskBlockReason::EquipmentUnderRepair { station_id } => format!("{station_id} 正在维修"),
+        TaskBlockReason::EquipmentWithoutSupply { station_id } => format!("{station_id} 缺少供给"),
         TaskBlockReason::StationBusy { station_id } => format!("{station_id} 设备运行中"),
         TaskBlockReason::SampleUnavailable { sample_id } => {
             format!("样本 {sample_id} 正在使用中")
@@ -360,6 +363,9 @@ pub(super) fn format_task_block_reason(reason: &TaskBlockReason) -> String {
             exposure_ticks,
             max_exposure_ticks,
         } => format!("样本 {sample_id} 温敏失活（暴露 {exposure_ticks}/{max_exposure_ticks}t）"),
+        TaskBlockReason::OperationVersionRequired { station_id } => {
+            format!("{station_id} 需要带版本的操作和指定参与人")
+        }
         TaskBlockReason::Unreachable => "目标交互位不可达".to_owned(),
     }
 }

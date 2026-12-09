@@ -35,6 +35,15 @@ impl World {
         let Some(station) = job.lease.station else {
             return false;
         };
+        if self.coop_sessions.iter().any(|s| {
+            s.trainee == Some(operator.id)
+                && s.station == Some(station)
+                && s.members
+                    .iter()
+                    .any(|m| m.job == job.id && m.worker == operator.id)
+        }) {
+            return false;
+        }
         if self
             .credential_gate(operator.id, station, ActionPhase::Ongoing)
             .is_ok()

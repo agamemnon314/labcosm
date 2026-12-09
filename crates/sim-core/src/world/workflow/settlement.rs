@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub(super) enum Origin {
     Process(ProcessId),
-    Batch { job: JobId, member: usize },
+    Batch { process: ProcessId, member: usize },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -52,9 +52,9 @@ impl World {
         }
         let event = match origin {
             Origin::Process(process) => E::ProcessPhysicallyCompleted { station, process },
-            Origin::Batch { job, member } => E::BatchMemberCompleted {
+            Origin::Batch { process, member } => E::BatchMemberCompleted {
                 station,
-                job,
+                process,
                 member,
                 sample,
             },

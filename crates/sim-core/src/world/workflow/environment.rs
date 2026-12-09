@@ -102,6 +102,7 @@ impl World {
             completed_tick: None,
             estimated_end_tick: None,
             work_progress_ticks: 0,
+            resume_credit_permille: 0,
             cancel_requested: false,
             legacy_parent_task_id: None,
             accrued_cost: Default::default(),

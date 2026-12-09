@@ -88,27 +88,45 @@ pub enum PhysicalEventKind {
         worker: WorkerId,
         station: StationId,
     },
-    BatchLoaded {
+    EquipmentFault {
+        station: StationId,
+        process: crate::ProcessId,
+    },
+    StartAuthorized {
+        station: StationId,
+        process: crate::ProcessId,
+        operator: WorkerId,
+        remote: bool,
+    },
+    EquipmentServiced {
         station: StationId,
         job: JobId,
+    },
+    BatchLoaded {
+        station: StationId,
+        process: crate::ProcessId,
     },
     BatchStarted {
         station: StationId,
-        job: JobId,
+        process: crate::ProcessId,
     },
     BatchMemberCompleted {
         station: StationId,
-        job: JobId,
+        process: crate::ProcessId,
         member: usize,
         sample: Option<crate::SampleId>,
     },
     BatchCompleted {
         station: StationId,
-        job: JobId,
+        process: crate::ProcessId,
     },
     SupplyChanged {
         station: StationId,
         available: bool,
+    },
+    SampleCompromisedAtRest {
+        sample: crate::SampleId,
+        location: crate::SampleLocation,
     },
     SampleCompromisedInTransit {
         worker: WorkerId,

@@ -236,20 +236,35 @@ impl World {
             if !qualifies_fn(self, w_idx, freed_avail_att, freed_station) {
                 continue;
             }
-            let delta = if driver
-                .cur_toil()
-                .is_some_and(|t| t.complete_mode == ToilCompleteMode::Delay)
-            {
-                driver.ticks_spent_this_toil
-            } else {
-                0
-            };
+            let delta = driver.settled_delay().map_or(0, |v| v.0);
             let evict_key = self.dispatch_policy.incumbent_evict_key(w.id, &cur_meta);
             if best.as_ref().is_none_or(|(bk, ..)| evict_key < *bk) {
                 best = Some((evict_key, w_idx, cur_tid, cur_t_idx, delta));
             }
         }
         best.map(|(_, w_idx, cur_tid, cur_t_idx, delta)| (w_idx, cur_tid, cur_t_idx, delta))
+    }
+
+    pub(super) fn restore_work_credit(&mut self, w: usize, now: SimTick) {
+        let worker = &self.workers[w];
+        let Some(t) = worker.cur_job.as_ref().and_then(|j| j.task_id) else {
+            return;
+        };
+        if worker.cur_driver.as_ref().is_some_and(|d| {
+            d.toil_started_tick < now
+                && d.ticks_spent_this_toil == 0
+                && d.cur_toil()
+                    .is_some_and(|t| t.complete_mode == ToilCompleteMode::Delay)
+        }) {
+            let c = self.tasks.take_resume_credit(t);
+            if c > 0 {
+                self.workers[w]
+                    .cur_driver
+                    .as_mut()
+                    .unwrap()
+                    .work_credit_permille = c;
+            }
+        }
     }
 
     pub(in crate::world) fn suspend_worker_for_preemption(
@@ -262,6 +277,12 @@ impl World {
     ) {
         let w_id = self.workers[w_idx].id;
         let w_name = self.workers[w_idx].name.clone();
+        let credit = self.workers[w_idx]
+            .cur_driver
+            .as_ref()
+            .and_then(|d| d.settled_delay())
+            .map(|v| v.1);
+        self.tasks.save_resume_credit(cur_t_idx, credit);
         self.tasks
             .suspend_for_preemption(cur_t_idx, w_id, delta, now);
         self.cleanup_current_job(w_idx, crate::job::JobCondition::Preempted, now);

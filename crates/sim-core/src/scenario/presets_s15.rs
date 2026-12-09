@@ -32,6 +32,7 @@ fn s15_walls_doors_and_rooms() -> (Vec<GridPos>, Vec<DoorDef>, Vec<RoomZoneDef>)
     }
     let doors = vec![
         DoorDef {
+            interlock: None,
             max_occupants: 1,
             id: DoorId(1),
             name: "B/C 互锁气闸".to_owned(),
@@ -40,6 +41,7 @@ fn s15_walls_doors_and_rooms() -> (Vec<GridPos>, Vec<DoorDef>, Vec<RoomZoneDef>)
             traversal_ticks: Some(2),
         },
         DoorDef {
+            interlock: None,
             max_occupants: 1,
             id: DoorId(2),
             name: "冷库风幕气闸".to_owned(),
@@ -48,6 +50,7 @@ fn s15_walls_doors_and_rooms() -> (Vec<GridPos>, Vec<DoorDef>, Vec<RoomZoneDef>)
             traversal_ticks: Some(2),
         },
         DoorDef {
+            interlock: None,
             max_occupants: 1,
             id: DoorId(3),
             name: "质控传递门".to_owned(),
@@ -365,6 +368,7 @@ impl ScenarioDef {
         let (worker, extra_workers) = s15_workers();
         let storage_slots = vec![
             StorageSlotDef {
+                room_supplied: false,
                 transfer_ticks: 1,
                 id: StorageSlotId(1),
                 name: "-80°C 超低温种子库 A".to_owned(),
@@ -373,6 +377,7 @@ impl ScenarioDef {
                 storage_condition: StorageCondition::FrozenMinus80,
             },
             StorageSlotDef {
+                room_supplied: false,
                 transfer_ticks: 1,
                 id: StorageSlotId(2),
                 name: "-80°C 超低温备用库 B".to_owned(),
@@ -389,6 +394,7 @@ impl ScenarioDef {
                 container: ContainerKind::CryoVial,
                 storage_condition: StorageCondition::FrozenMinus80,
                 max_ambient_exposure_ticks: Some(40),
+                container_protection: None,
             },
             SampleDef {
                 id: SampleId(2),
@@ -397,6 +403,7 @@ impl ScenarioDef {
                 container: ContainerKind::CryoVial,
                 storage_condition: StorageCondition::FrozenMinus80,
                 max_ambient_exposure_ticks: Some(40),
+                container_protection: None,
             },
         ];
         let reagents = vec![TypedReagentSupplyDef {

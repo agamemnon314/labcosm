@@ -418,3 +418,57 @@ fn s11_3_03_preempt_resume_suspends_on_urgent_arrival_and_resumes_remaining_tick
     assert!(matches!(t1_st, TaskStatus::Completed { .. }));
     assert_eq!(v13.cancelled_count, 0);
 }
+
+#[test]
+fn partial_work_survives_priority_preemption_and_snapshot() {
+    let mut sc = ScenarioDef::s17_physical();
+    sc.worker.pos = sc.station.interaction_pos;
+    sc.worker.training.check_practice = Some(sim_core::Practice {
+        xp: 1,
+        threshold: 1.try_into().unwrap(),
+        trained_rate: 1500.try_into().unwrap(),
+    });
+    let mut low = unbound_spec_node(1, 3, 0, -1, InterruptPolicy::PreemptResume, 0);
+    if let TaskNodeDef::Atomic { spec, .. } = &mut low {
+        spec.facility.target = FacilityTarget::Station {
+            station_id: sc.station.id,
+        };
+    }
+    let mut high = unbound_spec_node(2, 1, 1, 4, InterruptPolicy::NonPreemptive, 0);
+    if let TaskNodeDef::Atomic { spec, .. } = &mut high {
+        spec.facility.target = FacilityTarget::Unbound {
+            work_pos: Some(sc.worker.pos),
+        };
+    }
+    sc.task_graph = Some(TaskGraphDef {
+        nodes: vec![low, high],
+        edges: vec![],
+    });
+    let mut w = World::new(sc).unwrap();
+    w.step_tick();
+    assert!(matches!(
+        find_atomic(&w.view(), TaskId(1)).2,
+        TaskStatus::Suspended {
+            work_progress_ticks: 1,
+            ..
+        }
+    ));
+    let mut w = World::load_snapshot(w.save_snapshot()).unwrap();
+    w.advance_to(SimTick(3)).unwrap();
+    assert!(matches!(
+        find_atomic(&w.view(), TaskId(1)).2,
+        TaskStatus::Completed {
+            completed_tick: SimTick(3),
+            ..
+        }
+    ));
+    assert_eq!(
+        w.training(WorkerId(1))
+            .unwrap()
+            .0
+            .check_practice
+            .unwrap()
+            .xp,
+        3
+    );
+}

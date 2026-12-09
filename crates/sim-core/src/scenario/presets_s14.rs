@@ -32,6 +32,7 @@ fn s14_walls_doors_and_rooms() -> (Vec<GridPos>, Vec<DoorDef>, Vec<RoomZoneDef>)
     }
     let doors = vec![
         DoorDef {
+            interlock: None,
             max_occupants: 1,
             id: DoorId(1),
             name: "B/C 互锁气闸".to_owned(),
@@ -40,6 +41,7 @@ fn s14_walls_doors_and_rooms() -> (Vec<GridPos>, Vec<DoorDef>, Vec<RoomZoneDef>)
             traversal_ticks: Some(3),
         },
         DoorDef {
+            interlock: None,
             max_occupants: 1,
             id: DoorId(2),
             name: "冷库风幕气闸".to_owned(),
@@ -48,6 +50,7 @@ fn s14_walls_doors_and_rooms() -> (Vec<GridPos>, Vec<DoorDef>, Vec<RoomZoneDef>)
             traversal_ticks: Some(3),
         },
         DoorDef {
+            interlock: None,
             max_occupants: 1,
             id: DoorId(3),
             name: "质控传递门".to_owned(),
@@ -381,6 +384,7 @@ impl ScenarioDef {
         let (station, extra_stations) = s14_stations();
         let (worker, extra_workers) = s14_workers();
         let storage_slots = vec![StorageSlotDef {
+            room_supplied: false,
             transfer_ticks: 1,
             id: StorageSlotId(1),
             name: "4°C 细胞种子库".to_owned(),
@@ -395,6 +399,7 @@ impl ScenarioDef {
             container: ContainerKind::WellPlate96,
             storage_condition: StorageCondition::Cold4C,
             max_ambient_exposure_ticks: None,
+            container_protection: None,
         }];
         let reagents = vec![TypedReagentSupplyDef {
             id: ReagentId(1),

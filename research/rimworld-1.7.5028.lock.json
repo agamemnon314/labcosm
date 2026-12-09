@@ -101,11 +101,25 @@
       "git_blob_sha1": "52aa67745700721e5631d255b3b534b4885e96d4"
     },
     {
+      "path": "RimWorld/Building_Door.cs",
+      "stages": [
+        "S20-plan"
+      ],
+      "symbols_reviewed": [
+        "DoorOpen"
+      ],
+      "bytes": 13782,
+      "lines": 632,
+      "sha256": "2c8ad80783bcc91a745e6f8d2f4d1b8f9d3cb332c678a8f4e3d822452f807586",
+      "git_blob_sha1": "2699dbeaa8ca23a64882c79544e3fa67a684fb15"
+    },
+    {
       "path": "RimWorld/Building_FermentingBarrel.cs",
       "stages": [
         "S17.1",
         "S17.2",
-        "S17.8"
+        "S17.8",
+        "S17.9-plan"
       ],
       "symbols_reviewed": [
         "AddWort",
@@ -195,6 +209,21 @@
       "git_blob_sha1": "6df1ae672d8fe0cd1edc400a661cc814cda7dd84"
     },
     {
+      "path": "RimWorld/CompBreakdownable.cs",
+      "stages": [
+        "S19-plan"
+      ],
+      "symbols_reviewed": [
+        "CheckForBreakdown",
+        "DoBreakdown",
+        "Notify_Repaired"
+      ],
+      "bytes": 2480,
+      "lines": 112,
+      "sha256": "7e4ce020548d3bfa6a37b8fadc4fb587b2f6592aae343e93959693fcec5c5f25",
+      "git_blob_sha1": "82e438e4e5a975f3b2c413e69eaf12deba4f3cc0"
+    },
+    {
       "path": "RimWorld/CompPowerTrader.cs",
       "stages": [
         "S17.5"
@@ -223,6 +252,19 @@
       "lines": 246,
       "sha256": "a57a1c7d7adc1b40cdfe09b0147070dddd1552ae3d4d9c1f8e9a6bbe188b1c82",
       "git_blob_sha1": "cdf5710f3a57140d00d1c9e329885e16b7052990"
+    },
+    {
+      "path": "RimWorld/CompTemperatureRuinable.cs",
+      "stages": [
+        "S20-plan"
+      ],
+      "symbols_reviewed": [
+        "CompTick"
+      ],
+      "bytes": 2474,
+      "lines": 100,
+      "sha256": "c37f9ef5021f0233a380b26fd48bcd14d08dd4a60d0d83a672260aa695a9061d",
+      "git_blob_sha1": "c1519820b6060074b10fbec6c09c6b23c0dc297d"
     },
     {
       "path": "RimWorld/Designator_Build.cs",
@@ -445,6 +487,19 @@
       "git_blob_sha1": "3aaf8384e9d09e318e42977cc82b1ec6f3810dcc"
     },
     {
+      "path": "RimWorld/Pawn_SkillTracker.cs",
+      "stages": [
+        "S18-plan"
+      ],
+      "symbols_reviewed": [
+        "Learn"
+      ],
+      "bytes": 4270,
+      "lines": 183,
+      "sha256": "cd23c7d61195debfc298e86d1cd4593d2ff26a626d01b1fc5547ed2bb6943e4e",
+      "git_blob_sha1": "846eb27ec0312e20c7668d774b41a7694c36d08e"
+    },
+    {
       "path": "RimWorld/Pawn_TimetableTracker.cs",
       "stages": [
         "S12"
@@ -517,7 +572,8 @@
     {
       "path": "RimWorld/SkillRecord.cs",
       "stages": [
-        "S17.6"
+        "S17.6",
+        "S18-plan"
       ],
       "symbols_reviewed": [
         "Learn"
@@ -673,12 +729,14 @@
         "S1",
         "S10.3",
         "S17.3",
+        "S17.9-plan",
         "S4"
       ],
       "symbols_reviewed": [
         "CheckCurrentToilEndOrFail",
         "Cleanup",
         "DriverTick",
+        "EndJobWith",
         "JobDriver.Cleanup",
         "JobDriver.DriverTick",
         "JobDriver.DriverTickInterval",
@@ -950,6 +1008,7 @@
         "S17.2",
         "S17.3",
         "S17.8",
+        "S18-plan",
         "S6",
         "S8",
         "S9"
@@ -1367,11 +1426,13 @@
     {
       "path": "Verse/RegionAndRoomUpdater.cs",
       "stages": [
-        "S14"
+        "S14",
+        "S20-plan"
       ],
       "symbols_reviewed": [
         "CreateOrUpdateRooms",
-        "RebuildAllRegionsAndRooms"
+        "RebuildAllRegionsAndRooms",
+        "TryRebuildDirtyRegionsAndRooms"
       ],
       "bytes": 10311,
       "lines": 409,
@@ -1381,10 +1442,12 @@
     {
       "path": "Verse/Room.cs",
       "stages": [
-        "S14"
+        "S14",
+        "S20-plan"
       ],
       "symbols_reviewed": [
-        "Temperature"
+        "Temperature",
+        "UpdateRoomStatsAndRole"
       ],
       "bytes": 19969,
       "lines": 937,
@@ -1511,7 +1574,8 @@
       "path": "Source/RimWorld/Thing/Building/Various/Building_Door.cs",
       "stages": [
         "S14",
-        "S17.6"
+        "S17.6",
+        "S20-plan"
       ],
       "symbols_reviewed": [
         "BlocksPawn",
@@ -1626,6 +1690,7 @@
       "stages": [
         "S17.1",
         "S17.8",
+        "S19-plan",
         "S2"
       ],
       "symbols_reviewed": [
@@ -1642,9 +1707,12 @@
         "S13",
         "S17.1",
         "S17.8",
+        "S19-plan",
         "S2"
       ],
       "symbols_reviewed": [
+        "BenchBase",
+        "ElectricStove",
         "FermentingBarrel"
       ],
       "bytes": 69530,
@@ -2386,6 +2454,96 @@
       "caller": "Verse.AI.Toils_Recipe.FinishRecipeAndStartStoringProduct, line 200.",
       "failure_path": "No placement acknowledgement is required here and placement may still fail afterwards.",
       "pd_design_decision": "Keep business settlement separate from physical output placement and custody."
+    },
+    {
+      "stage": "S17.9-plan",
+      "kind": "decompiled",
+      "file": "Verse.AI/JobDriver.cs",
+      "method": "EndJobWith",
+      "lines": [
+        552,
+        558
+      ],
+      "sha256": "ef859011ed623be3a4a04844d89ee094b41b161f9f9d44fef1edb20d62fe1a35",
+      "observed_behavior": "仅当当前 job 与 driver 持有的实例一致才转交结束。",
+      "caller": "各 JobDriver 的 EndJobWith 调用。",
+      "failure_path": "已换工作或旧引用为空时不结束新工作。",
+      "pd_design_decision": "物理执行句柄校验实例，过期命令不能改变下一轮。"
+    },
+    {
+      "stage": "S18-plan",
+      "kind": "decompiled",
+      "file": "RimWorld/SkillRecord.cs",
+      "method": "Learn",
+      "lines": [
+        256,
+        280
+      ],
+      "sha256": "1aa6b58a75b998cb40f84136c41cbdd67502526eb4a2cccc2f7455627ae76f0a",
+      "observed_behavior": "选定记录按经验累积并在阈值处升级，正经验可以经过倍率。",
+      "caller": "Pawn_SkillTracker.Learn 经 GetSkill 路由。",
+      "failure_path": "禁用技能直接返回。",
+      "pd_design_decision": "只在已结算的人工区间记该项技能，等级不颁发资质。"
+    },
+    {
+      "stage": "S19-plan",
+      "kind": "decompiled",
+      "file": "RimWorld/CompBreakdownable.cs",
+      "method": "DoBreakdown",
+      "lines": [
+        84,
+        90
+      ],
+      "sha256": "7e4ce020548d3bfa6a37b8fadc4fb587b2f6592aae343e93959693fcec5c5f25",
+      "observed_behavior": "组件先记录已坏，再发信号并通知管理器。",
+      "caller": "CheckForBreakdown 在条件且随机判定通过后调用。",
+      "failure_path": "检查不成立时不进入该方法，修复走 Notify_Repaired。",
+      "pd_design_decision": "确定性故障由设备持有，维修意图和订单只观察。"
+    },
+    {
+      "stage": "S20-plan",
+      "kind": "decompiled",
+      "file": "RimWorld/Building_Door.cs",
+      "method": "DoorOpen",
+      "lines": [
+        481,
+        505
+      ],
+      "sha256": "2c8ad80783bcc91a745e6f8d2f4d1b8f9d3cb332c678a8f4e3d822452f807586",
+      "observed_behavior": "已有开门状态更新计时，首次开门设置状态后检查可达缓存并发事件。",
+      "caller": "Building_Door 内部通行和开门请求。",
+      "failure_path": "已开的门不重复发首次打开事件。",
+      "pd_design_decision": "双门互锁、室内停留和排队由本项目另行定义。"
+    },
+    {
+      "stage": "S20-plan",
+      "kind": "decompiled",
+      "file": "RimWorld/CompTemperatureRuinable.cs",
+      "method": "CompTick",
+      "lines": [
+        31,
+        54
+      ],
+      "sha256": "c37f9ef5021f0233a380b26fd48bcd14d08dd4a60d0d83a672260aa695a9061d",
+      "observed_behavior": "组件读取所在环境，按范围累积影响，到阈值时设置终值并通知。",
+      "caller": "CompTickRare 调用 CompTick。",
+      "failure_path": "已损坏时不重复积分或发信号。",
+      "pd_design_decision": "只借局部条件与一次性后果，PD 用合成离散暴露。"
+    },
+    {
+      "stage": "S20-plan",
+      "kind": "decompiled",
+      "file": "Verse/RegionAndRoomUpdater.cs",
+      "method": "TryRebuildDirtyRegionsAndRooms",
+      "lines": [
+        77,
+        105
+      ],
+      "sha256": "ac06f8bb6233f5af40bd8a48bdcdaa5d7610a91c030e7c70ab6bc4f48e69295a",
+      "observed_behavior": "对脏区域重建后更新房间。",
+      "caller": "RebuildAllRegionsAndRooms 标脏后调用。",
+      "failure_path": "正在工作、未启用或没有脏区域时有返回路径。",
+      "pd_design_decision": "布局连通性与门占用分层；以全量重算作缓存对照。"
     },
     {
       "stage": "S3",

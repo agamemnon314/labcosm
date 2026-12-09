@@ -180,9 +180,41 @@ pub(super) fn draw_interior_doors(
             .max();
         match door.kind {
             DoorKind::Airlock => {
-                draw_airlock_chamber(painter, r, door, horizontal, occupant_dwell, now_secs);
+                if let Some((_, lock)) = view.interlocks.iter().find(|(id, _)| *id == door.id) {
+                    draw_interlocked_faces(painter, r, door.pos, lock);
+                } else {
+                    draw_airlock_chamber(painter, r, door, horizontal, occupant_dwell, now_secs);
+                }
             }
             DoorKind::StandardDoor => draw_standard_door(painter, r, door, horizontal),
+        }
+    }
+}
+
+fn draw_interlocked_faces(
+    painter: &egui::Painter,
+    rect: Rect,
+    cell: sim_core::GridPos,
+    gate: &sim_core::InterlockView,
+) {
+    painter.rect_filled(rect.shrink(1.0), 2.0, Color32::from_rgb(49, 64, 76));
+    let half = rect.width().min(rect.height()) * 0.43;
+    let center = rect.center();
+    for face in [gate.side_a, gate.side_b] {
+        let normal = Vec2::new((face.x - cell.x) as f32, (face.y - cell.y) as f32);
+        let tangent = Vec2::new(-normal.y, normal.x) * half;
+        let mid = center + normal * half;
+        let open = gate.open_side == Some(face);
+        let gap = if open { 0.77 } else { 0. };
+        let leaf = Stroke::new(
+            (half * 0.16).max(2.0),
+            if open { WORK_EMERALD } else { AUTO_CYAN },
+        );
+        for direction in [-1., 1.] {
+            painter.line_segment(
+                [mid + tangent * direction, mid + tangent * (direction * gap)],
+                leaf,
+            );
         }
     }
 }

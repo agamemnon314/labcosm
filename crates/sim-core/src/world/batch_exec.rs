@@ -115,6 +115,7 @@ impl World {
                     eval_start_gates(&self.tasks, *id, now),
                     GateOutcome::Open { .. }
                 )
+                || self.check_operation_translation(station_id, spec).is_err()
                 || self.check_source_order(*id, spec).is_err()
                 || !self.member_sample_and_worker_ok(
                     station_id,

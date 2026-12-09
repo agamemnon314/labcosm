@@ -276,6 +276,18 @@ impl World {
                 }
             }
             if let Some(batch) = &st.active_batch {
+                if batch.id.0 == 0
+                    || batch.id.0 >= self.ids.next_process_id
+                    || !processes.insert(batch.id)
+                {
+                    return Err(format!("invalid batch process on {}", st.id));
+                }
+                if !batch.member_ordinals.is_empty()
+                    && (batch.member_ordinals.len() != batch.members.len()
+                        || !batch.member_ordinals.windows(2).all(|n| n[0] < n[1]))
+                {
+                    return Err("invalid member ordinals".into());
+                }
                 for m in &batch.members {
                     if !m.released
                         && let Some(sid) = m.sample_id

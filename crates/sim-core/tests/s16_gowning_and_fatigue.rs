@@ -2,7 +2,7 @@ use sim_core::{
     AtomicTaskSpec, CleanroomGown, Command, CommandOutcome, ContainerKind, CostSpec, DoorDef,
     DoorId, DoorKind, EquipmentArchetype, FacilityRole, FacilitySpec, FacilityTarget, FatigueStage,
     FootprintSize, GridPos, InterruptPolicy, MaterialSpec, PersonnelSpec, RejectReason, RoomId,
-    RoomRect, RoomZoneDef, RoomZoneKind, SCENARIO_SCHEMA_S16, SNAPSHOT_SCHEMA_V5, SampleDef,
+    RoomRect, RoomZoneDef, RoomZoneKind, SCENARIO_SCHEMA_S16, SNAPSHOT_SCHEMA_V6, SampleDef,
     SampleFlowSpec, SampleId, SampleLocation, ScenarioDef, ScenarioError, SimTick, SkillMask,
     StationBatchSpec, StationDef, StationHoldPolicy, StationId, StorageCondition, StorageSlotDef,
     StorageSlotId, TaskBlockReason, TaskGraphDef, TaskId, TaskNodeDef, TaskStatus, TimeSpec,
@@ -105,6 +105,7 @@ fn strip_corridor_scenario(worker_ergo: WorkerErgonomics) -> ScenarioDef {
 
 fn door(id: u32, name: &str, x: i32, kind: DoorKind, ticks: u16) -> DoorDef {
     DoorDef {
+        interlock: None,
         max_occupants: 1,
         id: DoorId(id),
         name: name.to_owned(),
@@ -169,7 +170,6 @@ fn manual_task_node(id: u64, st_id: StationId, dur: u64) -> TaskNodeDef {
         auto_claim: true,
     }
 }
-
 #[test]
 fn s16_01_cleanroom_gowning_upgrade_retention_and_rest_degown_exact_ticks() {
     let mut ergo = default_ergo(0);
@@ -234,7 +234,6 @@ fn s16_01_cleanroom_gowning_upgrade_retention_and_rest_degown_exact_ticks() {
     }
     assert!(saw_degown, "expected +1t degown dwell entering OfficeRest");
 }
-
 #[test]
 fn s16_02_piecewise_suit_weighted_fatigue_rest_walk_and_hysteresis_resume() {
     let mut scen = strip_corridor_scenario(WorkerErgonomics {
@@ -331,7 +330,6 @@ fn s16_02_piecewise_suit_weighted_fatigue_rest_walk_and_hysteresis_resume() {
     world.advance_to(SimTick(60)).expect("finish all");
     assert_eq!(world.view().completed_count, 2);
 }
-
 #[test]
 fn s16_03_non_preemptive_job_completion_cancel_unload_non_deadlock_and_validation() {
     // Part A: Crossing threshold mid-job does NOT preempt; Part B: CancelTask emergency unload works while recovering
@@ -365,6 +363,7 @@ fn s16_03_non_preemptive_job_completion_cancel_unload_non_deadlock_and_validatio
         batch_spec: StationBatchSpec::default(),
     };
     scen.storage_slots = vec![StorageSlotDef {
+        room_supplied: false,
         transfer_ticks: 1,
         id: StorageSlotId(1),
         name: "Home".to_owned(),
@@ -379,6 +378,7 @@ fn s16_03_non_preemptive_job_completion_cancel_unload_non_deadlock_and_validatio
         container: ContainerKind::CryoVial,
         storage_condition: StorageCondition::Ambient,
         max_ambient_exposure_ticks: None,
+        container_protection: None,
     }];
     let mut world = World::new(scen.clone()).expect("valid scenario");
 
@@ -486,7 +486,6 @@ fn s16_03_non_preemptive_job_completion_cancel_unload_non_deadlock_and_validatio
         ));
     }
 }
-
 #[test]
 fn s16_04_snapshot_v3_roundtrip_mid_gowning_mid_rest_and_tamper_reject() {
     let mut world = World::new(ScenarioDef::s16_gowning_and_fatigue_lab_default()).expect("s16");
@@ -511,7 +510,7 @@ fn s16_04_snapshot_v3_roundtrip_mid_gowning_mid_rest_and_tamper_reject() {
 
     // Capture a second snapshot while W1 is mid-rest recovery and verify roundtrip
     let snap_b = world.save_snapshot_json().expect("save rest snap");
-    assert!(snap_b.contains(SNAPSHOT_SCHEMA_V5));
+    assert!(snap_b.contains(SNAPSHOT_SCHEMA_V6));
     let mut restored_b = World::load_snapshot_json(&snap_b).expect("restore rest snap");
     world.advance_to(SimTick(150)).expect("orig finish");
     restored_b

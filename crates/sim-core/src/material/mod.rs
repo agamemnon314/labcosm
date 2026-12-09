@@ -26,6 +26,8 @@ pub struct StorageSlotDef {
     pub interaction_pos: GridPos,
     #[serde(default, skip_serializing_if = "StorageCondition::is_default")]
     pub storage_condition: StorageCondition,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub room_supplied: bool,
     #[serde(default = "one_tick", skip_serializing_if = "is_one_tick")]
     pub transfer_ticks: u64,
 }
@@ -38,6 +40,7 @@ impl Default for StorageSlotDef {
             pos: GridPos::default(),
             interaction_pos: GridPos::default(),
             storage_condition: StorageCondition::Ambient,
+            room_supplied: false,
             transfer_ticks: 1,
         }
     }
@@ -53,6 +56,8 @@ pub struct StorageSlotState {
     pub reserved_for_sample: Option<SampleId>,
     #[serde(default, skip_serializing_if = "StorageCondition::is_default")]
     pub storage_condition: StorageCondition,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub room_supplied: bool,
     #[serde(default = "one_tick", skip_serializing_if = "is_one_tick")]
     pub transfer_ticks: u64,
 }
@@ -87,6 +92,8 @@ pub struct SampleDef {
     pub storage_condition: StorageCondition,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_ambient_exposure_ticks: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub container_protection: Option<StorageCondition>,
 }
 
 impl Default for SampleDef {
@@ -98,6 +105,7 @@ impl Default for SampleDef {
             container: ContainerKind::StandardTube,
             storage_condition: StorageCondition::Ambient,
             max_ambient_exposure_ticks: None,
+            container_protection: None,
         }
     }
 }
@@ -120,6 +128,8 @@ pub struct SampleState {
     pub location: SampleLocation,
     pub task_ref: Option<TaskId>,
     pub claim: Option<MaterialClaim>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_process: Option<crate::ProcessId>,
     pub completed_stations: Vec<StationId>,
     #[serde(default, skip_serializing_if = "ContainerKind::is_default")]
     pub container: ContainerKind,
@@ -127,6 +137,8 @@ pub struct SampleState {
     pub storage_condition: StorageCondition,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_ambient_exposure_ticks: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub container_protection: Option<StorageCondition>,
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub ambient_exposure_ticks: u32,
     #[serde(default, skip_serializing_if = "is_false")]
@@ -156,9 +168,20 @@ pub struct StorageSlotView {
     pub storage_condition: StorageCondition,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ProtectionSource {
+    Ambient,
+    Room,
+    Slot,
+    Chamber,
+    Container,
+}
+
 /// Read-only sample projection in [`crate::WorldView`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SampleView {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protection: Option<(ProtectionSource, StorageCondition)>,
     pub id: SampleId,
     pub name: String,
     pub home_slot: StorageSlotId,
@@ -173,6 +196,8 @@ pub struct SampleView {
     pub storage_condition: StorageCondition,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_ambient_exposure_ticks: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub container_protection: Option<StorageCondition>,
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub ambient_exposure_ticks: u32,
     #[serde(default, skip_serializing_if = "is_false")]

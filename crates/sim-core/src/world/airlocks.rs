@@ -13,13 +13,22 @@ pub enum AirlockPassage {
 pub struct AirlockView {
     pub door: DoorId,
     pub capacity: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gates: Option<super::InterlockView>,
     pub occupants: Vec<(WorkerId, AirlockPassage)>,
     pub queue: Vec<WorkerId>,
 }
-fn requests(w: &WorkerState, pos: GridPos) -> bool {
+fn requests(w: &WorkerState, d: &crate::DoorState) -> bool {
+    let pos = d.pos;
     w.pather.moving
         && w.pather.step_ticks_left == 0
-        && w.pather.remaining_steps.front() == Some(&pos)
+        && (w.pather.remaining_steps.front() == Some(&pos)
+            || d.interlock.is_some_and(|k| {
+                k.side_for_bay(w.pos).is_some_and(|side| {
+                    w.pather.remaining_steps.front() == Some(&side)
+                        && w.pather.remaining_steps.get(1) == Some(&pos)
+                })
+            }))
 }
 impl World {
     #[must_use]
@@ -31,6 +40,7 @@ impl World {
             .map(|d| AirlockView {
                 door: d.id,
                 capacity: d.max_occupants,
+                gates: self.interlock_state(d),
                 queue: d.queue.iter().map(|&(_, w)| w).collect(),
                 occupants: self
                     .workers
@@ -62,7 +72,7 @@ impl World {
             let waiting = self
                 .workers
                 .iter()
-                .filter(|w| requests(w, d.pos))
+                .filter(|w| requests(w, d))
                 .map(|w| w.id)
                 .collect();
             d.update_queue(waiting, self.clock.ticks_game);
@@ -117,6 +127,7 @@ impl World {
                     .map(|(_, id)| id),
             );
         }
+        self.block_interlocked_passages(&mut blocked);
         blocked
     }
 
@@ -142,7 +153,36 @@ impl World {
                     .map(|(i, p)| (i, *p))
             })
             .flatten();
+        let fallback = self
+            .environment
+            .door_at(operator.pos)
+            .and_then(|d| d.interlock)
+            .and_then(|d| {
+                let exit = operator.pather.remaining_steps.front().copied()?;
+                let back = d.opposite(exit)?;
+                (self.workers.iter().any(|p| p.pos == exit)
+                    && !self.workers.iter().any(|p| p.pos == back))
+                .then_some(back)
+            });
+        let residual = operator.gown_transition.is_some()
+            && operator.pather.step_ticks_left > 0
+            && self.environment.doors.iter().any(|d| {
+                d.interlock
+                    .is_some_and(|gate| gate.opposite(operator.pos).is_some())
+            });
+        let current = operator.pos;
         let path = &mut self.workers[w].pather;
+        if let Some(back) = fallback {
+            path.remaining_steps.clear();
+            path.remaining_steps.push_back(back);
+            path.destination = Some(back);
+            return;
+        }
+        if egress.is_none() && residual {
+            path.remaining_steps.clear();
+            path.destination = Some(current);
+            return;
+        }
         if let Some((n, exit)) = egress {
             path.remaining_steps.truncate(n + 1);
             path.destination = Some(exit);
@@ -163,7 +203,7 @@ impl World {
             let waiting: HashSet<_> = self
                 .workers
                 .iter()
-                .filter(|w| requests(w, d.pos))
+                .filter(|w| requests(w, d))
                 .map(|w| w.id)
                 .collect();
             if !d.queue.is_sorted()

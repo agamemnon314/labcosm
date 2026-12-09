@@ -74,12 +74,18 @@ impl Inventory {
     }
 
     pub(crate) fn handoff_to_process(sample: &mut SampleState, process_id: crate::ProcessId) {
+        sample.last_process = Some(process_id);
         sample.claim = Some(MaterialClaim::Process(process_id));
     }
 
-    pub(crate) fn handoff_to_batch(samples: &mut [SampleState], station_id: StationId) {
+    pub(crate) fn handoff_to_batch(
+        samples: &mut [SampleState],
+        station_id: StationId,
+        process_id: crate::ProcessId,
+    ) {
         for sample in samples {
             if sample.location == (SampleLocation::InsideStation { station_id }) {
+                sample.last_process = Some(process_id);
                 sample.claim = Some(MaterialClaim::Batch(station_id));
             }
         }

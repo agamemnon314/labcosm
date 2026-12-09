@@ -9,9 +9,7 @@ use sim_core::{
     StorageSlotId, TaskBlockReason, TaskGraphDef, TaskId, TaskNodeDef, TaskStatus, TimeSpec,
     WindowPolicy, WorkerDef, WorkerId, WorkerRole, World,
 };
-use std::fs;
-use std::path::PathBuf;
-
+use std::{fs, path::PathBuf};
 fn worker(id: u32, pos: GridPos) -> WorkerDef {
     WorkerDef {
         training: Default::default(),
@@ -25,7 +23,6 @@ fn worker(id: u32, pos: GridPos) -> WorkerDef {
         ergonomics: None,
     }
 }
-
 fn centrifuge(id: u32, pos: GridPos, spot: GridPos) -> StationDef {
     StationDef {
         equipment: sim_core::EquipmentCapabilities {
@@ -44,7 +41,6 @@ fn centrifuge(id: u32, pos: GridPos, spot: GridPos) -> StationDef {
         ..Default::default()
     }
 }
-
 fn cold_sample(id: u32, slot: u32, cond: StorageCondition, limit: Option<u32>) -> SampleDef {
     SampleDef {
         id: SampleId(id),
@@ -53,9 +49,9 @@ fn cold_sample(id: u32, slot: u32, cond: StorageCondition, limit: Option<u32>) -
         container: sim_core::ContainerKind::CryoVial,
         storage_condition: cond,
         max_ambient_exposure_ticks: limit,
+        container_protection: None,
     }
 }
-
 fn sample_task(
     id: u64,
     st_id: u32,
@@ -102,7 +98,6 @@ fn sample_task(
         }),
     }
 }
-
 fn cold_vs_frozen_scenario(
     cond: StorageCondition,
     slot_pos: GridPos,
@@ -126,6 +121,7 @@ fn cold_vs_frozen_scenario(
         extra_stations: Vec::new(),
         obstacles,
         doors: vec![DoorDef {
+            interlock: None,
             max_occupants: 1,
             id: DoorId(1),
             name: "DR1".to_owned(),
@@ -151,6 +147,7 @@ fn cold_vs_frozen_scenario(
         })
         .collect(),
         storage_slots: vec![StorageSlotDef {
+            room_supplied: false,
             transfer_ticks: 1,
             id: StorageSlotId(1),
             name: "Rack".to_owned(),
@@ -171,7 +168,6 @@ fn cold_vs_frozen_scenario(
         dispatch_policy: Default::default(),
     }
 }
-
 #[test]
 fn s15_01_cold_room_vs_freezer_thermal_exposure_and_inside_station_protection() {
     let mut w_cold = World::new(cold_vs_frozen_scenario(
@@ -223,7 +219,6 @@ fn s15_01_cold_room_vs_freezer_thermal_exposure_and_inside_station_protection() 
     assert_eq!(w_cold.view().samples[0].ambient_exposure_ticks, fin_cold);
     assert!(fin_froz > fin_cold);
 }
-
 #[test]
 fn s15_02_thermal_compromise_blocks_downstream_claim_while_allowing_unload_and_cancel_recovery() {
     let sc = ScenarioDef {
@@ -246,6 +241,7 @@ fn s15_02_thermal_compromise_blocks_downstream_claim_while_allowing_unload_and_c
         doors: Vec::new(),
         room_zones: Vec::new(),
         storage_slots: vec![StorageSlotDef {
+            room_supplied: false,
             transfer_ticks: 1,
             id: StorageSlotId(1),
             name: "Freezer".to_owned(),
@@ -314,7 +310,6 @@ fn s15_02_thermal_compromise_blocks_downstream_claim_while_allowing_unload_and_c
     assert!(after.samples[0].thermally_compromised);
     assert!(!after.stations[0].is_busy);
 }
-
 fn minimal_sop_step(key: u32, target: SopFacilityTarget, sample_mode: SopSampleMode) -> SopStepDef {
     let has_sample = !matches!(sample_mode, SopSampleMode::None);
     SopStepDef {
@@ -335,7 +330,6 @@ fn minimal_sop_step(key: u32, target: SopFacilityTarget, sample_mode: SopSampleM
         cost: CostSpec::default(),
     }
 }
-
 fn sop_dual_centrifuge_scenario() -> ScenarioDef {
     let sop = SopDef {
         id: SopId(1),
@@ -401,6 +395,7 @@ fn sop_dual_centrifuge_scenario() -> ScenarioDef {
         room_zones: Vec::new(),
         storage_slots: vec![
             StorageSlotDef {
+                room_supplied: false,
                 transfer_ticks: 1,
                 id: StorageSlotId(1),
                 name: "S1".to_owned(),
@@ -409,6 +404,7 @@ fn sop_dual_centrifuge_scenario() -> ScenarioDef {
                 storage_condition: StorageCondition::Cold4C,
             },
             StorageSlotDef {
+                room_supplied: false,
                 transfer_ticks: 1,
                 id: StorageSlotId(2),
                 name: "S2".to_owned(),
@@ -449,7 +445,6 @@ fn sop_dual_centrifuge_scenario() -> ScenarioDef {
         dispatch_policy: Default::default(),
     }
 }
-
 #[test]
 fn s15_03_sop_archetype_lowering_multi_order_instantiation_and_runtime_submit() {
     let sc = sop_dual_centrifuge_scenario();

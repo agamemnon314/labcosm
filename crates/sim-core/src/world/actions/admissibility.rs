@@ -1,26 +1,8 @@
 use super::{ActionBlock, ActionCheck, ActionPhase, World};
-use crate::task::BatchController;
-use crate::{FacilityRole, FamilyId, SkillMask, StationId, TaskBlockReason};
+use crate::station::batch::BatchController;
+use crate::{FacilityRole, FamilyId, StationId};
 
 impl World {
-    pub(in crate::world) fn check_facility_environment_gate(
-        &self,
-        station: StationId,
-        role: FacilityRole,
-        family: Option<FamilyId>,
-    ) -> Result<(), TaskBlockReason> {
-        let st = &self.stations[self
-            .station_idx(station)
-            .ok_or(TaskBlockReason::Unreachable)?];
-        if !st.can_run() {
-            return Err(TaskBlockReason::StationBusy {
-                station_id: station,
-            });
-        }
-        BatchController::check_machine_compatibility(station, &st.machine_state, role, family)?;
-        self.check_room_cleanliness_gate(st.footprint_pos, role)
-    }
-
     pub(in crate::world) fn check_station_action(
         &self,
         worker: Option<usize>,
@@ -48,29 +30,10 @@ impl World {
                 return Err(ActionBlock::MissingSkill);
             }
         }
-        self.check_facility_environment_gate(station, role, family)
-            .map_err(|r| match r {
-                TaskBlockReason::RoomCleanlinessTooLow { .. } => ActionBlock::RoomContaminated,
-                _ => ActionBlock::MachineUnavailable,
-            })
-    }
-
-    pub(in crate::world) fn check_personnel_gate(
-        skills: SkillMask,
-        available: u16,
-        required: SkillMask,
-        attention: u16,
-    ) -> Result<(), TaskBlockReason> {
-        if !skills.satisfies(required) {
-            return Err(TaskBlockReason::NoQualifiedWorker {
-                required_skills: required,
-            });
-        }
-        if available < attention {
-            return Err(TaskBlockReason::WorkerAttentionExceeded {
-                required_permille: attention,
-                available_permille: available,
-            });
+        BatchController::check_machine_compatibility(station, &st.machine_state, role, family)
+            .map_err(|_| ActionBlock::MachineUnavailable)?;
+        if self.unclean_room(st.footprint_pos, role).is_some() {
+            return Err(ActionBlock::RoomContaminated);
         }
         Ok(())
     }
@@ -139,7 +102,7 @@ impl World {
         let rate = if setup {
             1000
         } else {
-            u64::from(worker.training.proficiency.rate_permille)
+            u64::from(worker.training.load_rate())
         };
         let at_commit = now > driver.toil_started_tick
             && !driver.holding_end_gate

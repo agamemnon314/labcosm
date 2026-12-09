@@ -159,6 +159,26 @@ pub enum SupplyLossPolicy {
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EquipmentCapabilities {
+    /// Opt-in interpretation of S17 device-level commands on unregulated legacy rigs.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub legacy_device_commands: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operation: Option<OperationDef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service: Option<ServiceDef>,
+    /// An independent console which requires a named authorized operator.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_console: Option<GridPos>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_credential: Option<crate::CredentialRule>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub named_start: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supervision: Option<std::num::NonZeroU16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub course: Option<crate::CourseDef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room_protection: Option<RoomProtectionDef>,
     /// In joint station sessions the second qualified participant signs as witness.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub joint_witness: bool,
@@ -176,4 +196,51 @@ impl EquipmentCapabilities {
     pub fn is_default(&self) -> bool {
         *self == Self::default()
     }
+}
+
+/// Functional role of an atomic task at its target station (`S11.2+`) or room (`S14+`).
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FacilityRole {
+    #[default]
+    Process,
+    CleanInPlace,
+    RoomSanitize,
+}
+
+/// Versioned operations for the two reference instruments. Cycle timing belongs to the machine mode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum OperationDef {
+    Load {
+        version: std::num::NonZeroU32,
+        container: super::ContainerKind,
+    },
+    Check {
+        version: std::num::NonZeroU32,
+        witness_skill: crate::SkillMask,
+        duration: std::num::NonZeroU64,
+    },
+}
+impl OperationDef {
+    pub fn version(self) -> u32 {
+        match self {
+            Self::Load { version, .. } | Self::Check { version, .. } => version.get(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServiceDef {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spare: Option<crate::ReagentId>,
+    pub max_intervals: std::num::NonZeroU64,
+    pub repair_ticks: std::num::NonZeroU64,
+    pub required_skill: crate::SkillMask,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoomProtectionDef {
+    pub condition: super::StorageCondition,
+    pub reserve_ticks: u16,
 }

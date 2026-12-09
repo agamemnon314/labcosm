@@ -21,8 +21,9 @@ impl World {
 
     fn advance_batch(&mut self, i: usize, now: SimTick) -> bool {
         let station = self.stations[i].id;
+        let monitored = self.monitoring_admits(i);
         let st = &mut self.stations[i];
-        let can_run = st.can_run();
+        let can_run = st.can_run() && monitored;
         let Some(batch) = st.active_batch.as_mut() else {
             return false;
         };
@@ -38,8 +39,8 @@ impl World {
                         now,
                         PhysicalEventKind::BatchMemberCompleted {
                             station,
-                            job: batch.setup_job_id,
-                            member,
+                            process: batch.id,
+                            member: batch.member_ordinal(member),
                             sample: m.sample_id,
                         },
                     );
@@ -54,11 +55,14 @@ impl World {
                 );
             }
             if batch.ticks_remaining == 0 {
+                for w in &mut self.workers {
+                    w.release_supervision(batch.id);
+                }
                 self.physical_events.push(
                     now,
                     PhysicalEventKind::BatchCompleted {
                         station,
-                        job: batch.setup_job_id,
+                        process: batch.id,
                     },
                 );
             }
@@ -88,7 +92,12 @@ impl World {
             }
             if let Some(sample) = m.sample_id {
                 if hold {
-                    if batch.ticks_remaining != 0 {
+                    if batch.ticks_remaining > 0
+                        && self.stations[i].equipment.legacy_device_commands
+                        && self.stations[i].physical_mode.is_some_and(|m| {
+                            m.completion_disposition == crate::CompletionDisposition::EjectToOutput
+                        })
+                    {
                         continue;
                     }
                     m.available_in_chamber = true;

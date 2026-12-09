@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 /// Stateful per-job execution cursor (mirrors `Verse.AI.JobDriver`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JobDriver {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub admitted_operation: Option<crate::OperationDef>,
     pub job_id: JobId,
     pub toils: Vec<Toil>,
     pub cur_toil_index: Option<usize>,
@@ -30,6 +32,7 @@ impl JobDriver {
         let first_duration = toils.first().map_or(0, |t| t.default_duration);
         let cur_toil_index = if toils.is_empty() { None } else { Some(0) };
         Self {
+            admitted_operation: None,
             job_id: job.id,
             toils,
             cur_toil_index,
@@ -44,9 +47,27 @@ impl JobDriver {
         }
     }
 
+    pub(crate) fn with_operation(mut self, operation: Option<crate::OperationDef>) -> Self {
+        self.admitted_operation = operation;
+        self
+    }
     #[must_use]
     pub fn cur_toil(&self) -> Option<&Toil> {
         self.cur_toil_index.and_then(|idx| self.toils.get(idx))
+    }
+
+    /// Completed work units and the partial unit held at an interruption boundary.
+    pub(crate) fn settled_delay(&self) -> Option<(u64, u16)> {
+        let toil = self.cur_toil()?;
+        (toil.complete_mode == ToilCompleteMode::Delay && self.ticks_spent_this_toil > 0).then(
+            || {
+                (
+                    toil.default_duration
+                        .saturating_sub(self.ticks_left_this_toil),
+                    self.work_credit_permille,
+                )
+            },
+        )
     }
 
     /// Advances from the current toil to the next one (`ReadyForNextToil`).

@@ -1,5 +1,5 @@
 use super::{ActionBlock, ActionCheck, CommandOutcome, PhysicalAction, PhysicalEventKind, World};
-use crate::{BatchProcessMode, EquipmentCapabilities, JobId, SampleLocation, StationId, WorkerId};
+use crate::{BatchProcessMode, EquipmentCapabilities, JobId, StationId, WorkerId};
 
 impl World {
     #[must_use]
@@ -8,6 +8,15 @@ impl World {
             .map(|i| self.stations[i].equipment)
     }
     pub(super) fn check_batch_load(&self, worker: WorkerId, station: StationId) -> ActionCheck {
+        let ids = crate::material::Inventory::carried_samples_of(&self.samples, worker);
+        self.check_members(worker, station, &ids)
+    }
+    pub(super) fn check_members(
+        &self,
+        worker: WorkerId,
+        station: StationId,
+        ids: &[crate::SampleId],
+    ) -> ActionCheck {
         let w = self.available_operator(worker)?;
         let st = &self.stations[self
             .station_idx(station)
@@ -15,13 +24,16 @@ impl World {
         if st.batch_spec.mode == BatchProcessMode::Single {
             return Err(ActionBlock::ModeUnavailable);
         }
-        let mut carried = self
-            .samples
-            .iter()
-            .filter(|s| s.location == SampleLocation::CarriedBy { worker_id: worker });
-        let first = carried.next().ok_or(ActionBlock::WrongLocation)?;
+        let first = &self.samples[self
+            .sample_idx(*ids.first().ok_or(ActionBlock::WrongLocation)?)
+            .ok_or(ActionBlock::UnknownSample)?];
         let mut count = 0;
-        for sample in std::iter::once(first).chain(carried) {
+        let mut seen = std::collections::BTreeSet::new();
+        for &id in ids {
+            if !seen.insert(id) {
+                return Err(ActionBlock::IncompatibleBatch);
+            }
+            let sample = &self.samples[self.sample_idx(id).ok_or(ActionBlock::UnknownSample)?];
             self.check_chamber(w, sample.id, station, true)?;
             count += 1;
             if count > st.batch_spec.capacity_units
@@ -51,17 +63,44 @@ impl World {
             .as_ref()
             .filter(|b| b.setup_job_id == job)
             .ok_or(ActionBlock::WrongProcess)?;
+        self.check_batch_process(station, b.id)
+    }
+    pub(super) fn check_batch_process(
+        &self,
+        station: StationId,
+        process: crate::ProcessId,
+    ) -> ActionCheck {
+        let st = &self.stations[self
+            .station_idx(station)
+            .ok_or(ActionBlock::UnknownStation)?];
+        let b = st
+            .active_batch
+            .as_ref()
+            .filter(|b| b.id == process)
+            .ok_or(ActionBlock::WrongProcess)?;
         if self.reservations.is_reserved(station) {
             return Err(ActionBlock::StationBusy);
         }
         if !b.awaiting_start {
             return Err(ActionBlock::NotLoaded);
         }
+        crate::station::batch::BatchController::check_machine_compatibility(
+            station,
+            &st.machine_state,
+            st.physical_mode
+                .map_or(crate::FacilityRole::Process, |m| m.role),
+            b.family_id,
+        )
+        .map_err(|_| ActionBlock::MachineUnavailable)?;
         if !st.can_run() {
             return Err(ActionBlock::MachineUnavailable);
         }
-        self.check_room_cleanliness_gate(st.footprint_pos, crate::FacilityRole::Process)
-            .map_err(|_| ActionBlock::RoomContaminated)?;
+        if self
+            .unclean_room(st.footprint_pos, crate::FacilityRole::Process)
+            .is_some()
+        {
+            return Err(ActionBlock::RoomContaminated);
+        }
         if b.members.iter().filter_map(|m| m.sample_id).any(|id| {
             self.sample_idx(id)
                 .is_none_or(|i| self.samples[i].thermally_compromised)
@@ -96,10 +135,7 @@ impl World {
                 );
                 station_id
             }
-            StartBatch {
-                station_id,
-                setup_job_id,
-            } => {
+            StartBatchRun { station_id, .. } | StartBatch { station_id, .. } => {
                 let i = self.station_idx(station_id)?;
                 let b = self.stations[i].active_batch.as_mut()?;
                 b.start_batch(now);
@@ -107,7 +143,7 @@ impl World {
                     now,
                     PhysicalEventKind::BatchStarted {
                         station: station_id,
-                        job: setup_job_id,
+                        process: b.id,
                     },
                 );
                 station_id

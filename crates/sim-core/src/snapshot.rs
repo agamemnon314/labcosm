@@ -7,7 +7,9 @@ use std::fmt;
 /// Schema version tag for versioned mid-run snapshots (`S11.1+`: TaskGraph + 4-class GPR + 5D specs).
 pub const SNAPSHOT_SCHEMA_V3: &str = "pd-world-snapshot-v3";
 
-/// S17.8 persists the source and delivery of orders independently of physical custody.
+/// V6 records physical run identities, training, equipment service and airlock states.
+pub const SNAPSHOT_SCHEMA_V6: &str = "pd-world-snapshot-v6";
+/// Historical S17.8 schema, refused when a complete V6 world is required.
 pub const SNAPSHOT_SCHEMA_V5: &str = "pd-world-snapshot-v5";
 
 /// Authoritative external command entry captured for deterministic command-log replay.

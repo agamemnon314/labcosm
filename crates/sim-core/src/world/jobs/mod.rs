@@ -23,6 +23,35 @@ use crate::task::TaskKind;
 use crate::time::SimTick;
 
 impl World {
+    fn admitted_check_duration(&self, w: usize, work: u64) -> u64 {
+        if self.workers[w]
+            .cur_job
+            .as_ref()
+            .is_some_and(|j| j.kind.practices_check())
+        {
+            self.workers[w].training.check_duration_credit(
+                work,
+                self.workers[w]
+                    .cur_job
+                    .as_ref()
+                    .and_then(|j| j.task_id)
+                    .and_then(|id| self.tasks.installed_ref()?.find_node(id))
+                    .map_or(0, |n| {
+                        if let crate::TaskNode::Atomic {
+                            resume_credit_permille,
+                            ..
+                        } = n
+                        {
+                            *resume_credit_permille
+                        } else {
+                            0
+                        }
+                    }),
+            )
+        } else {
+            work
+        }
+    }
     pub(in crate::world) fn launch_task_job(
         &mut self,
         w_idx: usize,
@@ -235,7 +264,7 @@ impl World {
         let expected_end_tick = SimTick(
             now.0
                 .saturating_add(walk_ticks)
-                .saturating_add(work_ticks)
+                .saturating_add(self.admitted_check_duration(w_idx, work_ticks))
                 .saturating_add(extra_auto),
         );
         self.record_station_delay_start_log(
@@ -542,5 +571,19 @@ impl World {
                 self.cancel_sample_route(t_idx, w_idx, task_id, job_id, now)
             }
         }
+    }
+}
+
+fn separate_changeover(toils: &mut Vec<Toil>, label: &str, extra: u64) {
+    if extra == 0 {
+        return;
+    }
+    if let Some(i) = toils.iter().position(|t| t.debug_name == label) {
+        let mut change = toils[i].clone();
+        change.debug_name = "changeover".into();
+        change.action = ToilAction::None;
+        change.default_duration = extra;
+        toils[i].default_duration = toils[i].default_duration.saturating_sub(extra);
+        toils.insert(i, change);
     }
 }

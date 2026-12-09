@@ -2,7 +2,11 @@ mod assembly;
 use assembly::Mount;
 mod actions;
 mod airlocks;
+mod facilities;
+mod interlocks;
 pub use airlocks::{AirlockPassage, AirlockView};
+pub use facilities::RoomCapability;
+pub use interlocks::{GatePhase, InterlockView};
 pub(super) mod assign;
 mod batch_exec;
 mod batch_tick;
@@ -26,11 +30,15 @@ mod runner;
 mod sop_thermal_exec;
 mod stations;
 mod workflow;
-pub use workflow::{ExecutionRef, PhysicalProjection};
+pub use workflow::ExecutionRef;
+mod projection;
+pub use projection::{PhysicalProjection, WorkerObservation};
 mod toil_exec;
 pub mod view;
 
-pub use actions::{ActionBlock, ActionCategory, ActionCheck, ActionPhase, PhysicalAction};
+pub use actions::{
+    ActionBlock, ActionCategory, ActionCheck, ActionDiagnostic, ActionPhase, PhysicalAction,
+};
 pub use command::{Command, CommandOutcome, RejectReason, SimError};
 pub use view::{StationReservationView, StationView, WorkerView, WorldView};
 
@@ -246,17 +254,21 @@ impl World {
                 self.account_route_interval(i);
             }
         }
-        let blocked = self.airlock_blocked_workers();
+        let mut blocked = self.airlock_blocked_workers();
+        self.route_to_passing_bays(&mut blocked);
         let activity = self.sample_interval(&blocked);
         let now = self.clock.increment_tick();
         if self.has_workflow() {
             self.accrue_step_tick_costs();
         }
         self.step_thermal_exposure_tick(now);
+        self.step_room_reserves();
 
         let mut state_freed = self.has_workflow() && self.tick_unattended_unbound(now);
+        let serviced = self.service_interval_owners();
         state_freed |= self.tick_autonomous_stations(now);
         state_freed |= self.tick_batch_stations(now);
+        self.finish_service_intervals(serviced, now);
         for i in 0..self.workers.len() {
             state_freed |= self.stop_expired_authorization(i, now);
         }
@@ -345,7 +357,12 @@ impl World {
             return false;
         }
 
-        let driver_out = self.workers[w_idx].tick_admitted_work(now);
+        let joint = self
+            .coop_sessions
+            .iter()
+            .any(|s| s.members.iter().any(|m| m.worker == self.workers[w_idx].id));
+        self.restore_work_credit(w_idx, now);
+        let driver_out = self.workers[w_idx].tick_admitted_work(now, joint);
         let mut freed = false;
         if let Some((maybe_action, end_condition)) = driver_out {
             if let Some(act) = maybe_action

@@ -5,6 +5,7 @@ mod drawer_misc;
 mod drawer_schedule;
 mod drawer_tasks;
 mod inspect_pane;
+mod physical_status;
 mod presets;
 mod task_dag;
 mod time_controls;

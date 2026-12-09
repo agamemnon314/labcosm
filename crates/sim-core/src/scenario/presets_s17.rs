@@ -99,6 +99,7 @@ impl ScenarioDef {
         });
         floor.station.equipment.joint_witness = true;
         let qualification = Credential {
+            issued_by_session: None,
             scope,
             expires_at: Some(SimTick(500)),
         };

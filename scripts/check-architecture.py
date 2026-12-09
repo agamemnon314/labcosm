@@ -175,6 +175,14 @@ def check_r2_single_writer(
         return
 
     for lineno, line in enumerate(code_lines, start=1):
+        for owner, pattern, field in (
+            ("worker/training.rs", r"\.(?:courses|credentials)\s*\.push\(", "training records"),
+            ("station/service.rs", r"\.(?:spare_committed|fault|worked)\s*=(?!=)", "maintenance"),
+            ("material/inventory.rs", r"\.last_process\s*=(?!=)", "material provenance"),
+            ("world/facilities.rs", r"\.reserve_left\s*=(?!=)", "room reserve"),
+        ):
+            if not rel.endswith("/" + owner) and "/scenario/" not in rel and re.search(pattern,line):
+                violations.append(("R2",rel,lineno,f"direct {field} write outside {owner}"))
         if rel != "crates/sim-core/src/task/graph.rs":
             if RE_STATUS_WRITE.search(line):
                 violations.append(("R2", rel, lineno, "direct `.status =` write outside task/graph.rs"))
@@ -231,6 +239,16 @@ def check_r2_single_writer(
 
 
 def check_r3_layering(rel: str, code_lines: list[str], violations: list[tuple[str, str, int, str]]) -> None:
+    # These are physical execution owners even where implemented as methods on World.
+    pure_world = {"projection.rs", "facilities.rs", "interlocks.rs", "actions/authority.rs",
+                  "actions/batches.rs", "actions/courses.rs", "actions/operation.rs", "actions/service.rs"}
+    physical = rel.startswith("crates/sim-core/src/station/") or rel.removeprefix("crates/sim-core/src/world/") in pure_world
+    if physical:
+        forbidden = re.compile(r"\b(?:TaskGraph|TaskBlockReason|DispatchPolicy)\b|crate::task::|\bself\.(?:tasks|workflow|dispatch_policy)\b")
+        for lineno, line in enumerate(code_lines, 1):
+            if forbidden.search(line):
+                violations.append(("R3", rel, lineno, "physical owner depends on workflow policy or optional mount"))
+
     is_domain_or_base = rel in DOMAIN_OR_BASE_SINGLE_FILES or any(
         rel.startswith(prefix) for prefix in DOMAIN_OR_BASE_DIRS
     )

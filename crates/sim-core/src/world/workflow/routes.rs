@@ -46,11 +46,19 @@ impl World {
         let station_id = station;
         let (first, second, from, to) = if returning {
             (
-                UnloadChamber {
-                    worker_id,
-                    station_id,
-                    sample_id,
-                },
+                self.sample_process(sample_id).map_or(
+                    UnloadChamber {
+                        worker_id,
+                        station_id,
+                        sample_id,
+                    },
+                    |process_id| TakeFromRun {
+                        worker_id,
+                        station_id,
+                        sample_id,
+                        process_id,
+                    },
+                ),
                 PlaceSample {
                     worker_id,
                     slot_id,
@@ -104,9 +112,12 @@ impl World {
         let Some((&job, r)) = self.workflow.routes.iter().find(|(_, r)| {
             r.task == task
                 && r.returning
-                && r.remaining
-                    .front()
-                    .is_some_and(|a| matches!(a, PhysicalAction::UnloadChamber { .. }))
+                && r.remaining.front().is_some_and(|a| {
+                    matches!(
+                        a,
+                        PhysicalAction::UnloadChamber { .. } | PhysicalAction::TakeFromRun { .. }
+                    )
+                })
         }) else {
             return;
         };
@@ -180,7 +191,9 @@ impl World {
             let (pid, stage, remaining) = (p.id, p.stage, p.ticks_remaining);
             if stage == ProcessStage::Loaded {
                 let started = self.submit_action_for(
-                    PhysicalAction::StartProcess {
+                    PhysicalAction::StartRun {
+                        operator: worker,
+                        remote: false,
                         station_id: station,
                         process_id: pid,
                     },
@@ -435,6 +448,18 @@ impl Route {
                         && worker_id == self.worker
                         && sample_id == self.sample
                         && station_id == self.station
+                }
+                TakeFromRun {
+                    worker_id,
+                    sample_id,
+                    station_id,
+                    process_id,
+                } => {
+                    self.returning
+                        && worker_id == self.worker
+                        && sample_id == self.sample
+                        && station_id == self.station
+                        && w.sample_process(sample_id) == Some(process_id)
                 }
                 UnloadChamber {
                     worker_id,

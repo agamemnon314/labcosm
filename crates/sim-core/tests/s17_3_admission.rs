@@ -109,7 +109,14 @@ fn direct_work_checks_skills_and_sheds_without_orders() {
 
 #[test]
 fn batch_without_samples_and_autonomous_setup_recheck_at_commit() {
-    let mut auto = World::new(chamber(800)).unwrap();
+    let mut permitted = chamber(800);
+    permitted
+        .station
+        .physical_mode
+        .as_mut()
+        .unwrap()
+        .start_trigger = StartTrigger::ImmediateOnLoad;
+    let mut auto = World::new(permitted).unwrap();
     auto.apply_command(Command::EnqueueAutonomousSelfCheck {
         station_id: StationId(1),
         setup_ticks: Some(2),

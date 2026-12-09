@@ -52,6 +52,14 @@ impl World {
                     .push(ExecutionRef::Process(p.id));
             }
         }
+        for b in self.stations.iter().filter_map(|s| s.active_batch.as_ref()) {
+            for task in b.members.iter().filter_map(|m| m.task_ref) {
+                index
+                    .entry(task)
+                    .or_default()
+                    .push(ExecutionRef::Process(b.id));
+            }
+        }
         index
     }
 
@@ -111,18 +119,18 @@ impl World {
                 self.station_idx(station)
                     .and_then(|i| self.stations[i].active_batch.as_ref())
                     .is_some_and(|b| {
-                        !b.awaiting_start
-                            && b.ticks_remaining == 0
-                            && b.members.iter().any(|m| {
-                                !m.released
-                                    && m.available_in_chamber
-                                    && m.sample_id == Some(id)
-                                    && m.ticks_remaining == 0
-                            })
+                        b.members.iter().any(|m| {
+                            !m.released
+                                && (b.awaiting_start
+                                    || m.available_in_chamber && m.ticks_remaining == 0)
+                                && m.sample_id == Some(id)
+                        })
                     })
                     || self.process(station).is_some_and(|p| {
-                        p.stage == ProcessStage::CompletedInChamber
-                            && p.sample_id == Some(id)
+                        matches!(
+                            p.stage,
+                            ProcessStage::CompletedInChamber | ProcessStage::Loaded
+                        ) && p.sample_id == Some(id)
                             && sample.claim == Some(MaterialClaim::Process(p.id))
                     })
             }

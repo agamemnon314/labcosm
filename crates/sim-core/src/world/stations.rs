@@ -14,7 +14,9 @@ impl World {
         order.sort_by_key(|(id, _)| *id);
         let mut changed = false;
         for (station, i) in order {
-            if !self.stations[i].can_run() {
+            if self.stations[i].running_id().is_some()
+                && (!self.stations[i].can_run() || !self.monitoring_admits(i))
+            {
                 continue;
             }
             let Some(run) = self.stations[i].autonomous_process.as_mut() else {

@@ -146,7 +146,7 @@ pub(super) fn launch(
         .reserve(station_id, worker_id, job_id, None, now);
     debug_assert!(reserved, "sample_load::launch called while station busy");
 
-    let toils = build_sample_load_toils(
+    let mut toils = build_sample_load_toils(
         world,
         LoadToilSpec {
             station_id,
@@ -158,6 +158,13 @@ pub(super) fn launch(
             consumes: &consumes,
         },
     );
+    if world.workers[w_idx].training.load_practice.is_some() {
+        super::separate_changeover(
+            &mut toils,
+            crate::TOIL_LOAD_SAMPLE,
+            load_ticks.saturating_sub(mode.load_ticks),
+        );
+    }
     let job = Job {
         environment_impact: world.admitted_impact(Some(task_id), Some(station_id)),
         equipment_mode: Some(mode),
@@ -177,7 +184,8 @@ pub(super) fn launch(
             attention_permille,
         },
     };
-    let driver = JobDriver::start(&job, toils);
+    let driver =
+        JobDriver::start(&job, toils).with_operation(world.stations[st_idx].equipment.operation);
     world.workers[w_idx].cur_job = Some(job);
     world.workers[w_idx].cur_driver = Some(driver);
     world.logs.record(
@@ -194,12 +202,7 @@ pub(super) fn launch(
         job_id,
         SimTick(
             now.0
-                .saturating_add(
-                    world.workers[w_idx]
-                        .training
-                        .proficiency
-                        .duration(load_ticks),
-                )
+                .saturating_add(world.workers[w_idx].training.load_duration(load_ticks))
                 .saturating_add(auto_ticks),
         ),
     )
@@ -245,7 +248,9 @@ pub(super) fn on_end(
             let process_id = world.process(station_id).expect("staged").id;
             if !matches!(
                 world.submit_action_for(
-                    crate::PhysicalAction::StartProcess {
+                    crate::PhysicalAction::StartRun {
+                        operator: worker_id,
+                        remote: false,
                         station_id,
                         process_id
                     },

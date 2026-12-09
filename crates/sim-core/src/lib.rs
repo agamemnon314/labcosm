@@ -19,13 +19,13 @@ pub mod world;
 
 pub use catalog::{
     CleanroomGown, ContainerKind, DoorKind, EquipmentArchetype, EquipmentCapabilities,
-    EquipmentProfile, FatigueStage, FootprintSize, RoomZoneKind, StorageCondition,
-    SupplyLossPolicy, WorkerRole, expand_footprint_cells,
+    EquipmentProfile, FatigueStage, FootprintSize, OperationDef, RoomProtectionDef, RoomZoneKind,
+    ServiceDef, StorageCondition, SupplyLossPolicy, WorkerRole, expand_footprint_cells,
 };
 pub use environment::{
     DoorDef, DoorState, DoorView, EnvTopologyError, EnvironmentImpact, EnvironmentState,
-    FloorMarking, FloorMarkingKind, Furnishing, FurnitureKind, RoomState, RoomView, RoomZoneDef,
-    build_environment,
+    FloorMarking, FloorMarkingKind, Furnishing, FurnitureKind, InterlockDef, RoomState, RoomView,
+    RoomZoneDef, build_environment,
 };
 pub use ids::{
     BatchOrderId, CoopGroupId, DoorId, FamilyId, JobId, ProcessId, ReagentId, RequestId, RoomId,
@@ -40,9 +40,9 @@ pub use job::{
     UNLOAD_UTILITY,
 };
 pub use material::{
-    FollowupStep, MaterialClaim, ReagentLedger, ReagentLedgerView, ReagentSupplyDef, SampleDef,
-    SampleLocation, SampleState, SampleView, StorageSlotDef, StorageSlotState, StorageSlotView,
-    TypedReagentLedgerView, TypedReagentSupplyDef,
+    FollowupStep, MaterialClaim, ProtectionSource, ReagentLedger, ReagentLedgerView,
+    ReagentSupplyDef, SampleDef, SampleLocation, SampleState, SampleView, StorageSlotDef,
+    StorageSlotState, StorageSlotView, TypedReagentLedgerView, TypedReagentSupplyDef,
 };
 pub use record::{
     CancellationRecord, CompletionRecord, PhysicalEvent, PhysicalEventKind, SimLogEntry,
@@ -57,13 +57,13 @@ pub use scenario::{
     WorkflowScenarioOverlay,
 };
 pub use snapshot::{
-    RecordedCommand, ReplayError, SNAPSHOT_SCHEMA_V3, SNAPSHOT_SCHEMA_V5, SnapshotError,
-    WorldSnapshot,
+    RecordedCommand, ReplayError, SNAPSHOT_SCHEMA_V3, SNAPSHOT_SCHEMA_V5, SNAPSHOT_SCHEMA_V6,
+    SnapshotError, WorldSnapshot,
 };
 pub use spatial::{IMPASSABLE_COST, NavigationGrid, SearchWorkspace, find_shortest_path};
 pub use station::{
     AutonomousProcess, BatchProcessRun, CompletionDisposition, EquipmentModeSpec, ProcessRun,
-    ProcessStage, StartTrigger, StationOccupancy, StationState,
+    ProcessStage, ServiceState, StartTrigger, StationOccupancy, StationState,
 };
 pub use task::{
     ActiveBatchRun, AtomicTaskSpec, AvailabilityMode, BatchDemand, BatchMemberRun, BatchOrderDef,
@@ -78,13 +78,14 @@ pub use task::{
 };
 pub use time::{MAX_SAFE_SIM_TICK, SimTick, TickManager};
 pub use worker::{
-    Capability, Credential, CredentialPolicy, CredentialRule, CredentialScope, GownTransition,
-    Proficiency, ShiftSchedule, ShiftWindow, TrainingProfile, WorkerErgonomics, WorkerState,
-    WorkerTickActivity,
+    Capability, CourseDef, CourseResult, Credential, CredentialPolicy, CredentialRule,
+    CredentialScope, GownTransition, Practice, Proficiency, ShiftSchedule, ShiftWindow,
+    TrainingProfile, WorkerErgonomics, WorkerState, WorkerTickActivity,
 };
 pub use world::{
-    ActionBlock, ActionCategory, ActionCheck, ActionPhase, AirlockPassage, AirlockView, Command,
-    CommandOutcome, CoopExecutionSession, CoopMember, CoopRole, ExecutionRef, HoldingForRecovery,
-    PhysicalAction, PhysicalProjection, RejectReason, SimError, StationReservationView,
-    StationView, WorkerView, World, WorldView,
+    ActionBlock, ActionCategory, ActionCheck, ActionDiagnostic, ActionPhase, AirlockPassage,
+    AirlockView, Command, CommandOutcome, CoopExecutionSession, CoopMember, CoopRole, ExecutionRef,
+    GatePhase, HoldingForRecovery, InterlockView, PhysicalAction, PhysicalProjection, RejectReason,
+    RoomCapability, SimError, StationReservationView, StationView, WorkerObservation, WorkerView,
+    World, WorldView,
 };

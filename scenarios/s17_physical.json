@@ -28,7 +28,7 @@
     "default_check_duration_ticks": 4,
     "default_auto_setup_ticks": 2,
     "default_auto_run_ticks": 4,
-    "equipment": {"chamber_condition": "cold4_c"},
+    "equipment": {"chamber_condition": "cold4_c", "legacy_device_commands": true},
     "physical_mode": {
       "load_ticks": 2,
       "auto_ticks": 3,

@@ -49,10 +49,11 @@ impl World {
                     work_progress_ticks,
                     ..
                 } => {
-                    let rem = spec
-                        .time
-                        .work_ticks
-                        .saturating_sub(*work_progress_ticks)
+                    let rem = self
+                        .resume_work_duration(
+                            task_id,
+                            spec.time.work_ticks.saturating_sub(*work_progress_ticks),
+                        )
                         .saturating_add(spec.time.auto_ticks)
                         .max(1);
                     eval_resume_gates(&self.tasks, task_id, rem, now)
@@ -160,6 +161,7 @@ impl World {
             let mode = self.admitted_mode(task_id, 0, total_ticks, 0);
             self.stations[st_idx].stage_load(
                 ProcessRun {
+                    operation: None,
                     environment_impact: impact,
                     id: process_id,
                     stage: ProcessStage::Loaded,
@@ -174,6 +176,13 @@ impl World {
                     sample_id: None,
                 },
                 now,
+            );
+            self.physical_events.push(
+                now,
+                crate::PhysicalEventKind::ProcessStarted {
+                    station: sid,
+                    process: process_id,
+                },
             );
             self.logs.record(
                 now,

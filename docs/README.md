@@ -15,6 +15,7 @@
 - [架构契约与单向边界](architecture.md)：四层依赖铁律、单一写入者登记表与体量守卫门禁。
 - [当前进度与范围](status.md)：S1–S17、UI1–UI3、已知限制与分支状态。
 - 阶段设计卡（五步研究闭环）：
+  - **S17.9–S20 的实现与验收**：[完整路线与原提案验收矩阵](stages/S17.9-S20-roadmap.md) · [本地 RimWorld 及其他游戏的设计依据](research/S17.9-S20-design-evidence.md)。[验收记录与运行方法](stages/S20-implementation-review.md)。
   - `S1–S6` 基础闭环：[S1](stages/S1-single-manual-work.md) · [S2](stages/S2-walk-to-station.md) · [S3](stages/S3-sequential-task-queue.md) · [S4](stages/S4-cancel-and-cleanup.md) · [S5](stages/S5-two-workers-reservation.md) · [S6](stages/S6-autonomous-station.md)
   - `S7–S10.3` 物料、流水线与架构重置：[S7](stages/S7-save-load-replay.md) · [S8](stages/S8-physical-sample-lifecycle.md) · [S9](stages/S9-reagent-consumables.md) · [S10](stages/S10-two-station-pipeline.md) · [S10.1](stages/S10.1-foundation-consolidation.md) · [S10.2](stages/S10.2-navigation-grid-and-detour-bench.md) · [S10.3](stages/S10.3-architecture-reset.md)
   - `S11–S12` 图排程、批工艺、策略、班次与协同：[S11.1](stages/S11.1-task-graph-and-gpr.md) · [S11.2](stages/S11.2-batch-and-machine-state-cip.md) · [S11.3](stages/S11.3-game-ai-job-engine-and-bioprocess.md) · [S11.4](stages/S11.4-semantics-and-lease-consolidation.md) · [S11.5](stages/S11.5-policy-and-readyset.md) · [S12](stages/S12-cooperative-work-and-shifts.md)

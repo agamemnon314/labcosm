@@ -286,3 +286,247 @@ fn an_unstarted_batch_withdrawal_does_not_record_a_completed_cycle() {
     assert!(w.view().samples[0].completed_stations.is_empty());
     assert_eq!(w.view().station.machine_state, MachineState::CleanReady);
 }
+
+#[test]
+fn batch_identity_is_independent_of_setup_job_and_persists() {
+    let mut sc = rig();
+    sc.station.physical_mode.as_mut().unwrap().start_trigger = StartTrigger::ExplicitStart;
+    let mut w = carry(sc, 2);
+    submit(&mut w, load());
+    w.advance_to(SimTick(4)).unwrap();
+    let b = w.view().station.active_batch.unwrap();
+    assert_ne!(b.id.0, b.setup_job_id.0);
+    assert_eq!(
+        w.check_action(&StartBatchRun {
+            station_id: E,
+            process_id: ProcessId(b.id.0 + 1)
+        }),
+        Err(ActionBlock::WrongProcess)
+    );
+    let mut w = restore(&w);
+    submit(
+        &mut w,
+        StartBatchRun {
+            station_id: E,
+            process_id: b.id,
+        },
+    );
+    submit(
+        &mut w,
+        Supervise {
+            process_id: b.id,
+            worker_id: W,
+            attention_permille: 200,
+        },
+    );
+    let mut w = restore(&w);
+    assert_eq!(w.supervisor(b.id), Some((W, 200)));
+    w.advance_to(SimTick(7)).unwrap();
+    assert_eq!(w.supervisor(b.id), None);
+    assert_eq!(w.physical_events().iter().filter(|e| matches!(e.kind, PhysicalEventKind::BatchMemberCompleted {process,..} if process == b.id)).count(),2);
+    let old = w
+        .save_snapshot_json()
+        .unwrap()
+        .replace(SNAPSHOT_SCHEMA_V6, SNAPSHOT_SCHEMA_V5);
+    assert!(World::load_snapshot_json(&old).is_err());
+}
+
+#[test]
+fn practice_credits_only_the_manual_skill_and_preserves_machine_time() {
+    let mut sc = rig();
+    let p = Practice {
+        xp: 0,
+        threshold: 2.try_into().unwrap(),
+        trained_rate: 1500.try_into().unwrap(),
+    };
+    sc.worker.training.load_practice = Some(p);
+    sc.worker.training.check_practice = Some(p);
+    sc.station.physical_mode.as_mut().unwrap().load_ticks = 5;
+    let mut w = carry(sc, 1);
+    let out = submit(&mut w, load());
+    assert!(matches!(
+        out,
+        CommandOutcome::Accepted {
+            expected_end_tick: SimTick(5),
+            ..
+        }
+    ));
+    w.advance_to(SimTick(3)).unwrap();
+    assert_eq!(w.training(W).unwrap().0.load_practice.unwrap().xp, 2);
+    let mut w = restore(&w);
+    w.advance_to(SimTick(5)).unwrap();
+    assert_eq!(w.view().station.active_batch.unwrap().ticks_remaining, 3);
+    w.advance_to(SimTick(8)).unwrap();
+    let profile = w.training(W).unwrap().0;
+    assert_eq!(profile.load_practice.unwrap().xp, 4);
+    assert_eq!(profile.check_practice.unwrap().xp, 0);
+}
+#[test]
+fn regulated_start_requires_named_authorized_worker_at_declared_console() {
+    let mut sc = rig();
+    let scope = CredentialScope::Station(E);
+    sc.station.physical_mode.as_mut().unwrap().start_trigger = StartTrigger::ExplicitStart;
+    sc.station.equipment.credential = Some(CredentialRule {
+        scope,
+        policy: CredentialPolicy::StartOnly,
+    });
+    sc.station.equipment.remote_console = Some(sc.worker.pos);
+    sc.worker.training.credentials.push(Credential {
+        issued_by_session: None,
+        scope,
+        expires_at: Some(SimTick(4)),
+    });
+    let remote_scope = CredentialScope::Sop(SopId(45));
+    sc.station.equipment.remote_credential = Some(CredentialRule {
+        scope: remote_scope,
+        policy: CredentialPolicy::StartOnly,
+    });
+    sc.worker.training.credentials[0].expires_at = None;
+    sc.worker.training.credentials.push(Credential {
+        issued_by_session: None,
+        scope: remote_scope,
+        expires_at: Some(SimTick(4)),
+    });
+    let mut w = carry(sc, 1);
+    submit(&mut w, load());
+    w.advance_to(SimTick(3)).unwrap();
+    let id = w.view().station.active_batch.unwrap().id;
+    let action = StartRun {
+        station_id: E,
+        process_id: id,
+        operator: W,
+        remote: true,
+    };
+    assert!(
+        w.check_action(&StartBatchRun {
+            station_id: E,
+            process_id: id
+        })
+        .is_err()
+    );
+    let mut alternate = restore(&w);
+    submit(&mut alternate, action);
+    w.step_tick();
+    assert_eq!(
+        w.check_action(&action),
+        Err(ActionBlock::InstitutionalCredential)
+    );
+    assert!(
+        w.check_action(&StartRun {
+            station_id: E,
+            process_id: id,
+            operator: W,
+            remote: false
+        })
+        .is_ok()
+    );
+}
+
+#[test]
+fn operation_selects_named_members_and_repair_resumes_same_run() {
+    let mut sc = rig();
+    sc.station.equipment.operation = Some(OperationDef::Load {
+        version: 1.try_into().unwrap(),
+        container: sc.samples[0].container,
+    });
+    sc.station.equipment.service = Some(ServiceDef {
+        spare: None,
+        max_intervals: 2.try_into().unwrap(),
+        repair_ticks: 2.try_into().unwrap(),
+        required_skill: SkillMask::NONE,
+    });
+    sc.station.physical_mode.as_mut().unwrap().auto_ticks = 4;
+    let mut w = carry(sc, 2);
+    let cmd = |samples| Command::LoadSelection {
+        worker_id: W,
+        station_id: E,
+        version: 1,
+        samples,
+    };
+    assert!(matches!(
+        w.apply_command(cmd(vec![S, S])),
+        CommandOutcome::Rejected { .. }
+    ));
+    assert!(w.check_action(&load()).is_err());
+    assert!(matches!(
+        w.apply_command(cmd(vec![S])),
+        CommandOutcome::Accepted { .. }
+    ));
+    w.advance_to(SimTick(6)).unwrap();
+    let b = w.view().station.active_batch.unwrap();
+    assert_eq!(b.members.len(), 1);
+    assert_eq!(b.ticks_remaining, 2);
+    assert_eq!(
+        w.view().samples[1].location,
+        SampleLocation::CarriedBy { worker_id: W }
+    );
+    let repair = Maintain {
+        station_id: E,
+        operator: W,
+        generation: 0,
+    };
+    submit(&mut w, repair);
+    w.step_tick();
+    let mut w = restore(&w);
+    w.step_tick();
+    assert_eq!(w.view().station.active_batch.unwrap().ticks_remaining, 2);
+    assert!(w.check_action(&repair).is_err());
+    w.advance_to(SimTick(10)).unwrap();
+    assert_eq!(w.physical_events().iter().filter(|e|matches!(e.kind,PhysicalEventKind::BatchMemberCompleted{process,..} if process==b.id)).count(),1);
+}
+
+#[test]
+fn old_withdrawal_cannot_take_the_same_sample_in_a_new_run() {
+    let mut sc = rig();
+    sc.station.physical_mode.as_mut().unwrap().start_trigger = StartTrigger::ExplicitStart;
+    let mut w = carry(sc, 1);
+    submit(&mut w, load());
+    w.advance_to(SimTick(3)).unwrap();
+    let p1 = w.sample_process(S).unwrap();
+    let take = |p| TakeFromRun {
+        station_id: E,
+        worker_id: W,
+        sample_id: S,
+        process_id: p,
+    };
+    submit(&mut w, take(p1));
+    w.step_tick();
+    submit(&mut w, load());
+    w.advance_to(SimTick(6)).unwrap();
+    let mut w = restore(&w);
+    let p2 = w.sample_process(S).unwrap();
+    assert_ne!(p1, p2);
+    let before = w.physical_projection();
+    assert_eq!(w.check_action(&take(p1)), Err(ActionBlock::WrongProcess));
+    assert!(matches!(
+        w.apply_command(Command::SubmitAction { action: take(p1) }),
+        CommandOutcome::Rejected { .. }
+    ));
+    assert_eq!(before, w.physical_projection());
+    submit(&mut w, take(p2));
+}
+
+#[test]
+fn monitored_cycle_pauses_without_staff_and_resumes_after_restore() {
+    let mut sc = rig();
+    sc.station.equipment.supervision = Some(300.try_into().unwrap());
+    let mut w = carry(sc, 1);
+    submit(&mut w, load());
+    w.advance_to(SimTick(4)).unwrap();
+    let before = w.view().station.active_batch.unwrap();
+    assert_eq!(before.ticks_remaining, 3);
+    submit(
+        &mut w,
+        Supervise {
+            process_id: before.id,
+            worker_id: W,
+            attention_permille: 300,
+        },
+    );
+    let mut w = restore(&w);
+    w.step_tick();
+    assert_eq!(w.view().station.active_batch.unwrap().ticks_remaining, 2);
+}
+
+#[path = "support/s17_batch_identity.rs"]
+mod batch_identity;
