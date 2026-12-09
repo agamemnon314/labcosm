@@ -27,8 +27,8 @@ pub use environment::{
     build_environment,
 };
 pub use ids::{
-    BatchOrderId, DoorId, FamilyId, JobId, ProcessId, ReagentId, RequestId, RoomId, SampleId,
-    SkillMask, SopId, StationId, StorageSlotId, TaskId, UniqueIdsManager, WorkerId,
+    BatchOrderId, CoopGroupId, DoorId, FamilyId, JobId, ProcessId, ReagentId, RequestId, RoomId,
+    SampleId, SkillMask, SopId, StationId, StorageSlotId, TaskId, UniqueIdsManager, WorkerId,
 };
 pub use job::{
     DispatchPolicy, Job, JobCondition, JobDriver, JobLease, PREEMPT_HYSTERESIS, PawnPather,
@@ -79,7 +79,8 @@ pub use worker::{
     GownTransition, ShiftSchedule, ShiftWindow, WorkerErgonomics, WorkerState, WorkerTickActivity,
 };
 pub use world::{
-    ActionBlock, ActionCategory, ActionCheck, ActionPhase, Command, CommandOutcome, ExecutionRef,
-    PhysicalAction, PhysicalProjection, RejectReason, SimError, StationView, WorkerView, World,
-    WorldView,
+    ActionBlock, ActionCategory, ActionCheck, ActionPhase, Command, CommandOutcome,
+    CoopExecutionSession, CoopMember, CoopRole, ExecutionRef, HoldingForRecovery, PhysicalAction,
+    PhysicalProjection, RejectReason, SimError, StationReservationView, StationView, WorkerView,
+    World, WorldView,
 };

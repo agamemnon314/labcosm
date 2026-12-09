@@ -59,7 +59,7 @@ pub(in crate::world) fn launch(
     let attention_permille = world.task_attention_permille(lead_task);
     let reserved = world
         .reservations
-        .reserve(station_id, worker_id, job_id, lead_task, now);
+        .reserve(station_id, worker_id, job_id, None, now);
     debug_assert!(reserved, "batch_load::launch called while station busy");
 
     let job = Job {

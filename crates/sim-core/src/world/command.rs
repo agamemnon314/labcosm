@@ -302,6 +302,10 @@ impl fmt::Display for RejectReason {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum CommandOutcome {
+    SupervisionTransferred {
+        process_id: crate::ProcessId,
+        worker_id: WorkerId,
+    },
     ProcessStarted {
         process_id: crate::ProcessId,
     },
@@ -446,6 +450,7 @@ impl World {
             Command::SubmitBatchOrder { order } => self.submit_batch_order(order),
         };
         if !matches!(outcome, CommandOutcome::Rejected { .. }) {
+            self.refresh_groups();
             let seq = self.next_command_seq;
             self.next_command_seq = self.next_command_seq.saturating_add(1);
             self.command_log.push(RecordedCommand {

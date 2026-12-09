@@ -44,11 +44,7 @@ impl World {
                 ..s
             })
             .collect();
-        let reservations = v
-            .reservations
-            .into_iter()
-            .map(|r| StationReservation { task_id: None, ..r })
-            .collect();
+        let reservations = self.reservations.all().to_vec();
         PhysicalProjection {
             tick: v.now_tick,
             workers: v.workers,

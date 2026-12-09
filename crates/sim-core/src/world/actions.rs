@@ -156,7 +156,28 @@ impl World {
         task: Option<crate::TaskId>,
     ) -> ActionCheck {
         use PhysicalAction::*;
+        if let PlaceSample {
+            worker_id,
+            sample_id,
+            slot_id,
+        } = *action
+            && let Some(held) = self.recovery_hold(worker_id)
+        {
+            return self.check_redirect(held, sample_id, slot_id);
+        }
         match *action {
+            JointCheck {
+                station_id,
+                operator,
+                witness,
+                witness_skill,
+                duration_ticks,
+            } => self.check_joint(station_id, operator, witness, witness_skill, duration_ticks),
+            Supervise {
+                process_id,
+                worker_id,
+                attention_permille,
+            } => self.check_supervisor(process_id, worker_id, attention_permille),
             PickupSample {
                 worker_id,
                 sample_id,
@@ -241,6 +262,35 @@ impl World {
         if let Err(reason) = self.check_action_for(&action, task) {
             return CommandOutcome::Rejected {
                 reason: RejectReason::ActionBlocked { reason },
+            };
+        }
+        if let PhysicalAction::PlaceSample {
+            worker_id, slot_id, ..
+        } = action
+            && self.recovery_hold(worker_id).is_some()
+        {
+            return self.redirect_recovery(worker_id, slot_id);
+        }
+        if let PhysicalAction::JointCheck {
+            station_id,
+            operator,
+            witness,
+            duration_ticks,
+            ..
+        } = action
+        {
+            return self.start_joint(station_id, operator, witness, duration_ticks);
+        }
+        if let PhysicalAction::Supervise {
+            process_id,
+            worker_id,
+            attention_permille,
+        } = action
+        {
+            self.assign_supervision(process_id, worker_id, attention_permille);
+            return CommandOutcome::SupervisionTransferred {
+                process_id,
+                worker_id,
             };
         }
         if let PhysicalAction::StartProcess {

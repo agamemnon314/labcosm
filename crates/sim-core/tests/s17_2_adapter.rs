@@ -331,3 +331,96 @@ fn a8_expiry_before_load_returns_the_sample_and_both_reagents() {
         1
     );
 }
+
+#[test]
+fn a10_blocked_return_retains_custody_until_vacancy_or_redirect() {
+    let mut sc = ScenarioDef::s17_physical();
+    let other = WorkerId(2);
+    let second = SampleId(2);
+    let backup = StorageSlotId(2);
+    sc.extra_workers = vec![WorkerDef {
+        id: other,
+        name: "V".into(),
+        pos: sc.worker.pos,
+        ..Default::default()
+    }];
+    sc.storage_slots.push(StorageSlotDef {
+        id: backup,
+        name: "Backup".into(),
+        pos: GridPos { x: 0, y: 3 },
+        ..sc.storage_slots[0].clone()
+    });
+    sc.samples.push(SampleDef {
+        id: second,
+        name: "Other".into(),
+        home_slot: backup,
+        ..sc.samples[0].clone()
+    });
+    let mut w = World::new(sc).unwrap();
+    let put = |w: &mut World, action| {
+        let out = w.apply_command(Command::SubmitAction { action });
+        assert!(matches!(out, CommandOutcome::Accepted { .. }), "{out:?}");
+    };
+    put(
+        &mut w,
+        PickupSample {
+            worker_id: other,
+            sample_id: second,
+            slot_id: backup,
+        },
+    );
+    w.apply_command(Command::EnqueueTaskGraph { graph: graph() });
+    w.step_tick();
+    put(
+        &mut w,
+        PlaceSample {
+            worker_id: other,
+            sample_id: second,
+            slot_id: C,
+        },
+    );
+    w.advance_to(SimTick(3)).unwrap();
+    assert_eq!(w.view().reservations.len(), 1);
+    w.apply_command(Command::CancelTask { task_id: T });
+    assert!(w.view().reservations.is_empty());
+    let held = w.recovery_hold(W).unwrap();
+    assert_eq!(held.sample, S);
+    assert_eq!(w.material_claim(S), Some(MaterialClaim::Job(held.job)));
+    let pos = w.view().worker.pos;
+    w.advance_to(SimTick(5)).unwrap();
+    assert_eq!(w.view().worker.pos, pos);
+    assert_eq!(w.view().samples[0].ambient_exposure_ticks, 4);
+    let mut copy = World::load_snapshot_json(&w.save_snapshot_json().unwrap()).unwrap();
+    let mut rerouted = copy.clone();
+    put(
+        &mut rerouted,
+        PlaceSample {
+            worker_id: W,
+            sample_id: S,
+            slot_id: backup,
+        },
+    );
+    rerouted.advance_to(SimTick(9)).unwrap();
+    assert_eq!(
+        rerouted.view().samples[0].location,
+        SampleLocation::StorageSlot { slot_id: backup }
+    );
+    for run in [&mut w, &mut copy] {
+        put(
+            run,
+            PickupSample {
+                worker_id: other,
+                sample_id: second,
+                slot_id: C,
+            },
+        );
+        run.advance_to(SimTick(11)).unwrap();
+        assert_eq!(
+            run.view().samples[0].location,
+            SampleLocation::StorageSlot { slot_id: C }
+        );
+        assert!(run.recovery_hold(W).is_none());
+        assert!(run.material_claim(S).is_none());
+    }
+    assert_eq!(w.save_snapshot(), copy.save_snapshot());
+}

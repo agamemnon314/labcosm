@@ -35,7 +35,7 @@ pub(super) fn launch(
     Inventory::claim_for_job(&mut world.samples, sample_id, job_id, Some(task_id));
     let reserved = world
         .reservations
-        .reserve(station_id, worker_id, job_id, Some(task_id), now);
+        .reserve(station_id, worker_id, job_id, None, now);
     debug_assert!(
         reserved,
         "sample_unload::launch called while station reserved"

@@ -44,6 +44,9 @@ flowchart TD
 | 多品类 `ReagentLedger` / `SampleState.location` / `claim` / `task_ref` / 温敏暴露 (`ambient_exposure_ticks`, `thermally_compromised`) / 随身试剂 | `crates/sim-core/src/material/inventory.rs` + `ledger.rs` | `Inventory` 原子转移、`tick_sample_exposure`（写禁令 `RE_THERMAL_EXPOSURE_WRITE`）与 `ReagentLedger` `checked_*`（含产耗守恒）接口 | 只读查询 |
 | 可复用标准工艺模板与批次订单（`SopDef` / `BatchOrderDef` / `BatchOrderRecord`） | `crates/sim-core/src/task/sop.rs` + `world/sop_thermal_exec.rs` | `validate_sop_catalog`、`lower_batch_order`、`assemble_initial_graph_and_orders`、`Command::SubmitBatchOrder` | `WorldView.sops` / `batch_orders` 只读投影 |
 | StationState.required_skills、Job.environment_impact、ProcessRun.environment_impact | 工位初始化冻结能力要求，动作和设备接纳时冻结各自影响 | world/actions/admissibility.rs 只读判定。world/env_exec.rs 采样区间起点，交由环境域结算 | WorkerTickActivity 和剩余更衣时间均为投影 |
+| 协作会话、执行组和到位状态 | world/coop/mod.rs 按首个 JobId 创建会话，reservation/mod.rs 独写设备名额 | 执行只认 CoopGroupId。StationReservationView 的任务号由活动作业投影 | 业务层不持有第二套预约 |
+| WorkerState.supervising | worker.rs 的 supervise / release_supervision 按 ProcessId 登记负荷 | world/coop/supervision.rs 校验交接，运行完成释放 | 交接不改启动人和设备计时 |
+| JobDriver.holding_for_recovery | world/recovery.rs 与步骤入口管理等待，JobId 保持不变 | HoldingForRecovery 是只读投影，库存域保留 CarriedBy | 旧目标设备已释放 |
 | 工人手持样品集合（`CarryTray`）/ 设备输出位 | **不存储独立样品缓存字段** | 由 `Inventory::carried_samples_of` / `output_samples_of` 从 `SampleLocation` 唯一推导；容量与兼职注意力预算（`tray_capacity`、`supervising`）由 `WorkerState` 持有 | `WorldView` 只读投影 |
 | 工位预约（含 `max_claimants` 多人槽位）/ 等待队列 / `JobLease` | `crates/sim-core/src/reservation/{mod,wait_queue}.rs` + `job/lease.rs` + `world/jobs/` | `ReservationManager`（`reserve` / `reserve_multi` / `release_claimant`）、`WaitQueue` 与唯一持有权威 `Job.lease: JobLease`（与工位预约、库存预留及 `SampleState.claim` 对账，`task_ref` 仅用于追溯） | 只读查询 |
 | 仿真日志 / 完工取消记录 | `crates/sim-core/src/record.rs` | `EventLog::push`、`HistoryLog` 记录方法 | 只读切片 |

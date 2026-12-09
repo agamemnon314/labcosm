@@ -356,7 +356,7 @@ impl Route {
                         && sample_id == self.sample
                         && station_id == self.station
                 }
-                StartProcess { .. } => false,
+                _ => false,
             })
     }
 }

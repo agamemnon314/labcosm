@@ -172,7 +172,7 @@ impl World {
         let job_id = self.ids.alloc_job_id();
         let reserved = self
             .reservations
-            .reserve(station_id, worker_id, job_id, task_id, now);
+            .reserve(station_id, worker_id, job_id, None, now);
         debug_assert!(
             reserved,
             "launch_station_delay_job called while station reserved"

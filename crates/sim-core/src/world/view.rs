@@ -6,7 +6,7 @@ use crate::ids::{JobId, ReagentId, SampleId, SkillMask, StationId, WorkerId};
 use crate::job::DispatchPolicy;
 use crate::material::{ReagentLedgerView, SampleView, StorageSlotView, TypedReagentLedgerView};
 use crate::record::{CancellationRecord, CompletionRecord, SimLogEntry};
-use crate::reservation::{StationReservation, WaitRequest};
+use crate::reservation::WaitRequest;
 use crate::scenario::{GridPos, RoomRect};
 use crate::station::{AutonomousProcess, StationOccupancy};
 use crate::task::{
@@ -56,6 +56,8 @@ pub struct WorkerView {
     pub cur_toil_kind: Option<String>,
     pub path_remaining: Vec<GridPos>,
     pub active_job_id: Option<JobId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovery: Option<crate::HoldingForRecovery>,
     pub ticks_spent: u64,
     pub ticks_remaining: u64,
     pub total_duration: u64,
@@ -160,7 +162,7 @@ pub struct WorldView {
     pub cost_summary: TaskCostBreakdown,
     pub task_blocks: Vec<TaskBlockInfo>,
     pub wait_queue: Vec<WaitRequest>,
-    pub reservations: Vec<StationReservation>,
+    pub reservations: Vec<StationReservationView>,
     pub completed_count: u64,
     pub completions: Vec<CompletionRecord>,
     pub cancelled_count: u64,
@@ -242,6 +244,7 @@ impl World {
             cur_toil_kind,
             path_remaining: w.pather.remaining_steps.iter().copied().collect(),
             active_job_id,
+            recovery: self.recovery_hold(w.id),
             ticks_spent,
             ticks_remaining,
             total_duration,
@@ -394,7 +397,7 @@ impl World {
             cost_summary,
             task_blocks,
             wait_queue: self.wait_queue.to_vec(),
-            reservations: self.reservations.all().to_vec(),
+            reservations: self.reservation_views(),
             completed_count: self.completions.len() as u64,
             completions: self.completions.clone(),
             cancelled_count: self.cancellations.len() as u64,
@@ -487,5 +490,46 @@ impl World {
     #[must_use]
     pub fn command_log(&self) -> &[RecordedCommand] {
         &self.command_log
+    }
+}
+
+/// Backward compatible order annotation derived only when building a view.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StationReservationView {
+    pub station_id: StationId,
+    pub claimant: WorkerId,
+    pub job_id: JobId,
+    pub task_id: Option<crate::TaskId>,
+    pub reserved_tick: SimTick,
+    #[serde(
+        default = "crate::reservation::default_one_u8",
+        skip_serializing_if = "crate::reservation::is_one_u8"
+    )]
+    pub max_claimants: u8,
+}
+
+impl super::World {
+    pub(in crate::world) fn reservation_order(&self, worker: WorkerId) -> Option<crate::TaskId> {
+        let job = self.workers[self.worker_idx(worker)?].cur_job.as_ref()?;
+        // Individual physical route legs have never represented an order-level facility lease.
+        if job.kind.is_physical_action() {
+            None
+        } else {
+            job.task_id
+        }
+    }
+    fn reservation_views(&self) -> Vec<StationReservationView> {
+        self.reservations
+            .all()
+            .iter()
+            .map(|r| StationReservationView {
+                station_id: r.station_id,
+                claimant: r.claimant,
+                job_id: r.job_id,
+                reserved_tick: r.reserved_tick,
+                max_claimants: r.max_claimants,
+                task_id: self.reservation_order(r.claimant),
+            })
+            .collect()
     }
 }

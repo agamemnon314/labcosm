@@ -214,14 +214,6 @@ impl World {
                     w.active_attention_permille()
                 ));
             }
-            for (tid, _) in &w.supervising {
-                let Some(node) = self.tasks.find_node(*tid) else {
-                    return Err(format!("worker {} supervises unknown task {tid}", w.id));
-                };
-                if node.is_terminal() {
-                    return Err(format!("worker {} supervises terminal task {tid}", w.id));
-                }
-            }
             if w.cur_job.is_some() != w.cur_driver.is_some() {
                 return Err(format!("worker {} job/driver state mismatch", w.id));
             }

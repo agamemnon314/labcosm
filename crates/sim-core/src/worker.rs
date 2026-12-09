@@ -1,5 +1,5 @@
 use crate::catalog::{CleanroomGown, FatigueStage, RoomZoneKind, WorkerRole};
-use crate::ids::{ReagentId, SkillMask, TaskId, WorkerId};
+use crate::ids::{ProcessId, ReagentId, SkillMask, WorkerId};
 use crate::job::{Job, JobDriver, PawnPather};
 use crate::scenario::GridPos;
 use crate::time::SimTick;
@@ -182,7 +182,7 @@ pub struct WorkerState {
     #[serde(default, skip_serializing_if = "is_false")]
     pub recovering_fatigue: bool,
     #[serde(default)]
-    pub supervising: Vec<(TaskId, u16)>,
+    pub supervising: Vec<(ProcessId, u16)>,
     pub pather: PawnPather,
     pub cur_job: Option<Job>,
     pub cur_driver: Option<JobDriver>,
@@ -386,7 +386,10 @@ impl WorkerState {
         1000u16.saturating_sub(self.active_attention_permille())
     }
 
-    pub fn release_supervision(&mut self, task_id: TaskId) {
-        self.supervising.retain(|(tid, _)| *tid != task_id);
+    pub(crate) fn supervise(&mut self, id: ProcessId, load: u16) {
+        self.supervising.push((id, load));
+    }
+    pub fn release_supervision(&mut self, id: ProcessId) {
+        self.supervising.retain(|(pid, _)| *pid != id);
     }
 }

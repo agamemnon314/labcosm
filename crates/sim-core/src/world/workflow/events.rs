@@ -49,7 +49,6 @@ impl World {
             }
             GateOutcome::HardExpired { predecessor, kind } => {
                 self.release_finished_process(st, true);
-                self.release_task_supervision(task);
                 if let Some(i) = self.tasks.index_of(task) {
                     self.tasks.mark_expired(i, predecessor, kind, now);
                 }
@@ -90,8 +89,6 @@ impl World {
         done: AutonomousProcess,
         now: SimTick,
     ) {
-        self.release_task_supervision(done.task_id);
-
         let t_idx = self.tasks.index_of(done.task_id);
         let followup_opt = self.workflow_followup(done.task_id);
         let cancel_req = self.cancellation_requested(done.task_id);
@@ -207,7 +204,6 @@ impl World {
         now: SimTick,
     ) {
         self.commit_task_produces(Some(done.task_id), now);
-        self.release_task_supervision(done.task_id);
         if let Some(ti) = self.tasks.index_of(done.task_id) {
             self.tasks.mark_completed(
                 ti,

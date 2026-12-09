@@ -728,6 +728,7 @@
         "S10.3",
         "S11.3",
         "S17.1",
+        "S17.4",
         "S3",
         "S4",
         "S5",
@@ -796,6 +797,7 @@
       "path": "Verse.AI/ReservationManager.cs",
       "stages": [
         "S12",
+        "S17.4",
         "S5"
       ],
       "symbols_reviewed": [

@@ -16,6 +16,8 @@ pub struct JobDriver {
     pub toil_started_tick: SimTick,
     #[serde(default)]
     pub holding_end_gate: bool,
+    #[serde(default)]
+    pub holding_for_recovery: bool,
     pub ended: bool,
 }
 
@@ -34,6 +36,7 @@ impl JobDriver {
             start_tick: job.start_tick,
             toil_started_tick: job.start_tick,
             holding_end_gate: false,
+            holding_for_recovery: false,
             ended: false,
         }
     }

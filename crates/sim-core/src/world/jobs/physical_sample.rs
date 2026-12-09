@@ -88,7 +88,9 @@ fn build_toil(
             toil.action = ToilAction::PlaceSampleHome { sample_id, slot_id };
             (worker_id, Some(sample_id), None)
         }
-        StartProcess { .. } => unreachable!("station-only action"),
+        JointCheck { .. } | Supervise { .. } | StartProcess { .. } => {
+            unreachable!("station-only action")
+        }
     };
     (toil, worker_id, sample, station)
 }

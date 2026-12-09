@@ -7,6 +7,21 @@ impl World {
     pub(super) fn validate_path_invariants(&self) -> Result<(), String> {
         let blocked: HashSet<GridPos> = self.blocked_cells().into_iter().collect();
         for w in &self.workers {
+            if w.cur_driver
+                .as_ref()
+                .is_some_and(|d| d.holding_for_recovery)
+                && (w.pather.moving
+                    || self.recovery_hold(w.id).is_none_or(|h| {
+                        !self.samples.iter().any(|s| {
+                            s.id == h.sample
+                                && s.location
+                                    == crate::SampleLocation::CarriedBy { worker_id: w.id }
+                                && s.claim == Some(crate::MaterialClaim::Job(h.job))
+                        }) || self.slot_idx(h.destination).is_none()
+                    }))
+            {
+                return Err("invalid recovery custody".into());
+            }
             if w.pather.step_ticks_left == IMPASSABLE_COST {
                 return Err(format!(
                     "worker {} pather step_ticks_left={} exceeds walkable cost bound",

@@ -8,6 +8,10 @@ use sim_core::{
 impl PdLabApp {
     pub(super) fn run_command(&mut self, cmd: Command, unpause_on_accept: bool, now_secs: f64) {
         let toast = match self.world.apply_command(cmd) {
+            CommandOutcome::SupervisionTransferred {
+                process_id,
+                worker_id,
+            } => (format!("{worker_id} 已接手 {process_id} 的监护"), false),
             CommandOutcome::Accepted {
                 job_id,
                 start_tick,

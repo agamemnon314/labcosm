@@ -70,7 +70,7 @@ impl World {
 use crate::material::Inventory;
 use crate::{JobCondition, SimTick, ToilAction, WorkerId};
 impl World {
-    pub(super) fn available_operator(&self, id: WorkerId) -> Result<usize, ActionBlock> {
+    pub(in crate::world) fn available_operator(&self, id: WorkerId) -> Result<usize, ActionBlock> {
         let index = self.worker_idx(id).ok_or(ActionBlock::UnknownWorker)?;
         let worker = &self.workers[index];
         if worker.cur_job.is_some() {

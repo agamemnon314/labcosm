@@ -25,6 +25,9 @@ impl World {
                 process: run.id,
             };
             let (mode, sample) = (run.mode, run.sample_id);
+            for w in &mut self.workers {
+                w.release_supervision(run.id);
+            }
             self.physical_events.push(now, event);
             if let Some(sample) = sample {
                 self.physical_events

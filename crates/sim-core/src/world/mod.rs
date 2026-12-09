@@ -4,7 +4,11 @@ mod batch_exec;
 mod batch_tick;
 mod cancel;
 pub mod command;
+mod coop;
 mod coop_shift;
+mod recovery;
+pub use coop::{CoopExecutionSession, CoopMember, CoopRole};
+pub use recovery::HoldingForRecovery;
 mod end_gates;
 mod enqueue;
 mod enqueue_graph;
@@ -24,7 +28,7 @@ pub mod view;
 
 pub use actions::{ActionBlock, ActionCategory, ActionCheck, ActionPhase, PhysicalAction};
 pub use command::{Command, CommandOutcome, RejectReason, SimError};
-pub use view::{StationView, WorkerView, WorldView};
+pub use view::{StationReservationView, StationView, WorkerView, WorldView};
 
 use crate::environment::{EnvironmentState, build_environment};
 use crate::ids::{
@@ -86,6 +90,8 @@ pub struct World {
     #[serde(default)]
     pub(super) reagents: BTreeMap<ReagentId, ReagentLedger>,
     pub(super) reservations: ReservationManager,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    coop_sessions: Vec<CoopExecutionSession>,
     pub(super) tasks: TaskGraph,
     pub(super) wait_queue: WaitQueue,
     #[serde(default)]
@@ -261,6 +267,7 @@ impl World {
             samples,
             reagents,
             reservations: ReservationManager::default(),
+            coop_sessions: Vec::new(),
             tasks,
             wait_queue: WaitQueue::default(),
             unattended_unbound: Vec::new(),
@@ -328,12 +335,6 @@ impl World {
 
     pub(in crate::world) fn slot_idx(&self, slot_id: StorageSlotId) -> Option<usize> {
         self.storage_slots.iter().position(|s| s.id == slot_id)
-    }
-
-    pub(in crate::world) fn release_task_supervision(&mut self, task_id: TaskId) {
-        for w in &mut self.workers {
-            w.release_supervision(task_id);
-        }
     }
 
     pub(in crate::world) fn station_is_busy(&self, station_id: StationId) -> bool {
@@ -424,6 +425,7 @@ impl World {
         if self.suspend_off_shift_preemptible_tasks(now) {
             state_freed = true;
         }
+        self.handoff_off_duty(now);
         let shift_entered = self.any_worker_entered_shift(now);
         if state_freed || shift_entered || self.any_time_gated_task_ready(now) {
             self.arbitrate_work(now);
@@ -433,6 +435,7 @@ impl World {
         } else {
             self.sweep_expired_pending_tasks(now);
         }
+        self.refresh_groups();
         debug_assert_eq!(self.validate_invariants(), Ok(()));
         now
     }
@@ -443,6 +446,13 @@ impl World {
         now: SimTick,
         frozen_coop_jobs: &HashSet<crate::ids::JobId>,
     ) -> bool {
+        if self.workers[w_idx]
+            .cur_driver
+            .as_ref()
+            .is_some_and(|d| d.holding_for_recovery)
+        {
+            return self.resume_recovery(w_idx, now);
+        }
         if self.stop_invalid_installation(w_idx, now) {
             return true;
         }
@@ -497,6 +507,9 @@ impl World {
         cond: JobCondition,
         now: SimTick,
     ) -> bool {
+        if self.finish_direct_group(w_idx, cond, now) {
+            return true;
+        }
         if let Some(coop_tid) = self.worker_active_coop_task(w_idx) {
             return self.handle_coop_worker_job_end(w_idx, coop_tid, cond, now);
         }

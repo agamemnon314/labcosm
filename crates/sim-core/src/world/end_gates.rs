@@ -215,7 +215,6 @@ impl World {
             && let Some(st_idx) = self.station_idx(sid)
         {
             self.release_finished_process(st_idx, true);
-            self.release_task_supervision(task_id);
             self.tasks.mark_expired(t_idx, predecessor, kind, now);
         } else {
             self.unattended_unbound.retain(|r| r.task_id != task_id);
@@ -287,7 +286,7 @@ impl World {
         }
         for st in &self.stations {
             if let Some(res) = self.reservations.reserved_by(st.id) {
-                if let Some(tid) = res.task_id {
+                if let Some(tid) = self.reservation_order(res.claimant) {
                     facility_tasks.push(tid);
                 }
             } else if let Some(proc) = &st.autonomous_process {

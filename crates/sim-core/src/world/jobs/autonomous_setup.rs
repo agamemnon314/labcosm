@@ -69,13 +69,13 @@ pub(super) fn on_end(
             now,
             expected_end,
         );
+        let process_id = world.ids.alloc_process_id();
         if att_permille > 0
             && att_permille < 1000
             && let Some(wi) = world.worker_idx(worker_id)
         {
-            world.workers[wi].supervising.push((task_id, att_permille));
+            world.workers[wi].supervise(process_id, att_permille);
         }
-        let process_id = world.ids.alloc_process_id();
         world.stations[st_idx].stage_load(
             ProcessRun {
                 environment_impact: job.environment_impact,

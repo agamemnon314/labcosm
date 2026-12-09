@@ -201,6 +201,14 @@ impl World {
             let Some(toil) = cur_toil else {
                 return Some(JobCondition::Succeeded);
             };
+            if self.should_hold_return(w_idx) {
+                self.workers[w_idx]
+                    .cur_driver
+                    .as_mut()
+                    .expect("return driver")
+                    .holding_for_recovery = true;
+                return None;
+            }
             match toil.complete_mode {
                 ToilCompleteMode::Delay => {
                     if let Some(driver) = self.workers[w_idx].cur_driver.as_mut() {

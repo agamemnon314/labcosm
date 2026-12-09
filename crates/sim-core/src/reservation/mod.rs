@@ -3,26 +3,26 @@ pub mod wait_queue;
 pub(crate) use wait_queue::WaitQueue;
 pub use wait_queue::WaitRequest;
 
-use crate::ids::{JobId, StationId, TaskId, WorkerId};
+use crate::ids::{CoopGroupId, JobId, StationId, WorkerId};
 use crate::time::SimTick;
 use serde::{Deserialize, Serialize};
 
-fn default_one_u8() -> u8 {
+pub(crate) fn default_one_u8() -> u8 {
     1
 }
 
-fn is_one_u8(v: &u8) -> bool {
+pub(crate) fn is_one_u8(v: &u8) -> bool {
     *v == 1
 }
 
 /// Authoritative reservation record for a station (`max_claimants = 1` exclusive or
-/// `> 1` cooperative gang bound to one shared `TaskId`, mirroring `Verse.AI.ReservationManager`).
+/// `> 1` cooperative gang bound to one shared `CoopGroupId`, mirroring `Verse.AI.ReservationManager`).
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StationReservation {
     pub station_id: StationId,
     pub claimant: WorkerId,
     pub job_id: JobId,
-    pub task_id: Option<TaskId>,
+    pub coop_group: Option<CoopGroupId>,
     pub reserved_tick: SimTick,
     #[serde(default = "default_one_u8", skip_serializing_if = "is_one_u8")]
     pub max_claimants: u8,
@@ -42,15 +42,15 @@ impl ReservationManager {
 
     #[must_use]
     pub fn can_reserve(&self, station_id: StationId, claimant: WorkerId) -> bool {
-        self.can_reserve_for_task(station_id, claimant, None, 1)
+        self.can_reserve_for_group(station_id, claimant, None, 1)
     }
 
     #[must_use]
-    pub fn can_reserve_for_task(
+    pub fn can_reserve_for_group(
         &self,
         station_id: StationId,
         claimant: WorkerId,
-        task_id: Option<TaskId>,
+        coop_group: Option<CoopGroupId>,
         max_claimants: u8,
     ) -> bool {
         let mut count = 0usize;
@@ -63,9 +63,9 @@ impl ReservationManager {
                 return true;
             }
             if max_claimants <= 1
-                || task_id.is_none()
+                || coop_group.is_none()
                 || r.max_claimants != max_claimants
-                || r.task_id != task_id
+                || r.coop_group != coop_group
             {
                 return false;
             }
@@ -108,10 +108,10 @@ impl ReservationManager {
         station_id: StationId,
         claimant: WorkerId,
         job_id: JobId,
-        task_id: Option<TaskId>,
+        coop_group: Option<CoopGroupId>,
         now: SimTick,
     ) -> bool {
-        self.reserve_multi(station_id, claimant, job_id, task_id, 1, now)
+        self.reserve_multi(station_id, claimant, job_id, coop_group, 1, now)
     }
 
     pub fn reserve_multi(
@@ -119,24 +119,24 @@ impl ReservationManager {
         station_id: StationId,
         claimant: WorkerId,
         job_id: JobId,
-        task_id: Option<TaskId>,
+        coop_group: Option<CoopGroupId>,
         max_claimants: u8,
         now: SimTick,
     ) -> bool {
         let max_c = max_claimants.max(1);
         if let Some(existing) = self.reserved_by_claimant(station_id, claimant) {
             return existing.job_id == job_id
-                && existing.task_id == task_id
+                && existing.coop_group == coop_group
                 && existing.max_claimants == max_c;
         }
-        if !self.can_reserve_for_task(station_id, claimant, task_id, max_c) {
+        if !self.can_reserve_for_group(station_id, claimant, coop_group, max_c) {
             return false;
         }
         self.reservations.push(StationReservation {
             station_id,
             claimant,
             job_id,
-            task_id,
+            coop_group,
             reserved_tick: now,
             max_claimants: max_c,
         });

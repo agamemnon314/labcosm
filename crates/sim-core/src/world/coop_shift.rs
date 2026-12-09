@@ -7,7 +7,6 @@ use crate::station::{ProcessRun, ProcessStage};
 use crate::task::precedence::{GateOutcome, eval_end_gates};
 use crate::task::{InterruptPolicy, PrecedenceKind, TaskNode, TaskStatus};
 use crate::time::SimTick;
-use std::collections::HashSet;
 
 impl World {
     pub(in crate::world) fn any_worker_entered_shift(&self, now: SimTick) -> bool {
@@ -18,63 +17,6 @@ impl World {
         self.workers
             .iter()
             .any(|w| w.is_on_duty(now) && !w.is_on_duty(prev))
-    }
-
-    pub(in crate::world) fn compute_frozen_coop_jobs(&self, now: SimTick) -> HashSet<JobId> {
-        let mut frozen = HashSet::new();
-        for node in self.tasks.iter_nodes() {
-            let TaskNode::Atomic {
-                status:
-                    TaskStatus::InProgress {
-                        worker_id,
-                        job_id,
-                        co_workers,
-                        ..
-                    },
-                ..
-            } = node
-            else {
-                continue;
-            };
-            if co_workers.is_empty() {
-                continue;
-            }
-            let all_ready = std::iter::once((*worker_id, *job_id))
-                .chain(co_workers.iter().copied())
-                .all(|(wid, jid)| {
-                    self.worker_idx(wid).is_some_and(|wi| {
-                        let w = &self.workers[wi];
-                        w.cur_job.as_ref().is_some_and(|j| j.id == jid)
-                            && w.cur_driver.as_ref().is_some_and(|d| {
-                                !d.ended
-                                    && !d.holding_end_gate
-                                    && d.toil_started_tick < now
-                                    && d.cur_toil()
-                                        .is_some_and(|t| t.complete_mode == ToilCompleteMode::Delay)
-                            })
-                    })
-                });
-            if !all_ready {
-                frozen.insert(*job_id);
-                for &(_, cw_jid) in co_workers {
-                    frozen.insert(cw_jid);
-                }
-            }
-        }
-        frozen
-    }
-
-    pub(in crate::world) fn worker_active_coop_task(&self, w_idx: usize) -> Option<TaskId> {
-        let tid = self.workers[w_idx].cur_job.as_ref()?.task_id?;
-        match self.tasks.find_node(tid)? {
-            TaskNode::Atomic {
-                status:
-                    TaskStatus::InProgress { co_workers, .. }
-                    | TaskStatus::HoldingForEndGate { co_workers, .. },
-                ..
-            } if !co_workers.is_empty() => Some(tid),
-            _ => None,
-        }
     }
 
     pub(in crate::world) fn handle_coop_worker_job_end(
@@ -489,13 +431,13 @@ impl World {
         let expected_end = SimTick(now.0.saturating_add(auto_ticks));
         self.tasks
             .mark_autonomous(t_idx, lead_w, lead_j, Some(station_id), now, expected_end);
+        let process_id = self.ids.alloc_process_id();
         if att_permille > 0
             && att_permille < 1000
             && let Some(wi) = self.worker_idx(lead_w)
         {
-            self.workers[wi].supervising.push((task_id, att_permille));
+            self.workers[wi].supervise(process_id, att_permille);
         }
-        let process_id = self.ids.alloc_process_id();
         self.stations[st_idx].stage_load(
             ProcessRun {
                 environment_impact: impact,

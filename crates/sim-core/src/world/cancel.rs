@@ -223,7 +223,6 @@ impl World {
             && let Some(st_idx) = self.station_idx(sid)
         {
             self.release_finished_process(st_idx, true);
-            self.release_task_supervision(task_id);
         } else {
             self.unattended_unbound.retain(|r| r.task_id != task_id);
         }
@@ -328,7 +327,9 @@ impl World {
         }
 
         let task_id = self.workers[w_idx].cur_job.as_ref().and_then(|j| j.task_id);
-        self.cleanup_current_job(w_idx, JobCondition::InterruptForced, now);
+        if !self.finish_direct_group(w_idx, JobCondition::InterruptForced, now) {
+            self.cleanup_current_job(w_idx, JobCondition::InterruptForced, now);
+        }
         self.arbitrate_work(now);
         CommandOutcome::Cancelled {
             task_id,
