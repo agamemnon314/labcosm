@@ -230,6 +230,7 @@ pub(super) fn on_end(
             Inventory::clear_owner_matching_task(&mut world.samples, smp_id, Some(task_id));
         }
         Inventory::clear_owner_for_task(&mut world.samples, task_id);
+        world.discard_settlement(task_id);
         world.tasks.mark_cancelled(t_idx, now);
         world.cancellations.push(CancellationRecord {
             task_id: Some(task_id),

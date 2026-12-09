@@ -1,7 +1,7 @@
 use super::World;
 use crate::material::Inventory;
 use crate::task::{BatchController, FacilityRole};
-use crate::{CompletionDisposition, PhysicalEventKind, SimTick};
+use crate::{PhysicalEventKind, SimTick};
 
 impl World {
     pub(in crate::world) fn tick_autonomous_stations(&mut self, now: SimTick) -> bool {
@@ -20,28 +20,43 @@ impl World {
             let Some(run) = self.stations[i].autonomous_process.as_mut() else {
                 continue;
             };
-            if !run.tick_run(now) {
+            let completed = run.tick_run(now);
+            if run.stage != crate::ProcessStage::CompletedInChamber {
                 continue;
             }
-            let event = PhysicalEventKind::ProcessPhysicallyCompleted {
-                station,
-                process: run.id,
-            };
-            let (mode, sample, linked) = (run.mode, run.sample_id, run.task_ref.is_some());
-            for w in &mut self.workers {
-                w.release_supervision(run.id);
+            let done = run.clone();
+            if completed {
+                for w in &mut self.workers {
+                    w.release_supervision(done.id);
+                }
+                self.physical_events.push(
+                    now,
+                    PhysicalEventKind::ProcessPhysicallyCompleted {
+                        station,
+                        process: done.id,
+                    },
+                );
+                self.record_physical_cycle(i, done.mode, now);
+                changed = true;
             }
-            self.physical_events.push(now, event);
-            if let Some(sample) = sample {
+            if let Some(sample) = done.sample_id {
+                let hold = self.stations[i].holds_finished_sample(Some(done.mode));
+                if hold && !completed {
+                    continue;
+                }
+                if !hold {
+                    if !self.eject_finished(i, sample) {
+                        continue;
+                    }
+                    self.stations[i].take_process();
+                }
                 self.physical_events
                     .push(now, PhysicalEventKind::OutputAvailable { station, sample });
-            }
-            self.record_physical_cycle(i, mode, now);
-            changed |= if linked {
-                self.on_process_completed(i, event, now)
             } else {
-                self.release_finished_process(i, false)
-            };
+                self.stations[i].take_process();
+            }
+            changed = true;
+            self.observe_process(station, &done, now);
         }
         changed
     }
@@ -65,29 +80,16 @@ impl World {
         }
     }
 
-    /// Terminal workflow status never deletes contents. Held samples stay accessible by ID.
-    pub(in crate::world) fn release_finished_process(&mut self, i: usize, detach: bool) -> bool {
-        let Some(p) = self.stations[i].autonomous_process.as_ref() else {
-            return false;
-        };
+    /// A full output buffer defers transfer without advancing the cycle again.
+    pub(in crate::world) fn eject_finished(&mut self, i: usize, sample: crate::SampleId) -> bool {
         let station = self.stations[i].id;
-        if let Some(sample) = p.sample_id {
-            if p.mode.completion_disposition == CompletionDisposition::HoldInChamber
-                || Inventory::output_samples_of(&self.samples, station).len()
-                    >= self.stations[i].output_capacity()
-            {
-                if detach {
-                    self.stations[i].detach_order();
-                    Inventory::detach_order(&mut self.samples, sample);
-                }
-                return false;
-            }
-            Inventory::move_to_station_output(&mut self.samples, sample, station);
-            if detach {
-                Inventory::detach_order(&mut self.samples, sample);
-            }
+        if Inventory::output_samples_of(&self.samples, station).len()
+            >= self.stations[i].output_capacity()
+        {
+            return false;
         }
-        self.stations[i].take_process();
+        Inventory::move_to_station_output(&mut self.samples, sample, station);
+        Inventory::record_processing(&mut self.samples, sample, station);
         true
     }
 }

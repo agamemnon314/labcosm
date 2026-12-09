@@ -96,6 +96,12 @@ pub enum PhysicalEventKind {
         station: StationId,
         job: JobId,
     },
+    BatchMemberCompleted {
+        station: StationId,
+        job: JobId,
+        member: usize,
+        sample: Option<crate::SampleId>,
+    },
     BatchCompleted {
         station: StationId,
         job: JobId,

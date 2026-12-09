@@ -90,7 +90,9 @@ impl World {
                 }
                 || proc.mode.auto_ticks == 0
                 || proc.auto_start_tick > self.now_tick()
-                || (proc.task_ref.is_none() && st.physical_mode != Some(proc.mode)))
+                || (proc.task_ref.is_none()
+                    && proc.stage != crate::ProcessStage::CompletedInChamber
+                    && st.physical_mode != Some(proc.mode)))
         {
             return Err(format!(
                 "invalid process or setup job {} (next_job_id {})",
@@ -408,7 +410,9 @@ impl World {
                         "task {task_id} awaiting unload on unknown station {station_id}"
                     ));
                 }
-                if !self.sample_available_to_unload(*station_id, *sample_id) {
+                if !self.sample_available_to_unload(*station_id, *sample_id)
+                    && !self.manually_carried(task_id, *sample_id)
+                {
                     return Err(format!(
                         "task {task_id} awaiting unload sample {sample_id} missing from station {station_id} output"
                     ));
@@ -487,23 +491,8 @@ impl World {
             let Some(si) = self.station_idx(sid) else {
                 return Err(format!("holding task {task_id} unknown station {sid}"));
             };
-            if self.stations[si]
-                .autonomous_process
-                .as_ref()
-                .and_then(|p| p.task_ref)
-                != Some(task_id)
-                && !self.stations[si].active_batch.as_ref().is_some_and(|b| {
-                    b.members.iter().any(|m| {
-                        m.task_ref == Some(task_id)
-                            && m.holding_end_gate
-                            && m.ticks_remaining == 0
-                            && !m.released
-                    })
-                })
-            {
-                return Err(format!(
-                    "holding task {task_id} missing autonomous on {sid}"
-                ));
+            if !self.has_delivered(task_id, self.stations[si].id) {
+                return Err(format!("holding task {task_id} missing receipt for {sid}"));
             }
         }
         Ok(())

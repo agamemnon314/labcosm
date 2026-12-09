@@ -1,5 +1,4 @@
 use super::World;
-use crate::material::Inventory;
 use crate::station::batch::BatchController;
 use crate::{AvailabilityMode, BatchProcessMode, PhysicalEventKind, SimTick};
 
@@ -31,6 +30,21 @@ impl World {
             return false;
         }
         if can_run && batch.ticks_remaining > 0 {
+            let serial = matches!(batch.mode, BatchProcessMode::SerialBatch { .. });
+            let current = batch.cur_member_idx;
+            for (member, m) in batch.members.iter().enumerate() {
+                if m.ticks_remaining == 1 && (!serial || current == member) {
+                    self.physical_events.push(
+                        now,
+                        PhysicalEventKind::BatchMemberCompleted {
+                            station,
+                            job: batch.setup_job_id,
+                            member,
+                            sample: m.sample_id,
+                        },
+                    );
+                }
+            }
             if batch.tick_cycle() {
                 BatchController::record_cycles_completed(
                     st.batch_spec.max_cycles_before_cip,
@@ -66,56 +80,36 @@ impl World {
     pub(in crate::world) fn release_batch_members(&mut self, i: usize, now: SimTick) -> bool {
         let station = self.stations[i].id;
         let mut batch = self.stations[i].active_batch.take().expect("active batch");
-        let mut room = self.stations[i]
-            .output_capacity()
-            .saturating_sub(Inventory::output_samples_of(&self.samples, station).len());
-        let hold = self.stations[i].output_capacity() == 0
-            || self.stations[i].physical_mode.is_some_and(|mode| {
-                mode.completion_disposition == crate::CompletionDisposition::HoldInChamber
-            });
-        let mut released = false;
-        for idx in 0..batch.members.len() {
-            let m = &mut batch.members[idx];
-            if m.released || m.ticks_remaining > 0 {
-                continue;
-            }
-            let manual = hold || (m.holding_end_gate && room == 0);
-            if manual && batch.ticks_remaining != 0 && m.sample_id.is_some() {
-                continue;
-            }
-            if m.task_ref.is_some() {
-                match self.batch_release_gate(station, m, now, manual) {
-                    super::workflow::BatchRelease::Wait => continue,
-                    super::workflow::BatchRelease::Manual => {
-                        released = true;
-                        continue;
-                    }
-                    super::workflow::BatchRelease::Transfer => {}
-                }
-            }
-            if m.released {
-                released = true;
+        let hold = self.stations[i].holds_finished_sample(self.stations[i].physical_mode);
+        let mut ready = Vec::new();
+        for (idx, m) in batch.members.iter_mut().enumerate() {
+            if m.released || m.available_in_chamber || m.ticks_remaining > 0 {
                 continue;
             }
             if let Some(sample) = m.sample_id {
-                if room == 0 || hold {
+                if hold {
+                    if batch.ticks_remaining != 0 {
+                        continue;
+                    }
+                    m.available_in_chamber = true;
+                } else if !self.eject_finished(i, sample) {
                     continue;
                 }
-                Inventory::move_to_station_output(&mut self.samples, sample, station);
                 self.physical_events
                     .push(now, PhysicalEventKind::OutputAvailable { station, sample });
-                room -= 1;
             }
-            m.released = true;
-            let member = m.clone();
-            if member.task_ref.is_some() {
-                self.observe_batch_member(station, &batch, member, now);
-            }
-            released = true;
+            m.released = !m.available_in_chamber;
+            ready.push(idx);
         }
-        if batch.members.iter().any(|m| !m.released) {
-            self.stations[i].active_batch = Some(batch);
-            return released;
+        let retained = batch.members.iter().any(|m| !m.released);
+        if retained {
+            self.stations[i].active_batch = Some(batch.clone());
+        }
+        for &idx in &ready {
+            self.observe_batch_member(station, &batch, idx, now);
+        }
+        if retained {
+            return !ready.is_empty();
         }
         let st_name = &self.stations[i].name;
         if matches!(batch.mode, BatchProcessMode::SerialBatch { .. }) {

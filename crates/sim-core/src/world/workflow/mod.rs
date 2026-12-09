@@ -1,12 +1,11 @@
 mod adapter;
 mod batch_events;
-mod batch_gates;
-pub(in crate::world) use batch_gates::BatchRelease;
 mod environment;
 mod events;
 mod projection;
 mod return_quality;
 mod routes;
+mod settlement;
 mod unbound;
 pub use adapter::ExecutionRef;
 pub(in crate::world) use adapter::WorkflowAdapter;

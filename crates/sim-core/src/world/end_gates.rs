@@ -18,7 +18,10 @@ impl World {
         let Some(job) = self.workers[w_idx].cur_job.as_ref() else {
             return Some(0);
         };
-        if !job.kind.completes_task_on_job_end() && !self.is_return_commit(job.id) {
+        if !job.kind.completes_task_on_job_end()
+            || job.kind.is_unload_return()
+            || self.is_return_commit(job.id)
+        {
             return Some(0);
         }
         let Some(task_id) = job.task_id else {
@@ -218,12 +221,8 @@ impl World {
             && let Some(w_idx) = self.worker_idx(wid)
         {
             self.expire_active_worker_job(w_idx, t_idx, task_id, predecessor, kind, now);
-        } else if let Some(sid) = station_id
-            && let Some(st_idx) = self.station_idx(sid)
-        {
-            if !self.settle_batch_hold(st_idx, task_id, true, now) {
-                self.release_finished_process(st_idx, true);
-            }
+        } else if station_id.is_some() {
+            self.discard_settlement(task_id);
             self.tasks.mark_expired(t_idx, predecessor, kind, now);
         } else {
             self.unattended_unbound.retain(|r| r.task_id != task_id);
@@ -249,12 +248,8 @@ impl World {
                 soft_penalty_milli,
                 now,
             );
-        } else if let Some(sid) = station_id
-            && let Some(st_idx) = self.station_idx(sid)
-        {
-            if !self.settle_batch_hold(st_idx, task_id, false, now) {
-                self.accept_finished_process(st_idx, soft_penalty_milli, now);
-            }
+        } else if station_id.is_some() {
+            self.close_settlement(task_id, soft_penalty_milli, now);
         } else if let Some(pos) = self
             .unattended_unbound
             .iter()

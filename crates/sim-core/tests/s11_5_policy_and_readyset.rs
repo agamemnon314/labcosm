@@ -2,7 +2,7 @@ use sim_core::{
     AtomicTaskSpec, BatchProcessMode, Command, CommandOutcome, CostSpec, DispatchPolicy,
     FacilityRole, FacilitySpec, FacilityTarget, FamilyId, GridPos, InterruptPolicy, MachineState,
     MaterialSpec, PersonnelSpec, PrecedenceEdge, PrecedenceKind, RoomRect, SCENARIO_SCHEMA_S11,
-    SNAPSHOT_SCHEMA_V4, ScenarioDef, SimTick, SkillMask, StationBatchSpec, StationDef, StationId,
+    SNAPSHOT_SCHEMA_V5, ScenarioDef, SimTick, SkillMask, StationBatchSpec, StationDef, StationId,
     TaskGraphDef, TaskId, TaskNodeDef, TaskNodeView, TimeSpec, WindowPolicy, WorkerDef, WorkerId,
     World,
 };
@@ -350,7 +350,7 @@ fn s11_5_03_runtime_set_dispatch_policy_snapshot_and_replay() {
     // Snapshot & restore at t=4 (right after T3 finished [2,4) and T2 started)
     world.advance_to(SimTick(4)).unwrap();
     let snap = world.save_snapshot_json().unwrap();
-    assert!(snap.contains(SNAPSHOT_SCHEMA_V4));
+    assert!(snap.contains(SNAPSHOT_SCHEMA_V5));
     let mut restored = World::load_snapshot_json(&snap).unwrap();
 
     world.advance_to(SimTick(12)).unwrap();

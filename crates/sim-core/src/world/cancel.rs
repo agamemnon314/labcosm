@@ -219,12 +219,8 @@ impl World {
         station_id: Option<StationId>,
         now: crate::time::SimTick,
     ) -> CommandOutcome {
-        if let Some(sid) = station_id
-            && let Some(st_idx) = self.station_idx(sid)
-        {
-            if !self.settle_batch_hold(st_idx, task_id, true, now) {
-                self.release_finished_process(st_idx, true);
-            }
+        if station_id.is_some() {
+            self.discard_settlement(task_id);
         } else {
             self.unattended_unbound.retain(|r| r.task_id != task_id);
         }

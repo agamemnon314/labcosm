@@ -187,6 +187,9 @@ def check_r2_single_writer(
                     ("R2", rel, lineno, "direct `.work_progress_ticks` write outside task/graph.rs")
                 )
 
+        if rel in ("crates/sim-core/src/world/stations.rs", "crates/sim-core/src/world/batch_tick.rs", "crates/sim-core/src/station/process.rs", "crates/sim-core/src/station/batch.rs") and re.search(r"\b(eval_end_gates|TaskGraph|TaskStatus|batch_release_gate)\b", line):
+            violations.append(("R3", rel, lineno, "equipment release depends on workflow state"))
+
         if rel != "crates/sim-core/src/station/batch.rs" and RE_MACHINE_STATE_WRITE.search(line):
             violations.append(("R2", rel, lineno, "direct `.machine_state =` write outside station/batch.rs"))
 

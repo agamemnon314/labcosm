@@ -250,7 +250,9 @@ impl TaskGraph {
             debug_assert!(
                 matches!(
                     status,
-                    TaskStatus::InProgress { .. } | TaskStatus::AutonomousRunning { .. }
+                    TaskStatus::InProgress { .. }
+                        | TaskStatus::AwaitingUnload { .. }
+                        | TaskStatus::AutonomousRunning { .. }
                 ),
                 "invalid transition to HoldingForEndGate from {:?}",
                 status
@@ -288,7 +290,9 @@ impl TaskGraph {
             debug_assert!(
                 matches!(
                     status,
-                    TaskStatus::AutonomousRunning { .. } | TaskStatus::HoldingForEndGate { .. }
+                    TaskStatus::AutonomousRunning { .. }
+                        | TaskStatus::HoldingForEndGate { .. }
+                        | TaskStatus::InProgress { .. }
                 ),
                 "invalid transition to AwaitingUnload from {:?}",
                 status
@@ -359,6 +363,7 @@ impl TaskGraph {
                     matches!(
                         status,
                         TaskStatus::InProgress { .. }
+                            | TaskStatus::AwaitingUnload { .. }
                             | TaskStatus::AutonomousRunning { .. }
                             | TaskStatus::HoldingForEndGate { .. }
                     ),
@@ -408,6 +413,8 @@ impl TaskGraph {
                     matches!(
                         status,
                         TaskStatus::Pending
+                            | TaskStatus::AwaitingUnload { .. }
+                            | TaskStatus::AutonomousRunning { .. }
                             | TaskStatus::Suspended { .. }
                             | TaskStatus::InProgress { .. }
                             | TaskStatus::HoldingForEndGate { .. }

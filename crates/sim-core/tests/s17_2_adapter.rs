@@ -1,142 +1,8 @@
 use PhysicalAction::*;
 use sim_core::*;
-const T: TaskId = TaskId(1);
-const W: WorkerId = WorkerId(1);
-const S: SampleId = SampleId(1);
-const E: StationId = StationId(1);
-const C: StorageSlotId = StorageSlotId(1);
-
-fn node(id: u64, spec: AtomicTaskSpec) -> TaskNodeDef {
-    TaskNodeDef::Atomic {
-        id: TaskId(id),
-        name: format!("T{id}"),
-        parent_id: None,
-        optional: false,
-        assigned_worker: None,
-        auto_claim: true,
-        spec: Box::new(spec),
-    }
-}
-fn graph() -> TaskGraphDef {
-    TaskGraphDef {
-        nodes: vec![node(
-            1,
-            AtomicTaskSpec {
-                facility: FacilitySpec {
-                    target: FacilityTarget::Station { station_id: E },
-                    ..Default::default()
-                },
-                personnel: PersonnelSpec::default(),
-                material: MaterialSpec {
-                    sample_flow: SampleFlowSpec::Single {
-                        sample_id: S,
-                        source_station: None,
-                        followup: None,
-                    },
-                    ..Default::default()
-                },
-                time: TimeSpec {
-                    work_ticks: 2,
-                    auto_ticks: 3,
-                    unload_ticks: 1,
-                    ..Default::default()
-                },
-                cost: CostSpec::default(),
-            },
-        )],
-        edges: vec![],
-    }
-}
-
-fn gated(kind: PrecedenceKind, min: i64, max: Option<i64>) -> World {
-    World::new(gated_scene(kind, min, max)).unwrap()
-}
-
-fn gated_scene(kind: PrecedenceKind, min: i64, max: Option<i64>) -> ScenarioDef {
-    let mut g = graph();
-    g.nodes.push(node(
-        2,
-        AtomicTaskSpec {
-            facility: FacilitySpec {
-                target: FacilityTarget::Unbound { work_pos: None },
-                ..Default::default()
-            },
-            personnel: PersonnelSpec {
-                worker_count: 0,
-                attention_permille: 0,
-                required_skills: SkillMask::NONE,
-            },
-            material: MaterialSpec::default(),
-            time: TimeSpec {
-                work_ticks: 0,
-                auto_ticks: 1,
-                ..Default::default()
-            },
-            cost: CostSpec::default(),
-        },
-    ));
-    g.edges.push(PrecedenceEdge {
-        from: TaskId(2),
-        to: T,
-        kind,
-        min_lag: min,
-        max_lag: max,
-        window_policy: WindowPolicy::HardExpire,
-    });
-    let mut scenario = ScenarioDef::s17_physical();
-    scenario.task_graph = Some(g);
-    scenario
-}
-
-fn status(w: &World) -> TaskStatus {
-    w.view()
-        .task_graph
-        .nodes
-        .iter()
-        .find_map(|n| match n {
-            TaskNodeView::Atomic { id, status, .. } if *id == T => Some(status.clone()),
-            _ => None,
-        })
-        .unwrap()
-}
-
-fn direct_action(t: u64) -> Option<PhysicalAction> {
-    Some(match t {
-        0 => PickupSample {
-            worker_id: W,
-            sample_id: S,
-            slot_id: C,
-        },
-        1 | 9 => MoveWorker {
-            worker_id: W,
-            destination: GridPos {
-                x: if t == 1 { 3 } else { 1 },
-                y: 3,
-            },
-        },
-        3 => LoadChamber {
-            worker_id: W,
-            sample_id: S,
-            station_id: E,
-        },
-        5 => StartProcess {
-            station_id: E,
-            process_id: ProcessId(1),
-        },
-        8 => UnloadChamber {
-            worker_id: W,
-            sample_id: S,
-            station_id: E,
-        },
-        11 => PlaceSample {
-            worker_id: W,
-            sample_id: S,
-            slot_id: C,
-        },
-        _ => return None,
-    })
-}
-
+#[path = "support/physical_route.rs"]
+mod physical_route;
+use physical_route::*;
 #[test]
 fn a3_direct_and_graph_share_identities_boundaries_custody_and_events() {
     let scenario = ScenarioDef::s17_physical();
@@ -178,33 +44,35 @@ fn a3_direct_and_graph_share_identities_boundaries_custody_and_events() {
 }
 
 #[test]
-fn ee_holds_the_completed_sample_without_double_processing() {
-    let mut w = gated(PrecedenceKind::EndToEnd, 9, None);
+fn ee_waits_only_for_settlement_after_real_return() {
+    let mut w = gated(PrecedenceKind::EndToEnd, 15, None);
     w.advance_to(SimTick(8)).unwrap();
-    for t in 8..=9 {
-        assert_eq!(w.now_tick(), SimTick(t));
+    assert!(matches!(status(&w), TaskStatus::InProgress { .. }));
+    w.advance_to(SimTick(12)).unwrap();
+    for tick in 12..16 {
+        assert_eq!(w.now_tick(), SimTick(tick));
+        assert!(matches!(
+            status(&w),
+            TaskStatus::HoldingForEndGate {
+                worker_id: None,
+                job_id: None,
+                ..
+            }
+        ));
         assert!(
-            matches!(status(&w), TaskStatus::HoldingForEndGate { .. }),
-            "{:?}",
-            status(&w)
+            w.process(E).is_none() && !w.view().worker.busy && w.view().reservations.is_empty()
         );
-        assert_eq!(
-            w.process(E).unwrap().stage,
-            ProcessStage::CompletedInChamber
-        );
-        assert_eq!(
-            w.material_claim(S),
-            Some(MaterialClaim::Process(ProcessId(1)))
-        );
+        assert_eq!(w.view().storage_slots[0].occupant, Some(S));
         w = World::load_snapshot(w.save_snapshot()).unwrap();
         w.step_tick();
     }
-    w.advance_to(SimTick(14)).unwrap();
-    assert!(
-        matches!(status(&w), TaskStatus::Completed { .. }),
-        "{:?}",
-        status(&w)
-    );
+    assert!(matches!(
+        status(&w),
+        TaskStatus::Completed {
+            completed_tick: SimTick(16),
+            ..
+        }
+    ));
     assert_eq!(
         w.physical_events()
             .iter()
@@ -444,15 +312,18 @@ fn batch_end_gate_preserves_physical_completion_through_restore_and_manual_unloa
         let mut w = batch_gate(PrecedenceKind::EndToEnd, 10, None, capacity);
         w.advance_to(SimTick(7)).unwrap();
         let mut other = World::load_snapshot_json(&w.save_snapshot_json().unwrap()).unwrap();
-        for _ in 7..11 {
-            assert!(matches!(status(&w), TaskStatus::HoldingForEndGate { .. }));
+        if capacity == 0 {
             assert_eq!(w.material_claim(S), Some(MaterialClaim::Batch(E)));
-            assert_eq!(w.view().station.active_batch.unwrap().ticks_remaining, 0);
+        } else {
+            assert_eq!(w.material_claim(S), Some(MaterialClaim::OutputBuffer(E)));
+            assert!(w.view().station.active_batch.is_none());
+        }
+        assert!(matches!(status(&w), TaskStatus::InProgress { .. }));
+        for _ in 7..11 {
             w.step_tick();
             other.step_tick();
             assert_eq!(w.save_snapshot(), other.save_snapshot());
         }
-        assert!(matches!(status(&w), TaskStatus::InProgress { .. }));
         w.advance_to(SimTick(15)).unwrap();
         assert!(matches!(status(&w), TaskStatus::Completed { .. }));
         assert_eq!(w.view().samples[0].completed_stations, vec![E]);
@@ -485,7 +356,12 @@ fn a16_expired_or_cancelled_batch_keeps_the_product_retrievable() {
             ));
         } else {
             w.apply_command(Command::CancelTask { task_id: T });
+            assert!(matches!(status(&w), TaskStatus::Cancelling { .. }));
+            w.advance_to(SimTick(14)).unwrap();
             assert!(matches!(status(&w), TaskStatus::Cancelled { .. }));
+            assert_eq!(w.view().storage_slots[0].occupant, Some(S));
+            assert_eq!(w.view().samples[0].completed_stations, vec![E]);
+            continue;
         }
         assert_eq!(w.material_claim(S), Some(MaterialClaim::OutputBuffer(E)));
         assert_eq!(w.view().samples[0].owner_task, None);

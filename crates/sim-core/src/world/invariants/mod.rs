@@ -22,6 +22,7 @@ impl World {
         self.validate_path_invariants()?;
         if self.has_workflow() {
             self.validate_routes()?;
+            self.validate_settlements()?;
         }
         self.validate_groups()?;
         self.validate_airlocks()?;

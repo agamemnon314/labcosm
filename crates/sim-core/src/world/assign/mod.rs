@@ -3,6 +3,7 @@ mod coop;
 mod coop_pick;
 pub(super) mod grant;
 pub(super) mod refresh;
+mod sample;
 mod unified;
 mod unified_collect;
 pub(super) mod unload;

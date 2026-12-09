@@ -332,8 +332,6 @@ impl World {
                     Inventory::clear_owner(&mut self.samples, sample, Some(station));
                 }
             }
-        } else {
-            Inventory::clear_owner(&mut self.samples, sample, Some(station));
         }
         Inventory::pickup_sample(&mut self.samples, sample, worker);
         Inventory::claim_for_job(&mut self.samples, sample, job, None);
@@ -345,5 +343,12 @@ impl World {
                 job,
             },
         );
+        if self.workers[w]
+            .cur_job
+            .as_ref()
+            .is_some_and(|j| j.task_id.is_none())
+        {
+            self.observe_manual_unload(sample, station, worker, job);
+        }
     }
 }

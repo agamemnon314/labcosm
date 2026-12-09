@@ -62,6 +62,7 @@ impl World {
                 sample_id,
                 station_id,
             } => {
+                self.observe_new_load(sample_id, now);
                 Inventory::load_into_station(&mut self.samples, sample_id, station_id);
             }
             ToilAction::LoadSampleAndStart {
@@ -70,6 +71,7 @@ impl World {
                 reagent_id,
                 consume_reagent,
             } => {
+                self.observe_new_load(sample_id, now);
                 Inventory::load_into_station(&mut self.samples, sample_id, station_id);
                 if consume_reagent > 0 {
                     self.commit_reagent_consumption(w_idx, reagent_id, consume_reagent);
@@ -95,17 +97,35 @@ impl World {
                 station_freed = true;
             }
             ToilAction::PlaceSampleHome { sample_id, slot_id } => {
-                Inventory::place_sample_home(&mut self.samples, sample_id, slot_id);
-                self.physical_events.push(
-                    now,
-                    crate::PhysicalEventKind::SamplePlaced {
-                        sample: sample_id,
-                        slot: slot_id,
-                    },
-                );
+                self.place_sample_toil(w_idx, sample_id, slot_id, now);
             }
         }
         station_freed
+    }
+
+    fn place_sample_toil(
+        &mut self,
+        w_idx: usize,
+        sample_id: crate::SampleId,
+        slot_id: crate::StorageSlotId,
+        now: SimTick,
+    ) {
+        let worker_id = self.workers[w_idx].id;
+        Inventory::place_sample_home(&mut self.samples, sample_id, slot_id);
+        self.physical_events.push(
+            now,
+            crate::PhysicalEventKind::SamplePlaced {
+                sample: sample_id,
+                slot: slot_id,
+            },
+        );
+        if let Some(job) = self.workers[w_idx]
+            .cur_job
+            .as_ref()
+            .filter(|j| j.task_id.is_none())
+        {
+            self.observe_manual_placement(sample_id, worker_id, job.id, now);
+        }
     }
 
     fn pickup_sample_toil(

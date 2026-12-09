@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -475,5 +476,38 @@ test("S17 native CLI, physical-only WASM and attached world agree for 12 ticks, 
   } finally {
     physical.free();
     attached.free();
+  }
+});
+
+
+test("S17.8 delayed settlement releases the operator and the station on native and WASM", () => {
+  const scenario = JSON.parse(fs.readFileSync(path.join(repoDir, "scenarios/s17_physical.json"), "utf8"));
+  scenario.task_graph = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/s178-order.json"), "utf8"));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "pd-s178-"));
+  const filename = path.join(directory, "scenario.json");
+  const json = JSON.stringify(scenario);
+  const world = new WasmWorld(json);
+  try {
+    fs.writeFileSync(filename, json);
+    for (const tick of [8, 9, 12, 15, 16]) {
+      const native = runCli(["run", filename, "--until-tick", String(tick)]);
+      world.advance_to(tick);
+      const view = JSON.parse(world.view_json());
+      assert.equal(world.state_digest(), native.state_digest);
+      assert.deepEqual(view.tasks, native.view.tasks);
+      const status = view.tasks.find(t => t.id === 1).status;
+      if (tick === 12 || tick === 15) {
+        assert.equal(status.state, "holding_for_end_gate");
+        assert.equal(view.storage_slots[0].occupant, 1);
+        assert.equal(view.worker.busy, false);
+        assert.equal(view.station.is_busy, false);
+        assert.equal(view.reservations.length, 0);
+      }
+      if (tick === 16) assert.equal(status.completed_tick, 16);
+    }
+  } finally {
+    world.free();
+    fs.rmSync(filename, { force: true });
+    fs.rmdirSync(directory);
   }
 });

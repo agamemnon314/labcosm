@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(in crate::world) struct WorkflowAdapter {
+    pub(super) pending: BTreeMap<TaskId, super::settlement::Pending>,
+    pub(super) handoffs: BTreeMap<SampleId, super::settlement::Handoff>,
     pub(super) routes: BTreeMap<JobId, Route>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) timings: BTreeMap<TaskId, RouteTiming>,
@@ -113,7 +115,7 @@ impl World {
                             && b.ticks_remaining == 0
                             && b.members.iter().any(|m| {
                                 !m.released
-                                    && !m.holding_end_gate
+                                    && m.available_in_chamber
                                     && m.sample_id == Some(id)
                                     && m.ticks_remaining == 0
                             })

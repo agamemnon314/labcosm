@@ -122,7 +122,7 @@ pub(super) fn on_end(
     mut job: Job,
     condition: JobCondition,
     was_moving: bool,
-    end_penalty_milli: i64,
+    _end_penalty_milli: i64,
     now: SimTick,
 ) {
     if condition != JobCondition::Succeeded {
@@ -140,17 +140,14 @@ pub(super) fn on_end(
             TaskNode::Composite { .. } => false,
         };
         if let Some(smp_id) = job.primary_sample() {
-            let completed = if !cancel_req {
-                job.target_station
-            } else {
-                None
-            };
-            Inventory::clear_owner(&mut world.samples, smp_id, completed);
+            Inventory::clear_owner(&mut world.samples, smp_id, None);
             if world.reject_compromised_return(t_idx, smp_id, now) {
+                world.discard_settlement(task_id);
                 return;
             }
         }
         if cancel_req {
+            world.discard_settlement(task_id);
             world.tasks.mark_cancelled(t_idx, now);
             world.cancellations.push(CancellationRecord {
                 task_id: Some(task_id),
@@ -172,21 +169,26 @@ pub(super) fn on_end(
                 } => (spec.time.work_ticks, spec.time.auto_ticks, *created_tick),
                 TaskNode::Composite { .. } => (job.duration_ticks, 0, job.start_tick),
             };
-            world.commit_task_produces(Some(task_id), now);
-            world
-                .tasks
-                .mark_completed(t_idx, worker_id, job.id, end_penalty_milli, now);
-            world.completions.push(CompletionRecord {
-                job_id: job.id,
-                task_id: Some(task_id),
-                worker_id,
-                station_id: job.target_station,
-                start_tick: started,
-                completed_tick: now,
-                walk_ticks: 0,
-                duration_ticks: setup_ticks,
-                auto_ticks,
-            });
+            world.settle_return(
+                CompletionRecord {
+                    job_id: job.id,
+                    task_id: Some(task_id),
+                    worker_id,
+                    station_id: job.target_station,
+                    start_tick: started,
+                    completed_tick: now,
+                    walk_ticks: 0,
+                    duration_ticks: setup_ticks,
+                    auto_ticks,
+                },
+                now,
+            );
+            if !matches!(
+                world.tasks.get(t_idx).atomic_status(),
+                Some(crate::TaskStatus::Completed { .. })
+            ) {
+                return;
+            }
             world.logs.record(
                 now,
                 "sample_complete",

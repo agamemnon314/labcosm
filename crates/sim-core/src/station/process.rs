@@ -82,7 +82,7 @@ impl ProcessRun {
             ticks_remaining: self.ticks_remaining,
             total_auto_ticks: self.mode.auto_ticks,
             sample_id: self.sample_id,
-            holding_end_gate: self.stage == ProcessStage::CompletedInChamber,
+            holding_end_gate: false,
         })
     }
 
@@ -107,6 +107,12 @@ impl ProcessRun {
 }
 
 impl StationState {
+    pub(crate) fn holds_finished_sample(&self, mode: Option<EquipmentModeSpec>) -> bool {
+        self.output_capacity() == 0
+            || mode
+                .is_some_and(|m| m.completion_disposition == CompletionDisposition::HoldInChamber)
+    }
+
     pub(crate) fn stage_load(&mut self, mut process: ProcessRun, now: SimTick) {
         assert!(self.autonomous_process.is_none() && self.active_batch.is_none());
         if process.mode.start_trigger == StartTrigger::ImmediateOnLoad {

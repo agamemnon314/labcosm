@@ -22,7 +22,7 @@ impl World {
         let first = carried.next().ok_or(ActionBlock::WrongLocation)?;
         let mut count = 0;
         for sample in std::iter::once(first).chain(carried) {
-            self.check_chamber(w, sample.id, station, true, None)?;
+            self.check_chamber(w, sample.id, station, true)?;
             count += 1;
             if count > st.batch_spec.capacity_units
                 || sample.container != first.container

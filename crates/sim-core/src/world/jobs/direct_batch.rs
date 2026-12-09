@@ -82,6 +82,7 @@ impl World {
             .samples
             .iter()
             .map(|&sample| {
+                self.observe_new_load(sample, now);
                 Inventory::load_into_station(&mut self.samples, sample, station);
                 BatchMemberRun {
                     task_ref: None,
@@ -90,7 +91,7 @@ impl World {
                     total_auto_ticks: mode.auto_ticks,
                     ticks_remaining: mode.auto_ticks,
                     released: false,
-                    holding_end_gate: false,
+                    available_in_chamber: false,
                 }
             })
             .collect::<Vec<_>>();

@@ -85,7 +85,8 @@
       "path": "RimWorld/Bill_Production.cs",
       "stages": [
         "S11.1",
-        "S17.2"
+        "S17.2",
+        "S17.8"
       ],
       "symbols_reviewed": [
         "Notify_IterationCompleted",
@@ -103,7 +104,8 @@
       "path": "RimWorld/Building_FermentingBarrel.cs",
       "stages": [
         "S17.1",
-        "S17.2"
+        "S17.2",
+        "S17.8"
       ],
       "symbols_reviewed": [
         "AddWort",
@@ -606,7 +608,8 @@
     {
       "path": "RimWorld/WorkGiver_TakeBeerOutOfFermentingBarrel.cs",
       "stages": [
-        "S17.1"
+        "S17.1",
+        "S17.8"
       ],
       "symbols_reviewed": [
         "HasJobOnThing",
@@ -946,6 +949,7 @@
       "stages": [
         "S17.2",
         "S17.3",
+        "S17.8",
         "S6",
         "S8",
         "S9"
@@ -1621,6 +1625,7 @@
       "path": "Data/Core/Defs/ThingDefs_Buildings/Buildings_Base.xml",
       "stages": [
         "S17.1",
+        "S17.8",
         "S2"
       ],
       "symbols_reviewed": [
@@ -1636,6 +1641,7 @@
       "stages": [
         "S13",
         "S17.1",
+        "S17.8",
         "S2"
       ],
       "symbols_reviewed": [
@@ -2365,6 +2371,21 @@
       "caller": "Map initialization",
       "failure_path": "Component creation does not itself guarantee an admissible job.",
       "pd_design_decision": "Assemble the physical world independently from optional workflow modules."
+    },
+    {
+      "stage": "S17.8",
+      "kind": "decompiled",
+      "file": "RimWorld/Bill_Production.cs",
+      "method": "RimWorld.Bill_Production.Notify_IterationCompleted",
+      "lines": [
+        245,
+        259
+      ],
+      "sha256": "4f054a0eb07386e3807288737fecafb9fb0a31684d332e8c8669e559dc734bb6",
+      "observed_behavior": "Repeat count and iteration notification are bill-side effects.",
+      "caller": "Verse.AI.Toils_Recipe.FinishRecipeAndStartStoringProduct, line 200.",
+      "failure_path": "No placement acknowledgement is required here and placement may still fail afterwards.",
+      "pd_design_decision": "Keep business settlement separate from physical output placement and custody."
     },
     {
       "stage": "S3",

@@ -1,6 +1,6 @@
 use sim_core::{
     AtomicTaskSpec, CostSpec, FacilitySpec, FacilityTarget, GridPos, InterruptPolicy, MachineState,
-    MaterialSpec, PersonnelSpec, RoomRect, SCENARIO_SCHEMA_S11, SNAPSHOT_SCHEMA_V4, SampleLocation,
+    MaterialSpec, PersonnelSpec, RoomRect, SCENARIO_SCHEMA_S11, SNAPSHOT_SCHEMA_V5, SampleLocation,
     ScenarioDef, SimTick, SkillMask, StationDef, StationHoldPolicy, StationId, StorageSlotId,
     TaskBlockReason, TaskGraphDef, TaskId, TaskNodeDef, TaskNodeView, TaskStatus, TimeSpec,
     WorkerDef, WorkerId, World,
@@ -175,11 +175,11 @@ fn s11_3_05_flagship_bioprocess_completes_mid_preempt_snapshot_v3_roundtrips_and
         .expect("T11 completed");
     assert!(t11.1.0 - t11.0.0 > 18 && t11.2 > 0);
 
-    // Mid-preempt SNAPSHOT_SCHEMA_V4 roundtrip & replay determinism
+    // Mid-preempt SNAPSHOT_SCHEMA_V5 roundtrip & replay determinism
     let mut cont = World::new(default_scenario.clone()).unwrap();
     cont.advance_to(SimTick(preempt_t)).unwrap();
     let snap = cont.save_snapshot_json().unwrap();
-    assert!(snap.contains(SNAPSHOT_SCHEMA_V4));
+    assert!(snap.contains(SNAPSHOT_SCHEMA_V5));
     let mut restored = World::load_snapshot_json(&snap).unwrap();
     cont.advance_to(SimTick(150)).unwrap();
     restored.advance_to(SimTick(150)).unwrap();

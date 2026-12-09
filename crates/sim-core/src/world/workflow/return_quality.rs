@@ -54,7 +54,7 @@ impl World {
         self.logs.record(
             now,
             "quality_rejected",
-            format!("[{task}] {sample} 温敏失活，实物已归位，不交付合格产出"),
+            format!("[{task}] {sample} 温敏失活，不交付合格产出"),
         );
         true
     }

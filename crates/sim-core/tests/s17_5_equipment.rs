@@ -111,6 +111,27 @@ fn a7_parallel_cycle_counts_once_and_backpressure_keeps_the_second_sample() {
             .count(),
         1
     );
+    for (member, sample) in [S, SampleId(2)].into_iter().enumerate() {
+        let done: Vec<_> = w
+            .physical_events()
+            .iter()
+            .filter(|e| {
+                matches!(
+            e.kind, PhysicalEventKind::BatchMemberCompleted {station:E,member:i,sample:Some(s),..}
+            if i==member && s==sample)
+            })
+            .collect();
+        assert_eq!(done.len(), 1);
+        assert!(done[0].tick <= SimTick(9));
+        assert_eq!(
+            w.physical_events()
+                .iter()
+                .filter(|e| matches!(e.kind,
+            PhysicalEventKind::OutputAvailable {station:E,sample:s} if s==sample))
+                .count(),
+            1
+        );
+    }
     assert!(w.view().task_graph.nodes.is_empty());
 }
 #[test]

@@ -57,7 +57,7 @@ pub use scenario::{
     WorkflowScenarioOverlay,
 };
 pub use snapshot::{
-    RecordedCommand, ReplayError, SNAPSHOT_SCHEMA_V3, SNAPSHOT_SCHEMA_V4, SnapshotError,
+    RecordedCommand, ReplayError, SNAPSHOT_SCHEMA_V3, SNAPSHOT_SCHEMA_V5, SnapshotError,
     WorldSnapshot,
 };
 pub use spatial::{IMPASSABLE_COST, NavigationGrid, SearchWorkspace, find_shortest_path};

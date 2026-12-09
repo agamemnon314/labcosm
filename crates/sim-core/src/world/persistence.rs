@@ -1,14 +1,14 @@
 use super::World;
 use crate::scenario::ScenarioDef;
 use crate::snapshot::{
-    RecordedCommand, ReplayError, SNAPSHOT_SCHEMA_V4, SnapshotError, WorldSnapshot,
+    RecordedCommand, ReplayError, SNAPSHOT_SCHEMA_V5, SnapshotError, WorldSnapshot,
 };
 use crate::time::SimTick;
 
 impl World {
     pub fn save_snapshot(&self) -> WorldSnapshot {
         WorldSnapshot {
-            schema_version: SNAPSHOT_SCHEMA_V4.to_owned(),
+            schema_version: SNAPSHOT_SCHEMA_V5.to_owned(),
             world: self.clone(),
         }
     }
@@ -20,10 +20,10 @@ impl World {
 
     /// Validates schema version and world invariants before returning a restored [`World`].
     pub fn load_snapshot(mut snapshot: WorldSnapshot) -> Result<Self, SnapshotError> {
-        if snapshot.schema_version != SNAPSHOT_SCHEMA_V4 {
+        if snapshot.schema_version != SNAPSHOT_SCHEMA_V5 {
             return Err(SnapshotError::UnsupportedSchema {
                 found: snapshot.schema_version,
-                expected: SNAPSHOT_SCHEMA_V4,
+                expected: SNAPSHOT_SCHEMA_V5,
             });
         }
         snapshot.world.clock.real_time_accum_secs = 0.0;
@@ -42,10 +42,10 @@ impl World {
         }
         let header: Header =
             serde_json::from_str(json).map_err(|e| SnapshotError::Parse(e.to_string()))?;
-        if header.schema_version != SNAPSHOT_SCHEMA_V4 {
+        if header.schema_version != SNAPSHOT_SCHEMA_V5 {
             return Err(SnapshotError::UnsupportedSchema {
                 found: header.schema_version,
-                expected: SNAPSHOT_SCHEMA_V4,
+                expected: SNAPSHOT_SCHEMA_V5,
             });
         }
         let snapshot: WorldSnapshot =

@@ -256,6 +256,11 @@ fn task_status_style(t: &TaskRecord) -> (&'static str, egui::Color32, bool) {
             }
         }
         TaskStatus::AutonomousRunning { .. } => ("自动运行", AUTO_CYAN, !t.cancel_requested),
+        TaskStatus::HoldingForEndGate {
+            station_id: Some(_),
+            worker_id: None,
+            ..
+        } => ("等待业务放行", WARN_YELLOW, !t.cancel_requested),
         TaskStatus::HoldingForEndGate { .. } => ("终点保持", WARN_YELLOW, !t.cancel_requested),
         TaskStatus::AwaitingUnload { .. } => ("待卸载", AUTO_CYAN, !t.cancel_requested),
         TaskStatus::Cancelling { .. } => ("安全归位", WARN_YELLOW, false),

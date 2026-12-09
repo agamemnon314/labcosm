@@ -2,7 +2,7 @@ use sim_core::{
     AtomicTaskSpec, CleanroomGown, Command, CommandOutcome, ContainerKind, CostSpec, DoorDef,
     DoorId, DoorKind, EquipmentArchetype, FacilityRole, FacilitySpec, FacilityTarget, FatigueStage,
     FootprintSize, GridPos, InterruptPolicy, MaterialSpec, PersonnelSpec, RejectReason, RoomId,
-    RoomRect, RoomZoneDef, RoomZoneKind, SCENARIO_SCHEMA_S16, SNAPSHOT_SCHEMA_V4, SampleDef,
+    RoomRect, RoomZoneDef, RoomZoneKind, SCENARIO_SCHEMA_S16, SNAPSHOT_SCHEMA_V5, SampleDef,
     SampleFlowSpec, SampleId, SampleLocation, ScenarioDef, ScenarioError, SimTick, SkillMask,
     StationBatchSpec, StationDef, StationHoldPolicy, StationId, StorageCondition, StorageSlotDef,
     StorageSlotId, TaskBlockReason, TaskGraphDef, TaskId, TaskNodeDef, TaskStatus, TimeSpec,
@@ -511,7 +511,7 @@ fn s16_04_snapshot_v3_roundtrip_mid_gowning_mid_rest_and_tamper_reject() {
 
     // Capture a second snapshot while W1 is mid-rest recovery and verify roundtrip
     let snap_b = world.save_snapshot_json().expect("save rest snap");
-    assert!(snap_b.contains(SNAPSHOT_SCHEMA_V4));
+    assert!(snap_b.contains(SNAPSHOT_SCHEMA_V5));
     let mut restored_b = World::load_snapshot_json(&snap_b).expect("restore rest snap");
     world.advance_to(SimTick(150)).expect("orig finish");
     restored_b

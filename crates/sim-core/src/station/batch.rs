@@ -83,7 +83,7 @@ pub struct BatchMemberRun {
     #[serde(default)]
     pub released: bool,
     #[serde(default)]
-    pub holding_end_gate: bool,
+    pub available_in_chamber: bool,
 }
 
 /// Active `p-batch` or `s-batch` execution run on a station (`S11.2+`).

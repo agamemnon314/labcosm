@@ -96,7 +96,6 @@ impl World {
         sample_id: SampleId,
         station_id: StationId,
         load: bool,
-        task: Option<crate::TaskId>,
     ) -> ActionCheck {
         let station = &self.stations[self
             .station_idx(station_id)
@@ -139,9 +138,6 @@ impl World {
         } else {
             self.credential_gate(worker.id, station_id, ActionPhase::Start)?;
             self.check_capacity(w)?;
-            if sample.task_ref.is_some() && sample.task_ref != task {
-                return Err(ActionBlock::SampleClaimed);
-            }
             if sample.location == (SampleLocation::StationOutput { station_id }) {
                 if !matches!(sample.claim, Some(crate::MaterialClaim::OutputBuffer(_))) {
                     return Err(ActionBlock::SampleClaimed);
@@ -152,8 +148,7 @@ impl World {
                 && b.members.iter().any(|m| {
                     m.sample_id == Some(sample_id)
                         && !m.released
-                        && !m.holding_end_gate
-                        && m.task_ref == task
+                        && (b.awaiting_start || m.available_in_chamber || m.ticks_remaining > 0)
                 })
             {
                 return if b.awaiting_start || b.ticks_remaining == 0 {
@@ -264,7 +259,6 @@ impl World {
                 sample_id,
                 station_id,
                 matches!(action, LoadChamber { .. }),
-                task,
             ),
             StartProcess {
                 station_id,
@@ -338,6 +332,15 @@ impl World {
                 },
             );
             return CommandOutcome::ProcessStarted { process_id };
+        }
+        if task.is_none()
+            && let PhysicalAction::UnloadChamber {
+                sample_id,
+                station_id,
+                ..
+            } = action
+        {
+            self.reserve_manual_unload(sample_id, station_id);
         }
         super::jobs::physical_sample::launch(self, action, task)
     }

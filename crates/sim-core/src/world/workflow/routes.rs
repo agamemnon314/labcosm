@@ -100,6 +100,26 @@ impl World {
         })
     }
 
+    pub(super) fn yield_return_walk(&mut self, task: TaskId, station: StationId, sample: SampleId) {
+        let Some((&job, r)) = self.workflow.routes.iter().find(|(_, r)| {
+            r.task == task
+                && r.returning
+                && r.remaining
+                    .front()
+                    .is_some_and(|a| matches!(a, PhysicalAction::UnloadChamber { .. }))
+        }) else {
+            return;
+        };
+        let w = self.worker_idx(r.worker).expect("route worker");
+        self.workflow.routes.remove(&job);
+        self.release_worker_job_without_task_mutation(w);
+        if !self.cancellation_requested(task) {
+            let i = self.tasks.index_of(task).unwrap();
+            let now = self.now_tick();
+            self.tasks.mark_awaiting_unload(i, station, sample, now);
+        }
+    }
+
     fn dispatch_leg(&mut self, mut route: Route) -> Option<(JobId, SimTick)> {
         let action = route.remaining.pop_front()?;
         let outcome = self.submit_action_for(action, Some(route.task));
@@ -183,6 +203,9 @@ impl World {
         }
     }
 
+    pub(super) fn has_return_route(&self, id: JobId) -> bool {
+        self.workflow.routes.get(&id).is_some_and(|r| r.returning)
+    }
     pub(in crate::world) fn is_return_commit(&self, id: JobId) -> bool {
         self.has_workflow()
             && self
@@ -197,7 +220,7 @@ impl World {
         }
     }
 
-    fn finish_return_route(&mut self, route: &Route, job: JobId, penalty: i64, now: SimTick) {
+    fn finish_return_route(&mut self, route: &Route, job: JobId, _penalty: i64, now: SimTick) {
         let Route {
             task,
             worker,
@@ -208,9 +231,11 @@ impl World {
         let i = self.tasks.index_of(task).expect("linked task");
         let timing = self.workflow.timings.remove(&task).unwrap_or_default();
         if self.reject_compromised_return(i, sample, now) {
+            self.discard_settlement(task);
             return;
         }
         if self.cancellation_requested(task) {
+            self.discard_settlement(task);
             self.tasks.mark_cancelled(i, now);
             return;
         }
@@ -229,19 +254,20 @@ impl World {
             crate::TaskNode::Atomic { started_tick, .. } => started_tick.unwrap_or(now),
             _ => now,
         };
-        self.commit_task_produces(Some(task), now);
-        self.tasks.mark_completed(i, worker, job, penalty, now);
-        self.completions.push(CompletionRecord {
-            task_id: Some(task),
-            job_id: job,
-            worker_id: worker,
-            station_id: Some(station),
-            start_tick,
-            completed_tick: now,
-            walk_ticks: timing.walk,
-            duration_ticks: timing.manual,
-            auto_ticks: mode.auto_ticks,
-        });
+        self.settle_return(
+            CompletionRecord {
+                task_id: Some(task),
+                job_id: job,
+                worker_id: worker,
+                station_id: Some(station),
+                start_tick,
+                completed_tick: now,
+                walk_ticks: timing.walk,
+                duration_ticks: timing.manual,
+                auto_ticks: mode.auto_ticks,
+            },
+            now,
+        );
     }
 
     fn recover_route(&mut self, i: usize, worker: WorkerId, sample: SampleId, now: SimTick) {

@@ -1,5 +1,7 @@
 # 当前进度与范围
 
+S17.8 已将设备的物理释放与订单结束窗拆开。实现范围、证据和未覆盖边界见[阶段卡](stages/S17.8-physical-release.md)。
+
 - 2026-12-09。在本地分支 `refactor/s17-physical-world-core` 上完成 S17.0–S17.7，起点为 `9837f39`。[计划](stages/S17-physical-world-core-plan.md)和[评审记录](stages/S17-review.md)区分了实现、独立审查和实测范围。
 - 重建基线：已在历史提交 `ed6a30a584cae9122838b302d582bd2acc7258a1` 创建归档标签 **`legacy-v0.4`**，主干从零渐进重构。
 - 主干历史基线：**`S1–S16 + UI1–UI3` 原型已进入主干**（[S16 阶段规格](stages/S16-cleanroom-gowning-and-fatigue.md) · [5M1E 架构总纲](design-philosophy-5m1e.md) · [架构契约](architecture.md)）。
@@ -13,7 +15,7 @@
    - [rw_harness.py](../scripts/research/rw_harness.py) 索引全量 C# 类型/方法与 `14,084` 个 XML `Def`（支持 `ParentName` 继承展开），禁止跨文件广播 `--symbols` 并支持逐方法/行区间 `add-claim`；
    - [verify-rimworld-1.7-local.py](../scripts/research/verify-rimworld-1.7-local.py) 校验证据锁 [rimworld-1.7.5028.lock.json](../research/rimworld-1.7.5028.lock.json)（覆盖 `1` 个程序集、本地反编译 `.cs`、官方 `Source`、XML `Defs` 与 **`50` 条方法级行为证据**，逐行验证符号真实存在）。
 2. **S1–S6 核心闭环**：确定性整数 Tick 时钟、4 邻域空间与操作位分离、Pending/Job 分离、靶向取消与防过期误伤、双人预约与 FIFO 仲裁、人机时间线分离（`AutonomousProcess`）。
-3. **S7–S10 版本化快照、物料守恒与双机流水线**：[`snapshot.rs`](../crates/sim-core/src/snapshot.rs) 已升级至 **`SNAPSHOT_SCHEMA_V4`**（支持命令重放；不承诺读取旧 schema 快照）；[`material/`](../crates/sim-core/src/material/) 建模 `SampleLocation` 唯一物理所有权、`Inventory` 单一写入者与多品类 `ReagentLedger` 产耗守恒；支持多设备泛化与下游背压阻塞级联疏通。
+3. **S7–S10 版本化快照、物料守恒与双机流水线**：[`snapshot.rs`](../crates/sim-core/src/snapshot.rs) 已升级至 **`SNAPSHOT_SCHEMA_V5`**（支持命令重放；不承诺读取旧 schema 快照）；[`material/`](../crates/sim-core/src/material/) 建模 `SampleLocation` 唯一物理所有权、`Inventory` 单一写入者与多品类 `ReagentLedger` 产耗守恒；支持多设备泛化与下游背压阻塞级联疏通。
 4. **S10.1–S10.3 基础巩固、零分配寻路与架构重构**：消除巨型单文件，`python scripts/check-architecture.py --enforce`（`0` 违规、`0` 白名单，`≤ 600` 行/文件）与 `#![warn(clippy::too_many_lines)]`（`≤ 100` 行/函数）全量强制执行；[`spatial/`](../crates/sim-core/src/spatial/) 引入 $O(1)$ 连通分量查询与零分配确定性 Manhattan A*。
 5. **S11.1–S11.2 工业排程内核与批工艺设备状态**（[S11.1 规格](stages/S11.1-task-graph-and-gpr.md) · [S11.2 规格](stages/S11.2-batch-and-machine-state-cip.md)）：
    - 分层复合 `TaskGraph`、4 类 GPR 时序依赖（`ES/SS/EE/SE` + `min_lag/max_lag` + `HardExpire/SoftPenalty`）、STN Bellman-Ford 校验与 5D 整数成本汇总；
@@ -61,7 +63,7 @@
 
 ## 已验证与待后续阶段边界
 
-- **阶段记录所覆盖的运行边界**：单工人与受既有 `WaitQueue`/ID 顺序约束的多工人确定性调度、多人协同作业（`worker_count > 1` 与多操作位并行/对向站位）、确定性循环班次与跨班交接、洁净室分级更衣驻留与分段疲劳/休整区滞回恢复、多房间洁净分区（`RM1..RM4`）、加权气闸驻留与 `RoomSanitize` 清洁闭环、冷链温敏暴露与单调失活阻断、`SopDef` 模板实例化与多设备池化、5M1E 原型目录与 `w×h` 多格设备占地寻路/阻挡/命中、五维分件功能美术与交互式空间 `TaskGraph` DAG、可替换 `DispatchPolicy`（`Utility` / `Fifo` / `FixedOrder`）、`ReadyIndex` 增量等价维护、`PreemptResume` 与首启/结束时间窗、多品类试剂/样品/`JobLease` 双向守恒、托盘搬运×部分装机取消、注意力预算×常规/取消卸载、`SNAPSHOT_SCHEMA_V4` 中间态读档及 `24×4` 场景 Golden 轨迹。
+- **阶段记录所覆盖的运行边界**：单工人与受既有 `WaitQueue`/ID 顺序约束的多工人确定性调度、多人协同作业（`worker_count > 1` 与多操作位并行/对向站位）、确定性循环班次与跨班交接、洁净室分级更衣驻留与分段疲劳/休整区滞回恢复、多房间洁净分区（`RM1..RM4`）、加权气闸驻留与 `RoomSanitize` 清洁闭环、冷链温敏暴露与单调失活阻断、`SopDef` 模板实例化与多设备池化、5M1E 原型目录与 `w×h` 多格设备占地寻路/阻挡/命中、五维分件功能美术与交互式空间 `TaskGraph` DAG、可替换 `DispatchPolicy`（`Utility` / `Fifo` / `FixedOrder`）、`ReadyIndex` 增量等价维护、`PreemptResume` 与首启/结束时间窗、多品类试剂/样品/`JobLease` 双向守恒、托盘搬运×部分装机取消、注意力预算×常规/取消卸载、`SNAPSHOT_SCHEMA_V5` 中间态读档及 `24×4` 场景 Golden 轨迹。
 - **尚未完善的机制与已知边界**：
   - **协同与上游扩展边界**：多人协同暂保持不支持 `Single` 物理样品流与 `p-batch`/`s-batch` 过程批（场景校验器显式拒绝）；`Factorio` 与 `ONI` 尚未完成与 `RimWorld 1.7.5028` 同等级别的方法级反编译证据锁。
   - **人员和环境**。熟练度目前只调整单件与批装样。气闸组采用保守的最小容量，未模拟真实压差、门扇互锁传感器或气流。洁净度和疲劳使用合成整数。

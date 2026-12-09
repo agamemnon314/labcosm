@@ -95,6 +95,12 @@ impl Inventory {
         sample.task_ref = None;
     }
 
+    pub(crate) fn record_processing(samples: &mut [SampleState], id: SampleId, station: StationId) {
+        if let Some(s) = samples.iter_mut().find(|s| s.id == id) {
+            s.completed_stations.push(station);
+        }
+    }
+
     pub(crate) fn detach_order(samples: &mut [SampleState], id: SampleId) {
         if let Some(s) = samples.iter_mut().find(|s| s.id == id) {
             s.task_ref = None;

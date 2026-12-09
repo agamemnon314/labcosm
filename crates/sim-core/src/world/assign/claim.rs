@@ -1,7 +1,7 @@
 use super::super::World;
 use crate::ids::{ReagentId, SampleId, SkillMask, StationId, TaskId};
 use crate::job::UNLOAD_ATTENTION_PERMILLE;
-use crate::material::{Inventory, ReagentLedger, SampleLocation};
+use crate::material::{Inventory, ReagentLedger};
 use crate::scenario::GridPos;
 use crate::task::precedence::{GateOutcome, eval_end_gates, eval_resume_gates, eval_start_gates};
 use crate::task::{
@@ -29,6 +29,7 @@ impl World {
         // 2–4 (non-spatial). FacilityStateGate, BatchFormationGate, and MaterialReservoirGate
         let feasible_stations = self.collect_feasible_stations(allow_busy_station, spec, now)?;
         self.check_reagent_availability(&spec.material.consumes, legacy_kind)?;
+        self.check_source_order(task_id, spec)?;
         // 5. WorkerQualificationGate (skills & semi-attended attention budget)
         if spec.personnel.worker_count > 0 {
             Self::check_personnel_gate(
@@ -263,45 +264,6 @@ impl World {
         }
     }
 
-    pub(in crate::world) fn resolve_sample_pickup(
-        &self,
-        sample_id: SampleId,
-        source_station: Option<StationId>,
-    ) -> Result<GridPos, TaskBlockReason> {
-        let Some(s_idx) = self.sample_idx(sample_id) else {
-            return Err(TaskBlockReason::SampleUnavailable { sample_id });
-        };
-        let smp = &self.samples[s_idx];
-        if smp.thermally_compromised {
-            return Err(TaskBlockReason::SampleThermallyCompromised {
-                sample_id,
-                exposure_ticks: smp.ambient_exposure_ticks,
-                max_exposure_ticks: smp.max_ambient_exposure_ticks.unwrap_or(0),
-            });
-        }
-        if matches!(
-            smp.claim,
-            Some(
-                crate::MaterialClaim::Job(_)
-                    | crate::MaterialClaim::Process(_)
-                    | crate::MaterialClaim::Batch(_)
-            )
-        ) {
-            return Err(TaskBlockReason::SampleUnavailable { sample_id });
-        }
-        let pickup_pos = match (source_station, smp.location) {
-            (Some(src), SampleLocation::StationOutput { station_id: loc_st }) if src == loc_st => {
-                self.station_idx(src)
-                    .map(|i| self.stations[i].interaction_pos)
-            }
-            (None, SampleLocation::StorageSlot { slot_id }) => self
-                .slot_idx(slot_id)
-                .map(|i| self.storage_slots[i].interaction_pos),
-            _ => None,
-        };
-        pickup_pos.ok_or(TaskBlockReason::SampleUnavailable { sample_id })
-    }
-
     pub(in crate::world) fn compute_task_blocks(&self) -> Vec<TaskBlockInfo> {
         let now = self.clock.ticks_game;
         let mut out = Vec::new();
@@ -372,6 +334,9 @@ impl World {
         assigned_worker: Option<crate::ids::WorkerId>,
         now: SimTick,
     ) -> Option<TaskBlockReason> {
+        if let Some(reason) = self.compromised_output(spec) {
+            return Some(reason);
+        }
         let req_count = usize::from(spec.personnel.worker_count);
         if let Some(wid) = assigned_worker
             && let Some(wi) = self.worker_idx(wid)

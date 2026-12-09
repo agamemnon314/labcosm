@@ -112,7 +112,7 @@ impl World {
                 || members.iter().zip(&job.lease.tasks).any(|(m, &t)| {
                     m.task_ref != Some(t)
                         || m.released
-                        || m.holding_end_gate
+                        || m.available_in_chamber
                         || m.units == 0
                         || m.total_auto_ticks == 0
                         || m.total_auto_ticks != m.ticks_remaining

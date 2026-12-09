@@ -43,7 +43,7 @@ pub(in crate::world) fn launch(
                 total_auto_ticks: spec.time.auto_ticks.max(1),
                 ticks_remaining: spec.time.auto_ticks.max(1),
                 released: false,
-                holding_end_gate: false,
+                available_in_chamber: false,
             });
             max_work_ticks = max_work_ticks.max(spec.time.work_ticks);
             let eff = BatchController::effective_setup_work_ticks(
@@ -371,7 +371,7 @@ fn collect_and_eject_staged_samples(
                 total_auto_ticks: 0,
                 ticks_remaining: 0,
                 released: false,
-                holding_end_gate: false,
+                available_in_chamber: false,
             });
         }
         if let Some(tid) = owner_opt {
