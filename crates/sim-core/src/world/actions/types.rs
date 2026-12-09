@@ -38,6 +38,11 @@ pub enum PhysicalAction {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ActionBlock {
+    MissingSkill,
+    MachineUnavailable,
+    RoomContaminated,
+    ActiveBatch,
+    WorkflowBlocked,
     UnknownWorker,
     UnknownStation,
     UnknownSample,
@@ -59,3 +64,31 @@ pub enum ActionBlock {
     Compromised,
 }
 pub type ActionCheck = Result<(), ActionBlock>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ActionCategory {
+    Physical,
+    Process,
+    Credential,
+    Workflow,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ActionPhase {
+    Start,
+    Ongoing,
+    Commit,
+}
+impl ActionBlock {
+    #[must_use]
+    pub const fn category(self) -> ActionCategory {
+        match self {
+            Self::MissingSkill => ActionCategory::Credential,
+            Self::ModeUnavailable
+            | Self::MachineUnavailable
+            | Self::RoomContaminated
+            | Self::Compromised => ActionCategory::Process,
+            Self::WorkflowBlocked => ActionCategory::Workflow,
+            _ => ActionCategory::Physical,
+        }
+    }
+}

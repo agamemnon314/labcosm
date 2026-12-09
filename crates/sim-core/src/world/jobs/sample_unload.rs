@@ -83,6 +83,7 @@ pub(super) fn launch(
     ];
 
     let job = Job {
+        environment_impact: crate::EnvironmentImpact::ShedsParticles,
         equipment_mode: None,
         id: job_id,
         kind: JobKind::SampleUnloadReturn,

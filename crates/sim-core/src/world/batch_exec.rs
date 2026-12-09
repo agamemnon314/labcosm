@@ -87,7 +87,7 @@ impl World {
         let mut total_units = 0u32;
         let mut min_units = 1u32;
         let mut earliest_deadline: Option<SimTick> = None;
-        let mut required_skills = SkillMask::NONE;
+        let mut required_skills = st.required_skills;
         let mut assigned_worker: Option<WorkerId> = None;
         let mut member_tasks = Vec::new();
         let mut used_samples = HashSet::new();

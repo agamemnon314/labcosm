@@ -5,8 +5,8 @@ use crate::material::{Inventory, ReagentLedger, SampleLocation};
 use crate::scenario::GridPos;
 use crate::task::precedence::{GateOutcome, eval_end_gates, eval_resume_gates, eval_start_gates};
 use crate::task::{
-    AtomicTaskSpec, BatchController, FacilityRole, FacilityTarget, SampleFlowSpec, TaskBlockInfo,
-    TaskBlockReason, TaskKind, TaskNode, TaskStatus,
+    AtomicTaskSpec, FacilityRole, FacilityTarget, SampleFlowSpec, TaskBlockInfo, TaskBlockReason,
+    TaskKind, TaskNode, TaskStatus,
 };
 use crate::time::SimTick;
 
@@ -29,19 +29,13 @@ impl World {
         let feasible_stations = self.collect_feasible_stations(allow_busy_station, spec, now)?;
         self.check_reagent_availability(&spec.material.consumes, legacy_kind)?;
         // 5. WorkerQualificationGate (skills & semi-attended attention budget)
-        if spec.personnel.worker_count > 0
-            && !worker_skills.satisfies(spec.personnel.required_skills)
-        {
-            return Err(TaskBlockReason::NoQualifiedWorker {
-                required_skills: spec.personnel.required_skills,
-            });
-        }
-        let req_attention = spec.personnel.attention_permille.min(1000);
-        if spec.personnel.worker_count > 0 && worker_avail_attention < req_attention {
-            return Err(TaskBlockReason::WorkerAttentionExceeded {
-                required_permille: req_attention,
-                available_permille: worker_avail_attention,
-            });
+        if spec.personnel.worker_count > 0 {
+            Self::check_personnel_gate(
+                worker_skills,
+                worker_avail_attention,
+                spec.personnel.required_skills,
+                spec.personnel.attention_permille.min(1000),
+            )?;
         }
         // 6. RegionReachabilityGate (O(1) connectivity)
         let needs_worker = spec.personnel.worker_count > 0;
@@ -58,12 +52,24 @@ impl World {
                 Ok((None, soft_penalty))
             }
             FacilityTarget::Station { .. } | FacilityTarget::CandidateStations { .. } => {
+                let mut missing = None;
                 for sid in feasible_stations {
+                    if needs_worker
+                        && let Some(i) = self.station_idx(sid)
+                        && !worker_skills.satisfies(self.stations[i].required_skills)
+                    {
+                        missing = Some(self.stations[i].required_skills);
+                        continue;
+                    }
                     if self.station_path_reachable(cursor, sid, spec) {
                         return Ok((Some(sid), soft_penalty));
                     }
                 }
-                Err(TaskBlockReason::Unreachable)
+                Err(
+                    missing.map_or(TaskBlockReason::Unreachable, |required_skills| {
+                        TaskBlockReason::NoQualifiedWorker { required_skills }
+                    }),
+                )
             }
         }
     }
@@ -158,17 +164,11 @@ impl World {
         spec: &AtomicTaskSpec,
         now: SimTick,
     ) -> Result<(), TaskBlockReason> {
-        let Some(st_idx) = self.station_idx(station_id) else {
-            return Err(TaskBlockReason::Unreachable);
-        };
-        let st = &self.stations[st_idx];
-        BatchController::check_machine_compatibility(
+        self.check_facility_environment_gate(
             station_id,
-            &st.machine_state,
             spec.facility.role,
             spec.facility.family_id,
         )?;
-        self.check_room_cleanliness_gate(st.footprint_pos, spec.facility.role)?;
         let source_station = match &spec.material.sample_flow {
             SampleFlowSpec::Single { source_station, .. } => *source_station,
             SampleFlowSpec::None => None,

@@ -68,6 +68,7 @@ impl World {
             &consumes,
         );
         let job = Job {
+            environment_impact: self.admitted_impact(Some(task_id), Some(station_id)),
             equipment_mode: (auto_ticks > 0)
                 .then(|| self.admitted_mode(task_id, work_ticks, auto_ticks, 0)),
             id: job_id,

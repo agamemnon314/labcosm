@@ -55,6 +55,11 @@ pub struct StationState {
     #[serde(default)]
     pub batch_spec: StationBatchSpec,
     pub physical_mode: Option<EquipmentModeSpec>,
+    #[serde(
+        default = "crate::ids::SkillMask::none",
+        skip_serializing_if = "crate::ids::SkillMask::is_none"
+    )]
+    pub required_skills: crate::ids::SkillMask,
     pub autonomous_process: Option<ProcessRun>,
     #[serde(default)]
     pub active_batch: Option<ActiveBatchRun>,

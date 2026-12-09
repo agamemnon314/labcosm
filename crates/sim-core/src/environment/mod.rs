@@ -245,3 +245,11 @@ impl EnvironmentState {
         (doors, rooms)
     }
 }
+
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum EnvironmentImpact {
+    #[default]
+    Neutral,
+    ShedsParticles,
+    SanitizesRoom(crate::RoomId),
+}

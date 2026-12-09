@@ -1,4 +1,5 @@
 mod adapter;
+mod environment;
 mod events;
 mod projection;
 mod routes;

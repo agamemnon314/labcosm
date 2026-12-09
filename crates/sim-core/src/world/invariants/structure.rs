@@ -237,7 +237,7 @@ impl World {
             } else if w.fatigue_permille != 0
                 || w.recovering_fatigue
                 || w.gown != crate::catalog::CleanroomGown::LabCoat
-                || w.gowning_ticks_left != 0
+                || w.gowning_ticks_left() != 0
             {
                 return Err(format!(
                     "worker {} holds non-default gown/fatigue state without ergonomics config",

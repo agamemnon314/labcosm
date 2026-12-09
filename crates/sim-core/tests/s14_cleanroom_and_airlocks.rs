@@ -25,6 +25,7 @@ fn worker(id: u32, pos: GridPos) -> WorkerDef {
 fn station(id: u32, footprint: GridPos, spot: GridPos) -> StationDef {
     StationDef {
         physical_mode: None,
+        required_skills: None,
         id: StationId(id),
         name: format!("ST{id}"),
         archetype: EquipmentArchetype::Bioreactor,

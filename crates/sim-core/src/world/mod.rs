@@ -22,7 +22,7 @@ pub use workflow::{ExecutionRef, PhysicalProjection};
 mod toil_exec;
 pub mod view;
 
-pub use actions::{ActionBlock, ActionCheck, PhysicalAction};
+pub use actions::{ActionBlock, ActionCategory, ActionCheck, ActionPhase, PhysicalAction};
 pub use command::{Command, CommandOutcome, RejectReason, SimError};
 pub use view::{StationView, WorkerView, WorldView};
 
@@ -64,6 +64,8 @@ pub struct UnattendedUnboundRun {
     pub started_tick: SimTick,
     pub ticks_remaining: u64,
     pub total_ticks: u64,
+    pub work_pos: Option<GridPos>,
+    pub environment_impact: crate::EnvironmentImpact,
 }
 
 /// Single authoritative S1–S11.1 simulation world.
@@ -127,7 +129,7 @@ fn build_workers(
             shift: w.shift,
             ergonomics: w.ergonomics,
             gown: crate::catalog::CleanroomGown::LabCoat,
-            gowning_ticks_left: 0,
+            gown_transition: None,
             fatigue_permille: 0,
             recovering_fatigue: false,
             supervising: Vec::new(),
@@ -158,6 +160,7 @@ fn build_stations(
             default_auto_run_ticks: st.default_auto_run_ticks,
             batch_spec: st.batch_spec,
             physical_mode: st.physical_mode,
+            required_skills: st.required_skills.unwrap_or(crate::SkillMask::NONE),
             autonomous_process: None,
             active_batch: None,
             machine_state: crate::task::MachineState::CleanReady,
@@ -399,6 +402,7 @@ impl World {
     }
 
     pub fn step_tick(&mut self) -> SimTick {
+        let activity = self.sample_interval();
         let now = self.clock.increment_tick();
         self.accrue_step_tick_costs();
         self.step_thermal_exposure_tick(now);
@@ -412,8 +416,8 @@ impl World {
                 state_freed = true;
             }
         }
-        self.step_environment_tick(now);
-        state_freed |= self.step_worker_ergonomics_tick(now);
+        self.step_environment_tick(&activity, now);
+        state_freed |= self.step_worker_ergonomics_tick(&activity, now);
         if self.settle_holding_end_gates(now) {
             state_freed = true;
         }
@@ -439,6 +443,9 @@ impl World {
         now: SimTick,
         frozen_coop_jobs: &HashSet<crate::ids::JobId>,
     ) -> bool {
+        if self.stop_invalid_installation(w_idx, now) {
+            return true;
+        }
         let arrived = self.step_worker_pather_with_gowning(w_idx, now);
         if arrived {
             self.log_station_arrival(w_idx, now);

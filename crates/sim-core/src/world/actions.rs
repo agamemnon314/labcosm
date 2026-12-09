@@ -1,10 +1,11 @@
 use super::{CommandOutcome, RejectReason, World};
-use crate::ids::{SampleId, StationId, StorageSlotId, WorkerId};
-use crate::material::{Inventory, SampleLocation};
+use crate::ids::{SampleId, StationId, StorageSlotId};
+use crate::material::SampleLocation;
 use crate::record::{PhysicalEvent, PhysicalEventKind};
 use crate::station::{ProcessRun, ProcessStage};
+mod admissibility;
 mod types;
-pub use types::{ActionBlock, ActionCheck, PhysicalAction};
+pub use types::{ActionBlock, ActionCategory, ActionCheck, ActionPhase, PhysicalAction};
 
 impl World {
     #[must_use]
@@ -23,30 +24,6 @@ impl World {
     #[must_use]
     pub fn material_claim(&self, sample: SampleId) -> Option<crate::MaterialClaim> {
         self.samples.get(self.sample_idx(sample)?)?.claim
-    }
-
-    fn available_operator(&self, id: WorkerId) -> Result<usize, ActionBlock> {
-        let index = self.worker_idx(id).ok_or(ActionBlock::UnknownWorker)?;
-        let worker = &self.workers[index];
-        if worker.cur_job.is_some() {
-            return Err(ActionBlock::WorkerBusy);
-        }
-        if worker.available_attention_permille() < 1000 {
-            return Err(ActionBlock::AttentionExceeded);
-        }
-        self.check_worker_available_for_command(index, self.now_tick())
-            .map_err(|_| ActionBlock::WorkerUnavailable)?;
-        Ok(index)
-    }
-
-    fn check_capacity(&self, index: usize) -> ActionCheck {
-        let worker = &self.workers[index];
-        if Inventory::carried_samples_of(&self.samples, worker.id).len()
-            >= worker.tray_capacity as usize
-        {
-            return Err(ActionBlock::TrayFull);
-        }
-        Ok(())
     }
 
     fn check_transfer(
@@ -125,6 +102,13 @@ impl World {
                 return Err(ActionBlock::StationBusy);
             }
             let mode = station.physical_mode.ok_or(ActionBlock::ModeUnavailable)?;
+            self.check_station_action(
+                Some(w),
+                station_id,
+                mode.role,
+                mode.family_id,
+                ActionPhase::Start,
+            )?;
             if mode.load_ticks == 0 || mode.auto_ticks == 0 || mode.unload_ticks == 0 {
                 return Err(ActionBlock::ModeUnavailable);
             }
@@ -222,6 +206,13 @@ impl World {
                 if p.id != process_id {
                     return Err(ActionBlock::WrongProcess);
                 }
+                self.check_station_action(
+                    None,
+                    station_id,
+                    p.mode.role,
+                    p.mode.family_id,
+                    ActionPhase::Commit,
+                )?;
                 if p.stage != ProcessStage::Loaded {
                     return Err(ActionBlock::NotLoaded);
                 }

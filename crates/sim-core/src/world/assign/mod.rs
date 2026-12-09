@@ -139,6 +139,7 @@ impl World {
             self.tasks
                 .record_material_cost(task_id, i64::from(item.amount).saturating_mul(unit_cost));
         }
+        let impact = self.admitted_impact(Some(task_id), resolved_station);
         let total_ticks = spec.nominal_min_duration();
         let expected_end = SimTick(now.0.saturating_add(total_ticks));
         self.tasks.mark_autonomous(
@@ -157,6 +158,7 @@ impl World {
             let mode = self.admitted_mode(task_id, 0, total_ticks, 0);
             self.stations[st_idx].stage_load(
                 ProcessRun {
+                    environment_impact: impact,
                     id: process_id,
                     stage: ProcessStage::Loaded,
                     mode,
@@ -178,6 +180,11 @@ impl World {
             );
         } else {
             self.unattended_unbound.push(UnattendedUnboundRun {
+                environment_impact: impact,
+                work_pos: match spec.facility.target {
+                    crate::FacilityTarget::Unbound { work_pos } => work_pos,
+                    _ => None,
+                },
                 task_id,
                 started_tick: now,
                 ticks_remaining: total_ticks,

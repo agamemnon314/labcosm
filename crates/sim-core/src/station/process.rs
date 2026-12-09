@@ -55,6 +55,7 @@ pub enum ProcessStage {
 pub struct ProcessRun {
     pub id: ProcessId,
     pub mode: EquipmentModeSpec,
+    pub environment_impact: crate::EnvironmentImpact,
     pub stage: ProcessStage,
     pub task_ref: Option<TaskId>,
     pub started_by: WorkerId,

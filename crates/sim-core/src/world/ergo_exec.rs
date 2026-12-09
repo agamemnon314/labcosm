@@ -55,7 +55,7 @@ impl World {
                 now,
                 "gown_change",
                 format!(
-                    "{w_name} 在 ({},{}) 更换洁净服：{} -> {}（更衣驻留 {extra}t）",
+                    "{w_name} 在 ({},{}) 开始更换洁净服：{} -> {}（更衣驻留 {extra}t）",
                     cell.x,
                     cell.y,
                     old_g.label_cn(),
@@ -66,7 +66,11 @@ impl World {
         arrived
     }
 
-    pub(super) fn step_worker_ergonomics_tick(&mut self, now: SimTick) -> bool {
+    pub(super) fn step_worker_ergonomics_tick(
+        &mut self,
+        interval: &super::env_exec::Interval,
+        now: SimTick,
+    ) -> bool {
         let mut changed = false;
         for w_idx in 0..self.workers.len() {
             self.workers[w_idx].sync_gowning_with_pather();
@@ -74,7 +78,8 @@ impl World {
                 .environment
                 .room_at(self.workers[w_idx].pos)
                 .is_some_and(|r| r.kind == RoomZoneKind::OfficeRest);
-            match self.workers[w_idx].tick_fatigue(now, in_rest_room) {
+            let (activity, gown, was_resting) = interval.workers[w_idx];
+            match self.workers[w_idx].tick_fatigue(now, was_resting, activity, gown) {
                 FatigueTickOutcome::StartedRest => {
                     changed = true;
                     let wid = self.workers[w_idx].id;
@@ -123,7 +128,10 @@ impl World {
     }
 
     fn dispatch_worker_to_rest_room(&mut self, w_idx: usize) {
-        if self.workers[w_idx].cur_job.is_some() || self.workers[w_idx].pather.moving {
+        if !self.workers[w_idx].supervising.is_empty()
+            || self.workers[w_idx].cur_job.is_some()
+            || self.workers[w_idx].pather.moving
+        {
             return;
         }
         let start = self.workers[w_idx].pos;

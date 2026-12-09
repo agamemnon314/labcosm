@@ -118,6 +118,11 @@ pub(in crate::world) fn launch(
         world.nav.path_ticks(&steps)
     });
     let job = Job {
+        environment_impact: if station.is_some() {
+            crate::EnvironmentImpact::ShedsParticles
+        } else {
+            crate::EnvironmentImpact::Neutral
+        },
         equipment_mode: station.and_then(|id| world.stations[world.station_idx(id)?].physical_mode),
         id: job_id,
         kind: if station.is_some() {
@@ -208,6 +213,7 @@ impl World {
         let station = self.stations[index].id;
         self.stations[index].stage_load(
             ProcessRun {
+                environment_impact: job.environment_impact,
                 id: process,
                 mode,
                 stage: ProcessStage::Loaded,

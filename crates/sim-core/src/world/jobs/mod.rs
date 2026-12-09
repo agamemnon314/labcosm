@@ -181,6 +181,7 @@ impl World {
         let walk_ticks = self.nav.path_ticks(&steps);
         let attention_permille = self.task_attention_permille(task_id);
         let job = Job {
+            environment_impact: self.admitted_impact(task_id, Some(station_id)),
             equipment_mode: None,
             id: job_id,
             kind,

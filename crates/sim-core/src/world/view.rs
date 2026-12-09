@@ -74,6 +74,8 @@ pub struct WorkerView {
     pub gown: CleanroomGown,
     #[serde(default, skip_serializing_if = "is_zero_u16")]
     pub gowning_ticks_left: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gown_transition: Option<crate::GownTransition>,
     #[serde(default, skip_serializing_if = "is_zero_u16")]
     pub fatigue_permille: u16,
     #[serde(default, skip_serializing_if = "is_false")]
@@ -236,7 +238,7 @@ impl World {
             airlock_ticks_left: w
                 .pather
                 .step_ticks_left
-                .saturating_sub(w.gowning_ticks_left),
+                .saturating_sub(w.gowning_ticks_left()),
             cur_toil_kind,
             path_remaining: w.pather.remaining_steps.iter().copied().collect(),
             active_job_id,
@@ -251,7 +253,8 @@ impl World {
             shift: w.shift.clone(),
             on_duty: w.is_on_duty(self.clock.ticks_game),
             gown: w.gown,
-            gowning_ticks_left: w.gowning_ticks_left,
+            gowning_ticks_left: w.gowning_ticks_left(),
+            gown_transition: w.gown_transition,
             fatigue_permille: w.fatigue_permille,
             recovering_fatigue: w.recovering_fatigue,
             has_ergonomics: w.ergonomics.is_some(),

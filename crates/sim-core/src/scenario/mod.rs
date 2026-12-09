@@ -147,6 +147,8 @@ pub struct StationDef {
     pub batch_spec: StationBatchSpec,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub physical_mode: Option<crate::station::EquipmentModeSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required_skills: Option<crate::ids::SkillMask>,
 }
 
 /// Initial pending task pre-seeded into the world task board at t=0.

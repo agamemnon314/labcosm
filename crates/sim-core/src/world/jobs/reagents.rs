@@ -151,6 +151,7 @@ impl World {
             action: ToilAction::None,
         });
         let job = Job {
+            environment_impact: self.admitted_impact(task_id, Some(station_id)),
             equipment_mode: None,
             id: job_id,
             kind,

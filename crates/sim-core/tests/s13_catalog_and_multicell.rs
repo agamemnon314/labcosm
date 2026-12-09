@@ -32,6 +32,7 @@ fn make_multicell_station(
 ) -> StationDef {
     StationDef {
         physical_mode: None,
+        required_skills: None,
         id: StationId(id),
         name: format!("ST{id}"),
         archetype,

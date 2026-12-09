@@ -100,7 +100,7 @@ pub struct Job {
     pub start_tick: SimTick,
     #[serde(default)]
     pub lease: JobLease,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub environment_impact: crate::EnvironmentImpact,
     pub equipment_mode: Option<crate::EquipmentModeSpec>,
 }
 

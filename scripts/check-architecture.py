@@ -43,7 +43,7 @@ RE_THERMAL_EXPOSURE_WRITE = re.compile(
     r"\.(?:ambient_exposure_ticks|thermally_compromised)\s*(?:=[^=]|\+=|-=)"
 )
 RE_WORKER_ERGO_WRITE = re.compile(
-    r"\.(?:fatigue_permille|recovering_fatigue|gowning_ticks_left|gown)\s*(?:=[^=]|\+=|-=)"
+    r"\.(?:fatigue_permille|recovering_fatigue|gowning_ticks_left|gown_transition|gown)\s*(?:=[^=]|\+=|-=)"
 )
 RE_CARRIED_REAGENT_WRITE = re.compile(
     r"\.carried_reagents?(?:\.(?:insert|remove|clear|entry|get_mut|retain)\(|\s*=[^=])"

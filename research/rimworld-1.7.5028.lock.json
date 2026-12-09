@@ -294,7 +294,8 @@
     {
       "path": "RimWorld/JobDriver_Wear.cs",
       "stages": [
-        "S16"
+        "S16",
+        "S17.3"
       ],
       "symbols_reviewed": [
         "JobDriver_Wear",
@@ -640,10 +641,13 @@
       "stages": [
         "S1",
         "S10.3",
+        "S17.3",
         "S4"
       ],
       "symbols_reviewed": [
+        "CheckCurrentToilEndOrFail",
         "Cleanup",
+        "DriverTick",
         "JobDriver.Cleanup",
         "JobDriver.DriverTick",
         "JobDriver.DriverTickInterval",
@@ -910,6 +914,7 @@
       "path": "Verse.AI/Toils_Recipe.cs",
       "stages": [
         "S17.2",
+        "S17.3",
         "S6",
         "S8",
         "S9"
@@ -917,6 +922,7 @@
       "symbols_reviewed": [
         "CheckIfRecipeCanFinishNow",
         "ConsumeIngredients",
+        "DoRecipeWork",
         "FinishRecipeAndStartStoringProduct",
         "Toils_Recipe",
         "TryStartCarry",

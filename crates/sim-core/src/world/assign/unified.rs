@@ -4,8 +4,7 @@ use crate::ids::{FamilyId, JobId, SampleId, StationId, TaskId, WorkerId};
 use crate::job::{CandidatePolicyMeta, UNLOAD_ATTENTION_PERMILLE};
 use crate::task::precedence::{GateOutcome, eval_start_gates};
 use crate::task::{
-    AtomicTaskSpec, BatchController, FacilityRole, FacilityTarget, SampleFlowSpec, TaskKind,
-    TaskNode, TaskStatus,
+    AtomicTaskSpec, FacilityRole, FacilityTarget, SampleFlowSpec, TaskKind, TaskNode, TaskStatus,
 };
 use crate::time::SimTick;
 use crate::world::batch_exec::BatchCohortPlan;
@@ -170,13 +169,9 @@ impl World {
             return Vec::new();
         }
         let st_idx = self.station_idx(station_id).expect("valid station");
-        if BatchController::check_machine_compatibility(
-            station_id,
-            &self.stations[st_idx].machine_state,
-            FacilityRole::Process,
-            family_id,
-        )
-        .is_err()
+        if self
+            .check_facility_environment_gate(station_id, FacilityRole::Process, family_id)
+            .is_err()
         {
             return Vec::new();
         }

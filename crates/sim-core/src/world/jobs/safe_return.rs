@@ -111,6 +111,7 @@ pub(super) fn launch_for_tasks(
         Inventory::claim_for_job(&mut world.samples, sample_id, job_id, task);
     }
     let job = Job {
+        environment_impact: crate::EnvironmentImpact::Neutral,
         equipment_mode: None,
         id: job_id,
         kind: JobKind::SafeReturn,

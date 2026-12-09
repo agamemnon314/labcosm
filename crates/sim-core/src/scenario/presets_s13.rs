@@ -18,6 +18,7 @@ use crate::time::SimTick;
 fn s13_stations() -> (StationDef, Vec<StationDef>) {
     let bioreactor = StationDef {
         physical_mode: None,
+        required_skills: None,
         id: StationId(1),
         name: "200L 生物反应器".to_owned(),
         archetype: EquipmentArchetype::Bioreactor,
@@ -32,6 +33,7 @@ fn s13_stations() -> (StationDef, Vec<StationDef>) {
     };
     let akta = StationDef {
         physical_mode: None,
+        required_skills: None,
         id: StationId(2),
         name: "AKTA 层析纯化系统".to_owned(),
         archetype: EquipmentArchetype::ChromatographySkid,
@@ -50,6 +52,7 @@ fn s13_stations() -> (StationDef, Vec<StationDef>) {
     };
     let centrifuge = StationDef {
         physical_mode: None,
+        required_skills: None,
         id: StationId(3),
         name: "冷冻离心机".to_owned(),
         archetype: EquipmentArchetype::Centrifuge,
@@ -64,6 +67,7 @@ fn s13_stations() -> (StationDef, Vec<StationDef>) {
     };
     let uplc = StationDef {
         physical_mode: None,
+        required_skills: None,
         id: StationId(4),
         name: "UPLC-A 质控仪".to_owned(),
         archetype: EquipmentArchetype::QcAnalyzer,

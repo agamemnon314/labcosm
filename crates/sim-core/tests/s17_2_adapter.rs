@@ -270,3 +270,64 @@ fn missing_action_binding_is_rejected_before_resume() {
     v["world"]["workflow"]["routes"] = serde_json::json!({});
     assert!(World::load_snapshot_json(&v.to_string()).is_err());
 }
+
+#[test]
+fn a8_expiry_before_load_returns_the_sample_and_both_reagents() {
+    let mut sc = ScenarioDef::s17_physical();
+    sc.station.physical_mode = None;
+    sc.samples[0].max_ambient_exposure_ticks = Some(3);
+    let mut g = graph();
+    let TaskNodeDef::Atomic { spec, .. } = &mut g.nodes[0] else {
+        unreachable!()
+    };
+    for i in 1..=2 {
+        let id = ReagentId(i);
+        sc.reagents.push(TypedReagentSupplyDef {
+            id,
+            name: format!("R{i}"),
+            stock_pos: GridPos { x: i as i32, y: 4 },
+            interaction_pos: sc.worker.pos,
+            initial_stock: 2,
+            ..Default::default()
+        });
+        spec.material.consumes.push(ReagentAmount {
+            reagent_id: id,
+            amount: 1,
+        });
+    }
+    sc.task_graph = Some(g);
+    let mut w = World::new(sc).unwrap();
+    w.advance_to(SimTick(2)).unwrap();
+    assert_eq!(w.view().samples[0].ambient_exposure_ticks, 2);
+    assert!(
+        w.physical_projection()
+            .reagents
+            .iter()
+            .all(|r| r.carried_unconsumed == 1)
+    );
+    w.advance_to(SimTick(3)).unwrap();
+    assert!(w.view().samples[0].thermally_compromised);
+    assert!(w.view().station.process.is_none());
+    w.advance_to(SimTick(12)).unwrap();
+    let p = w.physical_projection();
+    assert_eq!(
+        p.samples[0].location,
+        SampleLocation::StorageSlot { slot_id: C }
+    );
+    assert_eq!(p.reagents.len(), 2);
+    assert!(
+        p.reagents
+            .iter()
+            .all(|r| r.in_stock == 2 && r.total_consumed == 0 && r.reserved_in_stock == 0)
+    );
+    assert_eq!(
+        p.events
+            .iter()
+            .filter(|e| matches!(
+                e.kind,
+                PhysicalEventKind::SampleCompromisedInTransit { sample: S, .. }
+            ))
+            .count(),
+        1
+    );
+}

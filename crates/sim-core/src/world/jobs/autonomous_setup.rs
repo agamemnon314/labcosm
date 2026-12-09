@@ -78,6 +78,7 @@ pub(super) fn on_end(
         let process_id = world.ids.alloc_process_id();
         world.stations[st_idx].stage_load(
             ProcessRun {
+                environment_impact: job.environment_impact,
                 id: process_id,
                 stage: ProcessStage::Loaded,
                 mode,

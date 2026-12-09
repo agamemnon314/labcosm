@@ -53,14 +53,6 @@ fn build_sample_load_toils(world: &World, spec: LoadToilSpec<'_>) -> Vec<Toil> {
         reagent_id: ReagentId(1),
         amount: 0,
     });
-    if spec.consumes.len() > 1 {
-        world.append_reagent_consume_toils(
-            &mut toils,
-            Some(spec.station_id),
-            Some(spec.st_inter),
-            &spec.consumes[1..],
-        );
-    }
     toils.push(Toil {
         debug_name: TOIL_LOAD_SAMPLE.to_owned(),
         complete_mode: ToilCompleteMode::Delay,
@@ -74,6 +66,14 @@ fn build_sample_load_toils(world: &World, spec: LoadToilSpec<'_>) -> Vec<Toil> {
             consume_reagent: primary_consume.amount,
         },
     });
+    if spec.consumes.len() > 1 {
+        world.append_reagent_consume_toils(
+            &mut toils,
+            Some(spec.station_id),
+            Some(spec.st_inter),
+            &spec.consumes[1..],
+        );
+    }
     toils
 }
 
@@ -140,6 +140,7 @@ pub(super) fn launch(
         },
     );
     let job = Job {
+        environment_impact: world.admitted_impact(Some(task_id), Some(station_id)),
         equipment_mode: Some(mode),
         id: job_id,
         kind: JobKind::SampleLoad,

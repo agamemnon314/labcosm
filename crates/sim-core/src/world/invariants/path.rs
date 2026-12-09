@@ -13,10 +13,17 @@ impl World {
                     w.id, w.pather.step_ticks_left
                 ));
             }
-            if w.gowning_ticks_left > w.pather.step_ticks_left {
+            if w.gown_transition
+                .is_some_and(|t| t.ticks_left == 0 || t.target == w.gown || !w.pather.moving)
+            {
+                return Err(format!("invalid gown transition for {}", w.id));
+            }
+            if w.gowning_ticks_left() > w.pather.step_ticks_left {
                 return Err(format!(
                     "worker {} gowning_ticks_left={} exceeds step_ticks_left={}",
-                    w.id, w.gowning_ticks_left, w.pather.step_ticks_left
+                    w.id,
+                    w.gowning_ticks_left(),
+                    w.pather.step_ticks_left
                 ));
             }
             if w.pather.moving {

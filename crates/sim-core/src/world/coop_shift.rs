@@ -194,6 +194,7 @@ impl World {
             };
 
         let mut admitted = None;
+        let mut impact = crate::EnvironmentImpact::Neutral;
         let mut lead_walk = 0u64;
         let mut lead_dur = work_ticks;
         let mut lead_start = now;
@@ -203,6 +204,7 @@ impl World {
                 && *wid == lead_w
             {
                 admitted = job.equipment_mode;
+                impact = job.environment_impact;
                 lead_walk = job.walk_ticks;
                 lead_dur = job.duration_ticks;
                 lead_start = job.start_tick;
@@ -221,13 +223,14 @@ impl World {
                 lead_start,
                 lead_walk,
                 mode,
+                impact,
                 att_permille,
                 participants.len(),
                 now,
             );
         } else {
             self.commit_task_produces(Some(task_id), now);
-            let _ = self.apply_room_sanitize_if_needed(Some(task_id), None, now);
+            let _ = self.commit_room_impact(task_id, impact, now);
             self.tasks
                 .mark_completed(t_idx, lead_w, lead_j, end_penalty_milli, now);
             if let Some(sid) = station_id
@@ -473,6 +476,7 @@ impl World {
         lead_start: SimTick,
         lead_walk: u64,
         mode: crate::EquipmentModeSpec,
+        impact: crate::EnvironmentImpact,
         att_permille: u16,
         participant_count: usize,
         now: SimTick,
@@ -494,6 +498,7 @@ impl World {
         let process_id = self.ids.alloc_process_id();
         self.stations[st_idx].stage_load(
             ProcessRun {
+                environment_impact: impact,
                 id: process_id,
                 stage: ProcessStage::Loaded,
                 mode,

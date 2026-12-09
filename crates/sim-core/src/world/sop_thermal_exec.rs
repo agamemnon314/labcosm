@@ -73,6 +73,15 @@ impl World {
             if let Some((exposure, limit)) =
                 Inventory::tick_sample_exposure(&mut self.samples[idx], exposed)
             {
+                if let SampleLocation::CarriedBy { worker_id } = self.samples[idx].location {
+                    self.physical_events.push(
+                        now,
+                        crate::PhysicalEventKind::SampleCompromisedInTransit {
+                            worker: worker_id,
+                            sample: smp_id,
+                        },
+                    );
+                }
                 self.logs.record(
                     now,
                     "thermal_breach",

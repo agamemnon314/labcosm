@@ -52,6 +52,12 @@ pub struct BatchOrderId(pub u32);
 pub struct SkillMask(pub u32);
 
 impl SkillMask {
+    pub const fn none() -> Self {
+        Self::NONE
+    }
+    pub fn is_none(&self) -> bool {
+        *self == Self::NONE
+    }
     pub const NONE: Self = Self(0);
     pub const UPSTREAM: Self = Self(1 << 0);
     pub const PURIFICATION: Self = Self(1 << 1);

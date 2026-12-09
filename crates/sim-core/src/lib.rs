@@ -22,8 +22,8 @@ pub use catalog::{
     FootprintSize, RoomZoneKind, StorageCondition, WorkerRole, expand_footprint_cells,
 };
 pub use environment::{
-    DoorDef, DoorState, DoorView, EnvTopologyError, EnvironmentState, FloorMarking,
-    FloorMarkingKind, Furnishing, FurnitureKind, RoomState, RoomView, RoomZoneDef,
+    DoorDef, DoorState, DoorView, EnvTopologyError, EnvironmentImpact, EnvironmentState,
+    FloorMarking, FloorMarkingKind, Furnishing, FurnitureKind, RoomState, RoomView, RoomZoneDef,
     build_environment,
 };
 pub use ids::{
@@ -75,8 +75,11 @@ pub use task::{
     lower_batch_order, validate_sop_catalog,
 };
 pub use time::{MAX_SAFE_SIM_TICK, SimTick, TickManager};
-pub use worker::{ShiftSchedule, ShiftWindow, WorkerErgonomics, WorkerState};
+pub use worker::{
+    GownTransition, ShiftSchedule, ShiftWindow, WorkerErgonomics, WorkerState, WorkerTickActivity,
+};
 pub use world::{
-    ActionBlock, ActionCheck, Command, CommandOutcome, ExecutionRef, PhysicalAction,
-    PhysicalProjection, RejectReason, SimError, StationView, WorkerView, World, WorldView,
+    ActionBlock, ActionCategory, ActionCheck, ActionPhase, Command, CommandOutcome, ExecutionRef,
+    PhysicalAction, PhysicalProjection, RejectReason, SimError, StationView, WorkerView, World,
+    WorldView,
 };

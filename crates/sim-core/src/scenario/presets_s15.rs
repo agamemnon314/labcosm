@@ -105,6 +105,7 @@ fn s15_walls_doors_and_rooms() -> (Vec<GridPos>, Vec<DoorDef>, Vec<RoomZoneDef>)
 fn s15_stations() -> (StationDef, Vec<StationDef>) {
     let bioreactor = StationDef {
         physical_mode: None,
+        required_skills: None,
         id: StationId(1),
         name: "200L 生物反应器".to_owned(),
         archetype: EquipmentArchetype::Bioreactor,
@@ -119,6 +120,7 @@ fn s15_stations() -> (StationDef, Vec<StationDef>) {
     };
     let cent_a = StationDef {
         physical_mode: None,
+        required_skills: None,
         id: StationId(2),
         name: "冷冻离心机-A".to_owned(),
         archetype: EquipmentArchetype::Centrifuge,
@@ -133,6 +135,7 @@ fn s15_stations() -> (StationDef, Vec<StationDef>) {
     };
     let cent_b = StationDef {
         physical_mode: None,
+        required_skills: None,
         id: StationId(3),
         name: "冷冻离心机-B".to_owned(),
         archetype: EquipmentArchetype::Centrifuge,
@@ -147,6 +150,7 @@ fn s15_stations() -> (StationDef, Vec<StationDef>) {
     };
     let akta = StationDef {
         physical_mode: None,
+        required_skills: None,
         id: StationId(4),
         name: "AKTA 层析系统".to_owned(),
         archetype: EquipmentArchetype::ChromatographySkid,
@@ -161,6 +165,7 @@ fn s15_stations() -> (StationDef, Vec<StationDef>) {
     };
     let uplc = StationDef {
         physical_mode: None,
+        required_skills: None,
         id: StationId(5),
         name: "UPLC-A 质控仪".to_owned(),
         archetype: EquipmentArchetype::QcAnalyzer,
@@ -175,6 +180,7 @@ fn s15_stations() -> (StationDef, Vec<StationDef>) {
     };
     let desk = StationDef {
         physical_mode: None,
+        required_skills: None,
         id: StationId(6),
         name: "GMP 批记录台".to_owned(),
         archetype: EquipmentArchetype::ReportDesk,

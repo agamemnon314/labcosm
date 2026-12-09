@@ -28,6 +28,7 @@ fn worker(id: u32, pos: GridPos) -> WorkerDef {
 fn centrifuge(id: u32, pos: GridPos, spot: GridPos) -> StationDef {
     StationDef {
         physical_mode: None,
+        required_skills: None,
         id: StationId(id),
         name: format!("CF{id}"),
         archetype: EquipmentArchetype::Centrifuge,
@@ -194,7 +195,6 @@ fn s15_01_cold_room_vs_freezer_thermal_exposure_and_inside_station_protection() 
         froz_log.push((t, sf.location, sf.ambient_exposure_ticks));
     }
 
-    // Both sit safely inside RM1 at t=2 (Cold4C vs FrozenMinus80 carried inside ColdStorage4C):
     // Cold4C sample gets 0 exposure while inside RM1 (4°C), FrozenMinus80 gets +1/tick once picked up!
     assert_eq!(cold_log[2].2, 0);
     assert!(froz_log[2].2 > cold_log[2].2);
@@ -380,6 +380,7 @@ fn sop_dual_centrifuge_scenario() -> ScenarioDef {
             centrifuge(2, GridPos { x: 4, y: 1 }, GridPos { x: 4, y: 2 }),
             StationDef {
                 physical_mode: None,
+                required_skills: None,
                 id: StationId(3),
                 name: "Desk".to_owned(),
                 archetype: EquipmentArchetype::ReportDesk,
@@ -451,7 +452,6 @@ fn sop_dual_centrifuge_scenario() -> ScenarioDef {
 fn s15_03_sop_archetype_lowering_multi_order_instantiation_and_runtime_submit() {
     let sc = sop_dual_centrifuge_scenario();
 
-    // Counterexamples: duplicate order, missing archetype, invalid zero thermal limit
     let mut bad_lim = sc.clone();
     bad_lim.samples[0].max_ambient_exposure_ticks = Some(0);
     assert!(matches!(
@@ -544,7 +544,6 @@ fn s15_04_mid_exposure_and_dynamic_order_snapshot_v3_roundtrip_and_tamper_reject
         assert_eq!(world.state_digest(), restored.state_digest());
     }
 
-    // Tamper thermally_compromised mismatch -> rejected cleanly.
     let mut val: serde_json::Value = serde_json::from_str(&snap).unwrap();
     val["world"]["samples"][0]["thermally_compromised"] = serde_json::json!(true);
     let tampered = serde_json::to_string(&val).unwrap();

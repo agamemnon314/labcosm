@@ -395,6 +395,59 @@ impl World {
         CommandOutcome::WaitRequestCancelled { request_id }
     }
 
+    fn manual_station_block(
+        &self,
+        w_idx: usize,
+        st_idx: usize,
+        station_id: StationId,
+    ) -> Option<CommandOutcome> {
+        if let Some(res) = self.reservations.reserved_by(station_id) {
+            return Some(CommandOutcome::Rejected {
+                reason: RejectReason::StationOccupied {
+                    station_id,
+                    occupied_by: StationOccupancy {
+                        worker_id: res.claimant,
+                        job_id: res.job_id,
+                    },
+                },
+            });
+        }
+        if let Some(proc) = &self.stations[st_idx].autonomous_process {
+            return Some(CommandOutcome::Rejected {
+                reason: match proc.task_ref {
+                    Some(task_id) => RejectReason::StationRunningAutonomous {
+                        station_id,
+                        task_id,
+                    },
+                    None => RejectReason::ActionBlocked {
+                        reason: super::ActionBlock::StationBusy,
+                    },
+                },
+            });
+        }
+        if let Some(smp_id) = Inventory::output_sample_of(&self.samples, station_id) {
+            return Some(CommandOutcome::Rejected {
+                reason: RejectReason::StationOutputOccupied {
+                    station_id,
+                    sample_id: smp_id,
+                },
+            });
+        }
+
+        if let Err(reason) = self.check_station_action(
+            Some(w_idx),
+            station_id,
+            crate::FacilityRole::Process,
+            None,
+            super::ActionPhase::Start,
+        ) {
+            return Some(CommandOutcome::Rejected {
+                reason: RejectReason::ActionBlocked { reason },
+            });
+        }
+        None
+    }
+
     pub(in crate::world) fn start_manual_check(
         &mut self,
         worker_id: WorkerId,
@@ -431,39 +484,9 @@ impl World {
                 },
             };
         }
-        if let Some(res) = self.reservations.reserved_by(station_id) {
-            return CommandOutcome::Rejected {
-                reason: RejectReason::StationOccupied {
-                    station_id,
-                    occupied_by: StationOccupancy {
-                        worker_id: res.claimant,
-                        job_id: res.job_id,
-                    },
-                },
-            };
+        if let Some(rejection) = self.manual_station_block(w_idx, st_idx, station_id) {
+            return rejection;
         }
-        if let Some(proc) = &self.stations[st_idx].autonomous_process {
-            return CommandOutcome::Rejected {
-                reason: match proc.task_ref {
-                    Some(task_id) => RejectReason::StationRunningAutonomous {
-                        station_id,
-                        task_id,
-                    },
-                    None => RejectReason::ActionBlocked {
-                        reason: super::ActionBlock::StationBusy,
-                    },
-                },
-            };
-        }
-        if let Some(smp_id) = Inventory::output_sample_of(&self.samples, station_id) {
-            return CommandOutcome::Rejected {
-                reason: RejectReason::StationOutputOccupied {
-                    station_id,
-                    sample_id: smp_id,
-                },
-            };
-        }
-
         let worker_pos = self.workers[w_idx].pos;
         let interaction_pos = self.stations[st_idx].interaction_pos;
         let Some(steps) = self
