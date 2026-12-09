@@ -105,6 +105,8 @@ pub struct StationView {
     pub active_batch: Option<ActiveBatchRun>,
     pub occupied_by: Option<StationOccupancy>,
     pub autonomous: Option<AutonomousProcess>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process: Option<crate::ProcessRun>,
     pub output_sample: Option<SampleId>,
     #[serde(default)]
     pub output_samples: Vec<SampleId>,
@@ -264,12 +266,20 @@ impl World {
                 worker_id: r.claimant,
                 job_id: r.job_id,
             });
-        let autonomous = st.autonomous_process.clone();
+        let autonomous = st
+            .autonomous_process
+            .as_ref()
+            .and_then(crate::ProcessRun::legacy_view);
+        let process = st
+            .autonomous_process
+            .as_ref()
+            .filter(|p| p.task_ref.is_none() || st.physical_mode.is_some())
+            .cloned();
         let active_batch = st.active_batch.clone();
         let output_samples = Inventory::output_samples_of(&self.samples, st.id);
         let output_sample = output_samples.first().copied();
         let is_busy = occupied_by.is_some()
-            || autonomous.is_some()
+            || st.autonomous_process.is_some()
             || active_batch.is_some()
             || !output_samples.is_empty();
         StationView {
@@ -288,6 +298,7 @@ impl World {
             active_batch,
             occupied_by,
             autonomous,
+            process,
             output_sample,
             output_samples,
             is_busy,
@@ -338,7 +349,11 @@ impl World {
                 name: smp.name.clone(),
                 home_slot: smp.home_slot,
                 location: smp.location,
-                owner_task: smp.owner_task,
+                owner_task: smp.task_ref,
+                claim: smp.claim.filter(|_| {
+                    smp.task_ref.is_none()
+                        && self.stations.iter().any(|s| s.physical_mode.is_some())
+                }),
                 completed_stations: smp.completed_stations.clone(),
                 container: smp.container,
                 storage_condition: smp.storage_condition,

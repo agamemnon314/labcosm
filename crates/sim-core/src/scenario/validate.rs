@@ -2,7 +2,8 @@ use super::{
     SCENARIO_SCHEMA_S1, SCENARIO_SCHEMA_S2, SCENARIO_SCHEMA_S3, SCENARIO_SCHEMA_S4,
     SCENARIO_SCHEMA_S5, SCENARIO_SCHEMA_S6, SCENARIO_SCHEMA_S7, SCENARIO_SCHEMA_S8,
     SCENARIO_SCHEMA_S9, SCENARIO_SCHEMA_S10, SCENARIO_SCHEMA_S11, SCENARIO_SCHEMA_S13,
-    SCENARIO_SCHEMA_S14, SCENARIO_SCHEMA_S15, SCENARIO_SCHEMA_S16, ScenarioDef, ScenarioError,
+    SCENARIO_SCHEMA_S14, SCENARIO_SCHEMA_S15, SCENARIO_SCHEMA_S16, SCENARIO_SCHEMA_S17,
+    ScenarioDef, ScenarioError,
 };
 use crate::GridPos;
 use crate::catalog::expand_footprint_cells;
@@ -44,7 +45,7 @@ impl ScenarioDef {
     }
 
     fn validate_schema_and_room(&self) -> Result<(), ScenarioError> {
-        const KNOWN_SCHEMAS: [&str; 15] = [
+        const KNOWN_SCHEMAS: [&str; 16] = [
             SCENARIO_SCHEMA_S1,
             SCENARIO_SCHEMA_S2,
             SCENARIO_SCHEMA_S3,
@@ -60,11 +61,12 @@ impl ScenarioDef {
             SCENARIO_SCHEMA_S14,
             SCENARIO_SCHEMA_S15,
             SCENARIO_SCHEMA_S16,
+            SCENARIO_SCHEMA_S17,
         ];
         if !KNOWN_SCHEMAS.contains(&self.schema_version.as_str()) {
             return Err(ScenarioError::UnsupportedSchema {
                 found: self.schema_version.clone(),
-                expected: "pd-world-s1..s10-scenario-v1",
+                expected: "pd-world-s1..s17-scenario-v1",
             });
         }
         if self.room.width < 3 || self.room.height < 3 {
@@ -86,7 +88,7 @@ impl ScenarioDef {
     }
 
     fn validate_extra_worker_schema(&self) -> Result<(), ScenarioError> {
-        const MULTI_WORKER_SCHEMAS: [&str; 11] = [
+        const MULTI_WORKER_SCHEMAS: [&str; 12] = [
             SCENARIO_SCHEMA_S5,
             SCENARIO_SCHEMA_S6,
             SCENARIO_SCHEMA_S7,
@@ -98,6 +100,7 @@ impl ScenarioDef {
             SCENARIO_SCHEMA_S14,
             SCENARIO_SCHEMA_S15,
             SCENARIO_SCHEMA_S16,
+            SCENARIO_SCHEMA_S17,
         ];
         if !self.extra_workers.is_empty()
             && !MULTI_WORKER_SCHEMAS.contains(&self.schema_version.as_str())
@@ -141,6 +144,11 @@ impl ScenarioDef {
                         pos: fp,
                     });
                 }
+            }
+            if let Some(mode) = st.physical_mode
+                && [mode.load_ticks, mode.auto_ticks, mode.unload_ticks].contains(&0)
+            {
+                return Err(ScenarioError::InvalidDuration { duration_ticks: 0 });
             }
             for dur in [
                 st.default_check_duration_ticks,
@@ -205,6 +213,9 @@ impl ScenarioDef {
     ) -> Result<HashSet<StorageSlotId>, ScenarioError> {
         let mut slot_ids = HashSet::new();
         for slot in &self.storage_slots {
+            if slot.transfer_ticks == 0 {
+                return Err(ScenarioError::InvalidDuration { duration_ticks: 0 });
+            }
             if !slot_ids.insert(slot.id) {
                 return Err(ScenarioError::DuplicateStorageSlotId { slot_id: slot.id });
             }

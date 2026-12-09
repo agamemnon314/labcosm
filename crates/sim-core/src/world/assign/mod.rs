@@ -9,13 +9,16 @@ pub(super) mod unload;
 
 use super::{UnattendedUnboundRun, World};
 use crate::ids::{JobId, SkillMask, TaskId, WorkerId};
-use crate::station::AutonomousProcess;
+use crate::station::{EquipmentModeSpec, ProcessRun, ProcessStage};
 use crate::task::precedence::{GateOutcome, eval_resume_gates, eval_start_gates};
 use crate::task::{TaskNode, TaskStatus};
 use crate::time::SimTick;
 
 impl World {
     pub(in crate::world) fn arbitrate_work(&mut self, now: SimTick) -> Vec<(TaskId, JobId)> {
+        if self.tasks.iter_nodes().next().is_none() {
+            return Vec::new();
+        }
         self.sweep_expired_pending_tasks(now);
         self.tasks.refresh_ready_set(now);
         let mut granted = self.grant_station_requests(now);
@@ -150,20 +153,24 @@ impl World {
             && let Some(st_idx) = self.station_idx(sid)
         {
             let st_name = self.stations[st_idx].name.clone();
-            self.stations[st_idx].autonomous_process = Some(AutonomousProcess {
-                task_id,
-                started_by: WorkerId(0),
-                setup_job_id: JobId(0),
-                task_start_tick: now,
-                auto_start_tick: now,
-                walk_ticks: 0,
-                setup_ticks: 0,
-                ticks_spent: 0,
-                ticks_remaining: total_ticks,
-                total_auto_ticks: total_ticks,
-                sample_id: None,
-                holding_end_gate: false,
-            });
+            let process_id = self.ids.alloc_process_id();
+            let mode = EquipmentModeSpec::immediate(0, total_ticks, 0);
+            self.stations[st_idx].stage_load(
+                ProcessRun {
+                    id: process_id,
+                    stage: ProcessStage::Loaded,
+                    mode,
+                    task_ref: Some(task_id),
+                    ticks_remaining: total_ticks,
+                    started_by: WorkerId(0),
+                    setup_job_id: JobId(0),
+                    task_start_tick: now,
+                    auto_start_tick: now,
+                    walk_ticks: 0,
+                    sample_id: None,
+                },
+                now,
+            );
             self.logs.record(
                 now,
                 "unattended_start",

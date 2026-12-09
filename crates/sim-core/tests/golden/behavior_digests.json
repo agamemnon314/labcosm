@@ -618,13 +618,13 @@
       "mode": "normal",
       "seed": 0,
       "final_tick": 116,
-      "chain": "eebf9e19d92c76b0",
+      "chain": "d698314b6e9cd083",
       "final_digest": "91d5801081fd1320",
       "checkpoints": {
         "0": "953f499a96a328d5",
         "10": "8d5dcbc71c4aa693",
-        "25": "f9d8e28acfaa3cd0",
-        "50": "4d3c3c396e6ddbe9",
+        "25": "f664f29c2e107640",
+        "50": "f76e11e7705f893a",
         "100": "02d33ee44e198922"
       }
     },
@@ -633,17 +633,17 @@
       "mode": "fuzz_1",
       "seed": 15824656249140719183,
       "final_tick": 800,
-      "chain": "94ba33858684ba7b",
-      "final_digest": "f1f8a0fe9548246c",
+      "chain": "05ed8351e0ea20fc",
+      "final_digest": "9a1a00967ae3d5b9",
       "checkpoints": {
         "0": "953f499a96a328d5",
         "10": "e679c6206a0c72f1",
         "25": "652b807373a4d947",
-        "50": "2aab78db5cc0fa3e",
-        "100": "6e6ed88624be1e8a",
-        "200": "9ff5ee862ed2fe6e",
-        "400": "6a157f8d9c6fcc34",
-        "800": "f1f8a0fe9548246c"
+        "50": "e80b8228977cd591",
+        "100": "6181c0bf15772635",
+        "200": "1a3f4db004d862f3",
+        "400": "d008d079f0cf4ba9",
+        "800": "9a1a00967ae3d5b9"
       }
     },
     {
@@ -651,17 +651,17 @@
       "mode": "fuzz_2",
       "seed": 15824656249140719180,
       "final_tick": 800,
-      "chain": "b3150f06d82dbc76",
-      "final_digest": "3b9ebeffa817479b",
+      "chain": "f0ea8ade74fc1dbe",
+      "final_digest": "de30f5fabb91d61c",
       "checkpoints": {
         "0": "953f499a96a328d5",
         "10": "ea27f97b4093bbb1",
         "25": "f67583e25b6c0246",
-        "50": "6b38c716805f9b4a",
-        "100": "6b5d45a6db62e017",
-        "200": "7e503ed5db7e76fb",
-        "400": "b4da61e318097722",
-        "800": "3b9ebeffa817479b"
+        "50": "b973880b788d729f",
+        "100": "5208571a1c536b72",
+        "200": "cb24f0c8d9bab588",
+        "400": "400619e7d5d7cc07",
+        "800": "de30f5fabb91d61c"
       }
     },
     {
@@ -669,17 +669,17 @@
       "mode": "fuzz_3",
       "seed": 15824656249140719181,
       "final_tick": 800,
-      "chain": "e6aab0764e09b7fc",
-      "final_digest": "bd67997316eb33aa",
+      "chain": "d6a5451f867e4b2e",
+      "final_digest": "01defaf0c1d29984",
       "checkpoints": {
         "0": "953f499a96a328d5",
         "10": "7917b3cdba0535c2",
-        "25": "62fb18055c5e7d66",
-        "50": "08b321566171ef70",
-        "100": "4c83b465e291b095",
-        "200": "4dbcfae0e135c90a",
-        "400": "aaf0bfd932efef9a",
-        "800": "bd67997316eb33aa"
+        "25": "1c8bd61f6f44623e",
+        "50": "37dc0174950649a1",
+        "100": "ab40bb85e9d184e6",
+        "200": "6e506cadff808451",
+        "400": "10a02462cc694588",
+        "800": "01defaf0c1d29984"
       }
     },
     {
@@ -687,7 +687,7 @@
       "mode": "normal",
       "seed": 0,
       "final_tick": 178,
-      "chain": "884faf834baf7ae4",
+      "chain": "798cd81fcb99a8fe",
       "final_digest": "f60a45ef3cb6fb23",
       "checkpoints": {
         "0": "a7e5358dbd10d757",
@@ -702,7 +702,7 @@
       "mode": "fuzz_1",
       "seed": 3452211713016291420,
       "final_tick": 800,
-      "chain": "ba0222114adc800a",
+      "chain": "79fcf18992a73c1c",
       "final_digest": "6bd7f87763a1870e",
       "checkpoints": {
         "0": "a7e5358dbd10d757",
@@ -720,14 +720,14 @@
       "mode": "fuzz_2",
       "seed": 3452211713016291423,
       "final_tick": 800,
-      "chain": "8c13e1f71e365260",
+      "chain": "3fb200fc10322504",
       "final_digest": "3769227041d07367",
       "checkpoints": {
         "0": "a7e5358dbd10d757",
         "10": "5b23e4614be027b1",
         "25": "a21a1bdf6be26510",
         "50": "66681aea87e157d4",
-        "100": "024f36b0c545c474",
+        "100": "a73708574198e4e7",
         "200": "716d1d2c4e59843d",
         "400": "e17784bb4e9959f1",
         "800": "3769227041d07367"
@@ -738,7 +738,7 @@
       "mode": "fuzz_3",
       "seed": 3452211713016291422,
       "final_tick": 800,
-      "chain": "fa5143a106c1f023",
+      "chain": "cfe701d8daaf76d5",
       "final_digest": "e2cc21df2454ff9a",
       "checkpoints": {
         "0": "a7e5358dbd10d757",
@@ -749,6 +749,78 @@
         "200": "8d71e61a26c73d91",
         "400": "cf7948825cc2f18e",
         "800": "e2cc21df2454ff9a"
+      }
+    },
+    {
+      "scenario": "s17_physical.json",
+      "mode": "normal",
+      "seed": 0,
+      "final_tick": 1000,
+      "chain": "2b192cba04ee8ba2",
+      "final_digest": "393f8f3990030b93",
+      "checkpoints": {
+        "0": "c80cd3595bd354c8",
+        "10": "d511b6bbc8c6e46b",
+        "25": "4d3c3049d7bc0e7b",
+        "50": "1489d9033b835707",
+        "100": "44c2878552829a55",
+        "200": "ec69c4451894b16e",
+        "400": "264365d53f4426cc",
+        "800": "f8319586015a1290"
+      }
+    },
+    {
+      "scenario": "s17_physical.json",
+      "mode": "fuzz_1",
+      "seed": 16238167344808098527,
+      "final_tick": 800,
+      "chain": "dde43c62cb27b17f",
+      "final_digest": "c2dd8981585ac8be",
+      "checkpoints": {
+        "0": "c80cd3595bd354c8",
+        "10": "d511b6bbc8c6e46b",
+        "25": "1fdc3c9b73a12586",
+        "50": "d397e58886e9dfba",
+        "100": "11c58ef203b94a1f",
+        "200": "96b3192584c03a15",
+        "400": "93049f89e87dc1b0",
+        "800": "c2dd8981585ac8be"
+      }
+    },
+    {
+      "scenario": "s17_physical.json",
+      "mode": "fuzz_2",
+      "seed": 16238167344808098524,
+      "final_tick": 800,
+      "chain": "42d5ae4f6bf00dc5",
+      "final_digest": "32648d60c8d21734",
+      "checkpoints": {
+        "0": "c80cd3595bd354c8",
+        "10": "d511b6bbc8c6e46b",
+        "25": "4d3c3049d7bc0e7b",
+        "50": "1489d9033b835707",
+        "100": "44c2878552829a55",
+        "200": "ec69c4451894b16e",
+        "400": "bcd71ace9f8138a4",
+        "800": "32648d60c8d21734"
+      }
+    },
+    {
+      "scenario": "s17_physical.json",
+      "mode": "fuzz_3",
+      "seed": 16238167344808098525,
+      "final_tick": 800,
+      "chain": "014109536ee8c8d1",
+      "final_digest": "38a7a24f4eab55aa",
+      "checkpoints": {
+        "0": "c80cd3595bd354c8",
+        "10": "d511b6bbc8c6e46b",
+        "25": "4d3c3049d7bc0e7b",
+        "50": "1489d9033b835707",
+        "100": "44c2878552829a55",
+        "200": "afc0bfedb673d590",
+        "400": "479f15c30782ac83",
+        "800": "38a7a24f4eab55aa"
       }
     },
     {

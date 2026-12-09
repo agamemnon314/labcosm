@@ -7,6 +7,9 @@ use std::fmt;
 /// Schema version tag for versioned mid-run snapshots (`S11.1+`: TaskGraph + 4-class GPR + 5D specs).
 pub const SNAPSHOT_SCHEMA_V3: &str = "pd-world-snapshot-v3";
 
+/// S17 adds physical process IDs, execution claims and a physical event history.
+pub const SNAPSHOT_SCHEMA_V4: &str = "pd-world-snapshot-v4";
+
 /// Authoritative external command entry captured for deterministic command-log replay.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecordedCommand {

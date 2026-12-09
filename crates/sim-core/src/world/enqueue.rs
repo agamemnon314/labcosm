@@ -444,9 +444,14 @@ impl World {
         }
         if let Some(proc) = &self.stations[st_idx].autonomous_process {
             return CommandOutcome::Rejected {
-                reason: RejectReason::StationRunningAutonomous {
-                    station_id,
-                    task_id: proc.task_id,
+                reason: match proc.task_ref {
+                    Some(task_id) => RejectReason::StationRunningAutonomous {
+                        station_id,
+                        task_id,
+                    },
+                    None => RejectReason::ActionBlocked {
+                        reason: super::ActionBlock::StationBusy,
+                    },
                 },
             };
         }
@@ -490,7 +495,7 @@ impl World {
         }
     }
 
-    fn check_worker_available_for_command(
+    pub(super) fn check_worker_available_for_command(
         &self,
         w_idx: usize,
         now: SimTick,

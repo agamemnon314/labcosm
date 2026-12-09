@@ -3,6 +3,7 @@ mod smoke;
 
 mod commands;
 pub(crate) mod maps;
+mod physical_demo;
 mod world_canvas;
 
 use self::world_canvas::{CanvasViewport, WorldCanvas};
@@ -11,7 +12,7 @@ use crate::hud::{self, HudAction, MainDrawer, ScenarioPreset, TasksUiState};
 use crate::theme;
 use crate::tween::{SelectedTarget, VisualStateTracker};
 use eframe::egui::{self, Key};
-use sim_core::{Command, SimTick, World, WorldView};
+use sim_core::{Command, World, WorldView};
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
@@ -211,12 +212,11 @@ impl PdLabApp {
             }
             HudAction::StepOne => {
                 self.world.set_paused(true);
-                self.world.step_tick();
+                self.step_demo(1);
             }
             HudAction::StepFive => {
                 self.world.set_paused(true);
-                let target = SimTick(view.now_tick.0.saturating_add(5));
-                let _ = self.world.advance_to(target);
+                self.step_demo(5);
             }
             HudAction::ResetWorld => self.reset_world(now_secs),
             HudAction::ResetCamera => self.camera.reset(),
@@ -271,7 +271,11 @@ impl eframe::App for PdLabApp {
             self.world.set_paused(next_paused);
         }
         if !self.world.is_paused() {
-            self.world.advance_real_time(dt_secs, self.speed_multiplier);
+            let preset = self.preset;
+            self.world
+                .advance_real_time_with(dt_secs, self.speed_multiplier, |w| {
+                    physical_demo::before_tick(preset, w)
+                });
         }
         #[cfg(not(target_arch = "wasm32"))]
         smoke::tick_smoke_capture(self, ctx);

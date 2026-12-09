@@ -26,6 +26,8 @@ pub struct StorageSlotDef {
     pub interaction_pos: GridPos,
     #[serde(default, skip_serializing_if = "StorageCondition::is_default")]
     pub storage_condition: StorageCondition,
+    #[serde(default = "one_tick", skip_serializing_if = "is_one_tick")]
+    pub transfer_ticks: u64,
 }
 
 impl Default for StorageSlotDef {
@@ -36,6 +38,7 @@ impl Default for StorageSlotDef {
             pos: GridPos::default(),
             interaction_pos: GridPos::default(),
             storage_condition: StorageCondition::Ambient,
+            transfer_ticks: 1,
         }
     }
 }
@@ -50,6 +53,15 @@ pub struct StorageSlotState {
     pub reserved_for_sample: Option<SampleId>,
     #[serde(default, skip_serializing_if = "StorageCondition::is_default")]
     pub storage_condition: StorageCondition,
+    #[serde(default = "one_tick", skip_serializing_if = "is_one_tick")]
+    pub transfer_ticks: u64,
+}
+
+fn one_tick() -> u64 {
+    1
+}
+fn is_one_tick(value: &u64) -> bool {
+    *value == 1
 }
 
 /// Authoritative unique physical location of a sample (`ThingOwner` analog).
@@ -90,6 +102,15 @@ impl Default for SampleDef {
     }
 }
 
+/// Exclusive execution token. A worker keeps the last handling job's token between actions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MaterialClaim {
+    Job(crate::JobId),
+    Process(crate::ProcessId),
+    Batch(StationId),
+    OutputBuffer(StationId),
+}
+
 /// Authoritative runtime state for one unique sample (`S8+`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SampleState {
@@ -97,7 +118,8 @@ pub struct SampleState {
     pub name: String,
     pub home_slot: StorageSlotId,
     pub location: SampleLocation,
-    pub owner_task: Option<TaskId>,
+    pub task_ref: Option<TaskId>,
+    pub claim: Option<MaterialClaim>,
     pub completed_stations: Vec<StationId>,
     #[serde(default, skip_serializing_if = "ContainerKind::is_default")]
     pub container: ContainerKind,
@@ -142,6 +164,8 @@ pub struct SampleView {
     pub home_slot: StorageSlotId,
     pub location: SampleLocation,
     pub owner_task: Option<TaskId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claim: Option<MaterialClaim>,
     pub completed_stations: Vec<StationId>,
     #[serde(default, skip_serializing_if = "ContainerKind::is_default")]
     pub container: ContainerKind,

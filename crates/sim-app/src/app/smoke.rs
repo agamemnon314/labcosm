@@ -2,7 +2,7 @@ use super::PdLabApp;
 use crate::hud::{MainDrawer, ScenarioPreset};
 use crate::tween::SelectedTarget;
 use eframe::egui;
-use sim_core::{Command, SimTick};
+use sim_core::Command;
 use std::path::{Path, PathBuf};
 
 pub(super) struct SmokeRunner {
@@ -35,12 +35,25 @@ fn facility_map_spec(file_name: &'static str) -> SmokePresetSpec {
     }
 }
 
+fn physical_spec() -> SmokePresetSpec {
+    SmokePresetSpec {
+        preset: ScenarioPreset::S17Physical,
+        advance_ticks: 6,
+        enqueue_manual_first: false,
+        select_worker_1: false,
+        open_drawer: None,
+        toast: "无订单样品链 · 第 6 拍 · 设备自主运行",
+        file_name: "s17_native_exe.png",
+    }
+}
+
 fn spec_for_mode(mode: &str) -> SmokePresetSpec {
     match mode {
         "facility_map" => facility_map_spec("five_suite_map.png"),
         "facility_map_upstream" => facility_map_spec("nibrt_upstream.png"),
         "facility_map_g032" => facility_map_spec("nibrt_g032.png"),
         "facility_map_live" => facility_map_spec("five_suite_live.png"),
+        "s17" => physical_spec(),
         "s16" => SmokePresetSpec {
             preset: ScenarioPreset::S16GowningFatigue,
             advance_ticks: 30,
@@ -245,7 +258,7 @@ pub(super) fn configure_smoke_mode(
             duration_ticks: None,
         });
     }
-    let _ = app.world.advance_to(SimTick(spec.advance_ticks));
+    app.step_demo(spec.advance_ticks);
     app.world.set_paused(true);
     app.selected = if spec.select_worker_1 {
         SelectedTarget::Worker(app.scenario.worker.id)

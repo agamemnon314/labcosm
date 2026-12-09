@@ -27,8 +27,8 @@ pub use environment::{
     build_environment,
 };
 pub use ids::{
-    BatchOrderId, DoorId, FamilyId, JobId, ReagentId, RequestId, RoomId, SampleId, SkillMask,
-    SopId, StationId, StorageSlotId, TaskId, UniqueIdsManager, WorkerId,
+    BatchOrderId, DoorId, FamilyId, JobId, ProcessId, ReagentId, RequestId, RoomId, SampleId,
+    SkillMask, SopId, StationId, StorageSlotId, TaskId, UniqueIdsManager, WorkerId,
 };
 pub use job::{
     DispatchPolicy, Job, JobCondition, JobDriver, JobLease, PREEMPT_HYSTERESIS, PawnPather,
@@ -39,24 +39,30 @@ pub use job::{
     UNLOAD_UTILITY,
 };
 pub use material::{
-    FollowupStep, ReagentLedger, ReagentLedgerView, ReagentSupplyDef, SampleDef, SampleLocation,
-    SampleState, SampleView, StorageSlotDef, StorageSlotState, StorageSlotView,
+    FollowupStep, MaterialClaim, ReagentLedger, ReagentLedgerView, ReagentSupplyDef, SampleDef,
+    SampleLocation, SampleState, SampleView, StorageSlotDef, StorageSlotState, StorageSlotView,
     TypedReagentLedgerView, TypedReagentSupplyDef,
 };
-pub use record::{CancellationRecord, CompletionRecord, SimLogEntry};
+pub use record::{
+    CancellationRecord, CompletionRecord, PhysicalEvent, PhysicalEventKind, SimLogEntry,
+};
 pub use reservation::{ReservationManager, StationReservation, WaitRequest};
 pub use scenario::{
     GridPos, InitialTaskDef, RoomRect, SCENARIO_SCHEMA_S1, SCENARIO_SCHEMA_S2, SCENARIO_SCHEMA_S3,
     SCENARIO_SCHEMA_S4, SCENARIO_SCHEMA_S5, SCENARIO_SCHEMA_S6, SCENARIO_SCHEMA_S7,
     SCENARIO_SCHEMA_S8, SCENARIO_SCHEMA_S9, SCENARIO_SCHEMA_S10, SCENARIO_SCHEMA_S11,
     SCENARIO_SCHEMA_S13, SCENARIO_SCHEMA_S14, SCENARIO_SCHEMA_S15, SCENARIO_SCHEMA_S16,
-    ScenarioDef, ScenarioError, StationDef, WorkerDef,
+    SCENARIO_SCHEMA_S17, ScenarioDef, ScenarioError, StationDef, WorkerDef,
 };
 pub use snapshot::{
-    RecordedCommand, ReplayError, SNAPSHOT_SCHEMA_V3, SnapshotError, WorldSnapshot,
+    RecordedCommand, ReplayError, SNAPSHOT_SCHEMA_V3, SNAPSHOT_SCHEMA_V4, SnapshotError,
+    WorldSnapshot,
 };
 pub use spatial::{IMPASSABLE_COST, NavigationGrid, SearchWorkspace, find_shortest_path};
-pub use station::{AutonomousProcess, StationOccupancy, StationState};
+pub use station::{
+    AutonomousProcess, CompletionDisposition, EquipmentModeSpec, ProcessRun, ProcessStage,
+    StartTrigger, StationOccupancy, StationState,
+};
 pub use task::{
     ActiveBatchRun, AtomicTaskSpec, AvailabilityMode, BatchDemand, BatchMemberRun, BatchOrderDef,
     BatchOrderRecord, BatchOrderView, BatchProcessMode, CancelStage, CompositeStatus,
@@ -71,5 +77,6 @@ pub use task::{
 pub use time::{MAX_SAFE_SIM_TICK, SimTick, TickManager};
 pub use worker::{ShiftSchedule, ShiftWindow, WorkerErgonomics, WorkerState};
 pub use world::{
-    Command, CommandOutcome, RejectReason, SimError, StationView, WorkerView, World, WorldView,
+    ActionBlock, ActionCheck, Command, CommandOutcome, PhysicalAction, RejectReason, SimError,
+    StationView, WorkerView, World, WorldView,
 };

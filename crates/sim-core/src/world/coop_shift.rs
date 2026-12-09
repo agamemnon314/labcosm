@@ -3,7 +3,7 @@ use crate::ids::{JobId, StationId, TaskId, WorkerId};
 use crate::job::{JobCondition, ToilCompleteMode};
 use crate::material::Inventory;
 use crate::record::{CancellationRecord, CompletionRecord};
-use crate::station::AutonomousProcess;
+use crate::station::{EquipmentModeSpec, ProcessRun, ProcessStage};
 use crate::task::precedence::{GateOutcome, eval_end_gates};
 use crate::task::{InterruptPolicy, PrecedenceKind, TaskNode, TaskStatus};
 use crate::time::SimTick;
@@ -491,20 +491,24 @@ impl World {
         {
             self.workers[wi].supervising.push((task_id, att_permille));
         }
-        self.stations[st_idx].autonomous_process = Some(AutonomousProcess {
-            task_id,
-            started_by: lead_w,
-            setup_job_id: lead_j,
-            task_start_tick: lead_start,
-            auto_start_tick: now,
-            walk_ticks: lead_walk,
-            setup_ticks: work_ticks,
-            ticks_spent: 0,
-            ticks_remaining: auto_ticks,
-            total_auto_ticks: auto_ticks,
-            sample_id: None,
-            holding_end_gate: false,
-        });
+        let process_id = self.ids.alloc_process_id();
+        let mode = EquipmentModeSpec::immediate(work_ticks, auto_ticks, 0);
+        self.stations[st_idx].stage_load(
+            ProcessRun {
+                id: process_id,
+                stage: ProcessStage::Loaded,
+                mode,
+                task_ref: Some(task_id),
+                ticks_remaining: auto_ticks,
+                started_by: lead_w,
+                setup_job_id: lead_j,
+                task_start_tick: lead_start,
+                auto_start_tick: now,
+                walk_ticks: lead_walk,
+                sample_id: None,
+            },
+            now,
+        );
         self.logs.record(
             now,
             "coop_auto_start",

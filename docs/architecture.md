@@ -35,11 +35,15 @@ flowchart TD
 | 房间地面铺装与地面标线 | 场景 RoomZoneDef.floor_markings 声明，构建环境时写入 RoomState | 校验矩形归属房间，地面标记可与设备重合，不占导航格 | RoomView 只读投影，编辑器与模拟共用绘制 |
 | NIBRT 参观图的设备和房间分类 | 场景沿用 StationDef 和 RoomZoneDef，实例如前由 World 构造 | 设备目录定义类别、占地建议与操作位数，房间类别定义分析区。模型外形和分析区地坪表现归 sim-app 的共用绘制层 | 五区使用标准场景 JSON，可编辑、导出、在原生和 Web 运行 |
 | `TaskNode.status` / `co_workers` / `cancel_requested` / `accrued_cost` / `work_progress_ticks` / `ready_set` | `crates/sim-core/src/task/graph.rs`（`ReadyIndex` 派生索引维护在 `task/ready.rs`） | `TaskGraph` 的具名状态迁移（含 `mark_in_progress_coop` / `mark_holding_end_gate_coop`）、`suspend_for_preemption`、`refresh_ready_set` 与成本记账方法（写禁令 `RE_WORK_PROGRESS_WRITE`） | 只读查询 |
+| `UniqueIdsManager.next_process_id` | `ids.rs` | `alloc_process_id`，与 Job / Task 序列独立 | 仅读取 ID |
+| `StationState.autonomous_process`、`ProcessRun` 阶段与时钟 | `station/process.rs` | `stage_load`、`start_run`、`tick_run`、`take_process`。`RE_PROCESS_STATE_WRITE` 限制直接赋值 | `world/stations.rs` 推进，`world/actions.rs` 接纳，历史 `autonomous` 仅作投影 |
+| `StationState.physical_mode`、`StorageSlotState.transfer_ticks` | 从对应 Def 在世界初始化时固化 | 档内保留单次操作的正整数时长 | 执行期间只读 |
+| `World.physical_events` | `record.rs` | `PhysicalEventLog::push`，持久化物理边界 | 外部仅可读事件切片 |
 | `StationState.machine_state`（批家族状态与 CIP 清洁状态） | `crates/sim-core/src/task/batch.rs` | `BatchController::record_cycles_completed` / `complete_cip`（写禁令 `RE_MACHINE_STATE_WRITE`） | 只读兼容性检查与成本投影 |
-| 多品类 `ReagentLedger` / `SampleState.location` / `owner_task` / 温敏暴露 (`ambient_exposure_ticks`, `thermally_compromised`) / 随身试剂 | `crates/sim-core/src/material/inventory.rs` + `ledger.rs` | `Inventory` 原子转移、`tick_sample_exposure`（写禁令 `RE_THERMAL_EXPOSURE_WRITE`）与 `ReagentLedger` `checked_*`（含产耗守恒）接口 | 只读查询 |
+| 多品类 `ReagentLedger` / `SampleState.location` / `claim` / `task_ref` / 温敏暴露 (`ambient_exposure_ticks`, `thermally_compromised`) / 随身试剂 | `crates/sim-core/src/material/inventory.rs` + `ledger.rs` | `Inventory` 原子转移、`tick_sample_exposure`（写禁令 `RE_THERMAL_EXPOSURE_WRITE`）与 `ReagentLedger` `checked_*`（含产耗守恒）接口 | 只读查询 |
 | 可复用标准工艺模板与批次订单（`SopDef` / `BatchOrderDef` / `BatchOrderRecord`） | `crates/sim-core/src/task/sop.rs` + `world/sop_thermal_exec.rs` | `validate_sop_catalog`、`lower_batch_order`、`assemble_initial_graph_and_orders`、`Command::SubmitBatchOrder` | `WorldView.sops` / `batch_orders` 只读投影 |
 | 工人手持样品集合（`CarryTray`）/ 设备输出位 | **不存储独立样品缓存字段** | 由 `Inventory::carried_samples_of` / `output_samples_of` 从 `SampleLocation` 唯一推导；容量与兼职注意力预算（`tray_capacity`、`supervising`）由 `WorkerState` 持有 | `WorldView` 只读投影 |
-| 工位预约（含 `max_claimants` 多人槽位）/ 等待队列 / `JobLease` | `crates/sim-core/src/reservation/{mod,wait_queue}.rs` + `job/lease.rs` + `world/jobs/` | `ReservationManager`（`reserve` / `reserve_multi` / `release_claimant`）、`WaitQueue` 与唯一持有权威 `Job.lease: JobLease`（与工位预约、库存预留及 `SampleState.owner_task` 强双向双射守恒） | 只读查询 |
+| 工位预约（含 `max_claimants` 多人槽位）/ 等待队列 / `JobLease` | `crates/sim-core/src/reservation/{mod,wait_queue}.rs` + `job/lease.rs` + `world/jobs/` | `ReservationManager`（`reserve` / `reserve_multi` / `release_claimant`）、`WaitQueue` 与唯一持有权威 `Job.lease: JobLease`（与工位预约、库存预留及 `SampleState.claim` 对账，`task_ref` 仅用于追溯） | 只读查询 |
 | 仿真日志 / 完工取消记录 | `crates/sim-core/src/record.rs` | `EventLog::push`、`HistoryLog` 记录方法 | 只读切片 |
 | Job 生命周期语义（启动 / 收尾 / 取消） | `crates/sim-core/src/world/jobs/<kind>.rs` | `world/jobs/mod.rs` 通用清理 + 全仓唯一 `match job.kind` 穷尽派发 | 禁止外部按 `JobKind` 分支 |
 | `NavigationGrid` 与 `SearchWorkspace` | `crates/sim-core/src/spatial/` | `NavigationGrid::from_blocked` 与 `find_path` | 只读 `can_reach` 查询 |

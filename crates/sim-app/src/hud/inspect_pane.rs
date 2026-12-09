@@ -74,6 +74,7 @@ fn render_station_inspect(
         BatchProcessMode::SerialBatch { .. } => "串行批设备",
     };
     let clean_tag = match &st.machine_state {
+        MachineState::CleanReady if st.is_busy => "洁净".to_owned(),
         MachineState::CleanReady => "洁净待机".to_owned(),
         MachineState::Configured {
             cycles_used,
@@ -88,7 +89,7 @@ fn render_station_inspect(
             &ui.painter_at(icon_r),
             icon_r,
             st.archetype,
-            st.autonomous.is_some() || st.active_batch.is_some(),
+            st.process.is_some() || st.autonomous.is_some() || st.active_batch.is_some(),
             st.occupied_by.is_some(),
         );
         ui.vertical(|ui| {
@@ -154,7 +155,22 @@ fn render_station_status_body(
         .iter()
         .filter(|r| r.station_id == st.id)
         .collect();
-    if let Some(auto) = &st.autonomous {
+    if let Some(run) = &st.process {
+        let stage = match run.stage {
+            sim_core::ProcessStage::Loaded => "已装入 · 待启动",
+            sim_core::ProcessStage::Running => "自主运行",
+            sim_core::ProcessStage::CompletedInChamber => "已完成 · 腔内待取",
+        };
+        ui.colored_label(AUTO_CYAN, format!("{} · {stage}", run.id));
+        let total = run.mode.auto_ticks;
+        let spent = total.saturating_sub(run.ticks_remaining);
+        draw_panel_fillable_bar(
+            ui,
+            spent as f32 / total.max(1) as f32,
+            AUTO_CYAN,
+            &format!("{spent}/{total} 拍"),
+        );
+    } else if let Some(auto) = &st.autonomous {
         let alpha_add = if view.paused || view.now_tick <= auto.auto_start_tick {
             0.0_f32
         } else {

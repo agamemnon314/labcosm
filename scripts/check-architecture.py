@@ -6,7 +6,7 @@ Rules enforced:
   R2: Single-writer rules in crates/sim-core/src (outside comments/strings):
       - `.status =` / `.cancel_requested =` / `.accrued_cost` writes only in `crates/sim-core/src/task/graph.rs`
       - `.machine_state =` writes only in `crates/sim-core/src/task/batch.rs`
-      - `.location =` / `.owner_task =` / `.carried_reagent =` only in crates/sim-core/src/material/inventory.rs
+      - `.location =` / `.claim = / .task_ref =` / `.carried_reagent =` only in crates/sim-core/src/material/inventory.rs
       - `logs.push(` only in crates/sim-core/src/record.rs
       - `JobKind::` only in crates/sim-core/src/job/ and crates/sim-core/src/world/jobs/
   R3: Layering: domain & base modules under crates/sim-core/src must NOT reference `crate::world`.
@@ -35,7 +35,10 @@ RE_WORK_PROGRESS_WRITE = re.compile(r"\.work_progress_ticks\s*(?:=[^=]|\+=)")
 RE_MACHINE_STATE_WRITE = re.compile(r"\.machine_state\s*=[^=]")
 RE_CLEANLINESS_WRITE = re.compile(r"\.cleanliness_permille\s*(?:=[^=]|\+=|-=)")
 RE_LOCATION_WRITE = re.compile(r"\.location\s*=[^=]")
-RE_OWNER_TASK_WRITE = re.compile(r"\.owner_task\s*=[^=]")
+RE_OWNER_TASK_WRITE = re.compile(r"\.(?:owner_task|task_ref|claim)\s*(?:=[^=]|\.take\()")
+RE_PROCESS_STATE_WRITE = re.compile(
+    r"\.(?:autonomous_process|stage|auto_start_tick)\s*(?:=[^=]|\.(?:take|replace|insert)\()"
+)
 RE_THERMAL_EXPOSURE_WRITE = re.compile(
     r"\.(?:ambient_exposure_ticks|thermally_compromised)\s*(?:=[^=]|\+=|-=)"
 )
@@ -191,11 +194,14 @@ def check_r2_single_writer(
                 ("R2", rel, lineno, "direct `.cleanliness_permille` write outside environment/")
             )
 
+        if rel != "crates/sim-core/src/station/process.rs" and RE_PROCESS_STATE_WRITE.search(line):
+            violations.append(("R2", rel, lineno, "direct process state write outside station/process.rs"))
+
         if rel != "crates/sim-core/src/material/inventory.rs":
             if RE_LOCATION_WRITE.search(line):
                 violations.append(("R2", rel, lineno, "direct `.location =` write outside material/inventory.rs"))
             if RE_OWNER_TASK_WRITE.search(line):
-                violations.append(("R2", rel, lineno, "direct `.owner_task =` write outside material/inventory.rs"))
+                violations.append(("R2", rel, lineno, "direct material claim or task reference write outside material/inventory.rs"))
             if RE_THERMAL_EXPOSURE_WRITE.search(line):
                 violations.append(
                     ("R2", rel, lineno, "direct thermal exposure write outside material/inventory.rs")

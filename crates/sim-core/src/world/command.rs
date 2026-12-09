@@ -14,6 +14,9 @@ use std::fmt;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Command {
+    SubmitAction {
+        action: super::PhysicalAction,
+    },
     StartManualCheck {
         worker_id: WorkerId,
         station_id: StationId,
@@ -89,6 +92,9 @@ pub enum Command {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "code", rename_all = "snake_case")]
 pub enum RejectReason {
+    ActionBlocked {
+        reason: super::ActionBlock,
+    },
     UnknownWorker {
         worker_id: WorkerId,
     },
@@ -191,6 +197,7 @@ pub enum RejectReason {
 impl fmt::Display for RejectReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::ActionBlocked { reason } => write!(f, "动作受阻 {reason:?}"),
             Self::UnknownWorker { worker_id } => write!(f, "不存在人员 {worker_id}"),
             Self::UnknownStation { station_id } => write!(f, "不存在设备 {station_id}"),
             Self::UnknownSample { sample_id } => write!(f, "不存在物理样本 {sample_id}"),
@@ -260,9 +267,7 @@ impl fmt::Display for RejectReason {
             Self::JobNotActive { job_id } => {
                 write!(f, "作业 {job_id} 当前未在执行中，不能取消")
             }
-            Self::UnknownReagent { reagent_id } => {
-                write!(f, "不存在试剂品类 {reagent_id}")
-            }
+            Self::UnknownReagent { reagent_id } => write!(f, "不存在试剂品类 {reagent_id}"),
             Self::InvalidTaskGraph { reason } => {
                 write!(f, "任务图校验失败：{reason}")
             }
@@ -297,6 +302,9 @@ impl fmt::Display for RejectReason {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum CommandOutcome {
+    ProcessStarted {
+        process_id: crate::ProcessId,
+    },
     Accepted {
         job_id: JobId,
         start_tick: SimTick,
@@ -369,6 +377,7 @@ impl World {
     pub fn apply_command(&mut self, cmd: Command) -> CommandOutcome {
         let now = self.clock.ticks_game;
         let outcome = match cmd.clone() {
+            Command::SubmitAction { action } => self.submit_action(action),
             Command::StartManualCheck {
                 worker_id,
                 station_id,

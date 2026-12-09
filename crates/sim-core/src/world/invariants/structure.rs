@@ -75,10 +75,21 @@ impl World {
 
     fn validate_station_processes(&self, st: &crate::station::StationState) -> Result<(), String> {
         if let Some(proc) = &st.autonomous_process
-            && proc.setup_job_id.0 >= self.ids.next_job_id
+            && (proc.setup_job_id.0 >= self.ids.next_job_id
+                || if proc.setup_job_id.0 == 0 {
+                    proc.started_by.0 != 0
+                        || proc.task_ref.is_none()
+                        || proc.mode.load_ticks != 0
+                        || proc.sample_id.is_some()
+                } else {
+                    self.worker_idx(proc.started_by).is_none()
+                }
+                || proc.mode.auto_ticks == 0
+                || proc.auto_start_tick > self.now_tick()
+                || (proc.task_ref.is_none() && st.physical_mode != Some(proc.mode)))
         {
             return Err(format!(
-                "autonomous setup job {} exceeds next_job_id {}",
+                "invalid process or setup job {} (next_job_id {})",
                 proc.setup_job_id, self.ids.next_job_id
             ));
         }
@@ -241,6 +252,9 @@ impl World {
     fn validate_slots_structure(&self) -> Result<HashSet<StorageSlotId>, String> {
         let mut seen_slots = HashSet::new();
         for slot in &self.storage_slots {
+            if slot.transfer_ticks == 0 {
+                return Err("zero slot duration".into());
+            }
             if !seen_slots.insert(slot.id) {
                 return Err(format!("duplicate storage slot id {}", slot.id));
             }
@@ -337,7 +351,7 @@ impl World {
                     let in_auto = self.stations[si]
                         .autonomous_process
                         .as_ref()
-                        .map(|p| p.task_id)
+                        .and_then(|p| p.task_ref)
                         == Some(task_id);
                     let in_batch = self.stations[si].active_batch.as_ref().is_some_and(|b| {
                         b.members
@@ -462,7 +476,7 @@ impl World {
             if self.stations[si]
                 .autonomous_process
                 .as_ref()
-                .map(|p| p.task_id)
+                .and_then(|p| p.task_ref)
                 != Some(task_id)
             {
                 return Err(format!(

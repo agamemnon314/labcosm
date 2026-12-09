@@ -68,3 +68,58 @@ impl EventLog {
         self.entries.clone()
     }
 }
+
+/// Ordered physical effects. Business identifiers never participate in event ordering.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PhysicalEvent {
+    pub tick: SimTick,
+    pub kind: PhysicalEventKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PhysicalEventKind {
+    SamplePickedUp {
+        job: JobId,
+        worker: WorkerId,
+        sample: crate::SampleId,
+    },
+    SampleLoaded {
+        station: StationId,
+        sample: crate::SampleId,
+        process: crate::ProcessId,
+    },
+    ProcessStarted {
+        station: StationId,
+        process: crate::ProcessId,
+    },
+    ProcessPhysicallyCompleted {
+        station: StationId,
+        process: crate::ProcessId,
+    },
+    OutputAvailable {
+        station: StationId,
+        sample: crate::SampleId,
+    },
+    SampleUnloaded {
+        job: JobId,
+        worker: WorkerId,
+        sample: crate::SampleId,
+    },
+    SamplePlaced {
+        sample: crate::SampleId,
+        slot: crate::StorageSlotId,
+    },
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub(crate) struct PhysicalEventLog(Vec<PhysicalEvent>);
+
+impl PhysicalEventLog {
+    pub(crate) fn push(&mut self, tick: SimTick, kind: PhysicalEventKind) {
+        self.0.push(PhysicalEvent { tick, kind });
+    }
+    pub(crate) fn entries(&self) -> &[PhysicalEvent] {
+        &self.0
+    }
+}

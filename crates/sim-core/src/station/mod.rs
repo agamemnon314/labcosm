@@ -1,3 +1,8 @@
+mod process;
+pub use process::{
+    CompletionDisposition, EquipmentModeSpec, ProcessRun, ProcessStage, StartTrigger,
+};
+
 use crate::catalog::{EquipmentArchetype, FootprintSize, expand_footprint_cells};
 use crate::ids::{JobId, SampleId, StationId, TaskId, WorkerId};
 use crate::scenario::GridPos;
@@ -12,7 +17,7 @@ pub struct StationOccupancy {
     pub job_id: JobId,
 }
 
-/// Independent unattended autonomous process running on a station (`Building_WorkTableAutonomous`).
+/// Compatibility projection for workflow clients (`Building_WorkTableAutonomous`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AutonomousProcess {
     pub task_id: TaskId,
@@ -49,7 +54,8 @@ pub struct StationState {
     pub default_auto_run_ticks: u64,
     #[serde(default)]
     pub batch_spec: StationBatchSpec,
-    pub autonomous_process: Option<AutonomousProcess>,
+    pub physical_mode: Option<EquipmentModeSpec>,
+    pub autonomous_process: Option<ProcessRun>,
     #[serde(default)]
     pub active_batch: Option<ActiveBatchRun>,
     #[serde(default)]

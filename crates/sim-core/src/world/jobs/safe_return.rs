@@ -95,7 +95,7 @@ pub(super) fn launch_for_tasks(
             )
         })
         .filter_map(|s| {
-            s.owner_task
+            s.task_ref
                 .filter(|tid| lease_tasks.contains(tid))
                 .map(|tid| (s.id, tid))
         })
@@ -106,6 +106,10 @@ pub(super) fn launch_for_tasks(
 
     let toils = build_safe_return_toils(world, w_idx, station_id, &carried_samples);
     let job_id = world.ids.alloc_job_id();
+    for &sample_id in &carried_samples {
+        let task = world.samples[world.sample_idx(sample_id).expect("carried sample")].task_ref;
+        Inventory::claim_for_job(&mut world.samples, sample_id, job_id, task);
+    }
     let job = Job {
         id: job_id,
         kind: JobKind::SafeReturn,

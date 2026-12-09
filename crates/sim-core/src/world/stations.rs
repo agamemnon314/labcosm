@@ -1,8 +1,9 @@
 use super::World;
+use crate::PhysicalEventKind;
 use crate::ids::{JobId, SampleId, StationId, WorkerId};
 use crate::material::Inventory;
 use crate::record::CompletionRecord;
-use crate::station::AutonomousProcess;
+use crate::station::{AutonomousProcess, CompletionDisposition};
 use crate::task::precedence::{GateOutcome, eval_end_gates};
 use crate::task::{
     BatchController, CancelStage, FacilityRole, PrecedenceEdge, PrecedenceKind, SampleFlowSpec,
@@ -25,34 +26,49 @@ impl World {
             let Some(proc) = self.stations[st_idx].autonomous_process.as_mut() else {
                 continue;
             };
-            if proc.holding_end_gate || now <= proc.auto_start_tick {
+            if !proc.tick_run(now) {
                 continue;
             }
-            proc.ticks_remaining = proc.ticks_remaining.saturating_sub(1);
-            proc.ticks_spent = proc.ticks_spent.saturating_add(1);
-            if proc.ticks_remaining > 0 {
-                continue;
-            }
-
-            let task_id = proc.task_id;
-            let sample_id = proc.sample_id;
-            if let Some(smp_id) = sample_id {
+            let id = proc.id;
+            self.physical_events.push(
+                now,
+                PhysicalEventKind::ProcessPhysicallyCompleted {
+                    station: station_id,
+                    process: id,
+                },
+            );
+            if let Some(sample_id) = proc.sample_id {
+                self.physical_events.push(
+                    now,
+                    PhysicalEventKind::OutputAvailable {
+                        station: station_id,
+                        sample: sample_id,
+                    },
+                );
+                if proc.mode.completion_disposition == CompletionDisposition::HoldInChamber {
+                    continue;
+                }
                 let done = self.stations[st_idx]
-                    .autonomous_process
-                    .take()
-                    .expect("autonomous_process checked Some");
-                let st_name = self.stations[st_idx].name.clone();
-                self.finish_autonomous_sample_run(station_id, &st_name, smp_id, done, now);
+                    .take_process()
+                    .expect("completed process");
+                Inventory::move_to_station_output(&mut self.samples, sample_id, station_id);
+                if let Some(legacy) = done.legacy_view() {
+                    let st_name = self.stations[st_idx].name.clone();
+                    self.finish_autonomous_sample_run(station_id, &st_name, sample_id, legacy, now);
+                }
                 freed = true;
                 continue;
             }
+            let Some(task_id) = proc.task_ref else {
+                continue;
+            };
 
             match eval_end_gates(&self.tasks, task_id, now) {
                 GateOutcome::Open { soft_penalty_milli } => {
                     let done = self.stations[st_idx]
-                        .autonomous_process
-                        .take()
-                        .expect("autonomous_process checked Some");
+                        .take_process()
+                        .and_then(|p| p.legacy_view())
+                        .expect("workflow process");
                     let st_name = self.stations[st_idx].name.clone();
                     self.finish_autonomous_self_check(
                         station_id,
@@ -64,7 +80,6 @@ impl World {
                     freed = true;
                 }
                 GateOutcome::Wait(_) => {
-                    proc.holding_end_gate = true;
                     if let Some(ti) = self.tasks.index_of(task_id) {
                         self.tasks
                             .mark_holding_end_gate(ti, Some(station_id), None, None, now);
@@ -76,7 +91,7 @@ impl World {
                     );
                 }
                 GateOutcome::HardExpired { predecessor, kind } => {
-                    let _ = self.stations[st_idx].autonomous_process.take();
+                    let _ = self.stations[st_idx].take_process();
                     self.release_task_supervision(task_id);
                     if let Some(ti) = self.tasks.index_of(task_id) {
                         self.tasks.mark_expired(ti, predecessor, kind, now);
@@ -96,7 +111,6 @@ impl World {
         done: AutonomousProcess,
         now: SimTick,
     ) {
-        Inventory::move_to_station_output(&mut self.samples, sample_id, station_id);
         self.release_task_supervision(done.task_id);
 
         let t_idx = self.tasks.index_of(done.task_id);

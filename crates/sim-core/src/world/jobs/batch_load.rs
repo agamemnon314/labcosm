@@ -28,6 +28,7 @@ pub(in crate::world) fn launch(
 
     let mut max_work_ticks = 0u64;
     let mut cold_extra_setup = 0u64;
+    let job_id = world.ids.alloc_job_id();
     let mut lease_samples = Vec::new();
     for &tid in &plan.member_tasks {
         if let Some(TaskNode::Atomic { spec, .. }) = world.tasks.find_node(tid) {
@@ -39,7 +40,7 @@ pub(in crate::world) fn launch(
             );
             cold_extra_setup = cold_extra_setup.max(eff.saturating_sub(spec.time.work_ticks));
             if let SampleFlowSpec::Single { sample_id, .. } = spec.material.sample_flow {
-                Inventory::bind_owner(&mut world.samples, sample_id, tid);
+                Inventory::claim_for_job(&mut world.samples, sample_id, job_id, Some(tid));
                 lease_samples.push(sample_id);
             }
         }
@@ -54,7 +55,6 @@ pub(in crate::world) fn launch(
         world.workers[w_idx].tray_capacity,
     );
 
-    let job_id = world.ids.alloc_job_id();
     let lead_task = plan.member_tasks.first().copied();
     let attention_permille = world.task_attention_permille(lead_task);
     let reserved = world
@@ -214,6 +214,7 @@ pub(super) fn on_end(
         });
     }
 
+    Inventory::handoff_to_batch(&mut world.samples, station_id);
     world.stations[st_idx].active_batch = Some(ActiveBatchRun {
         mode,
         family_id,
@@ -346,7 +347,7 @@ fn collect_and_eject_staged_samples(
         .samples
         .iter()
         .filter(|s| s.location == SampleLocation::InsideStation { station_id: sid })
-        .map(|s| (s.id, s.owner_task))
+        .map(|s| (s.id, s.task_ref))
         .collect();
     for (smp_id, owner_opt) in staged {
         Inventory::move_to_station_output(&mut world.samples, smp_id, sid);

@@ -214,7 +214,7 @@ impl World {
         } else if let Some(sid) = station_id
             && let Some(st_idx) = self.station_idx(sid)
         {
-            let _ = self.stations[st_idx].autonomous_process.take();
+            let _ = self.stations[st_idx].take_process();
             self.release_task_supervision(task_id);
             self.tasks.mark_expired(t_idx, predecessor, kind, now);
         } else {
@@ -243,11 +243,17 @@ impl World {
             );
         } else if let Some(sid) = station_id
             && let Some(st_idx) = self.station_idx(sid)
-            && let Some(done) = self.stations[st_idx].autonomous_process.take()
+            && let Some(done) = self.stations[st_idx].take_process()
         {
             self.release_task_supervision(task_id);
             let st_name = self.stations[st_idx].name.clone();
-            self.finish_autonomous_self_check(sid, &st_name, done, soft_penalty_milli, now);
+            self.finish_autonomous_self_check(
+                sid,
+                &st_name,
+                done.legacy_view().expect("workflow process"),
+                soft_penalty_milli,
+                now,
+            );
         } else if let Some(pos) = self
             .unattended_unbound
             .iter()
@@ -294,7 +300,7 @@ impl World {
                     facility_tasks.push(tid);
                 }
             } else if let Some(proc) = &st.autonomous_process {
-                facility_tasks.push(proc.task_id);
+                facility_tasks.extend(proc.task_ref);
             } else if let Some(batch) = &st.active_batch {
                 for m in &batch.members {
                     if !m.released {
@@ -304,7 +310,7 @@ impl World {
             } else {
                 for smp_id in Inventory::output_samples_of(&self.samples, st.id) {
                     if let Some(si) = self.sample_idx(smp_id)
-                        && let Some(tid) = self.samples[si].owner_task
+                        && let Some(tid) = self.samples[si].task_ref
                     {
                         facility_tasks.push(tid);
                     }

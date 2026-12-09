@@ -86,6 +86,10 @@ impl Default for SkillMask {
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct JobId(pub u64);
 
+/// Station execution identity, independent of order and job numbering.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct ProcessId(pub u64);
+
 /// Monotonic, non-reusable queued task identifier.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct TaskId(pub u64);
@@ -166,6 +170,12 @@ impl fmt::Display for JobId {
     }
 }
 
+impl fmt::Display for ProcessId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "P{}", self.0)
+    }
+}
+
 impl fmt::Display for TaskId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "T{}", self.0)
@@ -181,6 +191,7 @@ impl fmt::Display for RequestId {
 /// Allocates monotonic, non-reusable runtime IDs (mirrors `Verse.UniqueIDsManager`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UniqueIdsManager {
+    pub next_process_id: u64,
     pub next_job_id: u64,
     pub next_task_id: u64,
     pub next_request_id: u64,
@@ -189,6 +200,7 @@ pub struct UniqueIdsManager {
 impl Default for UniqueIdsManager {
     fn default() -> Self {
         Self {
+            next_process_id: 1,
             next_job_id: 1,
             next_task_id: 1,
             next_request_id: 1,
@@ -197,6 +209,16 @@ impl Default for UniqueIdsManager {
 }
 
 impl UniqueIdsManager {
+    #[must_use]
+    pub fn alloc_process_id(&mut self) -> ProcessId {
+        let id = ProcessId(self.next_process_id);
+        self.next_process_id = self
+            .next_process_id
+            .checked_add(1)
+            .expect("process ID exhausted");
+        id
+    }
+
     #[must_use]
     pub fn alloc_job_id(&mut self) -> JobId {
         let id = JobId(self.next_job_id);

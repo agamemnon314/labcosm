@@ -27,6 +27,7 @@ fn worker(id: u32, pos: GridPos) -> WorkerDef {
 
 fn centrifuge(id: u32, pos: GridPos, spot: GridPos) -> StationDef {
     StationDef {
+        physical_mode: None,
         id: StationId(id),
         name: format!("CF{id}"),
         archetype: EquipmentArchetype::Centrifuge,
@@ -146,6 +147,7 @@ fn cold_vs_frozen_scenario(
         })
         .collect(),
         storage_slots: vec![StorageSlotDef {
+            transfer_ticks: 1,
             id: StorageSlotId(1),
             name: "Rack".to_owned(),
             pos: slot_pos,
@@ -243,6 +245,7 @@ fn s15_02_thermal_compromise_blocks_downstream_claim_while_allowing_unload_and_c
         doors: Vec::new(),
         room_zones: Vec::new(),
         storage_slots: vec![StorageSlotDef {
+            transfer_ticks: 1,
             id: StorageSlotId(1),
             name: "Freezer".to_owned(),
             pos: GridPos { x: 1, y: 3 },
@@ -376,6 +379,7 @@ fn sop_dual_centrifuge_scenario() -> ScenarioDef {
         extra_stations: vec![
             centrifuge(2, GridPos { x: 4, y: 1 }, GridPos { x: 4, y: 2 }),
             StationDef {
+                physical_mode: None,
                 id: StationId(3),
                 name: "Desk".to_owned(),
                 archetype: EquipmentArchetype::ReportDesk,
@@ -394,6 +398,7 @@ fn sop_dual_centrifuge_scenario() -> ScenarioDef {
         room_zones: Vec::new(),
         storage_slots: vec![
             StorageSlotDef {
+                transfer_ticks: 1,
                 id: StorageSlotId(1),
                 name: "S1".to_owned(),
                 pos: GridPos { x: 1, y: 4 },
@@ -401,6 +406,7 @@ fn sop_dual_centrifuge_scenario() -> ScenarioDef {
                 storage_condition: StorageCondition::Cold4C,
             },
             StorageSlotDef {
+                transfer_ticks: 1,
                 id: StorageSlotId(2),
                 name: "S2".to_owned(),
                 pos: GridPos { x: 3, y: 4 },

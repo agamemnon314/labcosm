@@ -97,6 +97,9 @@ impl PdLabApp {
             CommandOutcome::DispatchPolicyUpdated { policy } => {
                 (format!("已切换中央调度策略：{policy:?}"), false)
             }
+            CommandOutcome::ProcessStarted { process_id } => {
+                (format!("过程 {process_id} 已启动"), false)
+            }
             CommandOutcome::Rejected { reason } => (format!("命令被拒绝：{reason}"), true),
         };
         self.visuals.push_toast(toast.0, toast.1, now_secs, false);

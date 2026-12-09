@@ -2,7 +2,6 @@ use super::super::World;
 use crate::catalog::StorageCondition;
 use crate::ids::{SampleId, StationId, StorageSlotId, TaskId, WorkerId};
 use crate::material::{SampleLocation, SampleState};
-use crate::task::TaskStatus;
 use std::collections::{HashMap, HashSet};
 
 struct MaterialCounters {
@@ -43,50 +42,82 @@ impl World {
         self.validate_reagent_conservation()
     }
 
+    pub(in crate::world) fn custody_receipt(
+        &self,
+        id: SampleId,
+        carrier: WorkerId,
+    ) -> Option<crate::JobId> {
+        use crate::PhysicalEventKind::*;
+        self.physical_events()
+            .iter()
+            .rev()
+            .find_map(|event| match event.kind {
+                SamplePickedUp {
+                    sample,
+                    worker,
+                    job,
+                }
+                | SampleUnloaded {
+                    sample,
+                    worker,
+                    job,
+                } if sample == id => Some((worker == carrier).then_some(job)),
+                SampleLoaded { sample, .. } | SamplePlaced { sample, .. } if sample == id => {
+                    Some(None)
+                }
+                _ => None,
+            })
+            .flatten()
+    }
+
     fn validate_sample_owner(&self, smp: &SampleState) -> Result<(), String> {
-        if let Some(tid) = smp.owner_task {
-            let Some(node) = self.tasks.find_node(tid) else {
-                return Err(format!(
-                    "sample {} owner_task {} does not exist",
-                    smp.id, tid
-                ));
-            };
-            if node.is_terminal() {
-                return Err(format!(
-                    "sample {} owner_task {} is already terminal",
-                    smp.id, tid
-                ));
+        use crate::MaterialClaim;
+        let valid = match smp.claim {
+            None => {
+                matches!(smp.location, SampleLocation::StorageSlot { .. }) && smp.task_ref.is_none()
             }
-            let held_by_job = self
-                .workers
-                .iter()
-                .filter_map(|w| w.cur_job.as_ref())
-                .any(|j| j.lease.samples.contains(&smp.id) && j.lease.tasks.contains(&tid));
-            let held_by_auto = self
-                .stations
-                .iter()
-                .filter_map(|s| s.autonomous_process.as_ref())
-                .any(|p| p.task_id == tid && p.sample_id == Some(smp.id));
-            let held_by_batch = self
-                .stations
-                .iter()
-                .filter_map(|s| s.active_batch.as_ref())
-                .any(|b| {
-                    b.members
-                        .iter()
-                        .any(|m| !m.released && m.task_id == tid && m.sample_id == Some(smp.id))
-                });
-            let held_at_output = matches!(smp.location, SampleLocation::StationOutput { .. })
-                && matches!(
-                    node.atomic_status(),
-                    Some(TaskStatus::AwaitingUnload { .. } | TaskStatus::Cancelling { .. })
-                );
-            if !held_by_job && !held_by_auto && !held_by_batch && !held_at_output {
-                return Err(format!(
-                    "sample {} owner_task {tid} has no live lease/process/output holder",
-                    smp.id
-                ));
+            Some(MaterialClaim::Job(id)) => {
+                let leased = self.workers.iter().any(|w| w.cur_job.as_ref().is_some_and(|j|
+                    j.id == id && j.lease.samples.contains(&smp.id)
+                    && !matches!(smp.location, SampleLocation::CarriedBy {worker_id} if worker_id != w.id)));
+                let carried = matches!(smp.location, SampleLocation::CarriedBy { worker_id }
+                     if self.custody_receipt(smp.id, worker_id)==Some(id))
+                    && smp.task_ref.is_none()
+                    && id.0 > 0
+                    && id.0 < self.ids.next_job_id;
+                leased || carried
             }
+            Some(MaterialClaim::Process(id)) => self.stations.iter().any(|st| {
+                smp.location == (SampleLocation::InsideStation { station_id: st.id })
+                    && st.autonomous_process.as_ref().is_some_and(|p| {
+                        p.id == id && p.sample_id == Some(smp.id) && p.task_ref == smp.task_ref
+                    })
+            }),
+            Some(MaterialClaim::Batch(station_id)) => {
+                smp.location == (SampleLocation::InsideStation { station_id })
+                    && self
+                        .station_idx(station_id)
+                        .and_then(|i| self.stations[i].active_batch.as_ref())
+                        .is_some_and(|b| {
+                            b.members
+                                .iter()
+                                .any(|m| !m.released && m.sample_id == Some(smp.id))
+                        })
+            }
+            Some(MaterialClaim::OutputBuffer(station_id)) => {
+                smp.location == (SampleLocation::StationOutput { station_id })
+            }
+        };
+        if !valid {
+            return Err(format!(
+                "sample {} invalid physical claim {:?}",
+                smp.id, smp.claim
+            ));
+        }
+        if let Some(tid) = smp.task_ref
+            && self.tasks.find_node(tid).is_none()
+        {
+            return Err(format!("sample {} unknown task reference {tid}", smp.id));
         }
         Ok(())
     }
@@ -175,7 +206,10 @@ impl World {
                     .reserved_by(station_id)
                     .and_then(|r| self.worker_idx(r.claimant))
                     .and_then(|wi| self.workers[wi].cur_job.as_ref())
-                    .is_some_and(|j| smp.owner_task.is_some_and(|t| j.lease.tasks.contains(&t)));
+                    .is_some_and(|j| {
+                        smp.claim == Some(crate::MaterialClaim::Job(j.id))
+                            && j.lease.samples.contains(&smp.id)
+                    });
                 if !in_auto && !in_batch && !in_staging {
                     return Err(format!(
                         "sample {} InsideStation({}) without matching process",
@@ -205,7 +239,24 @@ impl World {
     }
 
     fn validate_station_internal_samples(&self) -> Result<(), String> {
+        let mut processes = HashSet::new();
+        if self.ids.next_process_id == 0 || self.ids.next_process_id == u64::MAX {
+            return Err("invalid process allocator".into());
+        }
         for st in &self.stations {
+            if let Some(p) = &st.autonomous_process
+                && (p.id.0 == 0
+                    || p.id.0 >= self.ids.next_process_id
+                    || !processes.insert(p.id)
+                    || p.ticks_remaining > p.mode.auto_ticks
+                    || (p.stage == crate::ProcessStage::CompletedInChamber)
+                        != (p.ticks_remaining == 0)
+                    || (p.stage == crate::ProcessStage::Loaded
+                        && p.ticks_remaining != p.mode.auto_ticks)
+                    || (p.task_ref.is_none() && p.sample_id.is_none()))
+            {
+                return Err(format!("invalid process on {}", st.id));
+            }
             if let Some(proc) = &st.autonomous_process
                 && let Some(sid) = proc.sample_id
             {

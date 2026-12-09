@@ -2,7 +2,7 @@ use sim_core::{
     AtomicTaskSpec, CleanroomGown, Command, CommandOutcome, ContainerKind, CostSpec, DoorDef,
     DoorId, DoorKind, EquipmentArchetype, FacilityRole, FacilitySpec, FacilityTarget, FatigueStage,
     FootprintSize, GridPos, InterruptPolicy, MaterialSpec, PersonnelSpec, RejectReason, RoomId,
-    RoomRect, RoomZoneDef, RoomZoneKind, SCENARIO_SCHEMA_S16, SNAPSHOT_SCHEMA_V3, SampleDef,
+    RoomRect, RoomZoneDef, RoomZoneKind, SCENARIO_SCHEMA_S16, SNAPSHOT_SCHEMA_V4, SampleDef,
     SampleFlowSpec, SampleId, SampleLocation, ScenarioDef, ScenarioError, SimTick, SkillMask,
     StationBatchSpec, StationDef, StationHoldPolicy, StationId, StorageCondition, StorageSlotDef,
     StorageSlotId, TaskBlockReason, TaskGraphDef, TaskId, TaskNodeDef, TaskStatus, TimeSpec,
@@ -40,6 +40,7 @@ fn ergo_worker(id: u32, pos: GridPos, ergo: Option<WorkerErgonomics>) -> WorkerD
 
 fn bench(id: u32, pos: GridPos, spot: GridPos) -> StationDef {
     StationDef {
+        physical_mode: None,
         id: StationId(id),
         name: format!("ST{id}"),
         archetype: EquipmentArchetype::Centrifuge,
@@ -350,6 +351,7 @@ fn s16_03_non_preemptive_job_completion_cancel_unload_non_deadlock_and_validatio
     scen.worker.pos = GridPos { x: 1, y: 1 };
     scen.extra_stations.clear();
     scen.station = StationDef {
+        physical_mode: None,
         id: StationId(1),
         name: "Centrifuge".to_owned(),
         archetype: EquipmentArchetype::Centrifuge,
@@ -363,6 +365,7 @@ fn s16_03_non_preemptive_job_completion_cancel_unload_non_deadlock_and_validatio
         batch_spec: StationBatchSpec::default(),
     };
     scen.storage_slots = vec![StorageSlotDef {
+        transfer_ticks: 1,
         id: StorageSlotId(1),
         name: "Home".to_owned(),
         pos: GridPos { x: 1, y: 2 },
@@ -508,7 +511,7 @@ fn s16_04_snapshot_v3_roundtrip_mid_gowning_mid_rest_and_tamper_reject() {
 
     // Capture a second snapshot while W1 is mid-rest recovery and verify roundtrip
     let snap_b = world.save_snapshot_json().expect("save rest snap");
-    assert!(snap_b.contains(SNAPSHOT_SCHEMA_V3));
+    assert!(snap_b.contains(SNAPSHOT_SCHEMA_V4));
     let mut restored_b = World::load_snapshot_json(&snap_b).expect("restore rest snap");
     world.advance_to(SimTick(150)).expect("orig finish");
     restored_b

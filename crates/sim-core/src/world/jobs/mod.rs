@@ -2,6 +2,7 @@ mod autonomous_setup;
 pub(in crate::world) mod batch_load;
 mod coop;
 mod manual_check;
+pub(super) mod physical_sample;
 mod reagents;
 mod safe_return;
 mod sample_load;
@@ -335,6 +336,9 @@ impl World {
         self.reservations.release_claimed_by(worker_id, job.id);
 
         match job.kind {
+            JobKind::Handling | JobKind::ChamberTransfer => {
+                physical_sample::on_end(self, worker_id, job, condition, was_moving, now);
+            }
             JobKind::ManualCheck => {
                 manual_check::on_end(
                     self,
@@ -510,6 +514,9 @@ impl World {
                 sample_unload::cancel_in_progress(self, t_idx, task_id, now)
             }
             JobKind::SafeReturn => safe_return::cancel_in_progress(task_id),
+            JobKind::Handling | JobKind::ChamberTransfer => {
+                unreachable!("direct action has no task")
+            }
         }
     }
 }

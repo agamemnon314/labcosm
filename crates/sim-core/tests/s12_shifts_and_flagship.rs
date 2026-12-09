@@ -1,7 +1,7 @@
 use sim_core::{
     AtomicTaskSpec, Command, CommandOutcome, CostSpec, DispatchPolicy, FacilitySpec,
     FacilityTarget, GridPos, InterruptPolicy, MaterialSpec, PersonnelSpec, RejectReason, RoomRect,
-    SCENARIO_SCHEMA_S11, SNAPSHOT_SCHEMA_V3, ScenarioDef, ScenarioError, ShiftSchedule,
+    SCENARIO_SCHEMA_S11, SNAPSHOT_SCHEMA_V4, ScenarioDef, ScenarioError, ShiftSchedule,
     ShiftWindow, SimTick, SkillMask, StationBatchSpec, StationDef, StationId, TaskBlockReason,
     TaskGraphDef, TaskId, TaskNodeDef, TaskStatus, TimeSpec, WorkerDef, WorkerId, World,
 };
@@ -254,7 +254,7 @@ fn s12_05a_flagship_scenario_snapshot_and_replay() {
     let mut continuous = World::new(from_json.clone()).expect("valid s12 world");
     continuous.advance_to(SimTick(2)).expect("mid barrier");
     let snap_t2 = continuous.save_snapshot_json().expect("save t=2");
-    assert!(snap_t2.contains(SNAPSHOT_SCHEMA_V3));
+    assert!(snap_t2.contains(SNAPSHOT_SCHEMA_V4));
     let mut restored_t2 = World::load_snapshot_json(&snap_t2).expect("load t=2");
 
     continuous.advance_to(SimTick(12)).expect("shift handoff");

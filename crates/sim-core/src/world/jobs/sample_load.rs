@@ -5,7 +5,7 @@ use crate::job::{
     TOIL_LOAD_SAMPLE, TOIL_PICKUP_SAMPLE, Toil, ToilAction, ToilCompleteMode,
 };
 use crate::material::Inventory;
-use crate::station::AutonomousProcess;
+use crate::station::EquipmentModeSpec;
 use crate::task::{BatchController, CancelStage, ReagentAmount, TaskNode};
 use crate::time::SimTick;
 use crate::world::CommandOutcome;
@@ -117,11 +117,11 @@ pub(super) fn launch(
         });
     }
 
-    Inventory::bind_owner(&mut world.samples, sample_id, task_id);
     let reserved_reagents = world.reserve_job_reagents(&consumes);
     let attention_permille = world.task_attention_permille(Some(task_id));
 
     let job_id = world.ids.alloc_job_id();
+    Inventory::claim_for_job(&mut world.samples, sample_id, job_id, Some(task_id));
     let reserved = world
         .reservations
         .reserve(station_id, worker_id, job_id, Some(task_id), now);
@@ -214,20 +214,8 @@ pub(super) fn on_end(
         }
         let st_idx = world.station_idx(station_id).expect("valid target station");
         let st_name = world.stations[st_idx].name.clone();
-        world.stations[st_idx].autonomous_process = Some(AutonomousProcess {
-            task_id,
-            started_by: worker_id,
-            setup_job_id: job.id,
-            task_start_tick: job.start_tick,
-            auto_start_tick: now,
-            walk_ticks: job.walk_ticks,
-            setup_ticks: load_ticks,
-            ticks_spent: 0,
-            ticks_remaining: auto_ticks,
-            total_auto_ticks: auto_ticks,
-            sample_id: Some(sample_id),
-            holding_end_gate: false,
-        });
+        let mode = EquipmentModeSpec::immediate(load_ticks, auto_ticks, 0);
+        world.stage_sample(st_idx, worker_id, &job, sample_id, mode, now);
         world.logs.record(
             now,
             "auto_start",

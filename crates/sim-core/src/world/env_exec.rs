@@ -72,7 +72,7 @@ impl World {
             let process_running = st.active_batch.is_some()
                 || st.autonomous_process.as_ref().is_some_and(|proc| {
                     matches!(
-                        self.tasks.find_node(proc.task_id),
+                        proc.task_ref.and_then(|id| self.tasks.find_node(id)),
                         Some(TaskNode::Atomic { spec, .. }) if spec.facility.role == FacilityRole::Process
                     )
                 });

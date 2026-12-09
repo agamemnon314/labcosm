@@ -28,6 +28,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum JobKind {
+    Handling,
+    ChamberTransfer,
     ManualCheck,
     UnboundWork,
     AutonomousSetup,
@@ -41,7 +43,8 @@ impl JobKind {
     #[must_use]
     pub const fn requires_station_reservation(self, carrying_sample: bool) -> bool {
         match self {
-            Self::SafeReturn | Self::UnboundWork => false,
+            Self::SafeReturn | Self::UnboundWork | Self::Handling => false,
+            Self::ChamberTransfer => true,
             Self::SampleUnloadReturn => !carrying_sample,
             Self::ManualCheck | Self::AutonomousSetup | Self::SampleLoad | Self::BatchSetupLoad => {
                 true

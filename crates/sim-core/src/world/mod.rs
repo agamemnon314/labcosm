@@ -1,3 +1,4 @@
+mod actions;
 pub(super) mod assign;
 mod batch_exec;
 mod batch_tick;
@@ -13,11 +14,13 @@ mod invariants;
 mod jobs;
 mod mind_exec;
 mod persistence;
+mod runner;
 mod sop_thermal_exec;
 mod stations;
 mod toil_exec;
 pub mod view;
 
+pub use actions::{ActionBlock, ActionCheck, PhysicalAction};
 pub use command::{Command, CommandOutcome, RejectReason, SimError};
 pub use view::{StationView, WorkerView, WorldView};
 
@@ -86,6 +89,7 @@ pub struct World {
     pub(super) completions: Vec<CompletionRecord>,
     pub(super) cancellations: Vec<CancellationRecord>,
     pub(super) logs: EventLog,
+    physical_events: crate::record::PhysicalEventLog,
     #[serde(default)]
     pub(super) dispatch_policy: DispatchPolicy,
     #[serde(default = "default_next_command_seq")]
@@ -150,6 +154,7 @@ fn build_stations(
             default_auto_setup_ticks: st.default_auto_setup_ticks,
             default_auto_run_ticks: st.default_auto_run_ticks,
             batch_spec: st.batch_spec,
+            physical_mode: st.physical_mode,
             autonomous_process: None,
             active_batch: None,
             machine_state: crate::task::MachineState::CleanReady,
@@ -179,6 +184,7 @@ impl World {
             .iter()
             .cloned()
             .map(|s| StorageSlotState {
+                transfer_ticks: s.transfer_ticks,
                 id: s.id,
                 name: s.name,
                 pos: s.pos,
@@ -198,7 +204,8 @@ impl World {
                 location: SampleLocation::StorageSlot {
                     slot_id: smp.home_slot,
                 },
-                owner_task: None,
+                task_ref: None,
+                claim: None,
                 completed_stations: Vec::new(),
                 container: smp.container,
                 storage_condition: smp.storage_condition,
@@ -253,6 +260,7 @@ impl World {
             unattended_unbound: Vec::new(),
             completions: Vec::new(),
             cancellations: Vec::new(),
+            physical_events: Default::default(),
             logs: EventLog::with_init(SimTick(0), "init", "世界初始化完成（准备接受实验指令）"),
             dispatch_policy: scenario.dispatch_policy,
             next_command_seq: 1,
@@ -389,6 +397,7 @@ impl World {
     pub fn step_tick(&mut self) -> SimTick {
         let now = self.clock.increment_tick();
         self.accrue_step_tick_costs();
+        self.step_thermal_exposure_tick(now);
 
         let mut state_freed = self.tick_unattended_unbound(now);
         state_freed |= self.tick_autonomous_stations(now);
@@ -400,7 +409,6 @@ impl World {
             }
         }
         self.step_environment_tick(now);
-        self.step_thermal_exposure_tick(now);
         state_freed |= self.step_worker_ergonomics_tick(now);
         if self.settle_holding_end_gates(now) {
             state_freed = true;
@@ -531,10 +539,6 @@ impl World {
     }
 
     pub fn advance_real_time(&mut self, dt_secs: f64, speed_multiplier: u32) -> u64 {
-        let ticks = self.clock.consume_real_time(dt_secs, speed_multiplier);
-        for _ in 0..ticks {
-            self.step_tick();
-        }
-        ticks
+        self.advance_real_time_with(dt_secs, speed_multiplier, |_| {})
     }
 }

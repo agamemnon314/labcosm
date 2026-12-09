@@ -32,6 +32,7 @@ pub(super) fn launch(
         world.storage_slots[world.slot_idx(home_slot).expect("valid slot")].interaction_pos;
 
     let job_id = world.ids.alloc_job_id();
+    Inventory::claim_for_job(&mut world.samples, sample_id, job_id, Some(task_id));
     let reserved = world
         .reservations
         .reserve(station_id, worker_id, job_id, Some(task_id), now);

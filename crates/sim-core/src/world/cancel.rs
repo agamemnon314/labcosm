@@ -222,7 +222,7 @@ impl World {
         if let Some(sid) = station_id
             && let Some(st_idx) = self.station_idx(sid)
         {
-            let _ = self.stations[st_idx].autonomous_process.take();
+            let _ = self.stations[st_idx].take_process();
             self.release_task_supervision(task_id);
         } else {
             self.unattended_unbound.retain(|r| r.task_id != task_id);

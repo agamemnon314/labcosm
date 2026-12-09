@@ -52,9 +52,10 @@ impl World {
                         w.id, job.id
                     ));
                 };
-                if !self.samples[si]
-                    .owner_task
-                    .is_some_and(|tid| job.lease.tasks.contains(&tid))
+                if self.samples[si].claim != Some(crate::MaterialClaim::Job(job.id))
+                    || self.samples[si]
+                        .task_ref
+                        .is_some_and(|t| !job.lease.tasks.contains(&t))
                 {
                     return Err(format!(
                         "worker {} job {} lease sample {smp_id} owner mismatch",

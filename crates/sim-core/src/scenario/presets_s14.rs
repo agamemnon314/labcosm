@@ -104,6 +104,7 @@ fn s14_walls_doors_and_rooms() -> (Vec<GridPos>, Vec<DoorDef>, Vec<RoomZoneDef>)
 
 fn s14_stations() -> (StationDef, Vec<StationDef>) {
     let bioreactor = StationDef {
+        physical_mode: None,
         id: StationId(1),
         name: "200L 生物反应器".to_owned(),
         archetype: EquipmentArchetype::Bioreactor,
@@ -117,6 +118,7 @@ fn s14_stations() -> (StationDef, Vec<StationDef>) {
         batch_spec: StationBatchSpec::default(),
     };
     let akta = StationDef {
+        physical_mode: None,
         id: StationId(2),
         name: "AKTA 层析系统".to_owned(),
         archetype: EquipmentArchetype::ChromatographySkid,
@@ -130,6 +132,7 @@ fn s14_stations() -> (StationDef, Vec<StationDef>) {
         batch_spec: StationBatchSpec::default(),
     };
     let centrifuge = StationDef {
+        physical_mode: None,
         id: StationId(3),
         name: "冷冻离心机".to_owned(),
         archetype: EquipmentArchetype::Centrifuge,
@@ -143,6 +146,7 @@ fn s14_stations() -> (StationDef, Vec<StationDef>) {
         batch_spec: StationBatchSpec::default(),
     };
     let uplc = StationDef {
+        physical_mode: None,
         id: StationId(4),
         name: "UPLC-A 质控仪".to_owned(),
         archetype: EquipmentArchetype::QcAnalyzer,
@@ -156,6 +160,7 @@ fn s14_stations() -> (StationDef, Vec<StationDef>) {
         batch_spec: StationBatchSpec::default(),
     };
     let desk = StationDef {
+        physical_mode: None,
         id: StationId(5),
         name: "GMP 批记录台".to_owned(),
         archetype: EquipmentArchetype::ReportDesk,
@@ -360,6 +365,7 @@ impl ScenarioDef {
         let (station, extra_stations) = s14_stations();
         let (worker, extra_workers) = s14_workers();
         let storage_slots = vec![StorageSlotDef {
+            transfer_ticks: 1,
             id: StorageSlotId(1),
             name: "4°C 细胞种子库".to_owned(),
             pos: GridPos { x: 1, y: 8 },

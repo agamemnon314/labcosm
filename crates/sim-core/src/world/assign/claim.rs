@@ -257,7 +257,14 @@ impl World {
                 max_exposure_ticks: smp.max_ambient_exposure_ticks.unwrap_or(0),
             });
         }
-        if smp.owner_task.is_some() {
+        if matches!(
+            smp.claim,
+            Some(
+                crate::MaterialClaim::Job(_)
+                    | crate::MaterialClaim::Process(_)
+                    | crate::MaterialClaim::Batch(_)
+            )
+        ) {
             return Err(TaskBlockReason::SampleUnavailable { sample_id });
         }
         let pickup_pos = match (source_station, smp.location) {

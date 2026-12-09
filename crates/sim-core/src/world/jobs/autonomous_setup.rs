@@ -2,7 +2,7 @@ use super::World;
 use crate::ids::{JobId, StationId, TaskId, WorkerId};
 use crate::job::{Job, JobCondition, JobKind, TOIL_AUTONOMOUS_SETUP};
 use crate::scenario::GridPos;
-use crate::station::AutonomousProcess;
+use crate::station::{EquipmentModeSpec, ProcessRun, ProcessStage};
 use crate::task::TaskNode;
 use crate::time::SimTick;
 use crate::world::CommandOutcome;
@@ -71,20 +71,24 @@ pub(super) fn on_end(
         {
             world.workers[wi].supervising.push((task_id, att_permille));
         }
-        world.stations[st_idx].autonomous_process = Some(AutonomousProcess {
-            task_id,
-            started_by: worker_id,
-            setup_job_id: job.id,
-            task_start_tick: job.start_tick,
-            auto_start_tick: now,
-            walk_ticks: job.walk_ticks,
-            setup_ticks,
-            ticks_spent: 0,
-            ticks_remaining: auto_ticks,
-            total_auto_ticks: auto_ticks,
-            sample_id: None,
-            holding_end_gate: false,
-        });
+        let process_id = world.ids.alloc_process_id();
+        let mode = EquipmentModeSpec::immediate(setup_ticks, auto_ticks, 0);
+        world.stations[st_idx].stage_load(
+            ProcessRun {
+                id: process_id,
+                stage: ProcessStage::Loaded,
+                mode,
+                task_ref: Some(task_id),
+                ticks_remaining: auto_ticks,
+                started_by: worker_id,
+                setup_job_id: job.id,
+                task_start_tick: job.start_tick,
+                auto_start_tick: now,
+                walk_ticks: job.walk_ticks,
+                sample_id: None,
+            },
+            now,
+        );
         world.logs.record(
             now,
             "auto_start",

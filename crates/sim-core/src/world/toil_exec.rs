@@ -56,18 +56,7 @@ impl World {
                 sample_id,
                 from_station_output,
             } => {
-                let cleared_station = from_station_output.filter(|&src_sid| {
-                    Inventory::output_samples_of(&self.samples, src_sid).contains(&sample_id)
-                });
-                Inventory::pickup_sample(&mut self.samples, sample_id, worker_id);
-                if let Some(src_sid) = cleared_station {
-                    station_freed = true;
-                    self.logs.record(
-                        now,
-                        "station_output_cleared",
-                        format!("{worker_id} 从 {src_sid} 拿取 {sample_id}，{src_sid} 输出位释放"),
-                    );
-                }
+                station_freed = self.pickup_sample_toil(w_idx, sample_id, from_station_output, now);
             }
             ToilAction::StageSampleInStation {
                 sample_id,
@@ -91,6 +80,13 @@ impl World {
                     );
                 }
             }
+            ToilAction::UnloadChamber {
+                sample_id,
+                station_id,
+            } => {
+                self.unload_chamber(w_idx, station_id, sample_id, now);
+                station_freed = true;
+            }
             ToilAction::UnloadSampleFromOutput {
                 sample_id,
                 station_id,
@@ -100,9 +96,46 @@ impl World {
             }
             ToilAction::PlaceSampleHome { sample_id, slot_id } => {
                 Inventory::place_sample_home(&mut self.samples, sample_id, slot_id);
+                self.physical_events.push(
+                    now,
+                    crate::PhysicalEventKind::SamplePlaced {
+                        sample: sample_id,
+                        slot: slot_id,
+                    },
+                );
             }
         }
         station_freed
+    }
+
+    fn pickup_sample_toil(
+        &mut self,
+        w_idx: usize,
+        sample_id: crate::SampleId,
+        from_station_output: Option<crate::StationId>,
+        now: SimTick,
+    ) -> bool {
+        let worker_id = self.workers[w_idx].id;
+        let cleared_station = from_station_output.filter(|&src_sid| {
+            Inventory::output_samples_of(&self.samples, src_sid).contains(&sample_id)
+        });
+        Inventory::pickup_sample(&mut self.samples, sample_id, worker_id);
+        self.physical_events.push(
+            now,
+            crate::PhysicalEventKind::SamplePickedUp {
+                worker: worker_id,
+                sample: sample_id,
+                job: self.workers[w_idx].cur_job.as_ref().expect("pickup job").id,
+            },
+        );
+        if let Some(src_sid) = cleared_station {
+            self.logs.record(
+                now,
+                "station_output_cleared",
+                format!("{worker_id} 从 {src_sid} 拿取 {sample_id}，{src_sid} 输出位释放"),
+            );
+        }
+        cleared_station.is_some()
     }
 
     fn unload_sample_from_output_toil(
@@ -114,6 +147,14 @@ impl World {
     ) {
         let worker_id = self.workers[w_idx].id;
         Inventory::unload_from_output(&mut self.samples, sample_id, station_id, worker_id);
+        self.physical_events.push(
+            now,
+            crate::PhysicalEventKind::SampleUnloaded {
+                job: self.workers[w_idx].cur_job.as_ref().expect("unload job").id,
+                worker: worker_id,
+                sample: sample_id,
+            },
+        );
         if let Some(job_id) = self.workers[w_idx].cur_job.as_ref().map(|j| j.id) {
             self.reservations.release_claimed_by(worker_id, job_id);
         }

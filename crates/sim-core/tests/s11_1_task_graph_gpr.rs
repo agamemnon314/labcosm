@@ -1,7 +1,7 @@
 use sim_core::{
     AtomicTaskSpec, Command, CommandOutcome, CompositeStatus, CostSpec, FacilitySpec,
     FacilityTarget, GridPos, MaterialSpec, PersonnelSpec, PrecedenceEdge, PrecedenceKind,
-    RejectReason, RoomRect, SCENARIO_SCHEMA_S11, SNAPSHOT_SCHEMA_V3, SampleLocation, ScenarioDef,
+    RejectReason, RoomRect, SCENARIO_SCHEMA_S11, SNAPSHOT_SCHEMA_V4, SampleLocation, ScenarioDef,
     ScenarioError, SimTick, SkillMask, StationDef, StationId, StorageSlotId, TaskBlockReason,
     TaskGraphDef, TaskId, TaskNodeDef, TaskNodeView, TaskStatus, TimeSpec, WindowPolicy, WorkerDef,
     WorkerId, World,
@@ -556,7 +556,7 @@ fn s11_1_05_mid_hold_and_mid_graph_snapshot_v3_roundtrip_and_replay_determinism(
     }
     let hold_t = hold_tick.expect("expected T4 to enter HoldingForEndGate during S11.1 run");
     let snap = continuous.save_snapshot_json().unwrap();
-    assert!(snap.contains(SNAPSHOT_SCHEMA_V3));
+    assert!(snap.contains(SNAPSHOT_SCHEMA_V4));
 
     let mut restored = World::load_snapshot_json(&snap).unwrap();
     continuous.advance_to(SimTick(60)).unwrap();

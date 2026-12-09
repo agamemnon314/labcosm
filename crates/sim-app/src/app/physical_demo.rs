@@ -1,0 +1,81 @@
+use super::{PdLabApp, ScenarioPreset};
+use sim_core::{Command, PhysicalAction, World};
+
+impl PdLabApp {
+    pub(super) fn step_demo(&mut self, ticks: u64) {
+        for _ in 0..ticks {
+            before_tick(self.preset, &mut self.world);
+            self.world.step_tick();
+        }
+    }
+}
+
+/// Only the demonstration client supplies these commands. The engine never starts a loaded
+/// chamber by itself. A user intervention may invalidate a later request, which is skipped.
+pub(super) fn before_tick(preset: ScenarioPreset, world: &mut World) {
+    use PhysicalAction::*;
+    if preset != ScenarioPreset::S17Physical || world.now_tick().0 > 11 {
+        return;
+    }
+    let v = world.view();
+    let worker_id = v.workers[0].id;
+    let sample_id = v.samples[0].id;
+    let slot_id = v.samples[0].home_slot;
+    let station_id = v.station.id;
+    let action = match v.now_tick.0 {
+        0 => PickupSample {
+            worker_id,
+            sample_id,
+            slot_id,
+        },
+        1 => MoveWorker {
+            worker_id,
+            destination: v.station.interaction_pos,
+        },
+        3 => LoadChamber {
+            worker_id,
+            sample_id,
+            station_id,
+        },
+        5 => {
+            let Some(p) = world.process(station_id) else {
+                return;
+            };
+            StartProcess {
+                station_id,
+                process_id: p.id,
+            }
+        }
+        8 => UnloadChamber {
+            worker_id,
+            sample_id,
+            station_id,
+        },
+        9 => MoveWorker {
+            worker_id,
+            destination: v.storage_slots[0].interaction_pos,
+        },
+        11 => PlaceSample {
+            worker_id,
+            sample_id,
+            slot_id,
+        },
+        _ => return,
+    };
+    world.apply_command(Command::SubmitAction { action });
+}
+
+#[test]
+fn preset_reaches_storage_without_orders() {
+    let preset = ScenarioPreset::S17Physical;
+    let mut world = World::new(preset.load_scenario()).unwrap();
+    for _ in 0..12 {
+        before_tick(preset, &mut world);
+        world.step_tick();
+    }
+    let v = world.view();
+    assert!(v.tasks.is_empty());
+    assert_eq!(world.command_log().len(), 7);
+    assert_eq!(v.samples[0].ambient_exposure_ticks, 7);
+    assert_eq!(v.samples[0].claim, None);
+}

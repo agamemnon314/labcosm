@@ -56,6 +56,8 @@ pub const SCENARIO_SCHEMA_S14: &str = "pd-world-s14-scenario-v1";
 pub const SCENARIO_SCHEMA_S15: &str = "pd-world-s15-scenario-v1";
 /// Schema version tag for S16 scenarios (cleanroom gowning + piecewise fatigue / rest-zone recovery).
 pub const SCENARIO_SCHEMA_S16: &str = "pd-world-s16-scenario-v1";
+/// Physical commands and independent station processes.
+pub const SCENARIO_SCHEMA_S17: &str = "pd-world-s17-scenario-v1";
 
 fn default_auto_setup_ticks() -> u64 {
     2
@@ -143,6 +145,8 @@ pub struct StationDef {
     pub default_auto_run_ticks: u64,
     #[serde(default)]
     pub batch_spec: StationBatchSpec,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub physical_mode: Option<crate::station::EquipmentModeSpec>,
 }
 
 /// Initial pending task pre-seeded into the world task board at t=0.
@@ -551,3 +555,11 @@ impl ScenarioError {
 }
 
 impl std::error::Error for ScenarioError {}
+
+impl ScenarioDef {
+    #[must_use]
+    pub fn s17_physical() -> Self {
+        serde_json::from_str(include_str!("../../../../scenarios/s17_physical.json"))
+            .expect("built-in physical scenario")
+    }
+}
