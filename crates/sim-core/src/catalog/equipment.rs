@@ -149,3 +149,26 @@ impl EquipmentArchetype {
         }
     }
 }
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SupplyLossPolicy {
+    #[default]
+    Continue,
+    Pause,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EquipmentCapabilities {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chamber_condition: Option<super::StorageCondition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_capacity: Option<u32>,
+    #[serde(default)]
+    pub supply_loss: SupplyLossPolicy,
+}
+impl EquipmentCapabilities {
+    #[must_use]
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}

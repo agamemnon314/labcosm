@@ -26,6 +26,7 @@ fn station(id: u32, footprint: GridPos, spot: GridPos) -> StationDef {
     StationDef {
         physical_mode: None,
         required_skills: None,
+        equipment: Default::default(),
         id: StationId(id),
         name: format!("ST{id}"),
         archetype: EquipmentArchetype::Bioreactor,

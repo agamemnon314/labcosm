@@ -5,6 +5,18 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PhysicalAction {
+    LoadBatch {
+        station_id: StationId,
+        worker_id: WorkerId,
+    },
+    StartBatch {
+        station_id: StationId,
+        setup_job_id: crate::JobId,
+    },
+    SetSupply {
+        station_id: StationId,
+        available: bool,
+    },
     JointCheck {
         station_id: StationId,
         operator: WorkerId,
@@ -52,6 +64,7 @@ pub enum PhysicalAction {
 pub enum ActionBlock {
     MissingSkill,
     RoleMismatch,
+    IncompatibleBatch,
     MachineUnavailable,
     RoomContaminated,
     ActiveBatch,

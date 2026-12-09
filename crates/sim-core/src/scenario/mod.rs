@@ -149,6 +149,11 @@ pub struct StationDef {
     pub physical_mode: Option<crate::station::EquipmentModeSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub required_skills: Option<crate::ids::SkillMask>,
+    #[serde(
+        default,
+        skip_serializing_if = "crate::EquipmentCapabilities::is_default"
+    )]
+    pub equipment: crate::EquipmentCapabilities,
 }
 
 /// Initial pending task pre-seeded into the world task board at t=0.

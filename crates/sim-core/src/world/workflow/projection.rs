@@ -37,6 +37,15 @@ impl World {
             .into_iter()
             .map(|s| StationView {
                 autonomous: None,
+                active_batch: s.active_batch.map(|mut batch| {
+                    for m in &mut batch.members {
+                        *m = crate::BatchMemberRun {
+                            task_ref: None,
+                            ..m.clone()
+                        };
+                    }
+                    batch
+                }),
                 process: self.process(s.id).map(|p| crate::ProcessRun {
                     task_ref: None,
                     ..p.clone()

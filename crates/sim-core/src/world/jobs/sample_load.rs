@@ -100,7 +100,9 @@ pub(super) fn launch(
         Some(TaskNode::Atomic { spec, .. }) => BatchController::effective_setup_work_ticks(
             &world.stations[st_idx].batch_spec,
             &world.stations[st_idx].machine_state,
-            spec,
+            spec.facility.role,
+            spec.facility.family_id,
+            spec.time.work_ticks,
         )
         .max(load_ticks),
         _ => load_ticks,

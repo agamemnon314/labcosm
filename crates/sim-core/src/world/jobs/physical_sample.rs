@@ -88,7 +88,12 @@ fn build_toil(
             toil.action = ToilAction::PlaceSampleHome { sample_id, slot_id };
             (worker_id, Some(sample_id), None)
         }
-        JointCheck { .. } | Supervise { .. } | StartProcess { .. } => {
+        LoadBatch { .. }
+        | StartBatch { .. }
+        | SetSupply { .. }
+        | JointCheck { .. }
+        | Supervise { .. }
+        | StartProcess { .. } => {
             unreachable!("station-only action")
         }
     };
@@ -261,9 +266,25 @@ impl World {
             self.samples[si].location,
             SampleLocation::InsideStation { .. }
         ) {
-            let run = self.stations[i].take_process().expect("loaded chamber");
-            if run.stage == ProcessStage::CompletedInChamber {
-                Inventory::clear_owner(&mut self.samples, sample, Some(station));
+            if let Some(batch) = self.stations[i].active_batch.as_mut() {
+                batch.members.retain(|m| m.sample_id != Some(sample));
+                batch.cur_member_idx = batch
+                    .cur_member_idx
+                    .min(batch.members.len().saturating_sub(1));
+                if batch.awaiting_start
+                    && matches!(batch.mode, crate::BatchProcessMode::SerialBatch { .. })
+                {
+                    batch.total_auto_ticks = batch.members.iter().map(|m| m.total_auto_ticks).sum();
+                    batch.ticks_remaining = batch.total_auto_ticks;
+                }
+                if batch.members.iter().all(|m| m.released) {
+                    self.stations[i].active_batch = None;
+                }
+            } else {
+                let run = self.stations[i].take_process().expect("loaded chamber");
+                if run.stage == ProcessStage::CompletedInChamber {
+                    Inventory::clear_owner(&mut self.samples, sample, Some(station));
+                }
             }
         } else {
             Inventory::clear_owner(&mut self.samples, sample, Some(station));

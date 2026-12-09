@@ -125,3 +125,10 @@ impl StationState {
         self.autonomous_process.take()
     }
 }
+
+impl super::BatchProcessRun {
+    pub(crate) fn start_batch(&mut self, now: SimTick) {
+        self.awaiting_start = false;
+        self.auto_start_tick = now;
+    }
+}

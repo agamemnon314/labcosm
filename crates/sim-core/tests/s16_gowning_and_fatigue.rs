@@ -42,6 +42,7 @@ fn bench(id: u32, pos: GridPos, spot: GridPos) -> StationDef {
     StationDef {
         physical_mode: None,
         required_skills: None,
+        equipment: Default::default(),
         id: StationId(id),
         name: format!("ST{id}"),
         archetype: EquipmentArchetype::Centrifuge,
@@ -176,7 +177,6 @@ fn s16_01_cleanroom_gowning_upgrade_retention_and_rest_degown_exact_ticks() {
     let mut world = World::new(strip_corridor_scenario(ergo)).expect("valid scenario");
     assert_eq!(world.view().worker.gown, CleanroomGown::LabCoat);
 
-    // Send W1 from OfficeRest (0,1) -> ST1 (9,1 in ColdStorage4C) across GradeC (x=3) & GradeB (x=6).
     let out = world.apply_command(Command::StartManualCheck {
         worker_id: WorkerId(1),
         station_id: StationId(1),
@@ -197,14 +197,12 @@ fn s16_01_cleanroom_gowning_upgrade_retention_and_rest_degown_exact_ticks() {
     assert_eq!(v7.worker.airlock_ticks_left, 1);
     assert_eq!(v7.worker.gowning_ticks_left, 0);
 
-    // t=9: enters GradeB (6,1) -> CleanSuitC -> SterileSuitB (+2t gowning => step_ticks_left=2)
     world.advance_to(SimTick(9)).expect("advance t9");
     let v9 = world.view();
     assert_eq!(v9.worker.pos, GridPos { x: 6, y: 1 });
     assert_eq!(v9.worker.gown, CleanroomGown::CleanSuitC);
     assert_eq!(v9.worker.gowning_ticks_left, 2);
 
-    // t=10,11 dwell at (6,1); t=12:(7,1); t=13:(8,1 door 1t); t=14:(9,1 ColdStorage4C retains SterileSuitB, +0t!)
     world.advance_to(SimTick(14)).expect("advance t14");
     let v14 = world.view();
     assert_eq!(v14.worker.pos, GridPos { x: 9, y: 1 });
@@ -212,7 +210,6 @@ fn s16_01_cleanroom_gowning_upgrade_retention_and_rest_degown_exact_ticks() {
     assert_eq!(v14.worker.gowning_ticks_left, 0);
     assert!(v14.worker.busy);
 
-    // Wait for completion (t=16), then send W1 to ST2 in OfficeRest (1,1) -> triggers SterileSuitB -> LabCoat (+1t degown)
     world.advance_to(SimTick(17)).expect("advance t17");
     assert_eq!(world.view().completed_count, 1);
     let back = world.apply_command(Command::StartManualCheck {
@@ -352,6 +349,7 @@ fn s16_03_non_preemptive_job_completion_cancel_unload_non_deadlock_and_validatio
     scen.station = StationDef {
         physical_mode: None,
         required_skills: None,
+        equipment: Default::default(),
         id: StationId(1),
         name: "Centrifuge".to_owned(),
         archetype: EquipmentArchetype::Centrifuge,

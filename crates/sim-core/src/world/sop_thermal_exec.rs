@@ -99,7 +99,20 @@ impl World {
             return false;
         }
         let actual_cond = match smp.location {
-            SampleLocation::InsideStation { .. } => return false,
+            SampleLocation::InsideStation { station_id } => {
+                let Some(st) = self.station_idx(station_id).map(|i| &self.stations[i]) else {
+                    return true;
+                };
+                let ambient = self
+                    .environment
+                    .room_at(st.footprint_pos)
+                    .map_or(StorageCondition::Ambient, |r| r.kind.ambient_condition());
+                if st.can_run() {
+                    st.equipment.chamber_condition.unwrap_or(ambient)
+                } else {
+                    ambient
+                }
+            }
             SampleLocation::StorageSlot { slot_id } => {
                 let Some(slot) = self.slot_idx(slot_id).map(|i| &self.storage_slots[i]) else {
                     return true;

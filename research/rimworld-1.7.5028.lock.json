@@ -140,6 +140,7 @@
         "S10",
         "S11.2",
         "S17.1",
+        "S17.5",
         "S6",
         "S7",
         "S8"
@@ -147,6 +148,7 @@
       "symbols_reviewed": [
         "Bill_Autonomous",
         "Building_WorkTableAutonomous",
+        "CanWork",
         "ExposeData",
         "Notify_BillDeleted",
         "Notify_FormingCompleted",
@@ -189,6 +191,19 @@
       "lines": 573,
       "sha256": "aef3251cd1c7997d1750a23f4d0ca06f6b2b9166a57a29100fc513aaf1fb3432",
       "git_blob_sha1": "6df1ae672d8fe0cd1edc400a661cc814cda7dd84"
+    },
+    {
+      "path": "RimWorld/CompPowerTrader.cs",
+      "stages": [
+        "S17.5"
+      ],
+      "symbols_reviewed": [
+        "ReceiveCompSignal"
+      ],
+      "bytes": 7625,
+      "lines": 329,
+      "sha256": "3dbb45749a790d96ee46643748c202720db2faa8e531079b09f0979ce54f99e6",
+      "git_blob_sha1": "912b4bb2b5ad639eb387419f999ad376c04bfc21"
     },
     {
       "path": "RimWorld/CompRottable.cs",
@@ -1363,9 +1378,11 @@
       "stages": [
         "S10.3",
         "S17.1",
+        "S17.5",
         "S8"
       ],
       "symbols_reviewed": [
+        "GetCountCanAccept",
         "Remove",
         "ThingOwner",
         "TryTransferToContainer",

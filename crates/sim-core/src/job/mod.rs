@@ -40,6 +40,9 @@ pub enum JobKind {
 }
 
 impl JobKind {
+    pub(crate) const fn is_batch_load(self) -> bool {
+        matches!(self, Self::BatchSetupLoad)
+    }
     pub(crate) const fn is_physical_action(self) -> bool {
         matches!(self, Self::Handling | Self::ChamberTransfer)
     }

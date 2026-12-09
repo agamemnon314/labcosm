@@ -294,7 +294,7 @@ impl World {
             } else if let Some(batch) = &st.active_batch {
                 for m in &batch.members {
                     if !m.released {
-                        facility_tasks.push(m.task_id);
+                        facility_tasks.extend(m.task_ref);
                     }
                 }
             } else {

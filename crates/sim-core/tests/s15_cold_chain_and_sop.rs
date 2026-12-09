@@ -27,19 +27,20 @@ fn worker(id: u32, pos: GridPos) -> WorkerDef {
 
 fn centrifuge(id: u32, pos: GridPos, spot: GridPos) -> StationDef {
     StationDef {
-        physical_mode: None,
-        required_skills: None,
+        equipment: sim_core::EquipmentCapabilities {
+            chamber_condition: Some(StorageCondition::Cold4C),
+            ..Default::default()
+        },
         id: StationId(id),
         name: format!("CF{id}"),
         archetype: EquipmentArchetype::Centrifuge,
         footprint_pos: pos,
         footprint_size: FootprintSize::ONE,
         interaction_pos: spot,
-        extra_interaction_pos: Vec::new(),
         default_check_duration_ticks: 2,
         default_auto_setup_ticks: 1,
         default_auto_run_ticks: 3,
-        batch_spec: StationBatchSpec::default(),
+        ..Default::default()
     }
 }
 
@@ -195,11 +196,10 @@ fn s15_01_cold_room_vs_freezer_thermal_exposure_and_inside_station_protection() 
         froz_log.push((t, sf.location, sf.ambient_exposure_ticks));
     }
 
-    // Cold4C sample gets 0 exposure while inside RM1 (4°C), FrozenMinus80 gets +1/tick once picked up!
     assert_eq!(cold_log[2].2, 0);
     assert!(froz_log[2].2 > cold_log[2].2);
 
-    // While InsideStation, exposure freezes completely (+0 delta across inside ticks)!
+    // Only the declared chilled chamber protects the cold sample.
     let inside_cold: Vec<u32> = cold_log
         .iter()
         .filter(|(_, loc, _)| matches!(loc, SampleLocation::InsideStation { .. }))
@@ -208,7 +208,6 @@ fn s15_01_cold_room_vs_freezer_thermal_exposure_and_inside_station_protection() 
     assert!(inside_cold.len() >= 2);
     assert!(inside_cold.windows(2).all(|w| w[0] == w[1]));
 
-    // After returning to StorageSlot, exposure stays frozen through t=20.
     let fin_cold = w_cold.view().samples[0].ambient_exposure_ticks;
     let fin_froz = w_froz.view().samples[0].ambient_exposure_ticks;
     assert_eq!(
@@ -381,6 +380,7 @@ fn sop_dual_centrifuge_scenario() -> ScenarioDef {
             StationDef {
                 physical_mode: None,
                 required_skills: None,
+                equipment: Default::default(),
                 id: StationId(3),
                 name: "Desk".to_owned(),
                 archetype: EquipmentArchetype::ReportDesk,
@@ -471,7 +471,6 @@ fn s15_03_sop_archetype_lowering_multi_order_instantiation_and_runtime_submit() 
     assert_eq!(world.view().batch_orders.len(), 2);
     assert_eq!(world.view().tasks.len(), 4);
 
-    // Dynamic runtime SubmitBatchOrder for ORD3 + reject duplicate ORD1 / unknown SOP99.
     let rej_dup = world.apply_command(Command::SubmitBatchOrder {
         order: BatchOrderDef {
             id: BatchOrderId(1),

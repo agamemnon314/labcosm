@@ -1,6 +1,7 @@
 mod autonomous_setup;
 pub(in crate::world) mod batch_load;
 mod coop;
+mod direct_batch;
 mod manual_check;
 pub(super) mod physical_sample;
 mod reagents;
@@ -313,7 +314,9 @@ impl World {
             let eff = crate::task::BatchController::effective_setup_work_ticks(
                 &self.stations[st_idx].batch_spec,
                 &self.stations[st_idx].machine_state,
-                spec,
+                spec.facility.role,
+                spec.facility.family_id,
+                spec.time.work_ticks,
             )
             .max(base_ticks);
             eff.saturating_sub(*work_progress_ticks).max(1)

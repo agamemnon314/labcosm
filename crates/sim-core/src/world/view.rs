@@ -107,6 +107,8 @@ pub struct StationView {
     pub machine_state: MachineState,
     #[serde(default)]
     pub active_batch: Option<ActiveBatchRun>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub supply_interrupted: bool,
     pub occupied_by: Option<StationOccupancy>,
     pub autonomous: Option<AutonomousProcess>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -300,6 +302,7 @@ impl World {
             default_auto_setup_ticks: st.default_auto_setup_ticks,
             default_auto_run_ticks: st.default_auto_run_ticks,
             batch_spec: st.batch_spec.clone(),
+            supply_interrupted: st.supply_interrupted,
             machine_state: st.machine_state.clone(),
             active_batch,
             occupied_by,

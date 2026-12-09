@@ -78,6 +78,22 @@ pub struct PhysicalEvent {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PhysicalEventKind {
+    BatchLoaded {
+        station: StationId,
+        job: JobId,
+    },
+    BatchStarted {
+        station: StationId,
+        job: JobId,
+    },
+    BatchCompleted {
+        station: StationId,
+        job: JobId,
+    },
+    SupplyChanged {
+        station: StationId,
+        available: bool,
+    },
     SampleCompromisedInTransit {
         worker: WorkerId,
         sample: crate::SampleId,

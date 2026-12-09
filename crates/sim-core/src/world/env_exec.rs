@@ -62,9 +62,14 @@ impl World {
             }
         }
         for station in &self.stations {
-            if station.active_batch.is_some()
+            if station
+                .active_batch
+                .as_ref()
+                .is_some_and(|b| !b.awaiting_start && b.ticks_remaining > 0)
+                && station.can_run()
                 || station.autonomous_process.as_ref().is_some_and(|p| {
-                    p.stage == ProcessStage::Running
+                    station.can_run()
+                        && p.stage == ProcessStage::Running
                         && p.environment_impact == EnvironmentImpact::ShedsParticles
                 })
             {

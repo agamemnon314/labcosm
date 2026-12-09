@@ -302,6 +302,9 @@ impl fmt::Display for RejectReason {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum CommandOutcome {
+    EquipmentUpdated {
+        station_id: StationId,
+    },
     SupervisionTransferred {
         process_id: crate::ProcessId,
         worker_id: WorkerId,

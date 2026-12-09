@@ -14,6 +14,9 @@ impl World {
         order.sort_by_key(|(id, _)| *id);
         let mut changed = false;
         for (station, i) in order {
+            if !self.stations[i].can_run() {
+                continue;
+            }
             let Some(run) = self.stations[i].autonomous_process.as_mut() else {
                 continue;
             };
@@ -65,7 +68,10 @@ impl World {
         };
         let station = self.stations[i].id;
         if let Some(sample) = p.sample_id {
-            if p.mode.completion_disposition == CompletionDisposition::HoldInChamber {
+            if p.mode.completion_disposition == CompletionDisposition::HoldInChamber
+                || Inventory::output_samples_of(&self.samples, station).len()
+                    >= self.stations[i].output_capacity()
+            {
                 if detach {
                     self.stations[i].detach_order();
                     Inventory::detach_order(&mut self.samples, sample);

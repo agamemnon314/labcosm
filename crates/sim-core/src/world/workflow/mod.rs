@@ -1,4 +1,5 @@
 mod adapter;
+mod batch_events;
 mod environment;
 mod events;
 mod projection;

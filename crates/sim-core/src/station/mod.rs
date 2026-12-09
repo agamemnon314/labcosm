@@ -6,8 +6,9 @@ pub use process::{
 use crate::catalog::{EquipmentArchetype, FootprintSize, expand_footprint_cells};
 use crate::ids::{JobId, SampleId, StationId, TaskId, WorkerId};
 use crate::scenario::GridPos;
-use crate::task::{ActiveBatchRun, MachineState, StationBatchSpec};
+pub mod batch;
 use crate::time::SimTick;
+pub use batch::{ActiveBatchRun, BatchProcessRun, MachineState, StationBatchSpec};
 use serde::{Deserialize, Serialize};
 
 /// Authoritative ownership record pairing a worker and job occupying a station.
@@ -55,6 +56,8 @@ pub struct StationState {
     #[serde(default)]
     pub batch_spec: StationBatchSpec,
     pub physical_mode: Option<EquipmentModeSpec>,
+    pub equipment: crate::EquipmentCapabilities,
+    pub supply_interrupted: bool,
     #[serde(
         default = "crate::ids::SkillMask::none",
         skip_serializing_if = "crate::ids::SkillMask::is_none"
@@ -68,6 +71,15 @@ pub struct StationState {
 }
 
 impl StationState {
+    pub fn output_capacity(&self) -> usize {
+        self.equipment
+            .output_capacity
+            .unwrap_or(self.batch_spec.capacity_units.max(1)) as usize
+    }
+    #[must_use]
+    pub fn can_run(&self) -> bool {
+        !self.supply_interrupted || self.equipment.supply_loss == crate::SupplyLossPolicy::Continue
+    }
     pub fn footprint_cells(&self) -> impl Iterator<Item = GridPos> {
         expand_footprint_cells(self.footprint_pos, self.footprint_size)
     }

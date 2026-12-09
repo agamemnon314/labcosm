@@ -33,6 +33,7 @@ fn make_multicell_station(
     StationDef {
         physical_mode: None,
         required_skills: None,
+        equipment: Default::default(),
         id: StationId(id),
         name: format!("ST{id}"),
         archetype,

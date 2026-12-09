@@ -5,7 +5,7 @@ Rules enforced:
   R1: Max 600 lines per Rust source file under crates/ (excluding target/).
   R2: Single-writer rules in crates/sim-core/src (outside comments/strings):
       - `.status =` / `.cancel_requested =` / `.accrued_cost` writes only in `crates/sim-core/src/task/graph.rs`
-      - `.machine_state =` writes only in `crates/sim-core/src/task/batch.rs`
+      - `.machine_state =` writes only in `crates/sim-core/src/station/batch.rs`
       - `.location =` / `.claim = / .task_ref =` / `.carried_reagent =` only in crates/sim-core/src/material/inventory.rs
       - `logs.push(` only in crates/sim-core/src/record.rs
       - `JobKind::` only in crates/sim-core/src/job/ and crates/sim-core/src/world/jobs/
@@ -186,8 +186,8 @@ def check_r2_single_writer(
                     ("R2", rel, lineno, "direct `.work_progress_ticks` write outside task/graph.rs")
                 )
 
-        if rel != "crates/sim-core/src/task/batch.rs" and RE_MACHINE_STATE_WRITE.search(line):
-            violations.append(("R2", rel, lineno, "direct `.machine_state =` write outside task/batch.rs"))
+        if rel != "crates/sim-core/src/station/batch.rs" and RE_MACHINE_STATE_WRITE.search(line):
+            violations.append(("R2", rel, lineno, "direct `.machine_state =` write outside station/batch.rs"))
 
         if not rel.startswith("crates/sim-core/src/environment/") and RE_CLEANLINESS_WRITE.search(line):
             violations.append(

@@ -147,8 +147,8 @@ impl World {
             }
         }
 
-        let is_ready_to_launch = !member_tasks.is_empty()
-            && (total_units >= min_units || earliest_deadline.is_some_and(|d| now >= d));
+        let is_ready_to_launch =
+            crate::task::batch::ready(total_units, min_units, earliest_deadline, now);
         let consumes = reagent_totals
             .into_iter()
             .map(|(reagent_id, amount)| ReagentAmount { reagent_id, amount })

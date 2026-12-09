@@ -12,6 +12,11 @@ impl World {
         let st = &self.stations[self
             .station_idx(station)
             .ok_or(TaskBlockReason::Unreachable)?];
+        if !st.can_run() {
+            return Err(TaskBlockReason::StationBusy {
+                station_id: station,
+            });
+        }
         BatchController::check_machine_compatibility(station, &st.machine_state, role, family)?;
         self.check_room_cleanliness_gate(st.footprint_pos, role)
     }
@@ -27,6 +32,9 @@ impl World {
         let st = &self.stations[self
             .station_idx(station)
             .ok_or(ActionBlock::UnknownStation)?];
+        if !st.can_run() {
+            return Err(ActionBlock::MachineUnavailable);
+        }
         if st.active_batch.is_some() {
             return Err(ActionBlock::ActiveBatch);
         }
@@ -104,13 +112,16 @@ impl World {
         let Some(station) = job.target_station else {
             return false;
         };
+        let batch = job.kind.is_batch_load();
         if job.lease.samples.is_empty()
-            || !driver.toils.iter().any(|t| {
-                matches!(
-                    t.action,
-                    ToilAction::LoadSampleAndStart { .. } | ToilAction::StageSampleInStation { .. }
-                )
-            })
+            || !batch
+                && !driver.toils.iter().any(|t| {
+                    matches!(
+                        t.action,
+                        ToilAction::LoadSampleAndStart { .. }
+                            | ToilAction::StageSampleInStation { .. }
+                    )
+                })
         {
             return false;
         }
@@ -118,12 +129,13 @@ impl World {
             self.sample_idx(id)
                 .is_some_and(|i| self.samples[i].thermally_compromised)
         });
-        let at_commit = driver.cur_toil().is_some_and(|t| {
-            matches!(
-                t.action,
-                ToilAction::LoadSampleAndStart { .. } | ToilAction::StageSampleInStation { .. }
-            ) && driver.ticks_left_this_toil <= 1
-        });
+        let at_commit = (batch && driver.ticks_left_this_toil <= 1)
+            || driver.cur_toil().is_some_and(|t| {
+                matches!(
+                    t.action,
+                    ToilAction::LoadSampleAndStart { .. } | ToilAction::StageSampleInStation { .. }
+                ) && driver.ticks_left_this_toil <= 1
+            });
         let phase = if at_commit {
             ActionPhase::Commit
         } else {

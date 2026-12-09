@@ -18,8 +18,9 @@ pub mod worker;
 pub mod world;
 
 pub use catalog::{
-    CleanroomGown, ContainerKind, DoorKind, EquipmentArchetype, EquipmentProfile, FatigueStage,
-    FootprintSize, RoomZoneKind, StorageCondition, WorkerRole, expand_footprint_cells,
+    CleanroomGown, ContainerKind, DoorKind, EquipmentArchetype, EquipmentCapabilities,
+    EquipmentProfile, FatigueStage, FootprintSize, RoomZoneKind, StorageCondition,
+    SupplyLossPolicy, WorkerRole, expand_footprint_cells,
 };
 pub use environment::{
     DoorDef, DoorState, DoorView, EnvTopologyError, EnvironmentImpact, EnvironmentState,
@@ -60,8 +61,8 @@ pub use snapshot::{
 };
 pub use spatial::{IMPASSABLE_COST, NavigationGrid, SearchWorkspace, find_shortest_path};
 pub use station::{
-    AutonomousProcess, CompletionDisposition, EquipmentModeSpec, ProcessRun, ProcessStage,
-    StartTrigger, StationOccupancy, StationState,
+    AutonomousProcess, BatchProcessRun, CompletionDisposition, EquipmentModeSpec, ProcessRun,
+    ProcessStage, StartTrigger, StationOccupancy, StationState,
 };
 pub use task::{
     ActiveBatchRun, AtomicTaskSpec, AvailabilityMode, BatchDemand, BatchMemberRun, BatchOrderDef,

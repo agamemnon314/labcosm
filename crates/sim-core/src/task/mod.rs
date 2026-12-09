@@ -8,8 +8,8 @@ mod ready;
 pub mod sop;
 pub mod spec;
 
-pub(crate) use batch::BatchController;
-pub use batch::{
+pub(crate) use crate::station::batch::BatchController;
+pub use crate::station::batch::{
     ActiveBatchRun, AvailabilityMode, BatchMemberRun, BatchProcessMode, MachineState,
     StationBatchSpec,
 };

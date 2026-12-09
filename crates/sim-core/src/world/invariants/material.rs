@@ -224,7 +224,7 @@ impl World {
                         smp.id, station_id
                     ));
                 };
-                let cap = self.stations[si].batch_spec.capacity_units.max(1) as usize;
+                let cap = self.stations[si].output_capacity();
                 let entry = counters.output_at_station.entry(station_id).or_default();
                 entry.push(smp.id);
                 if entry.len() > cap {

@@ -40,7 +40,8 @@ flowchart TD
 | `StationState.physical_mode`、`StorageSlotState.transfer_ticks` | 从对应 Def 在世界初始化时固化 | 档内保留单次操作的正整数时长 | 执行期间只读 |
 | `WorkflowAdapter.routes`、`Job.equipment_mode` | `world/workflow/{adapter,routes}.rs` 与 `world/jobs/` | 接纳时固化模式，`continue_action` 只换作业关联，不重开业务任务。路线由 JobId 索引，任务和设备关联由当前执行者推导 | `workflow_bindings`、`tasks_for_execution`、`physical_projection` 只读 |
 | `World.physical_events` | `record.rs` | `PhysicalEventLog::push`，持久化物理边界 | 外部仅可读事件切片 |
-| `StationState.machine_state`（批家族状态与 CIP 清洁状态） | `crates/sim-core/src/task/batch.rs` | `BatchController::record_cycles_completed` / `complete_cip`（写禁令 `RE_MACHINE_STATE_WRITE`） | 只读兼容性检查与成本投影 |
+| StationState.active_batch、equipment、supply_interrupted | station/batch.rs 持有腔体成员和计时，设备动作设置供给，world/batch_tick.rs 编排释放 | 同一周期只结算一次，只有实际空位才能接受输出，工作流只消费释放通知 | 物理投影去掉可选任务引用 |
+| `StationState.machine_state`（批家族状态与 CIP 清洁状态） | `crates/sim-core/src/station/batch.rs` | `BatchController::record_cycles_completed` / `complete_cip`（写禁令 `RE_MACHINE_STATE_WRITE`） | 只读兼容性检查与成本投影 |
 | 多品类 `ReagentLedger` / `SampleState.location` / `claim` / `task_ref` / 温敏暴露 (`ambient_exposure_ticks`, `thermally_compromised`) / 随身试剂 | `crates/sim-core/src/material/inventory.rs` + `ledger.rs` | `Inventory` 原子转移、`tick_sample_exposure`（写禁令 `RE_THERMAL_EXPOSURE_WRITE`）与 `ReagentLedger` `checked_*`（含产耗守恒）接口 | 只读查询 |
 | 可复用标准工艺模板与批次订单（`SopDef` / `BatchOrderDef` / `BatchOrderRecord`） | `crates/sim-core/src/task/sop.rs` + `world/sop_thermal_exec.rs` | `validate_sop_catalog`、`lower_batch_order`、`assemble_initial_graph_and_orders`、`Command::SubmitBatchOrder` | `WorldView.sops` / `batch_orders` 只读投影 |
 | StationState.required_skills、Job.environment_impact、ProcessRun.environment_impact | 工位初始化冻结能力要求，动作和设备接纳时冻结各自影响 | world/actions/admissibility.rs 只读判定。world/env_exec.rs 采样区间起点，交由环境域结算 | WorkerTickActivity 和剩余更衣时间均为投影 |

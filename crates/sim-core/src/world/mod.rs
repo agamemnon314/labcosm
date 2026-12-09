@@ -166,6 +166,8 @@ fn build_stations(
             default_auto_run_ticks: st.default_auto_run_ticks,
             batch_spec: st.batch_spec,
             physical_mode: st.physical_mode,
+            equipment: st.equipment,
+            supply_interrupted: false,
             required_skills: st.required_skills.unwrap_or(crate::SkillMask::NONE),
             autonomous_process: None,
             active_batch: None,

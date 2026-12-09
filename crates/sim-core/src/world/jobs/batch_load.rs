@@ -36,7 +36,9 @@ pub(in crate::world) fn launch(
             let eff = BatchController::effective_setup_work_ticks(
                 &world.stations[st_idx].batch_spec,
                 &world.stations[st_idx].machine_state,
-                spec,
+                spec.facility.role,
+                spec.facility.family_id,
+                spec.time.work_ticks,
             );
             cold_extra_setup = cold_extra_setup.max(eff.saturating_sub(spec.time.work_ticks));
             if let SampleFlowSpec::Single { sample_id, .. } = spec.material.sample_flow {
@@ -158,6 +160,10 @@ pub(super) fn on_end(
     was_moving: bool,
     now: SimTick,
 ) {
+    if job.task_id.is_none() {
+        world.finish_direct_batch(worker_id, &job, condition, now);
+        return;
+    }
     if condition != JobCondition::Succeeded {
         abort_batch_setup(world, worker_id, &mut job, condition, was_moving, now);
         return;
@@ -206,7 +212,7 @@ pub(super) fn on_end(
                 .mark_autonomous(ti, worker_id, job.id, Some(station_id), now, expected);
         }
         members.push(BatchMemberRun {
-            task_id: tid,
+            task_ref: Some(tid),
             units: units_raw.max(1),
             sample_id,
             total_auto_ticks: auto_t,
@@ -218,6 +224,7 @@ pub(super) fn on_end(
 
     Inventory::handoff_to_batch(&mut world.samples, station_id);
     world.stations[st_idx].active_batch = Some(ActiveBatchRun {
+        awaiting_start: false,
         mode,
         family_id,
         started_by: worker_id,
@@ -305,7 +312,7 @@ pub(super) fn cancel_in_progress(
         .as_ref()
         .map(|j| j.leased_tasks().to_vec())
         .unwrap_or_else(|| vec![task_id]);
-    let stranded = collect_and_eject_staged_samples(world, station_id);
+    let stranded = collect_and_eject_staged_samples(world, station_id, job_id, worker_id, now);
     let carried_samples = Inventory::carried_samples_of(&world.samples, worker_id);
     if !carried_samples.is_empty() || world.workers[w_idx].total_carried_reagents() > 0 {
         let mut lead_idx = t_idx;
@@ -340,6 +347,9 @@ pub(super) fn cancel_in_progress(
 fn collect_and_eject_staged_samples(
     world: &mut World,
     station_id: Option<crate::ids::StationId>,
+    job_id: JobId,
+    worker: WorkerId,
+    now: SimTick,
 ) -> Vec<TaskId> {
     let mut stranded_tasks = Vec::new();
     let Some(sid) = station_id else {
@@ -351,8 +361,26 @@ fn collect_and_eject_staged_samples(
         .filter(|s| s.location == SampleLocation::InsideStation { station_id: sid })
         .map(|s| (s.id, s.task_ref))
         .collect();
+    let st = world.station_idx(sid).expect("known station");
+    let mut room = world.stations[st]
+        .output_capacity()
+        .saturating_sub(Inventory::output_samples_of(&world.samples, sid).len());
+    let mut retained = vec![];
     for (smp_id, owner_opt) in staged {
-        Inventory::move_to_station_output(&mut world.samples, smp_id, sid);
+        if room > 0 {
+            Inventory::move_to_station_output(&mut world.samples, smp_id, sid);
+            room -= 1;
+        } else {
+            retained.push(BatchMemberRun {
+                task_ref: owner_opt,
+                units: 1,
+                sample_id: Some(smp_id),
+                total_auto_ticks: 0,
+                ticks_remaining: 0,
+                released: false,
+                holding_end_gate: false,
+            });
+        }
         if let Some(tid) = owner_opt {
             stranded_tasks.push(tid);
             if let Some(ti) = world.tasks.index_of(tid) {
@@ -361,6 +389,24 @@ fn collect_and_eject_staged_samples(
                     .request_cancel(ti, crate::task::CancelStage::AwaitingUnloadForCancel);
             }
         }
+    }
+    if !retained.is_empty() {
+        Inventory::handoff_to_batch(&mut world.samples, sid);
+        world.stations[st].active_batch = Some(ActiveBatchRun {
+            awaiting_start: false,
+            mode: world.stations[st].batch_spec.mode,
+            family_id: None,
+            started_by: worker,
+            setup_job_id: job_id,
+            batch_start_tick: now,
+            auto_start_tick: now,
+            walk_ticks: 0,
+            setup_ticks: 0,
+            cur_member_idx: 0,
+            ticks_remaining: 0,
+            total_auto_ticks: 0,
+            members: retained,
+        });
     }
     stranded_tasks
 }

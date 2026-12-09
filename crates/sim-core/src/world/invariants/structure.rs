@@ -99,19 +99,37 @@ impl World {
                     st.id
                 ));
             }
+            if batch.members.is_empty()
+                || batch.mode != st.batch_spec.mode
+                || batch.auto_start_tick > self.now_tick()
+                || batch.ticks_remaining > batch.total_auto_ticks
+                || batch.cur_member_idx >= batch.members.len()
+                || (batch.awaiting_start
+                    && (st.physical_mode.is_none()
+                        || batch.ticks_remaining != batch.total_auto_ticks))
+                || batch.members.iter().any(|m| {
+                    m.units == 0
+                        || m.ticks_remaining > m.total_auto_ticks
+                        || m.task_ref.is_none() && m.sample_id.is_none()
+                        || m.task_ref
+                            .is_some_and(|t| self.tasks.find_node(t).is_none())
+                })
+            {
+                return Err(format!("invalid batch on {}", st.id));
+            }
             if batch.setup_job_id.0 >= self.ids.next_job_id {
                 return Err(format!(
                     "active batch setup job {} exceeds next_job_id {}",
                     batch.setup_job_id, self.ids.next_job_id
                 ));
             }
-            let used_units: u32 = batch
+            let used_units: u64 = batch
                 .members
                 .iter()
                 .filter(|m| !m.released)
-                .map(|m| m.units)
+                .map(|m| u64::from(m.units))
                 .sum();
-            if used_units > st.batch_spec.capacity_units.max(1) {
+            if used_units > u64::from(st.batch_spec.capacity_units.max(1)) {
                 return Err(format!(
                     "station {} active batch units {used_units} exceeds capacity {}",
                     st.id, st.batch_spec.capacity_units
@@ -347,7 +365,7 @@ impl World {
                     let in_batch = self.stations[si].active_batch.as_ref().is_some_and(|b| {
                         b.members
                             .iter()
-                            .any(|m| !m.released && m.task_id == task_id)
+                            .any(|m| !m.released && m.task_ref == Some(task_id))
                     });
                     if !in_auto && !in_batch {
                         return Err(format!(

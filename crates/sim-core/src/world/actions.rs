@@ -4,6 +4,7 @@ use crate::material::SampleLocation;
 use crate::record::{PhysicalEvent, PhysicalEventKind};
 use crate::station::{ProcessRun, ProcessStage};
 mod admissibility;
+mod batches;
 mod types;
 pub use types::{ActionBlock, ActionCategory, ActionCheck, ActionPhase, PhysicalAction};
 
@@ -133,6 +134,17 @@ impl World {
                 }
                 return Ok(());
             }
+            if let Some(b) = &station.active_batch
+                && b.members
+                    .iter()
+                    .any(|m| m.sample_id == Some(sample_id) && !m.released && m.task_ref.is_none())
+            {
+                return if b.awaiting_start || b.ticks_remaining == 0 {
+                    Ok(())
+                } else {
+                    Err(ActionBlock::StillRunning)
+                };
+            }
             let process = station
                 .autonomous_process
                 .as_ref()
@@ -166,6 +178,18 @@ impl World {
             return self.check_redirect(held, sample_id, slot_id);
         }
         match *action {
+            LoadBatch {
+                station_id,
+                worker_id,
+            } => self.check_batch_load(worker_id, station_id),
+            StartBatch {
+                station_id,
+                setup_job_id,
+            } => self.check_batch_start(station_id, setup_job_id),
+            SetSupply { station_id, .. } => self
+                .station_idx(station_id)
+                .map(|_| ())
+                .ok_or(ActionBlock::UnknownStation),
             JointCheck {
                 station_id,
                 operator,
@@ -222,32 +246,7 @@ impl World {
             StartProcess {
                 station_id,
                 process_id,
-            } => {
-                let p = self.process(station_id).ok_or(ActionBlock::WrongProcess)?;
-                if p.id != process_id {
-                    return Err(ActionBlock::WrongProcess);
-                }
-                self.check_station_action(
-                    None,
-                    station_id,
-                    p.mode.role,
-                    p.mode.family_id,
-                    ActionPhase::Commit,
-                )?;
-                if p.stage != ProcessStage::Loaded {
-                    return Err(ActionBlock::NotLoaded);
-                }
-                if self.reservations.is_reserved(station_id) {
-                    return Err(ActionBlock::StationBusy);
-                }
-                if p.sample_id
-                    .and_then(|id| self.sample_idx(id))
-                    .is_some_and(|i| self.samples[i].thermally_compromised)
-                {
-                    return Err(ActionBlock::Compromised);
-                }
-                Ok(())
-            }
+            } => self.check_process_start(station_id, process_id),
         }
     }
 
@@ -270,6 +269,9 @@ impl World {
             && self.recovery_hold(worker_id).is_some()
         {
             return self.redirect_recovery(worker_id, slot_id);
+        }
+        if let Some(result) = self.apply_equipment_action(action) {
+            return result;
         }
         if let PhysicalAction::JointCheck {
             station_id,
@@ -315,5 +317,38 @@ impl World {
             return CommandOutcome::ProcessStarted { process_id };
         }
         super::jobs::physical_sample::launch(self, action, task)
+    }
+}
+
+impl World {
+    fn check_process_start(
+        &self,
+        station_id: StationId,
+        process_id: crate::ProcessId,
+    ) -> ActionCheck {
+        let p = self.process(station_id).ok_or(ActionBlock::WrongProcess)?;
+        if p.id != process_id {
+            return Err(ActionBlock::WrongProcess);
+        }
+        self.check_station_action(
+            None,
+            station_id,
+            p.mode.role,
+            p.mode.family_id,
+            ActionPhase::Commit,
+        )?;
+        if p.stage != ProcessStage::Loaded {
+            return Err(ActionBlock::NotLoaded);
+        }
+        if self.reservations.is_reserved(station_id) {
+            return Err(ActionBlock::StationBusy);
+        }
+        if p.sample_id
+            .and_then(|id| self.sample_idx(id))
+            .is_some_and(|i| self.samples[i].thermally_compromised)
+        {
+            return Err(ActionBlock::Compromised);
+        }
+        Ok(())
     }
 }
