@@ -1,3 +1,5 @@
+mod assembly;
+pub use assembly::{PhysicalScenarioDef, WorkflowScenarioOverlay};
 mod presets_s11;
 mod presets_s11_2;
 mod presets_s11_3;
@@ -6,6 +8,7 @@ mod presets_s13;
 mod presets_s14;
 mod presets_s15;
 mod presets_s16;
+mod presets_s17;
 mod presets_s1_s5;
 mod presets_s6_s10;
 mod validate;

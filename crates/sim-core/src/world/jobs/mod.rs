@@ -357,7 +357,9 @@ impl World {
             JobKind::Handling | JobKind::ChamberTransfer => {
                 let id = job.id;
                 physical_sample::on_end(self, worker_id, job, condition, was_moving, now);
-                self.finish_route_leg(id, condition, now);
+                if self.has_workflow() {
+                    self.finish_route_leg(id, condition, now);
+                }
             }
             JobKind::ManualCheck => {
                 manual_check::on_end(

@@ -41,12 +41,17 @@ impl World {
         lead: (WorkerId, JobId),
         others: &[(WorkerId, JobId)],
     ) {
+        let witness = station
+            .and_then(|id| self.station_idx(id))
+            .is_some_and(|i| self.stations[i].equipment.joint_witness);
         let members = std::iter::once(lead)
             .chain(others.iter().copied())
             .enumerate()
             .map(|(i, (worker, job))| CoopMember {
                 role: if i == 0 {
                     CoopRole::Operator
+                } else if i == 1 && witness {
+                    CoopRole::Witness
                 } else {
                     CoopRole::Assistant
                 },

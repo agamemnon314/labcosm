@@ -16,7 +16,7 @@ use crate::time::SimTick;
 
 impl World {
     pub(in crate::world) fn arbitrate_work(&mut self, now: SimTick) -> Vec<(TaskId, JobId)> {
-        if self.tasks.iter_nodes().next().is_none() {
+        if !self.has_workflow() || self.tasks.iter_nodes().next().is_none() {
             return Vec::new();
         }
         self.sweep_expired_pending_tasks(now);

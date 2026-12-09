@@ -31,7 +31,7 @@
 | **`S17.4`** | **P3 协同与异常** | **无 `TaskId` 下如何实现双人角色化协同、输出阻塞、跨班交接与“取消时无可用储位”的安全持物恢复？** | `ReservationManager` 去 `TaskId` 化（改用 `CoopGroupId`），`WorkerState.supervising` 改绑 `ProcessId`，实现无储位时保持 `CarriedBy + RecoveryPending` |
 | **`S17.5`** | **P4（机 + 料）** | **如何将设备批腔体、`MachineState/CIP` 与腔体温区保护从 `task/` 彻底归还设备与物料域？** | 将物理批运行与 `MachineState` 从 `task/batch.rs` 迁入 `station/`（同步更新 `check-architecture.py` `R2`），`task/batch.rs` 仅留控制层等批策略；设备模式声明温区保护与断供暂停语义 |
 | **`S17.6`** | **P4（人 + 环）** | **如何落地人员“能力—熟练度—资质”三维机制与有限容量互锁气闸门？** | `worker/` 拆分 `Capability`、整数定点数 `Proficiency` 工时模型与 `Credential` 有效期门禁；`environment/` 为 `Airlock` 增加容量上限与通行预约竞争 |
-| **`S17.7`** | **P5 收口** | **物理内核能否在完全不挂载 `TaskGraph` / `DispatchPolicy` 时独立构造、推进，并支撑两套不同领域配置复用？** | 分离物理蓝图 `LabWorldDef` 与工作流订单包 `WorkflowOverlayDef`；验证纯物理世界构造与两套轻量领域规则包（PD 实验 vs 洁净批次生产）零复制复用 |
+| **`S17.7`** | **P5 收口** | **物理内核能否在完全不挂载 `TaskGraph` / `DispatchPolicy` 时独立构造、推进，并支撑两套不同领域配置复用？** | 分离物理蓝图 `PhysicalScenarioDef` 与工作流订单包 `WorkflowScenarioOverlay`；验证纯物理世界构造与两套轻量领域规则包（PD 实验 vs 洁净批次生产）零复制复用 |
 
 
 ## 先回答对话里的问题

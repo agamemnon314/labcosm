@@ -996,6 +996,19 @@
       "git_blob_sha1": "cce1c4b7fc8c7682f4cf712d23f321c11f9d4c8a"
     },
     {
+      "path": "Verse/Game.cs",
+      "stages": [
+        "S17.7"
+      ],
+      "symbols_reviewed": [
+        "InitNewGame"
+      ],
+      "bytes": 20737,
+      "lines": 851,
+      "sha256": "f3d3e989388aa80bbf80a787b9de855e3ff636c683b154dade3c0dc923500a5c",
+      "git_blob_sha1": "cec44a38d90e0a12cf2bcbdcaae5960c1ef5d531"
+    },
+    {
       "path": "Verse/GameDataSaveLoader.cs",
       "stages": [
         "S7"
@@ -1119,9 +1132,11 @@
     {
       "path": "Verse/Map.cs",
       "stages": [
-        "S10.3"
+        "S10.3",
+        "S17.7"
       ],
       "symbols_reviewed": [
+        "ConstructComponents",
         "Verse.Map",
         "listerThings",
         "mapPawns",

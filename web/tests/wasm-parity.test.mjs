@@ -225,7 +225,7 @@ test("S3–S6 parity: queue (t=3/8), cancel+replace (t=2/5/7), two-worker conten
   }
 });
 
-test("S7–S10 parity: snapshot save/load (S7), sample lifecycle (S8), reagent conservation & restock (S9), and two-station backpressure cascade (S10) match between sim-cli and sim-wasm", () => {
+test("S7–S16 parity: snapshots, workflows, material flow, airlocks and gowning match the native CLI", () => {
   // S7 mid-run save & load parity
   const s7Path = "scenarios/s7_save_restore.json";
   const s7Json = fs.readFileSync(path.join(repoDir, s7Path), "utf8");
@@ -367,7 +367,7 @@ test("S7–S10 parity: snapshot save/load (S7), sample lifecycle (S8), reagent c
   // S15 cold-chain thermal exposure + SopDef/BatchOrderDef instantiation parity (incl. WasmWorld.default_s15())
   const s15Path = "scenarios/s15_cold_chain_and_sop_lab.json";
   const s15Json = fs.readFileSync(path.join(repoDir, s15Path), "utf8");
-  for (const untilTick of [32, 75, 115]) {
+  for (const untilTick of [32, 75, 115, 116]) {
     const cliOut = runCli(["run", s15Path, "--until-tick", String(untilTick)]);
     const fromJson = new WasmWorld(s15Json);
     const fromDefault = WasmWorld.default_s15();
@@ -379,7 +379,11 @@ test("S7–S10 parity: snapshot save/load (S7), sample lifecycle (S8), reagent c
       if (untilTick === 75) {
         assert.ok(wasmView.samples[1].ambient_exposure_ticks > 0);
       } else if (untilTick === 115) {
+        // The second arrival queues at the shared airlock. Completion is one tick later.
+        assert.equal(wasmView.completed_count, 9);
+      } else if (untilTick === 116) {
         assert.equal(wasmView.completed_count, 10);
+        assert.equal(wasmView.completions.at(-1).completed_tick, 116);
         assert.ok(wasmView.samples.every((s) => !s.thermally_compromised));
       }
       assert.equal(world.state_digest(), cliOut.state_digest);
@@ -390,7 +394,7 @@ test("S7–S10 parity: snapshot save/load (S7), sample lifecycle (S8), reagent c
   // S16 cleanroom gowning dwell & piecewise fatigue / rest-room hysteresis parity (incl. WasmWorld.default_s16())
   const s16Path = "scenarios/s16_gowning_and_fatigue_lab.json";
   const s16Json = fs.readFileSync(path.join(repoDir, s16Path), "utf8");
-  for (const untilTick of [7, 30, 180]) {
+  for (const untilTick of [7, 10, 11, 30, 180]) {
     const cliOut = runCli(["run", s16Path, "--until-tick", String(untilTick)]);
     const fromJson = new WasmWorld(s16Json);
     const fromDefault = WasmWorld.default_s16();
@@ -398,12 +402,17 @@ test("S7–S10 parity: snapshot save/load (S7), sample lifecycle (S8), reagent c
       world.advance_to(untilTick);
       const wasmView = JSON.parse(world.view_json());
       assert.equal(wasmView.workers[0].has_ergonomics, true);
-      if (untilTick === 7) {
+      if (untilTick === 7 || untilTick === 10) {
+        const worker = wasmView.workers[0];
+        assert.equal(worker.gown ?? "lab_coat", "lab_coat");
+        assert.equal(worker.gown_transition.target, "sterile_suit_b");
+        assert.equal(worker.gowning_ticks_left, 11 - untilTick);
+      } else if (untilTick === 11) {
         assert.equal(wasmView.workers[0].gown, "sterile_suit_b");
-        assert.equal(wasmView.workers[0].gowning_ticks_left, 4);
+        assert.equal(wasmView.workers[0].gowning_ticks_left ?? 0, 0);
       } else if (untilTick === 30) {
         assert.equal(wasmView.workers[0].recovering_fatigue, true);
-        assert.equal(wasmView.workers[0].fatigue_permille, 780);
+        assert.equal(wasmView.workers[0].fatigue_permille, 835);
       } else if (untilTick === 180) {
         assert.equal(wasmView.completed_count, 10);
         assert.ok(wasmView.samples.every((s) => !s.thermally_compromised));
@@ -411,5 +420,50 @@ test("S7–S10 parity: snapshot save/load (S7), sample lifecycle (S8), reagent c
       assert.equal(world.state_digest(), cliOut.state_digest);
       world.free();
     }
+  }
+});
+
+test("S17 physical-only WASM and attached world agree for 12 ticks, including t=6 restore", () => {
+  const scene = fs.readFileSync(path.join(repoDir, "scenarios", "s17_physical.json"), "utf8");
+  let physical = WasmWorld.physical_only(scene);
+  const attached = new WasmWorld(scene);
+  const operator = { worker_id: 1 };
+  const sample = { ...operator, sample_id: 1 };
+  const actions = new Map([
+    [0, { kind: "pickup_sample", ...sample, slot_id: 1 }],
+    [1, { kind: "move_worker", ...operator, destination: { x: 3, y: 3 } }],
+    [3, { kind: "load_chamber", ...sample, station_id: 1 }],
+    [5, { kind: "start_process", station_id: 1, process_id: 1 }],
+    [8, { kind: "unload_chamber", ...sample, station_id: 1 }],
+    [9, { kind: "move_worker", ...operator, destination: { x: 1, y: 3 } }],
+    [11, { kind: "place_sample", ...sample, slot_id: 1 }],
+  ]);
+  try {
+    for (let tick = 0; tick < 12; tick++) {
+      const action = actions.get(tick);
+      if (action) {
+        const cmd = JSON.stringify({ kind: "submit_action", action });
+        const result = physical.apply_command_json(cmd);
+        assert.notEqual(JSON.parse(result).status, "rejected", result);
+        assert.equal(result, attached.apply_command_json(cmd));
+      }
+      physical.step_tick();
+      attached.step_tick();
+      if (tick === 5) {
+        const snapshot = physical.save_snapshot_json();
+        const { world } = JSON.parse(snapshot);
+        for (const key of ["tasks", "dispatch_policy", "workflow"]) assert.ok(!(key in world));
+        const restored = WasmWorld.load_snapshot_json(snapshot);
+        physical.free();
+        physical = restored;
+      }
+      assert.deepEqual(JSON.parse(physical.view_json()), JSON.parse(attached.view_json()));
+    }
+    const view = JSON.parse(physical.view_json());
+    assert.equal(view.storage_slots[0].occupant, 1);
+    assert.deepEqual(view.samples[0].completed_stations, [1]);
+  } finally {
+    physical.free();
+    attached.free();
   }
 });

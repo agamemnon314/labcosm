@@ -1,6 +1,17 @@
 use super::{PdLabApp, ScenarioPreset};
 use sim_core::{Command, PhysicalAction, World};
 
+pub(super) fn assemble(
+    preset: ScenarioPreset,
+    scenario: sim_core::ScenarioDef,
+) -> Result<World, sim_core::ScenarioError> {
+    if preset == ScenarioPreset::S17Physical {
+        World::new_physical_only(scenario.split().0)
+    } else {
+        World::new(scenario)
+    }
+}
+
 impl PdLabApp {
     pub(super) fn step_demo(&mut self, ticks: u64) {
         for _ in 0..ticks {
@@ -68,7 +79,8 @@ pub(super) fn before_tick(preset: ScenarioPreset, world: &mut World) {
 #[test]
 fn preset_reaches_storage_without_orders() {
     let preset = ScenarioPreset::S17Physical;
-    let mut world = World::new(preset.load_scenario()).unwrap();
+    let mut world = assemble(preset, preset.load_scenario()).unwrap();
+    assert!(!world.has_workflow());
     for _ in 0..12 {
         before_tick(preset, &mut world);
         world.step_tick();

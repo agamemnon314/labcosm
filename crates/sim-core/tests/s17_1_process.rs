@@ -294,3 +294,166 @@ fn transfer_duration_belongs_to_the_slot_and_only_commits_at_its_boundary() {
         SampleLocation::CarriedBy { worker_id: W }
     );
 }
+
+#[test]
+fn a18_unmounted_world_runs_restores_and_replays_with_no_control_components() {
+    let (blueprint, overlay) = ScenarioDef::s17_physical().split();
+    assert_eq!(
+        blueprint.clone().with_workflow(overlay),
+        ScenarioDef::s17_physical()
+    );
+    let physical_json = serde_json::to_string(&blueprint).unwrap();
+    let mut pure = World::new_physical_only(serde_json::from_str(&physical_json).unwrap()).unwrap();
+    assert!(!pure.has_workflow());
+    assert!(pure.mounted_policy().is_none());
+    let before = pure.save_snapshot();
+    assert!(matches!(
+        pure.apply_command(Command::SetDispatchPolicy {
+            policy: Default::default()
+        }),
+        CommandOutcome::Rejected {
+            reason: RejectReason::ActionBlocked {
+                reason: ActionBlock::WorkflowBlocked
+            }
+        }
+    ));
+    assert_eq!(before, pure.save_snapshot());
+    let mut attached = until(0);
+    for t in 1..=12 {
+        step(&mut pure);
+        step(&mut attached);
+        assert_eq!(
+            pure.physical_projection(),
+            attached.physical_projection(),
+            "tick {t}"
+        );
+        assert!(pure.view().task_graph.nodes.is_empty());
+        if t == 6 {
+            let json = pure.save_snapshot_json().unwrap();
+            let mut snapshot: serde_json::Value = serde_json::from_str(&json).unwrap();
+            for field in [
+                "tasks",
+                "dispatch_policy",
+                "workflow",
+                "sops",
+                "batch_orders",
+                "wait_queue",
+                "unattended_unbound",
+            ] {
+                assert!(snapshot["world"].get(field).is_none(), "{field}");
+            }
+            let restored = World::load_snapshot_json(&json).unwrap();
+            assert_eq!(pure.save_snapshot(), restored.save_snapshot());
+            pure = restored;
+            snapshot["world"]["workflow"] = serde_json::json!({"routes":{}});
+            assert!(World::load_snapshot_json(&snapshot.to_string()).is_err());
+            snapshot["world"]
+                .as_object_mut()
+                .unwrap()
+                .remove("workflow");
+            snapshot["world"]["samples"][0]["task_ref"] = serde_json::json!(19);
+            assert!(World::load_snapshot_json(&snapshot.to_string()).is_err());
+        }
+    }
+    let replay = World::replay_physical(blueprint, pure.command_log(), SimTick(12)).unwrap();
+    assert_eq!(replay.save_snapshot(), pure.save_snapshot());
+    assert_eq!(pure.view().storage_slots[0].occupant, Some(S));
+}
+
+#[test]
+fn a17_unrelated_pending_order_and_log_do_not_change_the_physical_winner_or_ids() {
+    let mut scenario = ScenarioDef::s17_physical();
+    scenario.extra_workers.push(WorkerDef {
+        id: WorkerId(2),
+        ..scenario.worker.clone()
+    });
+    let mut pure = World::new_physical_only(scenario.clone().split().0).unwrap();
+    let mut overlay = World::new(scenario).unwrap();
+    assert!(matches!(
+        overlay.apply_command(Command::EnqueueAssignedManualCheck {
+            station_id: E,
+            assigned_worker: None,
+            duration_ticks: Some(2),
+            auto_dispatch: false
+        }),
+        CommandOutcome::TaskEnqueued {
+            started_job_id: None,
+            ..
+        }
+    ));
+    assert_ne!(pure.view().logs, overlay.view().logs);
+    for world in [&mut pure, &mut overlay] {
+        assert_eq!(submit(world, pickup(W)), Some(JobId(1)));
+        assert!(matches!(
+            world.apply_command(Command::SubmitAction {
+                action: pickup(WorkerId(2))
+            }),
+            CommandOutcome::Rejected { .. }
+        ));
+        world.step_tick();
+    }
+    assert_eq!(pure.physical_projection(), overlay.physical_projection());
+    for _ in 1..12 {
+        step(&mut pure);
+        step(&mut overlay);
+        assert_eq!(pure.physical_projection(), overlay.physical_projection());
+    }
+}
+
+#[test]
+fn pd_researcher_runs_a_direct_sample_then_two_different_families_with_changeovers() {
+    let mut world = World::new(ScenarioDef::s17_pd_development()).unwrap();
+    for _ in 0..12 {
+        step(&mut world);
+    }
+    assert_eq!(world.view().storage_slots[0].occupant, Some(S));
+    let mut cycles = Vec::new();
+    for _ in 0..30 {
+        world.step_tick();
+        if let MachineState::DirtyNeedsCip { last_family, .. } = world.view().station.machine_state
+            && cycles.last() != Some(&last_family)
+        {
+            cycles.push(last_family);
+        }
+    }
+    assert_eq!(cycles, vec![FamilyId(1), FamilyId(2)]);
+    assert_eq!(world.view().station.machine_state, MachineState::CleanReady);
+    assert_eq!(
+        world
+            .view()
+            .completions
+            .iter()
+            .filter(|c| c.task_id.is_some())
+            .count(),
+        4
+    );
+}
+
+#[test]
+fn gmp_requires_a_qualified_witness_and_runs_the_sop_through_the_airlock() {
+    let mut scene = ScenarioDef::s17_gmp_witness();
+    let mut world = World::new(scene.clone()).unwrap();
+    scene.extra_workers[0].training.credentials.clear();
+    let mut blocked = World::new(scene).unwrap();
+    blocked.advance_to(SimTick(60)).unwrap();
+    assert!(blocked.cooperative_sessions().is_empty());
+    assert!(blocked.view().completions.is_empty());
+    let mut observed = (false, false, false);
+    for _ in 0..250 {
+        observed.0 |= world
+            .cooperative_sessions()
+            .iter()
+            .any(|s| s.members.iter().any(|m| m.role == CoopRole::Witness));
+        observed.1 |= world.airlocks().iter().any(|a| !a.occupants.is_empty());
+        observed.2 |= world
+            .view()
+            .workers
+            .iter()
+            .any(|w| w.gowning_ticks_left > 0);
+        world.step_tick();
+    }
+    assert_eq!(observed, (true, true, true));
+    let v = world.view();
+    assert_eq!(v.batch_orders.len(), 1);
+    assert!(v.task_graph.nodes.iter().any(|n|matches!(n,TaskNodeView::Composite{id,completed_tick:Some(_),..} if *id==v.batch_orders[0].root_task_id)),"{:?}",v.task_blocks);
+}

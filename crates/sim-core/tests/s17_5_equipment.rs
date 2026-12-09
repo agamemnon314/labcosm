@@ -40,7 +40,7 @@ fn submit(w: &mut World, action: PhysicalAction) -> CommandOutcome {
     out
 }
 fn carry(sc: ScenarioDef, n: u32) -> World {
-    let mut w = World::new(sc).unwrap();
+    let mut w = World::new_physical_only(sc.split().0).unwrap();
     for i in 1..=n {
         submit(
             &mut w,

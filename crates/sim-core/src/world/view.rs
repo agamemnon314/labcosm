@@ -330,6 +330,62 @@ impl World {
             .collect();
         let primary_station = station_views[0].clone();
 
+        let (storage_slots, samples) = self.project_materials();
+        let (reagent, reagent_catalog) = self.project_reagents();
+
+        let task_graph = self
+            .tasks
+            .installed_ref()
+            .map(|graph| graph.project_graph_view())
+            .unwrap_or_default();
+        let cost_summary = task_graph.cost_breakdown.clone();
+        let task_blocks = if self.has_workflow() {
+            self.compute_task_blocks()
+        } else {
+            Vec::new()
+        };
+        let (doors, rooms) = self.environment.project_views(self.clock.ticks_game);
+        let (sops, batch_orders) = self.project_sops_and_orders();
+
+        WorldView {
+            scenario_id: self.scenario_id.clone(),
+            scenario_title: self.scenario_title.clone(),
+            room: self.room,
+            obstacles: self.obstacles.clone(),
+            now_tick: self.clock.ticks_game,
+            paused: self.clock.paused,
+            worker: primary_worker,
+            workers: worker_views,
+            station: primary_station,
+            stations: station_views,
+            storage_slots,
+            samples,
+            reagent,
+            reagent_catalog,
+            tasks: self
+                .tasks
+                .installed_ref()
+                .map(|graph| graph.project_legacy_records())
+                .unwrap_or_default(),
+            task_graph,
+            cost_summary,
+            task_blocks,
+            wait_queue: self.wait_queue.to_vec(),
+            reservations: self.reservation_views(),
+            completed_count: self.completions.len() as u64,
+            completions: self.completions.clone(),
+            cancelled_count: self.cancellations.len() as u64,
+            cancellations: self.cancellations.clone(),
+            logs: self.logs.to_vec(),
+            dispatch_policy: self.mounted_policy().cloned().unwrap_or_default(),
+            doors,
+            rooms,
+            sops,
+            batch_orders,
+        }
+    }
+
+    pub(in crate::world) fn project_materials(&self) -> (Vec<StorageSlotView>, Vec<SampleView>) {
         let storage_slots: Vec<StorageSlotView> = self
             .storage_slots
             .iter()
@@ -372,49 +428,12 @@ impl World {
             })
             .collect();
 
-        let (reagent, reagent_catalog) = self.project_reagents();
-
-        let task_graph = self.tasks.project_graph_view();
-        let cost_summary = task_graph.cost_breakdown.clone();
-        let task_blocks = self.compute_task_blocks();
-        let (doors, rooms) = self.environment.project_views(self.clock.ticks_game);
-        let (sops, batch_orders) = self.project_sops_and_orders();
-
-        WorldView {
-            scenario_id: self.scenario_id.clone(),
-            scenario_title: self.scenario_title.clone(),
-            room: self.room,
-            obstacles: self.obstacles.clone(),
-            now_tick: self.clock.ticks_game,
-            paused: self.clock.paused,
-            worker: primary_worker,
-            workers: worker_views,
-            station: primary_station,
-            stations: station_views,
-            storage_slots,
-            samples,
-            reagent,
-            reagent_catalog,
-            tasks: self.tasks.project_legacy_records(),
-            task_graph,
-            cost_summary,
-            task_blocks,
-            wait_queue: self.wait_queue.to_vec(),
-            reservations: self.reservation_views(),
-            completed_count: self.completions.len() as u64,
-            completions: self.completions.clone(),
-            cancelled_count: self.cancellations.len() as u64,
-            cancellations: self.cancellations.clone(),
-            logs: self.logs.to_vec(),
-            dispatch_policy: self.dispatch_policy.clone(),
-            doors,
-            rooms,
-            sops,
-            batch_orders,
-        }
+        (storage_slots, samples)
     }
 
-    fn project_reagents(&self) -> (Option<ReagentLedgerView>, Vec<TypedReagentLedgerView>) {
+    pub(in crate::world) fn project_reagents(
+        &self,
+    ) -> (Option<ReagentLedgerView>, Vec<TypedReagentLedgerView>) {
         let reagent = self.reagents.get(&ReagentId(1)).map(|r| ReagentLedgerView {
             name: r.name.clone(),
             stock_pos: r.stock_pos,

@@ -27,7 +27,7 @@ impl World {
                 station,
                 process: run.id,
             };
-            let (mode, sample) = (run.mode, run.sample_id);
+            let (mode, sample, linked) = (run.mode, run.sample_id, run.task_ref.is_some());
             for w in &mut self.workers {
                 w.release_supervision(run.id);
             }
@@ -37,7 +37,11 @@ impl World {
                     .push(now, PhysicalEventKind::OutputAvailable { station, sample });
             }
             self.record_physical_cycle(i, mode, now);
-            changed |= self.on_process_completed(i, event, now);
+            changed |= if linked {
+                self.on_process_completed(i, event, now)
+            } else {
+                self.release_finished_process(i, false)
+            };
         }
         changed
     }

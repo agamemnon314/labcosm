@@ -1,7 +1,7 @@
 use super::PdLabApp;
 use crate::tween::SelectedTarget;
 use sim_core::{
-    BatchOrderDef, BatchOrderId, Command, CommandOutcome, FollowupStep, SopId, TaskStatus, World,
+    BatchOrderDef, BatchOrderId, Command, CommandOutcome, FollowupStep, SopId, TaskStatus,
     WorldView,
 };
 
@@ -148,7 +148,8 @@ impl PdLabApp {
     }
 
     pub(super) fn reset_world(&mut self, now_secs: f64) {
-        self.world = World::new(self.scenario.clone()).expect("valid scenario");
+        self.world = super::physical_demo::assemble(self.preset, self.scenario.clone())
+            .expect("valid scenario");
         self.tasks_ui.selected_task = None;
         self.tasks_ui.hovered_task = None;
         let view = self.world.view();

@@ -66,7 +66,30 @@ impl World {
         commands: &[RecordedCommand],
         target_tick: SimTick,
     ) -> Result<Self, ReplayError> {
-        let mut world = Self::new(scenario).map_err(ReplayError::Scenario)?;
+        Self::replay_from(
+            Self::new(scenario).map_err(ReplayError::Scenario)?,
+            commands,
+            target_tick,
+        )
+    }
+
+    pub fn replay_physical(
+        scenario: crate::PhysicalScenarioDef,
+        commands: &[RecordedCommand],
+        target_tick: SimTick,
+    ) -> Result<Self, ReplayError> {
+        Self::replay_from(
+            Self::new_physical_only(scenario).map_err(ReplayError::Scenario)?,
+            commands,
+            target_tick,
+        )
+    }
+
+    fn replay_from(
+        mut world: Self,
+        commands: &[RecordedCommand],
+        target_tick: SimTick,
+    ) -> Result<Self, ReplayError> {
         let mut last_seq = 0u64;
         for entry in commands {
             if entry.seq <= last_seq || entry.tick < world.now_tick() {

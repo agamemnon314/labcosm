@@ -10,23 +10,22 @@ use crate::catalog::expand_footprint_cells;
 use crate::ids::{SampleId, StationId, StorageSlotId, WorkerId};
 use std::collections::HashSet;
 
+struct PhysicalIds {
+    station_ids: HashSet<StationId>,
+    station_footprints: HashSet<GridPos>,
+    worker_ids: HashSet<WorkerId>,
+    sample_ids: HashSet<SampleId>,
+    reagent_ids: HashSet<crate::ReagentId>,
+}
 impl ScenarioDef {
-    /// Validates all structural invariants of an S1–S10 scenario before initializing a world.
     pub fn validate(&self) -> Result<(), ScenarioError> {
-        let is_s1 = self.schema_version == SCENARIO_SCHEMA_S1;
-        self.validate_schema_and_room()?;
-        let (station_ids, station_footprints) = self.validate_stations()?;
-        self.validate_extra_worker_schema()?;
-        let slot_ids = self.validate_storage_slots(&station_footprints)?;
-        self.validate_reagent(&station_footprints)?;
-        let reagent_ids = self.validate_reagent_catalog(&station_footprints)?;
-        self.validate_environment(&station_footprints)?;
-        let sample_ids = self.validate_samples(&slot_ids)?;
-        self.validate_thermal_samples()?;
-        let worker_ids = self.validate_workers(&station_footprints)?;
-        if is_s1 {
-            self.validate_s1_rules()?;
-        }
+        let PhysicalIds {
+            station_ids,
+            station_footprints,
+            worker_ids,
+            sample_ids,
+            reagent_ids,
+        } = self.clone().split().0.validate_entities()?;
         self.validate_initial_tasks(&station_ids, &worker_ids, &sample_ids)?;
         self.validate_task_graph(
             &station_ids,
@@ -44,6 +43,87 @@ impl ScenarioDef {
         )
     }
 
+    fn validate_initial_tasks(
+        &self,
+        station_ids: &HashSet<StationId>,
+        worker_ids: &HashSet<WorkerId>,
+        sample_ids: &HashSet<SampleId>,
+    ) -> Result<(), ScenarioError> {
+        for task in &self.initial_tasks {
+            if !station_ids.contains(&task.station_id) {
+                return Err(ScenarioError::UnknownTaskStation {
+                    station_id: task.station_id,
+                });
+            }
+            if let Some(wid) = task.assigned_worker
+                && !worker_ids.contains(&wid)
+            {
+                return Err(ScenarioError::UnknownAssignedWorker { worker_id: wid });
+            }
+            if let Some(sid) = task.sample_id
+                && !sample_ids.contains(&sid)
+            {
+                return Err(ScenarioError::UnknownTaskSample { sample_id: sid });
+            }
+            if let Some(follow) = &task.followup {
+                if !station_ids.contains(&follow.station_id) {
+                    return Err(ScenarioError::UnknownTaskStation {
+                        station_id: follow.station_id,
+                    });
+                }
+                if follow.load_ticks == 0 || follow.auto_ticks == 0 || follow.unload_ticks == 0 {
+                    return Err(ScenarioError::InvalidDuration { duration_ticks: 0 });
+                }
+            }
+            let d = task.duration_ticks.unwrap_or(if task.autonomous {
+                self.station.default_auto_setup_ticks
+            } else {
+                self.station.default_check_duration_ticks
+            });
+            if d == 0 {
+                return Err(ScenarioError::InvalidDuration { duration_ticks: 0 });
+            }
+            if task.autonomous {
+                let auto_d = task
+                    .auto_ticks
+                    .unwrap_or(self.station.default_auto_run_ticks);
+                if auto_d == 0 {
+                    return Err(ScenarioError::InvalidDuration { duration_ticks: 0 });
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+impl super::PhysicalScenarioDef {
+    pub fn validate(&self) -> Result<(), ScenarioError> {
+        self.validate_entities().map(|_| ())
+    }
+
+    fn validate_entities(&self) -> Result<PhysicalIds, ScenarioError> {
+        let is_s1 = self.schema_version == SCENARIO_SCHEMA_S1;
+        self.validate_schema_and_room()?;
+        let (station_ids, station_footprints) = self.validate_stations()?;
+        self.validate_extra_worker_schema()?;
+        let slot_ids = self.validate_storage_slots(&station_footprints)?;
+        self.validate_reagent(&station_footprints)?;
+        let reagent_ids = self.validate_reagent_catalog(&station_footprints)?;
+        self.validate_environment(&station_footprints)?;
+        let sample_ids = self.validate_samples(&slot_ids)?;
+        self.validate_thermal_samples()?;
+        let worker_ids = self.validate_workers(&station_footprints)?;
+        if is_s1 {
+            self.validate_s1_rules()?;
+        }
+        Ok(PhysicalIds {
+            station_ids,
+            station_footprints,
+            worker_ids,
+            sample_ids,
+            reagent_ids,
+        })
+    }
     fn validate_schema_and_room(&self) -> Result<(), ScenarioError> {
         const KNOWN_SCHEMAS: [&str; 16] = [
             SCENARIO_SCHEMA_S1,
@@ -364,58 +444,6 @@ impl ScenarioDef {
                 worker_pos: self.worker.pos,
                 interaction_pos: self.station.interaction_pos,
             });
-        }
-        Ok(())
-    }
-
-    fn validate_initial_tasks(
-        &self,
-        station_ids: &HashSet<StationId>,
-        worker_ids: &HashSet<WorkerId>,
-        sample_ids: &HashSet<SampleId>,
-    ) -> Result<(), ScenarioError> {
-        for task in &self.initial_tasks {
-            if !station_ids.contains(&task.station_id) {
-                return Err(ScenarioError::UnknownTaskStation {
-                    station_id: task.station_id,
-                });
-            }
-            if let Some(wid) = task.assigned_worker
-                && !worker_ids.contains(&wid)
-            {
-                return Err(ScenarioError::UnknownAssignedWorker { worker_id: wid });
-            }
-            if let Some(sid) = task.sample_id
-                && !sample_ids.contains(&sid)
-            {
-                return Err(ScenarioError::UnknownTaskSample { sample_id: sid });
-            }
-            if let Some(follow) = &task.followup {
-                if !station_ids.contains(&follow.station_id) {
-                    return Err(ScenarioError::UnknownTaskStation {
-                        station_id: follow.station_id,
-                    });
-                }
-                if follow.load_ticks == 0 || follow.auto_ticks == 0 || follow.unload_ticks == 0 {
-                    return Err(ScenarioError::InvalidDuration { duration_ticks: 0 });
-                }
-            }
-            let d = task.duration_ticks.unwrap_or(if task.autonomous {
-                self.station.default_auto_setup_ticks
-            } else {
-                self.station.default_check_duration_ticks
-            });
-            if d == 0 {
-                return Err(ScenarioError::InvalidDuration { duration_ticks: 0 });
-            }
-            if task.autonomous {
-                let auto_d = task
-                    .auto_ticks
-                    .unwrap_or(self.station.default_auto_run_ticks);
-                if auto_d == 0 {
-                    return Err(ScenarioError::InvalidDuration { duration_ticks: 0 });
-                }
-            }
         }
         Ok(())
     }

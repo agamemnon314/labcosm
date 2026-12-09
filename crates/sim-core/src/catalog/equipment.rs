@@ -159,6 +159,9 @@ pub enum SupplyLossPolicy {
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EquipmentCapabilities {
+    /// In joint station sessions the second qualified participant signs as witness.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub joint_witness: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub credential: Option<crate::CredentialRule>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

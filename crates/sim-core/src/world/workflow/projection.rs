@@ -16,15 +16,19 @@ pub struct PhysicalProjection {
     pub rooms: Vec<RoomView>,
     pub doors: Vec<DoorView>,
     pub reservations: Vec<StationReservation>,
+    pub airlocks: Vec<crate::AirlockView>,
+    pub groups: Vec<crate::CoopExecutionSession>,
+    pub load_experience: Vec<(crate::WorkerId, u64)>,
     pub events: Vec<PhysicalEvent>,
 }
 
 impl World {
     #[must_use]
     pub fn physical_projection(&self) -> PhysicalProjection {
-        let v = self.view();
-        let samples = v
-            .samples
+        let (slots, samples) = self.project_materials();
+        let (_, reagents) = self.project_reagents();
+        let (doors, rooms) = self.environment.project_views(self.now_tick());
+        let samples = samples
             .into_iter()
             .map(|s| SampleView {
                 owner_task: None,
@@ -32,9 +36,10 @@ impl World {
                 ..s
             })
             .collect();
-        let stations = v
+        let stations = self
             .stations
-            .into_iter()
+            .iter()
+            .map(|s| self.project_station(s))
             .map(|s| StationView {
                 autonomous: None,
                 active_batch: s.active_batch.map(|mut batch| {
@@ -55,14 +60,25 @@ impl World {
             .collect();
         let reservations = self.reservations.all().to_vec();
         PhysicalProjection {
-            tick: v.now_tick,
-            workers: v.workers,
+            tick: self.now_tick(),
+            workers: self
+                .workers
+                .iter()
+                .map(|w| self.project_worker(w))
+                .collect(),
+            airlocks: self.airlocks(),
+            groups: self.cooperative_sessions().to_vec(),
+            load_experience: self
+                .workers
+                .iter()
+                .map(|w| (w.id, w.load_experience_ticks))
+                .collect(),
             stations,
             samples,
-            slots: v.storage_slots,
-            reagents: v.reagent_catalog,
-            rooms: v.rooms,
-            doors: v.doors,
+            slots,
+            reagents,
+            rooms,
+            doors,
             reservations,
             events: self.physical_events().to_vec(),
         }

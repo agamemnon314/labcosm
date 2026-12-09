@@ -43,7 +43,7 @@ fn restore(w: &World) -> World {
 
 #[test]
 fn a4_first_pickup_owns_exactly_one_sample() {
-    let mut w = World::new(pair()).unwrap();
+    let mut w = World::new_physical_only(pair().split().0).unwrap();
     let pick = |worker_id| PickupSample {
         worker_id,
         sample_id: S,
@@ -75,7 +75,7 @@ fn at_station() -> ScenarioDef {
 }
 #[test]
 fn a5_joint_work_waits_for_both_and_restores_the_barrier() {
-    let mut w = World::new(at_station()).unwrap();
+    let mut w = World::new_physical_only(at_station().split().0).unwrap();
     let job = accept(&mut w, joint());
     let group = &w.cooperative_sessions()[0];
     assert_eq!(group.id, CoopGroupId(job.0));
@@ -100,12 +100,12 @@ fn a5_joint_work_waits_for_both_and_restores_the_barrier() {
 fn a6_joint_rejection_and_cancellation_are_atomic() {
     let mut sc = at_station();
     sc.extra_workers[0].skills = SkillMask::NONE;
-    let mut w = World::new(sc).unwrap();
+    let mut w = World::new_physical_only(sc.split().0).unwrap();
     let before = w.save_snapshot();
     assert_eq!(w.check_action(&joint()), Err(ActionBlock::MissingSkill));
     submit(&mut w, joint());
     assert_eq!(w.save_snapshot(), before);
-    let mut w = World::new(at_station()).unwrap();
+    let mut w = World::new_physical_only(at_station().split().0).unwrap();
     let mut same = joint();
     if let JointCheck { witness, .. } = &mut same {
         *witness = W;
@@ -135,7 +135,7 @@ fn a11_handoff_moves_load_without_restarting_equipment() {
             end_tick: 20,
         }],
     });
-    let mut w = World::new(sc).unwrap();
+    let mut w = World::new_physical_only(sc.split().0).unwrap();
     accept(
         &mut w,
         PickupSample {

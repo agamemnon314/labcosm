@@ -87,7 +87,8 @@ impl PdLabApp {
 
     fn select_preset(&mut self, preset: ScenarioPreset, now_secs: f64) {
         let scenario = preset.load_scenario();
-        let world = World::new(scenario.clone()).expect("valid built-in preset scenario");
+        let world = physical_demo::assemble(preset, scenario.clone())
+            .expect("valid built-in preset scenario");
         self.install_scenario(preset, scenario, world, now_secs);
     }
 

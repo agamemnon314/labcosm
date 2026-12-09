@@ -17,9 +17,12 @@ pub(super) struct ValidatedEntityIds {
 impl World {
     /// Validates all structural, uniqueness, conservation, and relational invariants before admitting a loaded snapshot.
     pub fn validate_invariants(&self) -> Result<(), String> {
+        self.validate_mount()?;
         let ids = self.validate_structure_invariants()?;
         self.validate_path_invariants()?;
-        self.validate_routes()?;
+        if self.has_workflow() {
+            self.validate_routes()?;
+        }
         self.validate_groups()?;
         self.validate_airlocks()?;
         self.validate_reservation_invariants(&ids.stations, &ids.workers, &ids.tasks)?;

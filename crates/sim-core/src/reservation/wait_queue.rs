@@ -20,6 +20,9 @@ pub(crate) struct WaitQueue {
 }
 
 impl WaitQueue {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
     #[must_use]
     pub(crate) fn len(&self) -> usize {
         self.requests.len()

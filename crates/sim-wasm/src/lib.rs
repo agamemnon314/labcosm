@@ -37,6 +37,13 @@ impl WasmWorld {
         Ok(Self { inner: world })
     }
 
+    pub fn physical_only(scenario_json: &str) -> Result<WasmWorld, JsValue> {
+        let scenario: sim_core::PhysicalScenarioDef = serde_json::from_str(scenario_json)
+            .map_err(|e| js_err(format!("physical blueprint parse error: {e}")))?;
+        let inner = World::new_physical_only(scenario).map_err(|e| js_err(e.to_string()))?;
+        Ok(Self { inner })
+    }
+
     pub fn default_s1() -> Result<WasmWorld, JsValue> {
         let world = World::new(ScenarioDef::s1_default()).map_err(|e| js_err(e.to_string()))?;
         Ok(Self { inner: world })

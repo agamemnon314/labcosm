@@ -26,8 +26,13 @@ impl World {
         let workers = self.validate_workers_structure(&footprints)?;
         let slots = self.validate_slots_structure()?;
         self.validate_environment_structure(&footprints)?;
-        let tasks = self.validate_tasks_structure(&stations)?;
-        self.validate_sops_and_orders_structure(&tasks)?;
+        let tasks = if self.has_workflow() {
+            let tasks = self.validate_tasks_structure(&stations)?;
+            self.validate_sops_and_orders_structure(&tasks)?;
+            tasks
+        } else {
+            HashSet::new()
+        };
         self.validate_history_job_ids()?;
         Ok(ValidatedEntityIds {
             stations,

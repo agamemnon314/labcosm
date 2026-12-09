@@ -383,6 +383,22 @@ impl World {
     /// Rejected commands never mutate world state or append to the command log.
     pub fn apply_command(&mut self, cmd: Command) -> CommandOutcome {
         let now = self.clock.ticks_game;
+        if !self.has_workflow()
+            && !matches!(
+                cmd,
+                Command::SubmitAction { .. }
+                    | Command::StartManualCheck { .. }
+                    | Command::CancelJob { .. }
+                    | Command::RestockReagent { .. }
+                    | Command::RestockTypedReagent { .. }
+            )
+        {
+            return CommandOutcome::Rejected {
+                reason: RejectReason::ActionBlocked {
+                    reason: super::ActionBlock::WorkflowBlocked,
+                },
+            };
+        }
         let outcome = match cmd.clone() {
             Command::SubmitAction { action } => self.submit_action(action),
             Command::StartManualCheck {

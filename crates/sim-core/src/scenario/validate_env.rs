@@ -1,10 +1,10 @@
-use super::{ScenarioDef, ScenarioError};
+use super::{PhysicalScenarioDef, ScenarioError};
 use crate::GridPos;
 use crate::environment::{EnvTopologyError, build_environment};
 use crate::spatial::IMPASSABLE_COST;
 use std::collections::HashSet;
 
-impl ScenarioDef {
+impl PhysicalScenarioDef {
     pub(super) fn validate_environment(
         &self,
         station_footprints: &HashSet<GridPos>,
@@ -184,7 +184,7 @@ impl ScenarioDef {
     }
 }
 
-impl ScenarioDef {
+impl PhysicalScenarioDef {
     fn validate_airlock(&self, d: &crate::DoorDef) -> Result<(), ScenarioError> {
         if d.kind == crate::DoorKind::Airlock
             && (d.max_occupants == 0

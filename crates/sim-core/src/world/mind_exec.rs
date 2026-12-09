@@ -14,7 +14,7 @@ impl World {
         policy: DispatchPolicy,
     ) -> super::CommandOutcome {
         let now = self.clock.ticks_game;
-        self.dispatch_policy = policy.clone();
+        *self.dispatch_policy = policy.clone();
         self.logs.record(
             now,
             "dispatch_policy_updated",

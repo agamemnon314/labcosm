@@ -61,6 +61,5 @@
       "storage_condition": "cold4_c",
       "max_ambient_exposure_ticks": 10
     }
-  ],
-  "initial_tasks": []
+  ]
 }

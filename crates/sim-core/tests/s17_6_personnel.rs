@@ -21,7 +21,7 @@ fn issue(w: &mut World, action: PhysicalAction) -> CommandOutcome {
     result
 }
 fn carry(sc: ScenarioDef) -> World {
-    let mut w = World::new(sc).unwrap();
+    let mut w = World::new_physical_only(sc.split().0).unwrap();
     issue(
         &mut w,
         PickupSample {
@@ -150,7 +150,7 @@ fn corridor(capacity: u8) -> World {
         traversal_ticks: Some(2),
         max_occupants: capacity,
     }];
-    let mut w = World::new(sc).unwrap();
+    let mut w = World::new_physical_only(sc.split().0).unwrap();
     for (worker_id, x) in [(V, 2), (W, 4)] {
         issue(
             &mut w,
@@ -226,7 +226,7 @@ fn expired_witness_prevents_a_joint_commit() {
     other.pos = sc.station.extra_interaction_pos[0];
     other.training.credentials[0].expires_at = Some(SimTick(2));
     sc.extra_workers.push(other);
-    let mut w = World::new(sc).unwrap();
+    let mut w = World::new_physical_only(sc.split().0).unwrap();
     issue(
         &mut w,
         JointCheck {

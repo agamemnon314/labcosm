@@ -86,7 +86,9 @@ impl World {
             }
             m.released = true;
             let member = m.clone();
-            self.observe_batch_member(station, &batch, member, now);
+            if member.task_ref.is_some() {
+                self.observe_batch_member(station, &batch, member, now);
+            }
             released = true;
         }
         if batch.members.iter().any(|m| !m.released) {
