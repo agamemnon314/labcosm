@@ -262,11 +262,17 @@ impl World {
         }
         let frozen_coop_jobs = self.compute_frozen_coop_jobs(now);
         for w_idx in 0..self.workers.len() {
-            if !blocked.contains(&self.workers[w_idx].id)
-                && self.step_worker_tick(w_idx, now, &frozen_coop_jobs)
-            {
-                state_freed = true;
+            if blocked.contains(&self.workers[w_idx].id) {
+                continue;
             }
+            let before = self.workers[w_idx].pos;
+            state_freed |= self.step_worker_tick(w_idx, now, &frozen_coop_jobs);
+            // A pending urgent job may now preempt this worker. A move
+            // between adjacent chambers is still part of the same passage.
+            let after = self.workers[w_idx].pos;
+            state_freed |= before != after
+                && self.in_airlock(before)
+                && self.preemptible_job(w_idx, now).is_some();
         }
         self.step_environment_tick(&activity, now);
         state_freed |= self.step_worker_ergonomics_tick(&activity, now);
@@ -315,6 +321,7 @@ impl World {
         let arrived = self.step_worker_pather_with_gowning(w_idx, now);
         if arrived {
             if self.workers[w_idx].cur_job.is_none() {
+                self.hold_blocked_direct_return(w_idx);
                 return true;
             }
             self.log_station_arrival(w_idx, now);

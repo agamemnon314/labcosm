@@ -4,7 +4,7 @@
 
 ## S17 物理内核与 V4 快照
 
-[评审和复验](stages/S17-review.md)记录了 Carbon High 在 4d85444 上的静态意见、修复依据与新旧轨迹比较。原生与 WASM 在 t=0 到 12 按同一命令时间表比较每拍状态摘要和完整视图，并在 WASM t=6 读回快照。入口为 web/tests/wasm-parity.test.mjs 和 sim-cli 的 --physical-only。96 条 Golden 由 cargo test --workspace --locked 执行，成功条件包括逐拍摘要链及中间态回读。
+[评审和复验](stages/S17-review.md)记录了 Carbon High 对 4d85444 和 b629e3a 的静态意见、修复依据与新旧轨迹比较。原生与 WASM 在 t=0 到 12 按同一命令时间表比较每拍状态摘要和完整视图，并在 WASM t=6 读回快照。入口为 web/tests/wasm-parity.test.mjs 和 sim-cli 的 --physical-only。96 条 Golden 由 cargo test --workspace --locked 执行，成功条件包括逐拍摘要链及中间态回读。
 
 ## 2026-12-09 历史验证索引（静态文档核对）
 

@@ -37,6 +37,24 @@ fn build_safe_return_toils(
     compile_safe_return_toils(target_station, &sample_legs, &reagent_legs)
 }
 
+fn prepend_egress(toils: &mut Vec<Toil>, exiting: Option<crate::GridPos>) {
+    // Keep the active chamber's remaining dwell and egress path. Only after
+    // arrival may the return job plan a new route or wait for a free slot.
+    if let Some(exit) = exiting {
+        toils.insert(
+            0,
+            Toil {
+                debug_name: crate::job::TOIL_GOTO_INTERACTION.into(),
+                complete_mode: crate::ToilCompleteMode::PatherArrival,
+                default_duration: 0,
+                target_station: None,
+                target_pos: Some(exit),
+                action: crate::ToilAction::None,
+            },
+        );
+    }
+}
+
 pub(in crate::world) fn launch(world: &mut World, t_idx: usize, w_idx: usize, now: SimTick) {
     let task_id = world.tasks.get(t_idx).id();
     launch_for_tasks(world, t_idx, w_idx, vec![task_id], now);
@@ -103,7 +121,9 @@ pub(super) fn launch_for_tasks(
         Inventory::clear_owner_matching_task(&mut world.samples, smp_id, Some(tid));
     }
 
-    let toils = build_safe_return_toils(world, w_idx, station_id, &carried_samples);
+    let mut toils = build_safe_return_toils(world, w_idx, station_id, &carried_samples);
+    let exiting = world.workers[w_idx].pather.destination;
+    prepend_egress(&mut toils, exiting);
     let job_id = world.ids.alloc_job_id();
     for &sample_id in &carried_samples {
         let task = world.samples[world.sample_idx(sample_id).expect("carried sample")].task_ref;
@@ -136,7 +156,9 @@ pub(super) fn launch_for_tasks(
         "cancel_requested",
         format!("任务 {task_id} 已请求取消：设备已释放，{worker_id} 正在安全退回携带物料"),
     );
-    if let Some(cond) = world.settle_instant_and_zero_walk_toils(w_idx, now) {
+    if exiting.is_none()
+        && let Some(cond) = world.settle_instant_and_zero_walk_toils(w_idx, now)
+    {
         world.cleanup_current_job(w_idx, cond, now);
         world.arbitrate_work(now);
     }
