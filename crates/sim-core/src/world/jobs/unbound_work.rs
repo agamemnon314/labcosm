@@ -83,6 +83,7 @@ fn launch_with_reagents(
         duration_ticks,
         start_tick: now,
         lease: JobLease {
+            batch_members: Vec::new(),
             tasks: vec![task_id],
             station: None,
             samples: Vec::new(),

@@ -30,10 +30,23 @@ fn build_sample_load_toils(world: &World, spec: LoadToilSpec<'_>) -> Vec<Toil> {
         target_pos: Some(spec.pickup_pos),
         action: ToilAction::None,
     });
+    let pickup_ticks = world
+        .station_idx(spec.station_id)
+        .and_then(|i| world.stations[i].physical_mode)
+        .and_then(|_| world.sample_idx(spec.sample_id))
+        .and_then(|i| match world.samples[i].location {
+            crate::SampleLocation::StorageSlot { slot_id } => world.slot_idx(slot_id),
+            _ => None,
+        })
+        .map_or(0, |i| world.storage_slots[i].transfer_ticks);
     toils.push(Toil {
         debug_name: TOIL_PICKUP_SAMPLE.to_owned(),
-        complete_mode: ToilCompleteMode::Instant,
-        default_duration: 0,
+        complete_mode: if pickup_ticks == 0 {
+            ToilCompleteMode::Instant
+        } else {
+            ToilCompleteMode::Delay
+        },
+        default_duration: pickup_ticks,
         target_station: Some(spec.station_id),
         target_pos: Some(spec.pickup_pos),
         action: ToilAction::PickupSample {
@@ -95,14 +108,18 @@ pub(super) fn launch(
     let st_idx = world.station_idx(station_id).expect("valid station");
     let st_inter = world.stations[st_idx].interaction_pos;
     let st_name = world.stations[st_idx].name.clone();
-    let mode = world.admitted_mode(task_id, load_ticks, auto_ticks, unload_ticks);
+    let mode = world.stations[st_idx]
+        .physical_mode
+        .unwrap_or_else(|| world.admitted_mode(task_id, load_ticks, auto_ticks, unload_ticks));
+    let auto_ticks = mode.auto_ticks;
+    let load_ticks = mode.load_ticks;
     let load_ticks = match world.tasks.find_node(task_id) {
         Some(TaskNode::Atomic { spec, .. }) => BatchController::effective_setup_work_ticks(
             &world.stations[st_idx].batch_spec,
             &world.stations[st_idx].machine_state,
             spec.facility.role,
             spec.facility.family_id,
-            spec.time.work_ticks,
+            load_ticks,
         )
         .max(load_ticks),
         _ => load_ticks,
@@ -152,6 +169,7 @@ pub(super) fn launch(
         duration_ticks: load_ticks,
         start_tick: now,
         lease: JobLease {
+            batch_members: Vec::new(),
             tasks: vec![task_id],
             station: Some(station_id),
             samples: vec![sample_id],
@@ -174,7 +192,16 @@ pub(super) fn launch(
     }
     (
         job_id,
-        SimTick(now.0.saturating_add(load_ticks).saturating_add(auto_ticks)),
+        SimTick(
+            now.0
+                .saturating_add(
+                    world.workers[w_idx]
+                        .training
+                        .proficiency
+                        .duration(load_ticks),
+                )
+                .saturating_add(auto_ticks),
+        ),
     )
 }
 
@@ -214,6 +241,24 @@ pub(super) fn on_end(
         let st_idx = world.station_idx(station_id).expect("valid target station");
         let st_name = world.stations[st_idx].name.clone();
         world.stage_sample(st_idx, worker_id, &job, sample_id, mode, now);
+        if mode.start_trigger == crate::StartTrigger::ExplicitStart {
+            let process_id = world.process(station_id).expect("staged").id;
+            if !matches!(
+                world.submit_action_for(
+                    crate::PhysicalAction::StartProcess {
+                        station_id,
+                        process_id
+                    },
+                    Some(task_id)
+                ),
+                CommandOutcome::ProcessStarted { .. }
+            ) {
+                world
+                    .tasks
+                    .request_cancel(t_idx, CancelStage::AwaitingUnloadForCancel);
+                return;
+            }
+        }
         world.logs.record(
             now,
             "auto_start",
@@ -244,8 +289,7 @@ pub(super) fn cancel_in_progress(
     }
     if let Some((src_sid, sample_id)) = world.stranded_upstream_output(t_idx) {
         if let Some(mut old_job) = world.workers[w_idx].cur_job.take() {
-            world.workers[w_idx].pather.stop_dead();
-            world.workers[w_idx].sync_gowning_with_pather();
+            world.stop_or_exit(w_idx);
             if let Some(driver) = world.workers[w_idx].cur_driver.as_mut() {
                 driver.ended = true;
             }

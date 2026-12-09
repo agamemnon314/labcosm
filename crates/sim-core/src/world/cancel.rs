@@ -222,7 +222,9 @@ impl World {
         if let Some(sid) = station_id
             && let Some(st_idx) = self.station_idx(sid)
         {
-            self.release_finished_process(st_idx, true);
+            if !self.settle_batch_hold(st_idx, task_id, true, now) {
+                self.release_finished_process(st_idx, true);
+            }
         } else {
             self.unattended_unbound.retain(|r| r.task_id != task_id);
         }
@@ -327,8 +329,16 @@ impl World {
         }
 
         let task_id = self.workers[w_idx].cur_job.as_ref().and_then(|j| j.task_id);
+        let direct = task_id.is_none()
+            && self.workers[w_idx]
+                .cur_job
+                .as_ref()
+                .is_some_and(|j| j.kind.is_physical_action() || j.kind.is_batch_load());
         if !self.finish_direct_group(w_idx, JobCondition::InterruptForced, now) {
             self.cleanup_current_job(w_idx, JobCondition::InterruptForced, now);
+        }
+        if direct {
+            self.hold_blocked_direct_return(w_idx);
         }
         self.arbitrate_work(now);
         CommandOutcome::Cancelled {

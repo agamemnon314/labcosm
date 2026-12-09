@@ -31,7 +31,10 @@ impl World {
         Ok(())
     }
 
-    pub(super) fn sample_interval(&self) -> Interval {
+    pub(super) fn sample_interval(
+        &self,
+        blocked: &std::collections::HashSet<crate::WorkerId>,
+    ) -> Interval {
         let mut interval = Interval {
             workers: Vec::with_capacity(self.workers.len()),
             shedding: BTreeSet::new(),
@@ -42,7 +45,15 @@ impl World {
             }
         };
         for w in &self.workers {
-            let activity = w.interval_activity();
+            let activity = if blocked.contains(&w.id) {
+                if w.supervising.is_empty() {
+                    WorkerTickActivity::Waiting
+                } else {
+                    WorkerTickActivity::Supervising
+                }
+            } else {
+                w.interval_activity()
+            };
             let resting = self
                 .environment
                 .room_at(w.pos)
@@ -95,6 +106,16 @@ impl World {
         if !interval.shedding.is_empty() {
             self.environment
                 .shed_active_rooms(&interval.shedding.iter().copied().collect::<Vec<_>>());
+        }
+    }
+
+    pub(in crate::world) fn sanitize_physical_room(&mut self, rid: crate::RoomId, now: SimTick) {
+        if self.environment.sanitize_room(rid) {
+            self.logs.record(
+                now,
+                "room_sanitized",
+                format!("{rid} 洁净消杀完成，洁净度恢复 1000‰"),
+            );
         }
     }
 

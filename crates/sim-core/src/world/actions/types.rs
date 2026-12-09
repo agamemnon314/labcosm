@@ -5,6 +5,11 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PhysicalAction {
+    SanitizeRoom {
+        worker_id: WorkerId,
+        room_id: crate::RoomId,
+        duration_ticks: u64,
+    },
     LoadBatch {
         station_id: StationId,
         worker_id: WorkerId,
@@ -72,6 +77,8 @@ pub enum ActionBlock {
     WorkflowBlocked,
     UnknownWorker,
     UnknownStation,
+    UnknownRoom,
+    InvalidDuration,
     UnknownSample,
     UnknownSlot,
     WorkerBusy,

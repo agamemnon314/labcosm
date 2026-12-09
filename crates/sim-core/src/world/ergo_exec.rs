@@ -99,8 +99,7 @@ impl World {
                 FatigueTickOutcome::Recovered => {
                     changed = true;
                     if self.workers[w_idx].cur_job.is_none() && self.workers[w_idx].pather.moving {
-                        self.workers[w_idx].pather.stop_dead();
-                        self.workers[w_idx].sync_gowning_with_pather();
+                        self.stop_or_exit(w_idx);
                     }
                     let w_name = self.workers[w_idx].name.clone();
                     let fat = self.workers[w_idx].fatigue_permille;

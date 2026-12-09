@@ -28,12 +28,35 @@ impl World {
         self.samples.get(self.sample_idx(sample)?)?.claim
     }
 
+    fn check_sanitize(
+        &self,
+        worker_id: crate::WorkerId,
+        room_id: crate::RoomId,
+        duration_ticks: u64,
+    ) -> ActionCheck {
+        let w = self.available_operator(worker_id)?;
+        if duration_ticks == 0 {
+            return Err(ActionBlock::InvalidDuration);
+        }
+        if self.environment.room_by_id(room_id).is_none() {
+            return Err(ActionBlock::UnknownRoom);
+        }
+        if self
+            .environment
+            .room_at(self.workers[w].pos)
+            .is_none_or(|r| r.id != room_id)
+        {
+            return Err(ActionBlock::WrongPosition);
+        }
+        Ok(())
+    }
     fn check_transfer(
         &self,
         w: usize,
         sample_id: SampleId,
         slot_id: StorageSlotId,
         pickup: bool,
+        wait_for_slot: bool,
     ) -> ActionCheck {
         let slot = &self.storage_slots[self.slot_idx(slot_id).ok_or(ActionBlock::UnknownSlot)?];
         let sample = &self.samples[self
@@ -60,19 +83,8 @@ impl World {
             {
                 return Err(ActionBlock::WrongLocation);
             }
-            if self.samples.iter().any(|s| s.location == location)
-                || self
-                    .workers
-                    .iter()
-                    .filter_map(|w| w.cur_driver.as_ref())
-                    .any(|d| {
-                        d.toils.iter().any(|t| {
-                            matches!(t.action,
-                crate::ToilAction::PlaceSampleHome { slot_id: id,.. } if id==slot_id)
-                        })
-                    })
-            {
-                return Err(ActionBlock::SlotOccupied);
+            if !wait_for_slot {
+                self.check_vacancy(w, slot_id)?;
             }
         }
         Ok(())
@@ -137,9 +149,12 @@ impl World {
                 return Ok(());
             }
             if let Some(b) = &station.active_batch
-                && b.members
-                    .iter()
-                    .any(|m| m.sample_id == Some(sample_id) && !m.released && m.task_ref.is_none())
+                && b.members.iter().any(|m| {
+                    m.sample_id == Some(sample_id)
+                        && !m.released
+                        && !m.holding_end_gate
+                        && m.task_ref == task
+                })
             {
                 return if b.awaiting_start || b.ticks_remaining == 0 {
                     Ok(())
@@ -180,6 +195,11 @@ impl World {
             return self.check_redirect(held, sample_id, slot_id);
         }
         match *action {
+            SanitizeRoom {
+                worker_id,
+                room_id,
+                duration_ticks,
+            } => self.check_sanitize(worker_id, room_id, duration_ticks),
             LoadBatch {
                 station_id,
                 worker_id,
@@ -218,13 +238,14 @@ impl World {
                 sample_id,
                 slot_id,
                 matches!(action, PickupSample { .. }),
+                task.is_some(),
             ),
             MoveWorker {
                 worker_id,
                 destination,
             } => {
                 let worker = &self.workers[self.available_operator(worker_id)?];
-                if !self.can_reach(worker.pos, destination) {
+                if self.in_airlock(destination) || !self.can_reach(worker.pos, destination) {
                     return Err(ActionBlock::Unreachable);
                 }
                 Ok(())

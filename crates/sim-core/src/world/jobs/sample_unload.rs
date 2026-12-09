@@ -93,6 +93,7 @@ pub(super) fn launch(
         duration_ticks: unload_ticks,
         start_tick: now,
         lease: JobLease {
+            batch_members: Vec::new(),
             tasks: vec![task_id],
             station: Some(station_id),
             samples: vec![sample_id],
@@ -145,6 +146,9 @@ pub(super) fn on_end(
                 None
             };
             Inventory::clear_owner(&mut world.samples, smp_id, completed);
+            if world.reject_compromised_return(t_idx, smp_id, now) {
+                return;
+            }
         }
         if cancel_req {
             world.tasks.mark_cancelled(t_idx, now);

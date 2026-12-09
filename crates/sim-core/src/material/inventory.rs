@@ -200,6 +200,12 @@ impl Inventory {
         sample_id: SampleId,
         slot_id: StorageSlotId,
     ) {
+        assert!(
+            !samples
+                .iter()
+                .any(|s| s.location == (SampleLocation::StorageSlot { slot_id })),
+            "occupied storage slot"
+        );
         if let Some(smp) = samples.iter_mut().find(|s| s.id == sample_id) {
             smp.location = SampleLocation::StorageSlot { slot_id };
         }

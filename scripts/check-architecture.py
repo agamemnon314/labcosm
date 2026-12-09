@@ -57,7 +57,6 @@ DOMAIN_OR_BASE_SINGLE_FILES = {
     "crates/sim-core/src/ids.rs",
     "crates/sim-core/src/time.rs",
     "crates/sim-core/src/worker.rs",
-    "crates/sim-core/src/station.rs",
     "crates/sim-core/src/record.rs",
     "crates/sim-core/src/scenario.rs",
     "crates/sim-core/src/spatial.rs",
@@ -66,6 +65,8 @@ DOMAIN_OR_BASE_SINGLE_FILES = {
     "crates/sim-core/src/reservation.rs",
 }
 DOMAIN_OR_BASE_DIRS = (
+    "crates/sim-core/src/station/",
+    "crates/sim-core/src/worker/",
     "crates/sim-core/src/catalog/",
     "crates/sim-core/src/environment/",
     "crates/sim-core/src/scenario/",

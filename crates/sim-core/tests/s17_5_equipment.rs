@@ -241,5 +241,27 @@ fn held_batch_can_be_unloaded_without_an_output_buffer() {
     }
     assert!(w.view().station.active_batch.is_none());
     assert_eq!(w.view().worker.carried_samples.len(), 2);
+    assert!(w.view().samples.iter().all(|s| s.completed_stations == [E]));
+    assert_eq!(
+        w.physical_events()
+            .iter()
+            .filter(|e| matches!(e.kind, PhysicalEventKind::BatchCompleted { .. }))
+            .count(),
+        1
+    );
     w.validate_invariants().unwrap();
+}
+
+#[test]
+fn an_unstarted_batch_withdrawal_does_not_record_a_completed_cycle() {
+    let mut sc = rig();
+    sc.station.physical_mode.as_mut().unwrap().start_trigger = StartTrigger::ExplicitStart;
+    let mut w = carry(sc, 1);
+    submit(&mut w, load());
+    w.advance_to(SimTick(3)).unwrap();
+    submit(&mut w, unload());
+    w.step_tick();
+    assert_eq!(w.view().worker.carried_sample, Some(S));
+    assert!(w.view().samples[0].completed_stations.is_empty());
+    assert_eq!(w.view().station.machine_state, MachineState::CleanReady);
 }

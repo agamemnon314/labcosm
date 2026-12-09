@@ -78,6 +78,12 @@ pub struct PhysicalEvent {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PhysicalEventKind {
+    SupervisionChanged {
+        process: crate::ProcessId,
+        previous: Option<WorkerId>,
+        current: Option<WorkerId>,
+        attention_permille: u16,
+    },
     AuthorizationExpired {
         worker: WorkerId,
         station: StationId,

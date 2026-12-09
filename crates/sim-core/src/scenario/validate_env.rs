@@ -190,9 +190,21 @@ impl PhysicalScenarioDef {
             && (d.max_occupants == 0
                 || std::iter::once(&self.worker)
                     .chain(self.extra_workers.iter())
-                    .filter(|w| w.pos == d.pos)
-                    .count()
-                    > usize::from(d.max_occupants))
+                    .any(|w| w.pos == d.pos)
+                || std::iter::once(&self.station)
+                    .chain(&self.extra_stations)
+                    .any(|s| {
+                        s.interaction_pos == d.pos || s.extra_interaction_pos.contains(&d.pos)
+                    })
+                || self
+                    .storage_slots
+                    .iter()
+                    .any(|s| s.interaction_pos == d.pos)
+                || self.reagents.iter().any(|r| r.interaction_pos == d.pos)
+                || self
+                    .reagent
+                    .as_ref()
+                    .is_some_and(|r| r.interaction_pos == d.pos))
         {
             return Err(ScenarioError::InvalidAirlock { door_id: d.id });
         }

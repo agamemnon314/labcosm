@@ -30,8 +30,21 @@ pub(in crate::world) fn launch(
     let mut cold_extra_setup = 0u64;
     let job_id = world.ids.alloc_job_id();
     let mut lease_samples = Vec::new();
+    let mut batch_members = Vec::new();
     for &tid in &plan.member_tasks {
         if let Some(TaskNode::Atomic { spec, .. }) = world.tasks.find_node(tid) {
+            batch_members.push(BatchMemberRun {
+                task_ref: Some(tid),
+                units: spec.facility.batch.units.max(1),
+                sample_id: match spec.material.sample_flow {
+                    SampleFlowSpec::Single { sample_id, .. } => Some(sample_id),
+                    SampleFlowSpec::None => None,
+                },
+                total_auto_ticks: spec.time.auto_ticks.max(1),
+                ticks_remaining: spec.time.auto_ticks.max(1),
+                released: false,
+                holding_end_gate: false,
+            });
             max_work_ticks = max_work_ticks.max(spec.time.work_ticks);
             let eff = BatchController::effective_setup_work_ticks(
                 &world.stations[st_idx].batch_spec,
@@ -49,13 +62,7 @@ pub(in crate::world) fn launch(
     }
     let setup_ticks = max_work_ticks.saturating_add(cold_extra_setup).max(1);
     let reserved_reagents = world.reserve_job_reagents(&plan.consumes);
-    let toils = build_batch_load_toils(
-        world,
-        plan,
-        st_inter,
-        setup_ticks,
-        world.workers[w_idx].tray_capacity,
-    );
+    let toils = build_batch_load_toils(world, plan, st_inter, setup_ticks, world.tray_space(w_idx));
 
     let lead_task = plan.member_tasks.first().copied();
     let attention_permille = world.task_attention_permille(lead_task);
@@ -66,7 +73,8 @@ pub(in crate::world) fn launch(
 
     let job = Job {
         environment_impact: world.admitted_impact(lead_task, Some(station_id)),
-        equipment_mode: None,
+        equipment_mode: lead_task
+            .map(|t| world.admitted_mode(t, setup_ticks, batch_members[0].total_auto_ticks, 0)),
         id: job_id,
         kind: JobKind::BatchSetupLoad,
         task_id: lead_task,
@@ -75,6 +83,7 @@ pub(in crate::world) fn launch(
         duration_ticks: setup_ticks,
         start_tick: now,
         lease: JobLease {
+            batch_members,
             tasks: plan.member_tasks.clone(),
             station: Some(station_id),
             samples: lease_samples,
@@ -174,31 +183,12 @@ pub(super) fn on_end(
     let mode = world.stations[st_idx].batch_spec.mode;
     let st_name = world.stations[st_idx].name.clone();
 
-    let mut members = Vec::new();
-    let mut family_id = None;
+    let members = std::mem::take(&mut job.lease.batch_members);
+    let family_id = job.equipment_mode.expect("admitted batch").family_id;
     let mut total_auto_ticks = 0u64;
-    for &tid in job.leased_tasks() {
-        let Some((fam_opt, smp_flow, auto_raw, units_raw)) =
-            world.tasks.find_node(tid).and_then(|n| match n {
-                TaskNode::Atomic { spec, .. } => Some((
-                    spec.facility.family_id,
-                    spec.material.sample_flow.clone(),
-                    spec.time.auto_ticks,
-                    spec.facility.batch.units,
-                )),
-                TaskNode::Composite { .. } => None,
-            })
-        else {
-            continue;
-        };
-        if family_id.is_none() {
-            family_id = fam_opt;
-        }
-        let sample_id = match smp_flow {
-            SampleFlowSpec::Single { sample_id, .. } => Some(sample_id),
-            SampleFlowSpec::None => None,
-        };
-        let auto_t = auto_raw.max(1);
+    for member in &members {
+        let tid = member.task_ref.expect("workflow member");
+        let auto_t = member.total_auto_ticks;
         total_auto_ticks = match mode {
             BatchProcessMode::SerialBatch { .. } => total_auto_ticks.saturating_add(auto_t),
             BatchProcessMode::ParallelBatch | BatchProcessMode::Single => {
@@ -211,15 +201,6 @@ pub(super) fn on_end(
                 .tasks
                 .mark_autonomous(ti, worker_id, job.id, Some(station_id), now, expected);
         }
-        members.push(BatchMemberRun {
-            task_ref: Some(tid),
-            units: units_raw.max(1),
-            sample_id,
-            total_auto_ticks: auto_t,
-            ticks_remaining: auto_t,
-            released: false,
-            holding_end_gate: false,
-        });
     }
 
     Inventory::handoff_to_batch(&mut world.samples, station_id);
@@ -238,6 +219,18 @@ pub(super) fn on_end(
         total_auto_ticks,
         members,
     });
+    for event in [
+        crate::PhysicalEventKind::BatchLoaded {
+            station: station_id,
+            job: job.id,
+        },
+        crate::PhysicalEventKind::BatchStarted {
+            station: station_id,
+            job: job.id,
+        },
+    ] {
+        world.physical_events.push(now, event);
+    }
     world.logs.record(
         now,
         "batch_auto_start",

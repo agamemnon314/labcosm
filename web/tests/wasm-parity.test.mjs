@@ -423,7 +423,7 @@ test("S7–S16 parity: snapshots, workflows, material flow, airlocks and gowning
   }
 });
 
-test("S17 physical-only WASM and attached world agree for 12 ticks, including t=6 restore", () => {
+test("S17 native CLI, physical-only WASM and attached world agree for 12 ticks, including t=6 restore", () => {
   const scene = fs.readFileSync(path.join(repoDir, "scenarios", "s17_physical.json"), "utf8");
   let physical = WasmWorld.physical_only(scene);
   const attached = new WasmWorld(scene);
@@ -438,11 +438,20 @@ test("S17 physical-only WASM and attached world agree for 12 ticks, including t=
     [9, { kind: "move_worker", ...operator, destination: { x: 1, y: 3 } }],
     [11, { kind: "place_sample", ...sample, slot_id: 1 }],
   ]);
+  const commands = [];
+  const checkNative = (tick) => {
+    const native = runCli(["run", "scenarios/s17_physical.json", "--physical-only",
+      "--commands-json", JSON.stringify(commands), "--until-tick", String(tick)]);
+    assert.equal(physical.state_digest(), native.state_digest, "native digest t=" + tick);
+    assert.deepEqual(JSON.parse(physical.view_json()), native.view, "native view t=" + tick);
+  };
   try {
+    checkNative(0);
     for (let tick = 0; tick < 12; tick++) {
       const action = actions.get(tick);
       if (action) {
         const cmd = JSON.stringify({ kind: "submit_action", action });
+        commands.push({ at_tick: tick, cmd: JSON.parse(cmd) });
         const result = physical.apply_command_json(cmd);
         assert.notEqual(JSON.parse(result).status, "rejected", result);
         assert.equal(result, attached.apply_command_json(cmd));
@@ -457,6 +466,7 @@ test("S17 physical-only WASM and attached world agree for 12 ticks, including t=
         physical.free();
         physical = restored;
       }
+      checkNative(tick + 1);
       assert.deepEqual(JSON.parse(physical.view_json()), JSON.parse(attached.view_json()));
     }
     const view = JSON.parse(physical.view_json());

@@ -86,6 +86,7 @@ impl World {
             duration_ticks: work_ticks,
             start_tick: now,
             lease: JobLease {
+                batch_members: Vec::new(),
                 tasks: task_id.into_iter().collect(),
                 station: Some(station_id),
                 samples: Vec::new(),

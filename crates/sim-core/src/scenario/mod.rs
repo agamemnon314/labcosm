@@ -338,6 +338,9 @@ pub enum ScenarioError {
     DuplicateSampleId {
         sample_id: SampleId,
     },
+    OccupiedHomeSlot {
+        slot_id: StorageSlotId,
+    },
     UnknownSampleHomeSlot {
         sample_id: SampleId,
         slot_id: StorageSlotId,
@@ -505,6 +508,9 @@ impl ScenarioError {
             Self::DuplicateSampleId { sample_id } => {
                 write!(f, "duplicate sample ID {sample_id}")
             }
+            Self::OccupiedHomeSlot { slot_id } => {
+                write!(f, "multiple initial samples in {slot_id}")
+            }
             Self::UnknownSampleHomeSlot { sample_id, slot_id } => {
                 write!(
                     f,
@@ -523,6 +529,12 @@ impl ScenarioError {
             Self::InvalidTaskGraph { reason } => {
                 write!(f, "invalid task_graph: {reason}")
             }
+            _ => self.fmt_environment_and_worker_error(f),
+        }
+    }
+
+    fn fmt_environment_and_worker_error(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
             Self::DuplicateDoorId { door_id } => {
                 write!(f, "duplicate door ID {door_id}")
             }

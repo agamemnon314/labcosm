@@ -10,6 +10,14 @@ use std::collections::BTreeMap;
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(in crate::world) struct WorkflowAdapter {
     pub(super) routes: BTreeMap<JobId, Route>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) timings: BTreeMap<TaskId, RouteTiming>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(super) struct RouteTiming {
+    pub(super) walk: u64,
+    pub(super) manual: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -98,11 +106,23 @@ impl World {
         match sample.location {
             SampleLocation::StationOutput { station_id } => station == station_id,
             SampleLocation::InsideStation { station_id } if station == station_id => {
-                self.process(station).is_some_and(|p| {
-                    p.stage == ProcessStage::CompletedInChamber
-                        && p.sample_id == Some(id)
-                        && sample.claim == Some(MaterialClaim::Process(p.id))
-                })
+                self.station_idx(station)
+                    .and_then(|i| self.stations[i].active_batch.as_ref())
+                    .is_some_and(|b| {
+                        !b.awaiting_start
+                            && b.ticks_remaining == 0
+                            && b.members.iter().any(|m| {
+                                !m.released
+                                    && !m.holding_end_gate
+                                    && m.sample_id == Some(id)
+                                    && m.ticks_remaining == 0
+                            })
+                    })
+                    || self.process(station).is_some_and(|p| {
+                        p.stage == ProcessStage::CompletedInChamber
+                            && p.sample_id == Some(id)
+                            && sample.claim == Some(MaterialClaim::Process(p.id))
+                    })
             }
             _ => false,
         }

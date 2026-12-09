@@ -23,6 +23,9 @@ fn chamber(clean: u16) -> ScenarioDef {
     sc
 }
 fn batch(clean: u16) -> World {
+    batch_ticks(clean, 1)
+}
+fn batch_ticks(clean: u16, work: u64) -> World {
     let mut sc = chamber(clean);
     sc.station.physical_mode = None;
     sc.station.batch_spec = StationBatchSpec {
@@ -55,7 +58,7 @@ fn batch(clean: u16) -> World {
                 personnel: PersonnelSpec::default(),
                 material: MaterialSpec::default(),
                 time: TimeSpec {
-                    work_ticks: 1,
+                    work_ticks: work,
                     auto_ticks: 4,
                     ..Default::default()
                 },
@@ -102,4 +105,47 @@ fn direct_work_checks_skills_and_sheds_without_orders() {
     assert!(matches!(manual(&mut w), CommandOutcome::Accepted { .. }));
     w.advance_to(SimTick(4)).unwrap();
     assert_eq!(w.view().rooms[0].cleanliness_permille, 972);
+}
+
+#[test]
+fn batch_without_samples_and_autonomous_setup_recheck_at_commit() {
+    let mut auto = World::new(chamber(800)).unwrap();
+    auto.apply_command(Command::EnqueueAutonomousSelfCheck {
+        station_id: StationId(1),
+        setup_ticks: Some(2),
+        auto_ticks: Some(4),
+        assigned_worker: None,
+    });
+    for mut w in [auto, batch_ticks(800, 2)] {
+        assert!(w.view().worker.busy);
+        w.step_tick();
+        assert!(w.view().worker.busy);
+        w.step_tick();
+        assert!(!w.view().worker.busy);
+        assert!(w.process(StationId(1)).is_none());
+        assert!(w.view().station.active_batch.is_none());
+        assert!(w.view().reservations.is_empty());
+        w.validate_invariants().unwrap();
+    }
+}
+#[test]
+fn unmounted_room_sanitization_commits_only_at_the_last_tick() {
+    let mut w = World::new_physical_only(chamber(400).split().0).unwrap();
+    let cmd = Command::SubmitAction {
+        action: PhysicalAction::SanitizeRoom {
+            worker_id: WorkerId(1),
+            room_id: RoomId(1),
+            duration_ticks: 2,
+        },
+    };
+    let CommandOutcome::Accepted { job_id, .. } = w.apply_command(cmd.clone()) else {
+        panic!()
+    };
+    w.step_tick();
+    w.apply_command(Command::CancelJob { job_id });
+    assert_eq!(w.view().rooms[0].cleanliness_permille, 400);
+    w.apply_command(cmd);
+    w.advance_to(SimTick(3)).unwrap();
+    assert_eq!(w.view().rooms[0].cleanliness_permille, 1000);
+    assert!(matches!(manual(&mut w), CommandOutcome::Accepted { .. }));
 }

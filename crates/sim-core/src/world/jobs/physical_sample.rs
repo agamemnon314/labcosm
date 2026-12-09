@@ -23,6 +23,15 @@ fn build_toil(
         action: ToilAction::None,
     };
     let (worker_id, sample, station) = match action {
+        SanitizeRoom {
+            worker_id,
+            duration_ticks,
+            ..
+        } => {
+            toil.default_duration = duration_ticks;
+            toil.debug_name = crate::job::TOIL_UNBOUND_WORK.into();
+            (worker_id, None, None)
+        }
         PickupSample {
             worker_id,
             sample_id,
@@ -125,7 +134,9 @@ pub(in crate::world) fn launch(
         world.nav.path_ticks(&steps)
     });
     let job = Job {
-        environment_impact: if station.is_some() {
+        environment_impact: if let PhysicalAction::SanitizeRoom { room_id, .. } = action {
+            crate::EnvironmentImpact::SanitizesRoom(room_id)
+        } else if station.is_some() {
             crate::EnvironmentImpact::ShedsParticles
         } else {
             crate::EnvironmentImpact::Neutral
@@ -150,7 +161,21 @@ pub(in crate::world) fn launch(
             ..Default::default()
         },
     };
-    world.workers[w].cur_driver = Some(JobDriver::start(&job, vec![toil]));
+    let mut toils = Vec::new();
+    if let PhysicalAction::PlaceSample { slot_id, .. } = action {
+        toils.push(Toil {
+            debug_name: crate::job::TOIL_GOTO_HOME_SLOT.into(),
+            complete_mode: ToilCompleteMode::PatherArrival,
+            default_duration: 0,
+            target_station: None,
+            target_pos: Some(
+                world.storage_slots[world.slot_idx(slot_id).expect("slot")].interaction_pos,
+            ),
+            action: ToilAction::None,
+        });
+    }
+    toils.push(toil);
+    world.workers[w].cur_driver = Some(JobDriver::start(&job, toils));
     world.workers[w].cur_job = Some(job);
     if let Some(cond) = world.settle_instant_and_zero_walk_toils(w, now) {
         world.cleanup_current_job(w, cond, now);
@@ -191,6 +216,11 @@ pub(super) fn on_end(
             cancelled_tick: now,
             was_moving,
         });
+    }
+    if condition == JobCondition::Succeeded
+        && let crate::EnvironmentImpact::SanitizesRoom(room) = job.environment_impact
+    {
+        world.sanitize_physical_room(room, now);
     }
     let Some(sample) = job.primary_sample() else {
         return;
@@ -274,6 +304,15 @@ impl World {
             SampleLocation::InsideStation { .. }
         ) {
             if let Some(batch) = self.stations[i].active_batch.as_mut() {
+                if !batch.awaiting_start
+                    && batch.members.iter().any(|m| {
+                        m.sample_id == Some(sample)
+                            && m.total_auto_ticks > 0
+                            && m.ticks_remaining == 0
+                    })
+                {
+                    Inventory::clear_owner(&mut self.samples, sample, Some(station));
+                }
                 batch.members.retain(|m| m.sample_id != Some(sample));
                 batch.cur_member_idx = batch
                     .cur_member_idx

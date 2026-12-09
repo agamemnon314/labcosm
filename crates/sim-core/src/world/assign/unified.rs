@@ -139,6 +139,7 @@ impl World {
                             crate::ActionPhase::Start,
                         )
                         .is_ok()
+                        && world.tray_space(wi) > 0
                         && freed_att >= UNLOAD_ATTENTION_PERMILLE
                         && world.nav.can_reach(world.workers[wi].pos, st_inter)
                 },
@@ -201,6 +202,7 @@ impl World {
                 world
                     .credential_gate(w.id, station_id, crate::ActionPhase::Start)
                     .is_ok()
+                    && world.tray_space(wi) > 0
                     && w.skills.satisfies(plan.required_skills)
                     && freed_att >= req_att
                     && plan.assigned_worker.is_none_or(|aw| aw == w.id)
@@ -424,7 +426,10 @@ impl World {
             cand_meta,
             |world, wi, freed_att, freed_st| {
                 let w = &world.workers[wi];
-                if assigned_worker.is_some_and(|aw| aw != w.id) {
+                if assigned_worker.is_some_and(|aw| aw != w.id)
+                    || (!matches!(spec.material.sample_flow, SampleFlowSpec::None)
+                        && world.tray_space(wi) == 0)
+                {
                     return false;
                 }
                 let allow_busy = allow_same_station_preempt
@@ -479,6 +484,7 @@ impl World {
                 || self
                     .credential_gate(w.id, plan.station_id, crate::ActionPhase::Start)
                     .is_err()
+                || self.tray_space(w_idx) == 0
                 || !w.skills.satisfies(plan.required_skills)
                 || w.available_attention_permille() < req_attention
                 || plan.assigned_worker.is_some_and(|aw| aw != w.id)

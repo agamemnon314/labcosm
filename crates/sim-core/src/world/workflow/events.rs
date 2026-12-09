@@ -48,6 +48,7 @@ impl World {
                 false
             }
             GateOutcome::HardExpired { predecessor, kind } => {
+                self.workflow.timings.remove(&task);
                 self.release_finished_process(st, true);
                 if let Some(i) = self.tasks.index_of(task) {
                     self.tasks.mark_expired(i, predecessor, kind, now);
@@ -101,6 +102,7 @@ impl World {
                 crate::SampleLocation::StationOutput { .. }
             )
         {
+            self.workflow.timings.remove(&done.task_id);
             self.commit_task_produces(Some(done.task_id), now);
             if let Some(ti) = t_idx {
                 self.tasks

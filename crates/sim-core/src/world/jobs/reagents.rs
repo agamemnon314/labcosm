@@ -141,6 +141,8 @@ impl World {
             target_pos: Some(st_inter),
             action: ToilAction::None,
         });
+        // Reagent-only setup physically consumes its charge as preparation begins.
+        // A failed later start retains that cost. Sample loading consumes on commit.
         self.append_reagent_consume_toils(&mut toils, Some(station_id), Some(st_inter), consumes);
         toils.push(Toil {
             debug_name: work_toil_name.to_owned(),
@@ -161,6 +163,7 @@ impl World {
             duration_ticks: work_ticks,
             start_tick: now,
             lease: JobLease {
+                batch_members: Vec::new(),
                 tasks: task_id.into_iter().collect(),
                 station: Some(station_id),
                 samples: Vec::new(),

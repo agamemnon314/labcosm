@@ -492,6 +492,14 @@ impl World {
                 .as_ref()
                 .and_then(|p| p.task_ref)
                 != Some(task_id)
+                && !self.stations[si].active_batch.as_ref().is_some_and(|b| {
+                    b.members.iter().any(|m| {
+                        m.task_ref == Some(task_id)
+                            && m.holding_end_gate
+                            && m.ticks_remaining == 0
+                            && !m.released
+                    })
+                })
             {
                 return Err(format!(
                     "holding task {task_id} missing autonomous on {sid}"

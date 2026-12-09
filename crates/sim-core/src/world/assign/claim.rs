@@ -38,6 +38,13 @@ impl World {
                 spec.personnel.attention_permille.min(1000),
             )?;
         }
+        if let SampleFlowSpec::Single { sample_id, .. } = spec.material.sample_flow
+            && let Some(w) = worker_id.and_then(|id| self.worker_idx(id))
+            && self.workers[w].cur_job.is_none()
+            && self.tray_space(w) == 0
+        {
+            return Err(TaskBlockReason::SampleUnavailable { sample_id });
+        }
         // 6. RegionReachabilityGate (O(1) connectivity)
         let needs_worker = spec.personnel.worker_count > 0;
         let cursor =
@@ -46,7 +53,8 @@ impl World {
             FacilityTarget::Unbound { work_pos } => {
                 if let Some(pos) = work_pos {
                     self.check_room_cleanliness_gate(*pos, spec.facility.role)?;
-                    if needs_worker && !self.nav.can_reach(cursor, *pos) {
+                    if needs_worker && (self.in_airlock(*pos) || !self.nav.can_reach(cursor, *pos))
+                    {
                         return Err(TaskBlockReason::Unreachable);
                     }
                 }

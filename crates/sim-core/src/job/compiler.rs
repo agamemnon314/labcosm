@@ -78,6 +78,14 @@ pub fn compile_batch_load_toils(input: &BatchLoadCompileInput<'_>) -> Vec<Toil> 
         target_pos: Some(input.st_inter),
         action: ToilAction::None,
     });
+    toils.push(Toil {
+        debug_name: TOIL_BATCH_RUN.to_owned(),
+        complete_mode: ToilCompleteMode::Delay,
+        default_duration: input.setup_ticks,
+        target_station: station,
+        target_pos: Some(input.st_inter),
+        action: ToilAction::None,
+    });
     for item in input.consumes {
         if item.amount == 0 {
             continue;
@@ -94,14 +102,6 @@ pub fn compile_batch_load_toils(input: &BatchLoadCompileInput<'_>) -> Vec<Toil> 
             },
         });
     }
-    toils.push(Toil {
-        debug_name: TOIL_BATCH_RUN.to_owned(),
-        complete_mode: ToilCompleteMode::Delay,
-        default_duration: input.setup_ticks,
-        target_station: station,
-        target_pos: Some(input.st_inter),
-        action: ToilAction::None,
-    });
     toils
 }
 

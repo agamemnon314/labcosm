@@ -49,6 +49,10 @@ fn graph() -> TaskGraphDef {
 }
 
 fn gated(kind: PrecedenceKind, min: i64, max: Option<i64>) -> World {
+    World::new(gated_scene(kind, min, max)).unwrap()
+}
+
+fn gated_scene(kind: PrecedenceKind, min: i64, max: Option<i64>) -> ScenarioDef {
     let mut g = graph();
     g.nodes.push(node(
         2,
@@ -81,7 +85,7 @@ fn gated(kind: PrecedenceKind, min: i64, max: Option<i64>) -> World {
     });
     let mut scenario = ScenarioDef::s17_physical();
     scenario.task_graph = Some(g);
-    World::new(scenario).unwrap()
+    scenario
 }
 
 fn status(w: &World) -> TaskStatus {
@@ -423,4 +427,171 @@ fn a10_blocked_return_retains_custody_until_vacancy_or_redirect() {
         assert!(run.material_claim(S).is_none());
     }
     assert_eq!(w.save_snapshot(), copy.save_snapshot());
+}
+
+fn batch_gate(kind: PrecedenceKind, min: i64, max: Option<i64>, capacity: u32) -> World {
+    let mut scene = gated_scene(kind, min, max);
+    scene.station.batch_spec.mode = BatchProcessMode::ParallelBatch;
+    scene.station.batch_spec.capacity_units = 2;
+    scene.station.equipment.output_capacity = Some(capacity);
+    scene.station.physical_mode = Some(EquipmentModeSpec::immediate(2, 3, 1));
+    World::new(scene).unwrap()
+}
+
+#[test]
+fn batch_end_gate_preserves_physical_completion_through_restore_and_manual_unload() {
+    for capacity in [0, 1] {
+        let mut w = batch_gate(PrecedenceKind::EndToEnd, 10, None, capacity);
+        w.advance_to(SimTick(7)).unwrap();
+        let mut other = World::load_snapshot_json(&w.save_snapshot_json().unwrap()).unwrap();
+        for _ in 7..11 {
+            assert!(matches!(status(&w), TaskStatus::HoldingForEndGate { .. }));
+            assert_eq!(w.material_claim(S), Some(MaterialClaim::Batch(E)));
+            assert_eq!(w.view().station.active_batch.unwrap().ticks_remaining, 0);
+            w.step_tick();
+            other.step_tick();
+            assert_eq!(w.save_snapshot(), other.save_snapshot());
+        }
+        assert!(matches!(status(&w), TaskStatus::InProgress { .. }));
+        w.advance_to(SimTick(15)).unwrap();
+        assert!(matches!(status(&w), TaskStatus::Completed { .. }));
+        assert_eq!(w.view().samples[0].completed_stations, vec![E]);
+        assert_eq!(
+            w.physical_events()
+                .iter()
+                .filter(|e| matches!(e.kind, PhysicalEventKind::BatchCompleted { .. }))
+                .count(),
+            1
+        );
+    }
+}
+
+#[test]
+fn a16_expired_or_cancelled_batch_keeps_the_product_retrievable() {
+    for expired in [true, false] {
+        let mut w = if expired {
+            batch_gate(PrecedenceKind::StartToEnd, 0, Some(4), 1)
+        } else {
+            batch_gate(PrecedenceKind::EndToEnd, 10, None, 1)
+        };
+        w.advance_to(SimTick(7)).unwrap();
+        if expired {
+            assert!(matches!(
+                status(&w),
+                TaskStatus::Expired {
+                    expired_tick: SimTick(7),
+                    ..
+                }
+            ));
+        } else {
+            w.apply_command(Command::CancelTask { task_id: T });
+            assert!(matches!(status(&w), TaskStatus::Cancelled { .. }));
+        }
+        assert_eq!(w.material_claim(S), Some(MaterialClaim::OutputBuffer(E)));
+        assert_eq!(w.view().samples[0].owner_task, None);
+        w.apply_command(Command::SubmitAction {
+            action: direct_action(8).unwrap(),
+        });
+        w.step_tick();
+        assert_eq!(w.view().worker.carried_sample, Some(S));
+        w.validate_invariants().unwrap();
+    }
+}
+
+#[test]
+fn expiry_on_the_unload_boundary_releases_the_job_for_an_authorized_replacement() {
+    let mut sc = ScenarioDef::s17_physical();
+    let scope = CredentialScope::Station(E);
+    sc.station.equipment.credential = Some(CredentialRule {
+        scope,
+        policy: CredentialPolicy::Continuous,
+    });
+    sc.worker.training.credentials = vec![Credential {
+        scope,
+        expires_at: Some(SimTick(9)),
+    }];
+    let mut replacement = sc.worker.clone();
+    replacement.id = WorkerId(2);
+    replacement.training.credentials[0].expires_at = None;
+    sc.extra_workers.push(replacement);
+    sc.task_graph = Some(graph());
+    let mut w = World::new(sc).unwrap();
+    w.advance_to(SimTick(9)).unwrap();
+    let v = w.view();
+    assert!(!v.workers[0].busy);
+    assert_eq!(
+        w.material_claim(S),
+        Some(MaterialClaim::Process(ProcessId(1)))
+    );
+    assert_eq!(
+        v.samples[0].location,
+        SampleLocation::InsideStation { station_id: E }
+    );
+    let mut restored = World::load_snapshot(w.save_snapshot()).unwrap();
+    restored.advance_to(SimTick(20)).unwrap();
+    assert_eq!(restored.view().storage_slots[0].occupant, Some(S));
+    assert!(matches!(status(&restored), TaskStatus::Cancelled { .. }));
+    assert_eq!(
+        restored
+            .physical_events()
+            .iter()
+            .filter(|e| matches!(e.kind, PhysicalEventKind::AuthorizationExpired { .. }))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn physical_finish_does_not_override_hard_expiry_during_return() {
+    let mut w = gated(PrecedenceKind::StartToEnd, 0, Some(10));
+    w.advance_to(SimTick(12)).unwrap();
+    assert!(matches!(status(&w), TaskStatus::Expired { .. }));
+    assert_eq!(w.view().storage_slots[0].occupant, Some(S));
+    assert_eq!(w.view().samples[0].completed_stations, [E]);
+    w.validate_invariants().unwrap();
+}
+
+#[test]
+fn timed_return_rejects_thermal_breach_but_keeps_physical_history() {
+    let mut sc = ScenarioDef::s17_physical();
+    sc.samples[0].max_ambient_exposure_ticks = Some(7);
+    sc.task_graph = Some(graph());
+    let mut w = World::new(sc).unwrap();
+    w.advance_to(SimTick(12)).unwrap();
+    assert!(matches!(status(&w), TaskStatus::Cancelled { .. }));
+    assert!(w.view().samples[0].thermally_compromised);
+    assert_eq!(w.view().samples[0].completed_stations, [E]);
+    assert_eq!(w.view().storage_slots[0].occupant, Some(S));
+    w.validate_invariants().unwrap();
+}
+#[test]
+fn soft_end_window_charges_only_the_actual_return_boundary() {
+    let mut sc = gated_scene(PrecedenceKind::StartToEnd, 0, Some(10));
+    sc.task_graph.as_mut().unwrap().edges[0].window_policy = WindowPolicy::SoftPenalty {
+        rate_milli_per_tick: 7,
+    };
+    let mut w = World::new(sc).unwrap();
+    w.advance_to(SimTick(6)).unwrap();
+    let mut w = World::load_snapshot(w.save_snapshot()).unwrap();
+    w.advance_to(SimTick(12)).unwrap();
+    let v = w.view();
+    let c = v
+        .completions
+        .iter()
+        .find(|c| c.task_id == Some(TaskId(1)))
+        .unwrap();
+    assert_eq!(
+        (
+            c.start_tick,
+            c.completed_tick,
+            c.walk_ticks,
+            c.duration_ticks,
+            c.auto_ticks
+        ),
+        (SimTick(0), SimTick(12), 4, 5, 3)
+    );
+    let TaskNodeView::Atomic { accrued_cost, .. } = &v.task_graph.nodes[0] else {
+        panic!()
+    };
+    assert_eq!(accrued_cost.window_penalty_milli, 14);
 }

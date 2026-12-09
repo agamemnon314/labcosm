@@ -50,6 +50,18 @@ impl World {
         worker: WorkerId,
         attention: u16,
     ) {
+        let previous = self.supervisor(id).map(|(w, _)| w);
+        if previous != Some(worker) {
+            self.physical_events.push(
+                self.now_tick(),
+                crate::PhysicalEventKind::SupervisionChanged {
+                    process: id,
+                    previous,
+                    current: Some(worker),
+                    attention_permille: attention,
+                },
+            );
+        }
         for w in &mut self.workers {
             w.release_supervision(id);
             if w.id == worker {
@@ -58,13 +70,34 @@ impl World {
         }
     }
     pub(in crate::world) fn handoff_off_duty(&mut self, now: SimTick) {
-        let handoffs: Vec<_> = self
-            .workers
-            .iter()
-            .filter(|w| !w.supervising.is_empty() && !w.is_on_duty(now))
-            .flat_map(|w| w.supervising.iter().copied())
-            .collect();
-        for (id, load) in handoffs {
+        let mut handoffs = Vec::new();
+        for operator in &self.workers {
+            for &(id, load) in &operator.supervising {
+                let Some(st) = self
+                    .stations
+                    .iter()
+                    .find(|s| s.autonomous_process.as_ref().is_some_and(|p| p.id == id))
+                else {
+                    continue;
+                };
+                let expired = self
+                    .credential_gate(operator.id, st.id, crate::ActionPhase::Ongoing)
+                    .is_err();
+                if expired || !operator.is_on_duty(now) {
+                    handoffs.push((id, load, operator.id, st.id, expired));
+                }
+            }
+        }
+        for (id, load, old, station, expired) in handoffs {
+            if expired {
+                self.physical_events.push(
+                    now,
+                    crate::PhysicalEventKind::AuthorizationExpired {
+                        worker: old,
+                        station,
+                    },
+                );
+            }
             if let Some(w) = self
                 .workers
                 .iter()
@@ -73,6 +106,18 @@ impl World {
                 .min()
             {
                 self.assign_supervision(id, w, load);
+            } else if expired {
+                let wi = self.worker_idx(old).expect("supervisor");
+                self.workers[wi].release_supervision(id);
+                self.physical_events.push(
+                    now,
+                    crate::PhysicalEventKind::SupervisionChanged {
+                        process: id,
+                        previous: Some(old),
+                        current: None,
+                        attention_permille: load,
+                    },
+                );
             }
         }
     }

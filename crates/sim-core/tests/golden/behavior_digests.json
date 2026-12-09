@@ -774,17 +774,17 @@
       "mode": "fuzz_1",
       "seed": 16238167344808098527,
       "final_tick": 800,
-      "chain": "0330b03a3a8ae033",
-      "final_digest": "1742f3cec4cbc57c",
+      "chain": "f9990bde487a0240",
+      "final_digest": "3146e8ab314b98cf",
       "checkpoints": {
         "0": "c80cd3595bd354c8",
         "10": "d511b6bbc8c6e46b",
         "25": "f7be8f6d4b5916d3",
-        "50": "3786fd4c2cf2b51f",
-        "100": "8c8f512920e0a4a9",
-        "200": "be960422cef7a9d3",
-        "400": "c0a8afdca58ea2d6",
-        "800": "1742f3cec4cbc57c"
+        "50": "aebf8853c4414bc0",
+        "100": "5c92b8c4fa2a788e",
+        "200": "fdf2381690d92004",
+        "400": "c4097fde51465825",
+        "800": "3146e8ab314b98cf"
       }
     },
     {
@@ -792,8 +792,8 @@
       "mode": "fuzz_2",
       "seed": 16238167344808098524,
       "final_tick": 800,
-      "chain": "a4eac49ea26d9122",
-      "final_digest": "9cc7f06adc1e80d4",
+      "chain": "b2a5ada63e9c708f",
+      "final_digest": "18a271895b41c7d5",
       "checkpoints": {
         "0": "c80cd3595bd354c8",
         "10": "d511b6bbc8c6e46b",
@@ -801,8 +801,8 @@
         "50": "1489d9033b835707",
         "100": "44c2878552829a55",
         "200": "ec69c4451894b16e",
-        "400": "b68c6035e361a6b4",
-        "800": "9cc7f06adc1e80d4"
+        "400": "8dc602d517f124c5",
+        "800": "18a271895b41c7d5"
       }
     },
     {
@@ -810,17 +810,17 @@
       "mode": "fuzz_3",
       "seed": 16238167344808098525,
       "final_tick": 800,
-      "chain": "99685d9c4609d2e9",
-      "final_digest": "da775c7acc1addc0",
+      "chain": "5dc0379e8baa7355",
+      "final_digest": "220f4355ea3ba3bb",
       "checkpoints": {
         "0": "c80cd3595bd354c8",
         "10": "d511b6bbc8c6e46b",
         "25": "4d3c3049d7bc0e7b",
         "50": "1489d9033b835707",
         "100": "44c2878552829a55",
-        "200": "1543dd96b42d5eae",
-        "400": "50aa0f0cfdd50223",
-        "800": "da775c7acc1addc0"
+        "200": "d078753df59dc49f",
+        "400": "7805e296f7203186",
+        "800": "220f4355ea3ba3bb"
       }
     },
     {

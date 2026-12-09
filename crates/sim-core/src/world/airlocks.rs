@@ -68,20 +68,88 @@ impl World {
             d.update_queue(waiting, self.clock.ticks_game);
         }
     }
-    /// Use occupancy at the left boundary. Leaving never grants a second admission in the same interval.
+    /// A contiguous bank admits at most the capacity of its narrowest chamber.
+    /// A worker already inside has priority to exit, including across adjacent doors.
     pub(super) fn airlock_blocked_workers(&self) -> HashSet<WorkerId> {
         let mut blocked = HashSet::new();
-        for d in self
+        let mut pending: Vec<_> = self
             .environment
             .doors
             .iter()
-            .filter(|d| d.kind == DoorKind::Airlock && !d.queue.is_empty())
-        {
-            let used = self.workers.iter().filter(|w| w.pos == d.pos).count();
-            let vacant = usize::from(d.max_occupants).saturating_sub(used);
-            blocked.extend(d.queue.iter().skip(vacant).map(|&(_, w)| w));
+            .filter(|d| d.kind == DoorKind::Airlock)
+            .collect();
+        while let Some(seed) = pending.pop() {
+            let mut bank = vec![seed];
+            let mut cursor = 0;
+            while cursor < bank.len() {
+                let p = bank[cursor].pos;
+                pending.retain(|d| {
+                    if (d.pos.x - p.x).abs() + (d.pos.y - p.y).abs() == 1 {
+                        bank.push(*d);
+                        false
+                    } else {
+                        true
+                    }
+                });
+                cursor += 1;
+            }
+            let occupants: HashSet<_> = self
+                .workers
+                .iter()
+                .filter(|w| bank.iter().any(|d| d.pos == w.pos))
+                .map(|w| w.id)
+                .collect();
+            let cap = bank
+                .iter()
+                .map(|d| usize::from(d.max_occupants))
+                .min()
+                .unwrap();
+            let mut queue: Vec<_> = bank
+                .iter()
+                .flat_map(|d| d.queue.iter().copied())
+                .filter(|(_, id)| !occupants.contains(id))
+                .collect();
+            queue.sort_unstable();
+            blocked.extend(
+                queue
+                    .into_iter()
+                    .skip(cap.saturating_sub(occupants.len()))
+                    .map(|(_, id)| id),
+            );
         }
         blocked
+    }
+
+    pub(in crate::world) fn in_airlock(&self, p: GridPos) -> bool {
+        self.environment
+            .door_at(p)
+            .is_some_and(|d| d.kind == DoorKind::Airlock)
+    }
+
+    // Cancel the work, not the physical trip through a chamber. Preserve unspent
+    // traversal time and the shortest prefix to a non-airlock cell.
+    pub(in crate::world) fn stop_or_exit(&mut self, w: usize) {
+        let operator = &self.workers[w];
+        let egress = self
+            .in_airlock(operator.pos)
+            .then(|| {
+                operator
+                    .pather
+                    .remaining_steps
+                    .iter()
+                    .enumerate()
+                    .find(|(_, p)| !self.in_airlock(**p))
+                    .map(|(i, p)| (i, *p))
+            })
+            .flatten();
+        let path = &mut self.workers[w].pather;
+        if let Some((n, exit)) = egress {
+            path.remaining_steps.truncate(n + 1);
+            path.destination = Some(exit);
+        } else {
+            path.stop_dead();
+        }
+        self.workers[w].sync_gowning_with_pather();
     }
     pub(in crate::world) fn validate_airlocks(&self) -> Result<(), String> {
         for d in &self.environment.doors {

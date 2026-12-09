@@ -40,6 +40,18 @@ pub enum JobKind {
 }
 
 impl JobKind {
+    pub(crate) const fn is_unload_return(self) -> bool {
+        matches!(self, Self::SampleUnloadReturn)
+    }
+    pub(crate) const fn is_setup(self) -> bool {
+        matches!(self, Self::AutonomousSetup)
+    }
+    pub(crate) const fn can_return_samples(self) -> bool {
+        matches!(
+            self,
+            Self::SafeReturn | Self::Handling | Self::SampleUnloadReturn
+        )
+    }
     pub(crate) const fn is_batch_load(self) -> bool {
         matches!(self, Self::BatchSetupLoad)
     }
@@ -47,7 +59,10 @@ impl JobKind {
         matches!(self, Self::Handling | Self::ChamberTransfer)
     }
     pub(crate) const fn requires_mode(self) -> bool {
-        matches!(self, Self::SampleLoad | Self::AutonomousSetup)
+        matches!(
+            self,
+            Self::SampleLoad | Self::AutonomousSetup | Self::BatchSetupLoad
+        )
     }
 
     #[must_use]

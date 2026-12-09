@@ -126,6 +126,9 @@ fn a12_scope_and_expiration_are_independent_of_capability() {
     }
 }
 fn corridor(capacity: u8) -> World {
+    corridor_size(capacity, false)
+}
+fn corridor_size(capacity: u8, double: bool) -> World {
     let mut sc = ScenarioDef::s17_physical();
     sc.samples.clear();
     sc.storage_slots.clear();
@@ -150,8 +153,30 @@ fn corridor(capacity: u8) -> World {
         traversal_ticks: Some(2),
         max_occupants: capacity,
     }];
+    sc.extra_workers[0].ergonomics = Some(WorkerErgonomics {
+        initial_fatigue_permille: 80,
+        work_fatigue_per_tick_permille: 11,
+        move_fatigue_per_tick_permille: 7,
+        sterile_suit_fatigue_bonus_permille: 0,
+        idle_recovery_per_tick_permille: 3,
+        rest_room_recovery_per_tick_permille: 5,
+        rest_threshold_permille: 900,
+        resume_threshold_permille: 100,
+        enforce_cleanroom_gown: false,
+    });
+    let end = if double { 5 } else { 4 };
+    if double {
+        sc.extra_workers[0].pos.x = end;
+        sc.doors.push(DoorDef {
+            id: DoorId(2),
+            pos: GridPos { x: 4, y: 3 },
+            ..sc.doors[0].clone()
+        });
+        sc.obstacles
+            .extend((0..6).filter(|&y| y != 3).map(|y| GridPos { x: 4, y }));
+    }
     let mut w = World::new_physical_only(sc.split().0).unwrap();
-    for (worker_id, x) in [(V, 2), (W, 4)] {
+    for (worker_id, x) in [(V, 2), (W, end)] {
         issue(
             &mut w,
             MoveWorker {
@@ -172,6 +197,7 @@ fn finite_airlock_reserves_the_interval_and_restores_fifo() {
         assert_eq!(gate.occupants[0].0, W);
         if capacity == 1 {
             assert_eq!(gate.queue, vec![V]);
+            assert_eq!(w.view().workers[1].fatigue_permille, 80);
         }
         let mut copy = restore(&w);
         for t in 2..=6 {
@@ -241,4 +267,33 @@ fn expired_witness_prevents_a_joint_commit() {
     assert!(w.view().reservations.is_empty());
     assert_eq!(w.view().completed_count, 0);
     assert!(w.cooperative_sessions().is_empty());
+}
+
+#[test]
+fn cancel_in_gate_preserves_dwell_and_frees_the_corridor() {
+    let mut w = corridor(1);
+    w.step_tick();
+    let job_id = w.view().worker.active_job_id.unwrap();
+    w.apply_command(Command::CancelJob { job_id });
+    let mut w = restore(&w);
+    w.step_tick();
+    assert_eq!(w.airlocks()[0].occupants[0].0, W);
+    w.step_tick();
+    assert!(w.airlocks()[0].occupants.is_empty());
+    w.advance_to(SimTick(6)).unwrap();
+    assert_eq!(w.view().workers[1].pos.x, 2);
+}
+#[test]
+fn adjacent_airlocks_serialize_opposing_trips() {
+    let mut w = corridor_size(1, true);
+    w.step_tick();
+    let mut w = restore(&w);
+    w.advance_to(SimTick(10)).unwrap();
+    assert_eq!(w.view().workers[0].pos.x, 5);
+    assert_eq!(w.view().workers[1].pos.x, 2);
+    assert!(
+        w.airlocks()
+            .iter()
+            .all(|d| d.queue.is_empty() && d.occupants.is_empty())
+    );
 }

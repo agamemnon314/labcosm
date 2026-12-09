@@ -7,6 +7,7 @@ impl World {
     pub(super) fn validate_path_invariants(&self) -> Result<(), String> {
         let blocked: HashSet<GridPos> = self.blocked_cells().into_iter().collect();
         for w in &self.workers {
+            Self::validate_batch_lease(w)?;
             if w.training.proficiency.rate_permille == 0
                 || w.cur_driver
                     .as_ref()
@@ -92,6 +93,36 @@ impl World {
                     ));
                 }
                 prev_pos = *step;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl World {
+    fn validate_batch_lease(w: &crate::WorkerState) -> Result<(), String> {
+        if let Some(job) = &w.cur_job
+            && job.kind.is_batch_load()
+            && job.task_id.is_some()
+        {
+            let members = &job.lease.batch_members;
+            if job.equipment_mode.is_none()
+                || members.is_empty()
+                || members.len() != job.lease.tasks.len()
+                || members.iter().zip(&job.lease.tasks).any(|(m, &t)| {
+                    m.task_ref != Some(t)
+                        || m.released
+                        || m.holding_end_gate
+                        || m.units == 0
+                        || m.total_auto_ticks == 0
+                        || m.total_auto_ticks != m.ticks_remaining
+                })
+                || !members
+                    .iter()
+                    .filter_map(|m| m.sample_id)
+                    .eq(job.lease.samples.iter().copied())
+            {
+                return Err("invalid admitted batch members".into());
             }
         }
         Ok(())

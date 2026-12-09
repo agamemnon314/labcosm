@@ -1,6 +1,6 @@
 # PD World 架构契约与边界规范（Architecture Contract）
 
-> 2026-12-09：本页描述当前 S1–S16/UI3 实现及其现行守卫，不是下一阶段目标架构。物理执行仍有 TaskGraph/Dispatcher 依赖。后续方向为实体优先、交互其次、任务可选；先验证独立操作链，再修改本契约及静态守卫。详见 [状态页](status.md)。
+> 2026-12-09。本页描述 S1–S17 和 UI3。纯物理入口只装配空间、人员、设备、库存与命令执行。工作流叠加层可装配图、订单和调度策略。原型边界见[状态页](status.md)，验证依据见[评审记录](stages/S17-review.md)。
 
 > 本契约自 **S10.3** 起由 [`scripts/check-architecture.py`](../scripts/check-architecture.py)（`--enforce` 零白名单）与 `clippy::too_many_lines`（`≤ 100` 行/函数）自动强制执行。任何绕过本契约的单文件膨胀或跨领域直改状态均视为构建失败。
 >
@@ -38,6 +38,9 @@ flowchart TD
 | `UniqueIdsManager.next_process_id` | `ids.rs` | `alloc_process_id`，与 Job / Task 序列独立 | 仅读取 ID |
 | `StationState.autonomous_process`、`ProcessRun` 阶段与时钟 | `station/process.rs` | `stage_load`、`start_run`、`tick_run`、`take_process`。`RE_PROCESS_STATE_WRITE` 限制直接赋值 | `world/stations.rs` 推进，`world/actions.rs` 接纳，历史 `autonomous` 仅作投影 |
 | `StationState.physical_mode`、`StorageSlotState.transfer_ticks` | 从对应 Def 在世界初始化时固化 | 档内保留单次操作的正整数时长 | 执行期间只读 |
+| 工作流行程统计 · WorkflowAdapter.timings | world/workflow/ | 按 TaskId 累加实际行走和操作区间，排除恢复等待和终点等待。作业结束时生成 CompletionRecord | 业务统计不参与物理资源竞争 |
+| JobLease.batch_members 和批成员的订单关联 | world/jobs/batch_load.rs 创建，station/process.rs 解除关联 | 接单时冻结每个成员的身份、单位和时长。工作流负责终点等待，批次物理到点后只发布一次完成事件 | 读档核对租约与成员，不再从待办图反查运行参数 |
+| 相邻气闸与中断通行 | world/airlocks.rs 按区间推导，PawnPather 保存余程 | 连通门组限额为最窄门容量，出门优先，取消时保留余下驻留和到首个非气闸格的路径 | 等待者不计行走或空闲恢复 |
 | `WorkflowAdapter.routes`、`Job.equipment_mode` | `world/workflow/{adapter,routes}.rs` 与 `world/jobs/` | 接纳时固化模式，`continue_action` 只换作业关联，不重开业务任务。路线由 JobId 索引，任务和设备关联由当前执行者推导 | `workflow_bindings`、`tasks_for_execution`、`physical_projection` 只读 |
 | `World.physical_events` | `record.rs` | `PhysicalEventLog::push`，持久化物理边界 | 外部仅可读事件切片 |
 | StationState.active_batch、equipment、supply_interrupted | station/batch.rs 持有腔体成员和计时，设备动作设置供给，world/batch_tick.rs 编排释放 | 同一周期只结算一次，只有实际空位才能接受输出，工作流只消费释放通知 | 物理投影去掉可选任务引用 |

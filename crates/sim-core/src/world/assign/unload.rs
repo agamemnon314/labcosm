@@ -122,6 +122,9 @@ impl World {
             .enumerate()
             .filter(|(_, w)| {
                 w.cur_job.is_none()
+                    && !w.pather.moving
+                    && Inventory::carried_samples_of(&self.samples, w.id).len()
+                        < w.tray_capacity as usize
                     && self
                         .credential_gate(w.id, station_id, crate::ActionPhase::Start)
                         .is_ok()

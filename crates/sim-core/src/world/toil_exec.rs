@@ -217,6 +217,11 @@ impl World {
                     return None;
                 }
                 ToilCompleteMode::Instant => {
+                    if matches!(toil.action, ToilAction::ConsumeReagent { .. })
+                        && self.stop_invalid_installation(w_idx, now)
+                    {
+                        return None;
+                    }
                     let act = toil.action;
                     let _ = self.execute_toil_action(w_idx, act, now);
                     if let Some(driver) = self.workers[w_idx].cur_driver.as_mut()

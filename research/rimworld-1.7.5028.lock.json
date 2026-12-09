@@ -959,7 +959,8 @@
         "TryStartCarry",
         "Verse.AI.Toils_Recipe.CheckIfRecipeCanFinishNow",
         "Verse.AI.Toils_Recipe.ConsumeIngredients",
-        "Verse.AI.Toils_Recipe.DoRecipeWork"
+        "Verse.AI.Toils_Recipe.DoRecipeWork",
+        "Verse.AI.Toils_Recipe.FinishRecipeAndStartStoringProduct"
       ],
       "bytes": 14704,
       "lines": 392,
@@ -1138,6 +1139,7 @@
       "symbols_reviewed": [
         "ConstructComponents",
         "Verse.Map",
+        "Verse.Map.ConstructComponents",
         "listerThings",
         "mapPawns",
         "pathFinder",
@@ -2273,6 +2275,96 @@
       "caller": "Work scanning via the work-giver configured in Core WorkGivers.xml.",
       "failure_path": "With no finished barrel the giver skips. Discovery does not mutate or advance the barrel.",
       "pd_design_decision": "An adapter may discover work from equipment readiness while the physical state evolves independently."
+    },
+    {
+      "stage": "S17.2",
+      "kind": "decompiled",
+      "file": "Verse.AI/Toils_Recipe.cs",
+      "method": "Verse.AI.Toils_Recipe.FinishRecipeAndStartStoringProduct",
+      "lines": [
+        171,
+        206
+      ],
+      "sha256": "e32ecb4f5e25430f24ad95dffb92b62f369fa20148a811d822f25b1668be5e0e",
+      "observed_behavior": "Finalization produces results, then notifies the bill and separately attempts placement.",
+      "caller": "JobDriver_DoBill.MakeNewToils",
+      "failure_path": "Placement can fail after the iteration notification.",
+      "pd_design_decision": "Separate physical completion, custody and workflow closure."
+    },
+    {
+      "stage": "S17.3",
+      "kind": "decompiled",
+      "file": "RimWorld/JobDriver_Wear.cs",
+      "method": "RimWorld.JobDriver_Wear.MakeNewToils",
+      "lines": [
+        69,
+        102
+      ],
+      "sha256": "f771e71a69fd16b1794900bb15e2a45f1f6d313bf0db1579b3ffabb766f5ccf2",
+      "observed_behavior": "The delayed toil has a target failure condition before the wear operation.",
+      "caller": "JobDriver toil sequence",
+      "failure_path": "A missing or forbidden target can interrupt the delay.",
+      "pd_design_decision": "Commit a gown change only when the transition completes."
+    },
+    {
+      "stage": "S17.4",
+      "kind": "decompiled",
+      "file": "Verse.AI/Pawn_JobTracker.cs",
+      "method": "Verse.AI.Pawn_JobTracker.CleanupCurrentJob",
+      "lines": [
+        475,
+        522
+      ],
+      "sha256": "44168aa031a7f9802c334c129ef38abb59db47800989cd463b90c8ba5f9ce267",
+      "observed_behavior": "Reservation cleanup and retention of a carried thing are separate decisions.",
+      "caller": "Pawn_JobTracker.EndCurrentJob",
+      "failure_path": "Clearing a reservation does not guarantee a legal destination for a carried item.",
+      "pd_design_decision": "Preserve custody while waiting for an available slot."
+    },
+    {
+      "stage": "S17.5",
+      "kind": "decompiled",
+      "file": "RimWorld/Building_WorkTableAutonomous.cs",
+      "method": "RimWorld.Building_WorkTableAutonomous.Tick",
+      "lines": [
+        93,
+        100
+      ],
+      "sha256": "9245efe232245afdb728035159c51caa79d2db3e7c8ed985b45ceabd4e658ce6",
+      "observed_behavior": "The active bill only receives a tick when the work table can work.",
+      "caller": "Building_WorkTableAutonomous.Tick via building tick",
+      "failure_path": "A missing bill or failed work predicate suppresses advancement.",
+      "pd_design_decision": "PD owns the running cycle on the station and defines its own supply policy."
+    },
+    {
+      "stage": "S17.6",
+      "kind": "decompiled",
+      "file": "Verse.AI/Pawn_PathFollower.cs",
+      "method": "Verse.AI.Pawn_PathFollower.TryEnterNextPathCell",
+      "lines": [
+        586,
+        634
+      ],
+      "sha256": "8d4b5cb0ad2503c0c37cc4d731f7f865bbfc9a9016513eab2493769b129e20a1",
+      "observed_behavior": "Before entering the next cell the path follower handles door access and opening delay.",
+      "caller": "Pawn_PathFollower movement tick",
+      "failure_path": "A forbidden passage requests a new path and returns.",
+      "pd_design_decision": "Use explicit capacity and FIFO admission for PD airlocks."
+    },
+    {
+      "stage": "S17.7",
+      "kind": "decompiled",
+      "file": "Verse/Map.cs",
+      "method": "Verse.Map.ConstructComponents",
+      "lines": [
+        510,
+        521
+      ],
+      "sha256": "88452c48f6353930941ed552a99e66e64e536a7171ae78de6a6a97b00cb86daa",
+      "observed_behavior": "Map construction instantiates the spatial index, entity lists and reservation managers separately.",
+      "caller": "Map initialization",
+      "failure_path": "Component creation does not itself guarantee an admissible job.",
+      "pd_design_decision": "Assemble the physical world independently from optional workflow modules."
     },
     {
       "stage": "S3",

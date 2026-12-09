@@ -126,6 +126,12 @@ impl StationState {
     }
 }
 
+impl super::batch::BatchMemberRun {
+    pub(crate) fn detach_order(&mut self) {
+        self.task_ref = None;
+    }
+}
+
 impl super::BatchProcessRun {
     pub(crate) fn start_batch(&mut self, now: SimTick) {
         self.awaiting_start = false;

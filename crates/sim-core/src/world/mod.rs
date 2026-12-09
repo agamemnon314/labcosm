@@ -241,7 +241,13 @@ impl World {
     }
 
     pub fn step_tick(&mut self) -> SimTick {
-        let activity = self.sample_interval();
+        if self.has_workflow() {
+            for i in 0..self.workers.len() {
+                self.account_route_interval(i);
+            }
+        }
+        let blocked = self.airlock_blocked_workers();
+        let activity = self.sample_interval(&blocked);
         let now = self.clock.increment_tick();
         if self.has_workflow() {
             self.accrue_step_tick_costs();
@@ -255,7 +261,6 @@ impl World {
             state_freed |= self.stop_expired_authorization(i, now);
         }
         let frozen_coop_jobs = self.compute_frozen_coop_jobs(now);
-        let blocked = self.airlock_blocked_workers();
         for w_idx in 0..self.workers.len() {
             if !blocked.contains(&self.workers[w_idx].id)
                 && self.step_worker_tick(w_idx, now, &frozen_coop_jobs)
@@ -309,6 +314,9 @@ impl World {
         }
         let arrived = self.step_worker_pather_with_gowning(w_idx, now);
         if arrived {
+            if self.workers[w_idx].cur_job.is_none() {
+                return true;
+            }
             self.log_station_arrival(w_idx, now);
             let arrival_cond = self.workers[w_idx]
                 .cur_driver

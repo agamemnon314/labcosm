@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(super) struct Route {
-    task: TaskId,
+    pub(super) task: TaskId,
     worker: WorkerId,
     station: StationId,
     sample: SampleId,
@@ -29,7 +29,9 @@ impl World {
     ) -> Option<(JobId, SimTick)> {
         use PhysicalAction::*;
         let st = &self.stations[self.station_idx(station)?];
-        st.physical_mode?;
+        if !returning {
+            st.physical_mode?;
+        }
         let state = &self.samples[self.sample_idx(sample)?];
         let slot_id = if returning {
             state.home_slot
@@ -117,6 +119,7 @@ impl World {
         &mut self,
         id: JobId,
         condition: JobCondition,
+        penalty: i64,
         now: SimTick,
     ) {
         let Some(route) = self.workflow.routes.remove(&id) else {
@@ -132,6 +135,7 @@ impl World {
         } = route;
         let i = self.tasks.index_of(task).expect("route task");
         if condition != JobCondition::Succeeded {
+            self.workflow.timings.remove(&task);
             self.tasks.mark_cancelled(i, now);
             return;
         }
@@ -140,11 +144,14 @@ impl World {
                 if !self.cancellation_requested(task) {
                     self.tasks.continue_action(i, id, next);
                 }
+            } else if returning && self.sample_available_to_unload(station, sample) {
+                self.tasks
+                    .request_cancel(i, crate::CancelStage::AwaitingUnloadForCancel);
             } else {
                 self.recover_route(i, worker, sample, now);
             }
         } else if returning {
-            self.finish_return_route(i, task, id, worker, station, now);
+            self.finish_return_route(&route, id, penalty, now);
         } else {
             let Some(p) = self.process(station) else {
                 self.recover_route(i, worker, sample, now);
@@ -176,28 +183,54 @@ impl World {
         }
     }
 
-    fn finish_return_route(
-        &mut self,
-        i: usize,
-        task: TaskId,
-        job: JobId,
-        worker: WorkerId,
-        station: StationId,
-        now: SimTick,
-    ) {
+    pub(in crate::world) fn is_return_commit(&self, id: JobId) -> bool {
+        self.has_workflow()
+            && self
+                .workflow
+                .routes
+                .get(&id)
+                .is_some_and(|r| r.returning && r.remaining.is_empty())
+    }
+    pub(in crate::world) fn discard_route(&mut self, id: JobId) {
+        if let Some(r) = self.workflow.routes.remove(&id) {
+            self.workflow.timings.remove(&r.task);
+        }
+    }
+
+    fn finish_return_route(&mut self, route: &Route, job: JobId, penalty: i64, now: SimTick) {
+        let Route {
+            task,
+            worker,
+            station,
+            sample,
+            ..
+        } = *route;
+        let i = self.tasks.index_of(task).expect("linked task");
+        let timing = self.workflow.timings.remove(&task).unwrap_or_default();
+        if self.reject_compromised_return(i, sample, now) {
+            return;
+        }
         if self.cancellation_requested(task) {
             self.tasks.mark_cancelled(i, now);
             return;
         }
         let mode = self.stations[self.station_idx(station).expect("route station")]
             .physical_mode
-            .expect("route mode");
+            .unwrap_or_else(|| match self.tasks.get(i) {
+                crate::TaskNode::Atomic { spec, .. } => self.admitted_mode(
+                    task,
+                    spec.time.work_ticks,
+                    spec.time.auto_ticks,
+                    spec.time.unload_ticks,
+                ),
+                _ => unreachable!("atomic route"),
+            });
         let start_tick = match self.tasks.get(i) {
-            crate::TaskNode::Atomic { created_tick, .. } => *created_tick,
+            crate::TaskNode::Atomic { started_tick, .. } => started_tick.unwrap_or(now),
             _ => now,
         };
         self.commit_task_produces(Some(task), now);
-        self.tasks.mark_completed(i, worker, job, 0, now);
+        self.tasks.mark_completed(i, worker, job, penalty, now);
         self.completions.push(CompletionRecord {
             task_id: Some(task),
             job_id: job,
@@ -205,13 +238,14 @@ impl World {
             station_id: Some(station),
             start_tick,
             completed_tick: now,
-            walk_ticks: 0,
-            duration_ticks: mode.load_ticks,
+            walk_ticks: timing.walk,
+            duration_ticks: timing.manual,
             auto_ticks: mode.auto_ticks,
         });
     }
 
     fn recover_route(&mut self, i: usize, worker: WorkerId, sample: SampleId, now: SimTick) {
+        self.workflow.timings.remove(&self.tasks.get(i).id());
         if self.samples.iter().any(|s| {
             s.id == sample && s.location == (SampleLocation::CarriedBy { worker_id: worker })
         }) {
@@ -220,6 +254,36 @@ impl World {
         } else {
             self.tasks.mark_cancelled(i, now);
         }
+    }
+
+    /// The old operator must not finish a transfer after losing a continuous credential.
+    /// Keep physical custody on the equipment and request a qualified recovery operator.
+    pub(in crate::world) fn interrupt_unlicensed_unload(
+        &mut self,
+        w: usize,
+        i: usize,
+        task: TaskId,
+    ) -> bool {
+        let Some(job) = self.workers[w].cur_job.as_ref() else {
+            return false;
+        };
+        let sample = if let Some(r) = self.workflow.routes.get(&job.id).filter(|r| r.returning) {
+            r.sample
+        } else if job.kind.is_unload_return() {
+            let Some(sample) = job.primary_sample() else {
+                return false;
+            };
+            sample
+        } else {
+            return false;
+        };
+        let id = job.id;
+        self.discard_route(id);
+        self.release_worker_job_without_task_mutation(w);
+        crate::material::Inventory::bind_owner(&mut self.samples, sample, task);
+        self.tasks
+            .request_cancel(i, crate::CancelStage::AwaitingUnloadForCancel);
+        true
     }
 
     pub(in crate::world) fn cancel_sample_route(
@@ -241,7 +305,7 @@ impl World {
                             worker_id: route.worker,
                         })
             }) {
-                self.workflow.routes.remove(&job);
+                self.discard_route(job);
                 super::super::jobs::safe_return::launch(self, i, w, now);
             } else {
                 self.cleanup_current_job(w, JobCondition::InterruptForced, now);

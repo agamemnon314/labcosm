@@ -13,9 +13,30 @@ pub struct HoldingForRecovery {
 }
 
 impl World {
+    // A direct interruption retains the user's control of carried items. When
+    // their return is blocked, keep a real transfer job that can be redirected.
+    pub(super) fn hold_blocked_direct_return(&mut self, w: usize) {
+        let worker_id = self.workers[w].id;
+        if self.workers[w].cur_job.is_some() || self.workers[w].pather.moving {
+            return;
+        }
+        let Some(s) = self.samples.iter().find(|s| {
+            s.location == SampleLocation::CarriedBy { worker_id }
+                && self.return_block(w, s.home_slot).is_err()
+        }) else {
+            return;
+        };
+        let action = super::PhysicalAction::PlaceSample {
+            worker_id,
+            sample_id: s.id,
+            slot_id: s.home_slot,
+        };
+        super::jobs::physical_sample::launch(self, action, None);
+    }
+
     fn return_target(&self, w: usize) -> Option<(usize, SampleId, StorageSlotId)> {
         let operator = &self.workers[w];
-        if !operator.cur_job.as_ref()?.kind.is_safe_return() {
+        if !operator.cur_job.as_ref()?.kind.can_return_samples() {
             return None;
         }
         let d = operator.cur_driver.as_ref()?;
@@ -52,10 +73,23 @@ impl World {
         if !self.can_reach(self.workers[w].pos, p) {
             return Err(ActionBlock::Unreachable);
         }
-        if self.samples.iter().any(|s|s.location==SampleLocation::StorageSlot{slot_id:slot})||
- self.workers.iter().enumerate().any(|(i,worker)|i!=w && worker.cur_driver.as_ref().is_some_and(|d|!d.holding_for_recovery&&d.toils.iter().skip(d.cur_toil_index.unwrap_or(d.toils.len())).any(|t|matches!(t.action,ToilAction::PlaceSampleHome{slot_id,..} if slot_id==slot)))){
- return Err(ActionBlock::SlotOccupied);
- }
+        self.check_vacancy(w, slot)
+    }
+
+    pub(super) fn check_vacancy(&self, w: usize, slot: StorageSlotId) -> ActionCheck {
+        let occupied = self
+            .samples
+            .iter()
+            .any(|s| s.location == (SampleLocation::StorageSlot { slot_id: slot }));
+        let reserved=self.workers.iter().enumerate().any(|(i,worker)| {
+            i!=w && worker.cur_driver.as_ref().is_some_and(|d| {
+                !d.holding_for_recovery && d.toils.iter().skip(d.cur_toil_index.unwrap_or(d.toils.len())).any(|t|
+                    matches!(t.action,ToilAction::PlaceSampleHome{slot_id,..} if slot_id==slot))
+            })
+        });
+        if occupied || reserved {
+            return Err(ActionBlock::SlotOccupied);
+        }
         Ok(())
     }
     pub(super) fn should_hold_return(&self, w: usize) -> bool {
@@ -72,7 +106,7 @@ impl World {
             .expect("return driver")
             .holding_for_recovery = false;
         if let Some(cond) = self.settle_instant_and_zero_walk_toils(w, now) {
-            self.cleanup_current_job(w, cond, now);
+            self.finish_or_hold_worker_job(w, cond, now);
             return true;
         }
         false
@@ -101,7 +135,11 @@ impl World {
             .nav
             .find_path(&mut self.path_ws.0, self.workers[w].pos, p)
             .expect("checked path");
+        let transfer = self.storage_slots[self.slot_idx(slot).expect("slot")].transfer_ticks;
         let d = self.workers[w].cur_driver.as_mut().expect("holding");
+        if d.toils[i].complete_mode == ToilCompleteMode::Delay {
+            d.toils[i].default_duration = transfer;
+        }
         let job_id = d.job_id;
         d.toils[i].action = ToilAction::PlaceSampleHome {
             sample_id: sample,

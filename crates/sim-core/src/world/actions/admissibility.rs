@@ -93,11 +93,14 @@ impl World {
         Ok(index)
     }
 
+    pub(in crate::world) fn tray_space(&self, i: usize) -> u32 {
+        let w = &self.workers[i];
+        w.tray_capacity
+            .saturating_sub(Inventory::carried_samples_of(&self.samples, w.id).len() as u32)
+    }
+
     pub(super) fn check_capacity(&self, index: usize) -> ActionCheck {
-        let worker = &self.workers[index];
-        if Inventory::carried_samples_of(&self.samples, worker.id).len()
-            >= worker.tray_capacity as usize
-        {
+        if self.tray_space(index) == 0 {
             return Err(ActionBlock::TrayFull);
         }
         Ok(())
@@ -114,15 +117,18 @@ impl World {
             return false;
         };
         let batch = job.kind.is_batch_load();
-        if job.lease.samples.is_empty()
-            || !batch
-                && !driver.toils.iter().any(|t| {
-                    matches!(
-                        t.action,
-                        ToilAction::LoadSampleAndStart { .. }
-                            | ToilAction::StageSampleInStation { .. }
-                    )
-                })
+        let Some(mode) = job.equipment_mode else {
+            return false;
+        };
+        let setup = job.kind.is_setup();
+        if !setup
+            && !batch
+            && !driver.toils.iter().any(|t| {
+                matches!(
+                    t.action,
+                    ToilAction::LoadSampleAndStart { .. } | ToilAction::StageSampleInStation { .. }
+                )
+            })
         {
             return false;
         }
@@ -130,34 +136,44 @@ impl World {
             self.sample_idx(id)
                 .is_some_and(|i| self.samples[i].thermally_compromised)
         });
-        let finishing = driver.ticks_left_this_toil.saturating_mul(1000)
-            <= u64::from(driver.work_credit_permille)
-                + u64::from(worker.training.proficiency.rate_permille);
-        let at_commit = (batch && finishing)
-            || driver.cur_toil().is_some_and(|t| {
-                matches!(
-                    t.action,
-                    ToilAction::LoadSampleAndStart { .. } | ToilAction::StageSampleInStation { .. }
-                ) && finishing
-            });
-        let phase = if at_commit {
-            ActionPhase::Commit
+        let rate = if setup {
+            1000
         } else {
-            ActionPhase::Ongoing
+            u64::from(worker.training.proficiency.rate_permille)
         };
-        let invalid_mode = job.equipment_mode.is_some_and(|mode| {
-            at_commit
-                && self
-                    .check_station_action(Some(w), station, mode.role, mode.family_id, phase)
-                    .is_err()
-        });
+        let at_commit = now > driver.toil_started_tick
+            && !driver.holding_end_gate
+            && driver.cur_toil().is_some_and(|t| {
+                t.complete_mode == crate::ToilCompleteMode::Delay
+                    && (batch || setup || matches!(t.action, ToilAction::LoadSampleAndStart { .. }))
+            })
+            && driver.ticks_left_this_toil.saturating_mul(1000)
+                <= u64::from(driver.work_credit_permille) + rate;
+        let charging = setup
+            && driver
+                .cur_toil()
+                .is_some_and(|t| matches!(t.action, ToilAction::ConsumeReagent { .. }));
+        let invalid_mode = (at_commit || charging)
+            && self
+                .check_station_action(
+                    Some(w),
+                    station,
+                    mode.role,
+                    mode.family_id,
+                    ActionPhase::Commit,
+                )
+                .is_err();
         if !compromised && !invalid_mode {
             return false;
         }
         if let Some(task) = job.task_id
             && let Some(i) = self.tasks.index_of(task)
         {
-            let _ = self.cancel_in_progress_job(i, w, worker.id, task, job.id, now);
+            if self.worker_active_coop_task(w).is_some() {
+                self.cancel_task(task);
+            } else {
+                let _ = self.cancel_in_progress_job(i, w, worker.id, task, job.id, now);
+            }
         } else {
             self.cleanup_current_job(w, JobCondition::InterruptForced, now);
         }

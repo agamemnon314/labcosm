@@ -135,6 +135,9 @@ impl World {
                 _ => return,
             };
 
+        if self.abort_invalid_coop_commit(station_id, &participants, task_id, now) {
+            return;
+        }
         let mut admitted = None;
         let mut impact = crate::EnvironmentImpact::Neutral;
         let mut lead_walk = 0u64;
@@ -462,5 +465,41 @@ impl World {
                 "[{task_id}] {participant_count} 人协同启动完成；{st_name} 进入自动运行（{auto_ticks}t）"
             ),
         );
+    }
+}
+
+impl World {
+    fn abort_invalid_coop_commit(
+        &mut self,
+        station_id: Option<crate::StationId>,
+        participants: &[(crate::WorkerId, crate::JobId)],
+        task_id: TaskId,
+        now: SimTick,
+    ) -> bool {
+        if let Some(sid) = station_id
+            && participants.iter().any(|(w, _)| {
+                let Some(i) = self.worker_idx(*w) else {
+                    return true;
+                };
+                self.workers[i]
+                    .cur_job
+                    .as_ref()
+                    .and_then(|j| j.equipment_mode)
+                    .is_some_and(|mode| {
+                        self.check_station_action(
+                            Some(i),
+                            sid,
+                            mode.role,
+                            mode.family_id,
+                            crate::ActionPhase::Commit,
+                        )
+                        .is_err()
+                    })
+            })
+        {
+            self.abort_coop_gang(task_id, JobCondition::InterruptForced, now);
+            return true;
+        }
+        false
     }
 }

@@ -356,9 +356,15 @@ impl super::PhysicalScenarioDef {
         slot_ids: &HashSet<StorageSlotId>,
     ) -> Result<HashSet<SampleId>, ScenarioError> {
         let mut sample_ids = HashSet::new();
+        let mut occupied_slots = HashSet::new();
         for smp in &self.samples {
             if !sample_ids.insert(smp.id) {
                 return Err(ScenarioError::DuplicateSampleId { sample_id: smp.id });
+            }
+            if !occupied_slots.insert(smp.home_slot) {
+                return Err(ScenarioError::OccupiedHomeSlot {
+                    slot_id: smp.home_slot,
+                });
             }
             if !slot_ids.contains(&smp.home_slot) {
                 return Err(ScenarioError::UnknownSampleHomeSlot {

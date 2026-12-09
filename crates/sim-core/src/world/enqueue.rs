@@ -528,6 +528,11 @@ impl World {
         now: SimTick,
     ) -> Result<(), RejectReason> {
         let w = &self.workers[w_idx];
+        if w.cur_job.is_none() && w.pather.moving && self.in_airlock(w.pos) {
+            return Err(RejectReason::ActionBlocked {
+                reason: super::ActionBlock::WorkerUnavailable,
+            });
+        }
         if !w.is_on_duty(now) {
             return Err(RejectReason::WorkerOffShift {
                 worker_id: w.id,

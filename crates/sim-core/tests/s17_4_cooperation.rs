@@ -185,6 +185,16 @@ fn a11_handoff_moves_load_without_restarting_equipment() {
     copy.step_tick();
     assert_eq!(w.save_snapshot(), copy.save_snapshot());
     assert_eq!(w.supervisor(id), Some((V, 400)));
+    assert!(w.physical_events().iter().any(|e| e.tick == SimTick(7)
+        && matches!(
+            e.kind,
+            PhysicalEventKind::SupervisionChanged {
+                previous: Some(W),
+                current: Some(V),
+                attention_permille: 400,
+                ..
+            }
+        )));
     let p = w.process(E).unwrap();
     assert_eq!(
         (p.started_by, p.ticks_remaining, p.sample_id),

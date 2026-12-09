@@ -54,6 +54,9 @@ impl World {
         if let Some(task) = task
             && let Some(t) = self.tasks.index_of(task)
         {
+            if self.interrupt_unlicensed_unload(w, t, task) {
+                return true;
+            }
             if self.worker_active_coop_task(w).is_some() {
                 self.cancel_task(task);
             } else {

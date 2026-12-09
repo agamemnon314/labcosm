@@ -54,8 +54,7 @@ pub(super) fn launch_for_tasks(
     let worker_id = world.workers[w_idx].id;
 
     if let Some(mut old_job) = world.workers[w_idx].cur_job.take() {
-        world.workers[w_idx].pather.stop_dead();
-        world.workers[w_idx].sync_gowning_with_pather();
+        world.stop_or_exit(w_idx);
         if let Some(driver) = world.workers[w_idx].cur_driver.as_mut() {
             driver.ended = true;
         }
@@ -79,12 +78,12 @@ pub(super) fn launch_for_tasks(
             .request_cancel(t_idx, CancelStage::ReturningCarriedMaterials);
     }
 
-    let carried_samples = Inventory::carried_samples_of(&world.samples, worker_id);
     let lease_tasks = if batch_tasks.is_empty() {
         vec![task_id]
     } else {
         batch_tasks
     };
+    let carried_samples = world.recovery_samples(worker_id, &lease_tasks);
     let unpicked_storage_owners: Vec<(SampleId, TaskId)> = world
         .samples
         .iter()
@@ -121,6 +120,7 @@ pub(super) fn launch_for_tasks(
         duration_ticks: 0,
         start_tick: now,
         lease: JobLease {
+            batch_members: Vec::new(),
             tasks: lease_tasks,
             station: None,
             samples: carried_samples,
@@ -228,5 +228,15 @@ pub(super) fn on_end(
 pub(super) fn cancel_in_progress(task_id: TaskId) -> CommandOutcome {
     CommandOutcome::Rejected {
         reason: RejectReason::TaskAlreadyCancelling { task_id },
+    }
+}
+
+impl World {
+    fn recovery_samples(&self, worker: WorkerId, tasks: &[TaskId]) -> Vec<SampleId> {
+        let mut samples = Inventory::carried_samples_of(&self.samples, worker);
+        samples.retain(|&id|tasks.iter().any(|&t|{
+            matches!(self.tasks.find_node(t),Some(crate::TaskNode::Atomic{spec,..}) if matches!(spec.material.sample_flow,crate::SampleFlowSpec::Single{sample_id,..} if id==sample_id))
+        }));
+        samples
     }
 }

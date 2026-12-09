@@ -96,10 +96,13 @@ impl World {
         attention_permille: u16,
         now: SimTick,
     ) {
-        if self
-            .station_idx(station_id)
-            .is_some_and(|i| self.stations[i].physical_mode.is_some())
-        {
+        if self.station_idx(station_id).is_some_and(|i| {
+            self.stations[i].physical_mode.is_some()
+                || self.samples.iter().any(|s| {
+                    s.id == sample_id
+                        && s.location == (crate::SampleLocation::InsideStation { station_id })
+                })
+        }) {
             self.begin_sample_route(w_idx, station_id, task_id, sample_id, true);
             return;
         }
@@ -119,8 +122,7 @@ impl World {
         &mut self,
         w_idx: usize,
     ) -> Option<Job> {
-        self.workers[w_idx].pather.stop_dead();
-        self.workers[w_idx].sync_gowning_with_pather();
+        self.stop_or_exit(w_idx);
         let worker_id = self.workers[w_idx].id;
         let mut job = self.workers[w_idx].cur_job.take()?;
         self.workers[w_idx].cur_driver = None;
@@ -192,6 +194,7 @@ impl World {
             duration_ticks: work_ticks,
             start_tick: now,
             lease: JobLease {
+                batch_members: Vec::new(),
                 tasks: task_id.into_iter().collect(),
                 station: Some(station_id),
                 samples: Vec::new(),
@@ -342,8 +345,7 @@ impl World {
         now: SimTick,
     ) {
         let was_moving = self.workers[w_idx].pather.moving;
-        self.workers[w_idx].pather.stop_dead();
-        self.workers[w_idx].sync_gowning_with_pather();
+        self.stop_or_exit(w_idx);
         let worker_id = self.workers[w_idx].id;
         let worker_name = self.workers[w_idx].name.clone();
 
@@ -358,7 +360,7 @@ impl World {
                 let id = job.id;
                 physical_sample::on_end(self, worker_id, job, condition, was_moving, now);
                 if self.has_workflow() {
-                    self.finish_route_leg(id, condition, now);
+                    self.finish_route_leg(id, condition, end_penalty_milli, now);
                 }
             }
             JobKind::ManualCheck => {

@@ -23,6 +23,7 @@ pub struct Credential {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Proficiency {
+    /// Manual sample and batch loading only. Checks, joint setup and automatic cycles are fixed-time.
     pub rate_permille: u16,
 }
 impl Default for Proficiency {

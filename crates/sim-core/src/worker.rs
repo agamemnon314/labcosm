@@ -151,6 +151,7 @@ pub struct GownTransition {
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum WorkerTickActivity {
+    Waiting,
     Moving,
     Working,
     Supervising,
@@ -202,7 +203,9 @@ impl WorkerState {
 
     #[must_use]
     pub fn is_available_for_work(&self, now: SimTick) -> bool {
-        self.is_on_duty(now) && !self.recovering_fatigue
+        self.is_on_duty(now)
+            && !self.recovering_fatigue
+            && !(self.cur_job.is_none() && self.pather.moving)
     }
 
     #[must_use]
@@ -335,7 +338,9 @@ impl WorkerState {
                 .saturating_add(suit_bonus)
                 .min(1000);
         } else {
-            let rec = if in_rest_room || !self.is_on_duty(now) {
+            let rec = if activity == WorkerTickActivity::Waiting {
+                0
+            } else if in_rest_room || !self.is_on_duty(now) {
                 ergo.rest_room_recovery_per_tick_permille
             } else {
                 ergo.idle_recovery_per_tick_permille
