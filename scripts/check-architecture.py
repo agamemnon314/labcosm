@@ -253,6 +253,8 @@ def check_r2_single_writer(
         return
 
     for lineno, line in enumerate(code_lines, start=1):
+        if rel != "crates/sim-core/src/world/physical_step.rs" and re.search(r"\.clock\s*\.\s*increment_tick\s*\(", line):
+            violations.append(("R2", rel, lineno, "only the physical interval advances the world clock"))
         for owner, pattern, field in (
             ("worker/training.rs", r"\.(?:courses|credentials)\s*\.push\(", "training records"),
             ("station/service.rs", r"\.(?:spare_committed|fault|worked)\s*=(?!=)", "maintenance"),

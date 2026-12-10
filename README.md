@@ -4,7 +4,9 @@
 
 面向 AI4Lab 的 Rust 实验室仿真世界：在同一时空中表达人员、设备、物料、房间、资源竞争和工艺执行，使人、智能体与优化算法能够在可观察、可重放的环境中研究实验室运作。
 
-当前已冻结 **Physical World Core v1（`S1–S20.8 + UI1–UI4`，`SNAPSHOT_SCHEMA_V7`）**：客观物理世界内核（空间、人、机、料、环、具身动作 `PhysicalAction`、环境扰动 `WorldIntervention`、三层准入规则与局部感官投影 `WorkerObservation`）已与可选上层 `WorkflowRuntime`（`TaskGraph`、SOP 与中央派工）彻底解耦。`World::new_physical_only`、`sim-cli --physical-only` 与 `WasmWorld.physical_only` 可完全不挂载工作流独立运行。PD、CRO、NPP、生产等特定组织方式是上层客户端策略，而非物理内核的必选假设。本原型仍不是经验证的真实实验室数字孪生、GMP 生产控制软件或已完成的自主科研平台。
+**Physical World Core v1** 覆盖 S1–S20.9 和 UI1–UI4，使用 `SNAPSHOT_SCHEMA_V7`。[S20.9 验收](docs/stages/S20.9-acceptance.md)给出七台设备持续周转的实测结果，正式版本以 `physical-core-v1.0.0` 标签为准。
+
+客观物理世界内核（空间、人、机、料、环、具身动作 `PhysicalAction`、环境扰动 `WorldIntervention`、三层准入规则与局部感官投影 `WorkerObservation`）已与可选上层 `WorkflowRuntime`（`TaskGraph`、SOP 与中央派工）彻底解耦。`World::new_physical_only`、`sim-cli --physical-only` 与 `WasmWorld.physical_only` 可完全不挂载工作流独立运行。PD、CRO、NPP、生产等特定组织方式是上层客户端策略，而非物理内核的必选假设。本原型仍不是经验证的真实实验室数字孪生、GMP 生产控制软件或已完成的自主科研平台。
 
 ## 当前能力
 

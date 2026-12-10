@@ -293,7 +293,14 @@ fn run_fuzz_trajectory(scenario: ScenarioDef, with_workflow: bool, seed: u64, ti
     for t in 0..ticks {
         for _ in 0..3 {
             let cmd = random_action_command(&mut rng, &w);
+            let before = w.clone();
             let out = w.apply_command(cmd.clone());
+            if matches!(out, CommandOutcome::Rejected { .. }) {
+                assert!(
+                    w == before,
+                    "rejected {cmd:?} mutated world at t{t}, seed {seed}: {out:?}"
+                );
+            }
             if !matches!(out, CommandOutcome::Rejected { .. })
                 && let Command::ApplyIntervention {
                     intervention: WorldIntervention::RestockTypedReagent { reagent_id, amount },
@@ -305,6 +312,14 @@ fn run_fuzz_trajectory(scenario: ScenarioDef, with_workflow: bool, seed: u64, ti
         w.step_tick();
         assert_conservation(&w, expected_samples, &initial_reagents, &restocked);
         if t == ticks / 3 || t == (ticks * 2) / 3 {
+            let tick = w.now_tick();
+            let checkpoint = if with_workflow {
+                World::replay(scenario.clone(), w.command_log(), tick)
+            } else {
+                World::replay_physical(scenario.clone().split().0, w.command_log(), tick)
+            }
+            .unwrap();
+            assert!(checkpoint == w, "checkpoint replay seed={seed} t={tick}");
             let json = w.save_snapshot_json().expect("save snapshot");
             w = World::load_snapshot_json(&json).expect("load snapshot");
             assert_conservation(&w, expected_samples, &initial_reagents, &restocked);
@@ -317,7 +332,7 @@ fn run_fuzz_trajectory(scenario: ScenarioDef, with_workflow: bool, seed: u64, ti
         World::replay_physical(scenario.split().0, w.command_log(), SimTick(ticks))
             .expect("replay physical")
     };
-    assert_eq!(replayed.state_digest(), w.state_digest());
+    assert!(replayed == w, "final replay seed={seed} ticks={ticks}");
 }
 
 #[test]
@@ -325,9 +340,9 @@ fn s17_and_s20_multi_seed_physical_fuzz_preserves_invariants_and_replay() {
     let s20: ScenarioDef =
         serde_json::from_str(include_str!("../../../scenarios/demos/s20_facilities.json")).unwrap();
     for seed in [101u64, 202, 303] {
-        run_fuzz_trajectory(ScenarioDef::s17_physical(), false, seed, 250);
-        run_fuzz_trajectory(s20.clone(), false, seed + 10, 250);
-        run_fuzz_trajectory(s20.clone(), true, seed + 20, 250);
+        run_fuzz_trajectory(ScenarioDef::s17_physical(), false, seed, 400);
+        run_fuzz_trajectory(s20.clone(), false, seed + 10, 400);
+        run_fuzz_trajectory(s20.clone(), true, seed + 20, 400);
     }
 }
 
@@ -344,8 +359,8 @@ fn nibrt_five_suite_dynamic_multi_seed_fuzz() {
         with_workflow: true,
     });
     for seed in [7001u64, 7002] {
-        run_fuzz_trajectory(physical_sc.clone(), false, seed, 350);
-        run_fuzz_trajectory(workflow_sc.clone(), true, seed + 100, 350);
+        run_fuzz_trajectory(physical_sc.clone(), false, seed, 500);
+        run_fuzz_trajectory(workflow_sc.clone(), true, seed + 100, 500);
     }
 }
 
@@ -365,34 +380,71 @@ fn nibrt_airlock_contention_storm_drains_cleanly_after_supply_restored() {
         GridPos { x: 61, y: 21 },
         GridPos { x: 30, y: 29 },
     ];
-    let worker_ids: Vec<WorkerId> = w.view().workers.iter().map(|wk| wk.id).collect();
-    for (i, wid) in worker_ids.iter().enumerate() {
-        let _ = w.apply_command(Command::SubmitAction {
+    let worker_ids: Vec<_> = w.view().workers.iter().map(|p| p.id).collect();
+    for (i, &wid) in worker_ids.iter().enumerate() {
+        let out = w.apply_command(Command::SubmitAction {
             action: PhysicalAction::MoveWorker {
-                worker_id: *wid,
+                worker_id: wid,
                 destination: targets[i % targets.len()],
             },
         });
+        assert!(
+            matches!(out, CommandOutcome::Accepted { .. }),
+            "{wid}: {out:?}"
+        );
     }
-    for _ in 0..6 {
-        w.step_tick();
-    }
-    let _ = w.apply_intervention(WorldIntervention::SetStationSupply {
-        station_id: StationId(30),
-        available: false,
-    });
-    for _ in 0..10 {
+    let mut arrival = vec![None; worker_ids.len()];
+    let mut peak = 0;
+    let mut waiting = BTreeMap::<WorkerId, u32>::new();
+    for t in 0..236 {
+        if matches!(t, 6 | 16) {
+            let outcome = w.apply_intervention(WorldIntervention::SetStationSupply {
+                station_id: StationId(30),
+                available: t == 16,
+            });
+            assert!(
+                !matches!(outcome, CommandOutcome::Rejected { .. }),
+                "{outcome:?}"
+            );
+        }
         w.step_tick();
         w.validate_invariants().unwrap();
+        let v = w.view();
+        for lock in w.airlocks() {
+            for &id in &lock.queue {
+                *waiting.entry(id).or_default() += 1;
+            }
+        }
+        peak = peak.max(
+            v.interlocks
+                .iter()
+                .map(|(_, l)| l.queue_len)
+                .max()
+                .unwrap_or(0),
+        );
+        for (i, &wid) in worker_ids.iter().enumerate() {
+            let wk = v.workers.iter().find(|wk| wk.id == wid).unwrap();
+            if !wk.busy && wk.pos == targets[i % targets.len()] {
+                arrival[i].get_or_insert(t + 1);
+            }
+        }
     }
-    let _ = w.apply_intervention(WorldIntervention::SetStationSupply {
-        station_id: StationId(30),
-        available: true,
-    });
-    for _ in 0..220 {
-        w.step_tick();
-        w.validate_invariants().unwrap();
+    assert!(peak >= 2, "no observed contention, peak={peak}");
+    assert!(
+        arrival.iter().all(Option::is_some),
+        "unfinished: {arrival:?}"
+    );
+    for (i, &id) in worker_ids.iter().enumerate() {
+        let v = w.view();
+        let worker = v.workers.iter().find(|x| x.id == id).unwrap();
+        assert!(!worker.busy && worker.pos == targets[i % targets.len()]);
     }
+    eprintln!(
+        "storm arrivals={} peak_queue={peak} last_arrival={:?} max_total_queue_ticks={:?}",
+        arrival.len(),
+        arrival.iter().max(),
+        waiting.values().max()
+    );
     for (_, lock) in &w.view().interlocks {
         assert_eq!(lock.queue_len, 0, "airlock queue must drain");
         assert_eq!(lock.occupant, None, "airlock occupant must clear");

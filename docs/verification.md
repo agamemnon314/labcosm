@@ -1,6 +1,8 @@
 # PD World — 验收与实测记录
 
-> 2026-12-10（基线：**Physical World Core v1 · `S20.8` · `SNAPSHOT_SCHEMA_V7`**）。本页记录当前冻结基线的全量验证实测与各历史阶段基线索引；`legacy-v0.4`（`ed6a30a`）历史基线记录已封存。
+S20.9 在 Windows 上完成 243 项 Rust 测试、12 项网页测试与端到端检查，架构守卫检查 257 个文件，19 项架构守卫反例通过。5,000 拍实际完成 896 次归位，原版的 112 条事件属于输出堵塞的历史运行。复现命令、利用率分母及负载边界见[S20.9 阶段卡](stages/S20.9-acceptance.md)，远端检查见[验收 PR](https://github.com/agamemnon314/pd-world/pull/8)。
+
+下列 Apple Silicon 数据保留为 S20.8 历史记录，其时间数据不适用于 S20.9 的持续加工负载。
 
 ---
 
