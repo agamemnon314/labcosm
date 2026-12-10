@@ -1,3 +1,4 @@
+use crate::PhysicalAction;
 use crate::ids::{
     BatchOrderId, JobId, ReagentId, RequestId, RoomId, SampleId, SopId, StationId, TaskId, WorkerId,
 };
@@ -9,6 +10,26 @@ use crate::task::{BatchOrderDef, TaskGraphDef};
 use crate::time::SimTick;
 use serde::{Deserialize, Serialize};
 use std::fmt;
+
+/// External environment or administrator perturbations without an embodied operator (`S20.6`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum WorldIntervention {
+    SetStationSupply {
+        station_id: StationId,
+        available: bool,
+    },
+    RestockReagent {
+        amount: u32,
+    },
+    RestockTypedReagent {
+        reagent_id: ReagentId,
+        amount: u32,
+    },
+    CancelJob {
+        job_id: JobId,
+    },
+}
 
 /// External commands accepted by [`crate::World::apply_command`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,6 +43,9 @@ pub enum Command {
     },
     SubmitAction {
         action: super::PhysicalAction,
+    },
+    ApplyIntervention {
+        intervention: WorldIntervention,
     },
     StartManualCheck {
         worker_id: WorkerId,
@@ -381,8 +405,7 @@ impl fmt::Display for SimError {
 
 impl std::error::Error for SimError {}
 
-use super::World;
-use crate::snapshot::RecordedCommand;
+use super::{RecordedCommand, World};
 
 impl World {
     /// Applies an external command atomically at `now_tick()`.
@@ -396,7 +419,42 @@ impl World {
                 },
             };
         }
-        let outcome = match cmd.clone() {
+        if self.has_workflow()
+            && let Command::SubmitAction { action } = &cmd
+            && self.check_action(action).is_ok()
+            && let PhysicalAction::UnloadChamber {
+                sample_id,
+                station_id,
+                ..
+            }
+            | PhysicalAction::TakeFromRun {
+                sample_id,
+                station_id,
+                ..
+            } = *action
+        {
+            self.reserve_manual_unload(sample_id, station_id);
+        }
+        let outcome = self.dispatch_command(cmd.clone());
+        if !matches!(outcome, CommandOutcome::Rejected { .. }) {
+            let empty = super::physical_step::PhysicalStepOutcome::default();
+            self.sync_workflow_events(&empty, now);
+            let paused = self.workflow_tick_sets().0;
+            self.refresh_groups(&paused);
+            self.refresh_airlocks();
+            let seq = self.next_command_seq;
+            self.next_command_seq = self.next_command_seq.saturating_add(1);
+            self.command_log.push(RecordedCommand {
+                seq,
+                tick: now,
+                command: cmd,
+            });
+        }
+        outcome
+    }
+
+    fn dispatch_command(&mut self, cmd: Command) -> CommandOutcome {
+        match cmd {
             Command::LoadSelection {
                 station_id,
                 worker_id,
@@ -404,6 +462,9 @@ impl World {
                 samples,
             } => self.submit_selection(station_id, worker_id, version, samples),
             Command::SubmitAction { action } => self.submit_action(action),
+            Command::ApplyIntervention { intervention } => {
+                self.apply_world_intervention(intervention)
+            }
             Command::StartManualCheck {
                 worker_id,
                 station_id,
@@ -454,15 +515,22 @@ impl World {
                 assigned_worker,
                 followup,
             ),
-            Command::RestockReagent { amount } => self.restock_reagent(amount),
+            Command::RestockReagent { amount } => {
+                self.apply_world_intervention(WorldIntervention::RestockReagent { amount })
+            }
             Command::RestockTypedReagent { reagent_id, amount } => {
-                self.restock_typed_reagent(reagent_id, amount)
+                self.apply_world_intervention(WorldIntervention::RestockTypedReagent {
+                    reagent_id,
+                    amount,
+                })
             }
             Command::EnqueueTaskGraph { graph } => self.enqueue_task_graph(graph),
             Command::RequestTask { worker_id, task_id } => self.request_task(worker_id, task_id),
             Command::CancelWaitRequest { request_id } => self.cancel_wait_request(request_id),
             Command::CancelTask { task_id } => self.cancel_task(task_id),
-            Command::CancelJob { job_id } => self.cancel_job(job_id),
+            Command::CancelJob { job_id } => {
+                self.apply_world_intervention(WorldIntervention::CancelJob { job_id })
+            }
             Command::SetDispatchPolicy { policy } => self.set_dispatch_policy(policy),
             Command::EnqueueRoomSanitize {
                 room_id,
@@ -470,19 +538,7 @@ impl World {
                 assigned_worker,
             } => self.enqueue_room_sanitize(room_id, duration_ticks, assigned_worker),
             Command::SubmitBatchOrder { order } => self.submit_batch_order(order),
-        };
-        if !matches!(outcome, CommandOutcome::Rejected { .. }) {
-            self.refresh_groups();
-            self.refresh_airlocks();
-            let seq = self.next_command_seq;
-            self.next_command_seq = self.next_command_seq.saturating_add(1);
-            self.command_log.push(RecordedCommand {
-                seq,
-                tick: now,
-                command: cmd,
-            });
         }
-        outcome
     }
 }
 
@@ -492,10 +548,11 @@ impl Command {
             self,
             Command::LoadSelection { .. }
                 | Command::SubmitAction { .. }
+                | Command::ApplyIntervention { .. }
                 | Command::StartManualCheck { .. }
-                | Command::CancelJob { .. }
                 | Command::RestockReagent { .. }
                 | Command::RestockTypedReagent { .. }
+                | Command::CancelJob { .. }
         )
     }
 }

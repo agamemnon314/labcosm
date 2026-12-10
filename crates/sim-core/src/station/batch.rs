@@ -1,5 +1,5 @@
 use crate::catalog::FacilityRole;
-use crate::ids::{FamilyId, JobId, SampleId, StationId, TaskId, WorkerId};
+use crate::ids::{FamilyId, JobId, SampleId, StationId, WorkerId};
 use crate::time::SimTick;
 use serde::{Deserialize, Serialize};
 
@@ -74,8 +74,6 @@ pub enum MachineState {
 /// One physical member inside an active [`ActiveBatchRun`] on a station.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BatchMemberRun {
-    #[serde(default, rename = "task_id", skip_serializing_if = "Option::is_none")]
-    pub task_ref: Option<TaskId>,
     pub units: u32,
     pub sample_id: Option<SampleId>,
     pub total_auto_ticks: u64,

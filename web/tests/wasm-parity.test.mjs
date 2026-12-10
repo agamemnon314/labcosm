@@ -15,11 +15,12 @@ await init({ module_or_path: wasmBytes });
 
 function resolveCliPath() {
   const exe = process.platform === "win32" ? "sim-cli.exe" : "sim-cli";
-  const releaseBin = path.join(repoDir, "target", "release", exe);
+  const targetDir = process.env.CARGO_TARGET_DIR || path.join(repoDir, "target");
+  const releaseBin = path.join(targetDir, "release", exe);
   if (fs.existsSync(releaseBin)) return releaseBin;
-  const debugBin = path.join(repoDir, "target", "debug", exe);
+  const debugBin = path.join(targetDir, "debug", exe);
   if (fs.existsSync(debugBin)) return debugBin;
-  throw new Error("sim-cli binary not found in target/release or target/debug");
+  throw new Error(`sim-cli binary not found in ${targetDir}/release or ${targetDir}/debug`);
 }
 
 function runCli(args) {
@@ -462,13 +463,19 @@ test("S17 native CLI, physical-only WASM and attached world agree for 12 ticks, 
       if (tick === 5) {
         const snapshot = physical.save_snapshot_json();
         const { world } = JSON.parse(snapshot);
-        for (const key of ["tasks", "dispatch_policy", "workflow"]) assert.ok(!(key in world));
+        for (const key of ["tasks", "dispatch_policy", "workflow", "workflow_runtime"]) assert.ok(!(key in world));
         const restored = WasmWorld.load_snapshot_json(snapshot);
         physical.free();
         physical = restored;
       }
       checkNative(tick + 1);
-      assert.deepEqual(JSON.parse(physical.view_json()), JSON.parse(attached.view_json()));
+      const pv = JSON.parse(physical.view_json());
+      const av = JSON.parse(attached.view_json());
+      assert.equal(pv.has_workflow, false);
+      assert.notEqual(av.has_workflow, false);
+      delete pv.has_workflow;
+      delete av.has_workflow;
+      assert.deepEqual(pv, av);
     }
     const view = JSON.parse(physical.view_json());
     assert.equal(view.storage_slots[0].occupant, 1);

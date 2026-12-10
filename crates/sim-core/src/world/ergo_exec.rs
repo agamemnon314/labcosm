@@ -1,9 +1,9 @@
 use super::World;
 use crate::catalog::{CleanroomGown, RoomZoneKind};
+use crate::ids::WorkerId;
 use crate::scenario::GridPos;
-use crate::task::{AtomicTaskSpec, TaskBlockReason};
 use crate::time::SimTick;
-use crate::worker::{FatigueTickOutcome, WorkerState};
+use crate::worker::FatigueTickOutcome;
 
 impl World {
     pub(super) fn init_workers_ergonomics(&mut self) {
@@ -70,8 +70,9 @@ impl World {
         &mut self,
         interval: &super::env_exec::Interval,
         now: SimTick,
-    ) -> bool {
+    ) -> (bool, Vec<WorkerId>) {
         let mut changed = false;
+        let mut started_rest = Vec::new();
         for w_idx in 0..self.workers.len() {
             self.workers[w_idx].sync_gowning_with_pather();
             let in_rest_room = self
@@ -86,7 +87,7 @@ impl World {
                     let w_name = self.workers[w_idx].name.clone();
                     let fat = self.workers[w_idx].fatigue_permille;
                     let rest_t = self.workers[w_idx].rest_threshold_permille();
-                    self.wait_queue.remove_by_worker(wid);
+                    started_rest.push(wid);
                     self.logs.record(
                         now,
                         "fatigue_rest_start",
@@ -123,7 +124,7 @@ impl World {
                 }
             }
         }
-        changed
+        (changed, started_rest)
     }
 
     fn dispatch_worker_to_rest_room(&mut self, w_idx: usize) {
@@ -186,72 +187,5 @@ impl World {
                 .start_path(chosen.dest, chosen.steps);
             self.workers[w_idx].sync_gowning_with_pather();
         }
-    }
-
-    pub(in crate::world) fn check_worker_fatigue_block(
-        &self,
-        spec: &AtomicTaskSpec,
-        now: SimTick,
-    ) -> Option<TaskBlockReason> {
-        let req_count = usize::from(spec.personnel.worker_count);
-        if req_count == 0 {
-            return None;
-        }
-        let avail_qual = self
-            .workers
-            .iter()
-            .filter(|w| {
-                w.skills.satisfies(spec.personnel.required_skills) && w.is_available_for_work(now)
-            })
-            .count();
-        if avail_qual >= req_count {
-            return None;
-        }
-        let resting = self
-            .workers
-            .iter()
-            .filter(|w| {
-                w.skills.satisfies(spec.personnel.required_skills)
-                    && w.is_on_duty(now)
-                    && w.recovering_fatigue
-            })
-            .min_by_key(|w| {
-                (
-                    w.fatigue_permille
-                        .saturating_sub(w.resume_threshold_permille()),
-                    w.id,
-                )
-            })?;
-        Some(TaskBlockReason::WorkerFatigued {
-            worker_id: resting.id,
-            fatigue_permille: resting.fatigue_permille,
-            resume_threshold_permille: resting.resume_threshold_permille(),
-        })
-    }
-
-    pub(in crate::world) fn awaiting_unload_fatigue_block(
-        &self,
-        reachable: &[&WorkerState],
-        now: SimTick,
-    ) -> Option<TaskBlockReason> {
-        if reachable.iter().any(|w| w.is_available_for_work(now)) {
-            return None;
-        }
-        let resting = reachable
-            .iter()
-            .copied()
-            .filter(|w| w.is_on_duty(now) && w.recovering_fatigue)
-            .min_by_key(|w| {
-                (
-                    w.fatigue_permille
-                        .saturating_sub(w.resume_threshold_permille()),
-                    w.id,
-                )
-            })?;
-        Some(TaskBlockReason::WorkerFatigued {
-            worker_id: resting.id,
-            fatigue_permille: resting.fatigue_permille,
-            resume_threshold_permille: resting.resume_threshold_permille(),
-        })
     }
 }

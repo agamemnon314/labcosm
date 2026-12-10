@@ -4,12 +4,19 @@
 Rules enforced:
   R1: Max 600 lines per Rust source file under crates/ (excluding target/).
   R2: Single-writer rules in crates/sim-core/src (outside comments/strings):
-      - `.status =` / `.cancel_requested =` / `.accrued_cost` writes only in `crates/sim-core/src/task/graph.rs`
-      - `.machine_state =` writes only in `crates/sim-core/src/station/batch.rs`
-      - `.location =` / `.claim = / .task_ref =` / `.carried_reagent =` only in crates/sim-core/src/material/inventory.rs
-      - `logs.push(` only in crates/sim-core/src/record.rs
-      - `JobKind::` only in crates/sim-core/src/job/ and crates/sim-core/src/world/jobs/
-  R3: Layering: domain & base modules under crates/sim-core/src must NOT reference `crate::world`.
+      - `.status =` / `.cancel_requested =` / `.accrued_cost` / `.work_progress_ticks` only in `task/graph.rs`
+      - `.machine_state =` writes only in `station/batch.rs`
+      - `.location =` / `.claim =` / `.carried_reagents` / thermal exposure only in `material/inventory.rs`
+      - `ReagentLedger` balances only in `material/ledger.rs`
+      - `UniqueIdsManager` counters only in `ids.rs`
+      - `Practice.xp` and training grants only in `worker/training.rs`
+      - `ServiceState.{generation, job, fault, spare_committed, worked}` only in `station/service.rs`
+      - `StationState.supply_interrupted` only in `world/intervention.rs`
+      - `DoorState.queue` mutations only in `environment/mod.rs`
+      - `logs.push(` and direct `PhysicalEventLog` mutations only in `record.rs` (`.physical_events.push(` only in `world/`)
+      - `JobKind::` only in `job/` and `world/jobs/`
+  R3: Layering: domain & base modules under crates/sim-core/src must NOT reference `crate::world`,
+      and pure physical modules must NOT reference workflow symbols (`TaskId`, `SopId`, `WorkflowRuntime`, etc.).
   R4: Curated public API: external crates, tests, and examples must import from `sim_core::`, not `sim_core::<submodule>::`.
 
 By default prints a report and exits 0. Pass `--enforce` to exit 1 on any violation.
@@ -48,6 +55,21 @@ RE_WORKER_ERGO_WRITE = re.compile(
 RE_CARRIED_REAGENT_WRITE = re.compile(
     r"\.carried_reagents?(?:\.(?:insert|remove|clear|entry|get_mut|retain)\(|\s*=[^=])"
 )
+RE_UNIQUE_IDS_WRITE = re.compile(r"\.next_(?:process_id|job_id|task_id|request_id)\s*=(?!=)")
+RE_PRACTICE_XP_WRITE = re.compile(r"\.xp\s*(?:=(?!=)|\+=|-=|\.saturating_add\()")
+RE_SERVICE_JOB_WRITE = re.compile(r"\.job\s*=(?!=)")
+RE_SERVICE_GEN_WRITE = re.compile(r"\.generation\s*(?:=(?!=)|\+=|\.saturating_add\()")
+RE_SUPPLY_INT_WRITE = re.compile(r"\.supply_interrupted\s*=(?!=)")
+RE_DOOR_QUEUE_WRITE = re.compile(
+    r"\.queue\.(?:push|pop|retain|clear|insert|remove|sort_unstable)\(|\.queue\s*=(?!=)"
+)
+RE_REAGENT_LEDGER_WRITE = re.compile(
+    r"\.(?:in_stock|reserved_in_stock|carried_unconsumed|total_consumed|total_received|total_produced)\s*(?:=(?!=)|\+=|-=)"
+)
+RE_PHYSICAL_EVENTS_DIRECT_MUT = re.compile(
+    r"(?<!view)\.physical_events\.(?:0\b|clear\(|truncate\(|pop\(|remove\(|swap_remove\()|(?<!view)\.physical_events\s*=(?!=)"
+)
+RE_PHYSICAL_EVENTS_PUSH = re.compile(r"\.physical_events\.push\(")
 RE_LOGS_PUSH = re.compile(r"\blogs\.push\(")
 RE_JOB_KIND = re.compile(r"\bJobKind::")
 RE_CRATE_WORLD = re.compile(r"\bcrate::world\b")
@@ -59,6 +81,7 @@ DOMAIN_OR_BASE_SINGLE_FILES = {
     "crates/sim-core/src/worker.rs",
     "crates/sim-core/src/record.rs",
     "crates/sim-core/src/scenario.rs",
+    "crates/sim-core/src/snapshot.rs",
     "crates/sim-core/src/spatial.rs",
     "crates/sim-core/src/job.rs",
     "crates/sim-core/src/material.rs",
@@ -78,14 +101,38 @@ DOMAIN_OR_BASE_DIRS = (
 )
 
 
+def _is_ident_char(ch: str) -> bool:
+    return ch.isalnum() or ch == "_"
+
+
+def _match_raw_string_prefix(text: str, i: int) -> tuple[int, int] | None:
+    """Return `(prefix_len, hashes)` if `text[i:]` starts a Rust raw string literal."""
+    n = len(text)
+    if i > 0 and _is_ident_char(text[i - 1]):
+        return None
+    if text[i] == "r":
+        start = i + 1
+    elif text[i] in ("b", "c") and i + 1 < n and text[i + 1] == "r":
+        start = i + 2
+    else:
+        return None
+    hashes = 0
+    while start + hashes < n and text[start + hashes] == "#":
+        hashes += 1
+    if start + hashes < n and text[start + hashes] == '"':
+        return (start + hashes + 1 - i, hashes)
+    return None
+
+
 def strip_comments_and_strings(text: str) -> list[str]:
-    """Replace comments and double-quoted string literals with spaces while preserving line breaks."""
+    """Replace comments, char literals, and string/raw-string literals while preserving line breaks."""
     out: list[str] = []
     i = 0
     n = len(text)
     block_depth = 0
     in_line_comment = False
     in_string = False
+    raw_hashes: int | None = None
 
     while i < n:
         ch = text[i]
@@ -116,6 +163,17 @@ def strip_comments_and_strings(text: str) -> list[str]:
                 i += 1
             continue
 
+        if raw_hashes is not None:
+            if ch == '"' and text[i + 1 : i + 1 + raw_hashes] == "#" * raw_hashes:
+                out.append('"')
+                out.extend([" "] * raw_hashes)
+                i += 1 + raw_hashes
+                raw_hashes = None
+            else:
+                out.append(" ")
+                i += 1
+            continue
+
         if in_string:
             if ch == "\\" and i + 1 < n:
                 out.extend((" ", "\n" if nxt == "\n" else " "))
@@ -140,6 +198,26 @@ def strip_comments_and_strings(text: str) -> list[str]:
             out.extend((" ", " "))
             i += 2
             continue
+
+        raw_match = _match_raw_string_prefix(text, i)
+        if raw_match is not None:
+            prefix_len, hashes = raw_match
+            out.extend([" "] * (prefix_len - 1))
+            out.append('"')
+            i += prefix_len
+            raw_hashes = hashes
+            continue
+
+        if ch == "'":
+            if i + 3 < n and nxt == "\\" and text[i + 3] == "'":
+                out.extend([" "] * 4)
+                i += 4
+                continue
+            if i + 2 < n and nxt not in ("\\", "'", "\n") and text[i + 2] == "'":
+                out.extend([" "] * 3)
+                i += 3
+                continue
+
         if ch == '"':
             in_string = True
             out.append('"')
@@ -181,8 +259,8 @@ def check_r2_single_writer(
             ("material/inventory.rs", r"\.last_process\s*=(?!=)", "material provenance"),
             ("world/facilities.rs", r"\.reserve_left\s*=(?!=)", "room reserve"),
         ):
-            if not rel.endswith("/" + owner) and "/scenario/" not in rel and re.search(pattern,line):
-                violations.append(("R2",rel,lineno,f"direct {field} write outside {owner}"))
+            if not rel.endswith("/" + owner) and "/scenario/" not in rel and re.search(pattern, line):
+                violations.append(("R2", rel, lineno, f"direct {field} write outside {owner}"))
         if rel != "crates/sim-core/src/task/graph.rs":
             if RE_STATUS_WRITE.search(line):
                 violations.append(("R2", rel, lineno, "direct `.status =` write outside task/graph.rs"))
@@ -195,7 +273,16 @@ def check_r2_single_writer(
                     ("R2", rel, lineno, "direct `.work_progress_ticks` write outside task/graph.rs")
                 )
 
-        if rel in ("crates/sim-core/src/world/stations.rs", "crates/sim-core/src/world/batch_tick.rs", "crates/sim-core/src/station/process.rs", "crates/sim-core/src/station/batch.rs") and re.search(r"\b(eval_end_gates|TaskGraph|TaskStatus|batch_release_gate)\b", line):
+        if (
+            rel
+            in (
+                "crates/sim-core/src/world/stations.rs",
+                "crates/sim-core/src/world/batch_tick.rs",
+                "crates/sim-core/src/station/process.rs",
+                "crates/sim-core/src/station/batch.rs",
+            )
+            and re.search(r"\b(eval_end_gates|TaskGraph|TaskStatus|batch_release_gate)\b", line)
+        ):
             violations.append(("R3", rel, lineno, "equipment release depends on workflow state"))
 
         if rel != "crates/sim-core/src/station/batch.rs" and RE_MACHINE_STATE_WRITE.search(line):
@@ -209,7 +296,10 @@ def check_r2_single_writer(
         if rel != "crates/sim-core/src/station/process.rs" and RE_PROCESS_STATE_WRITE.search(line):
             violations.append(("R2", rel, lineno, "direct process state write outside station/process.rs"))
 
-        if rel not in ("crates/sim-core/src/material/inventory.rs", "crates/sim-core/src/station/process.rs") and re.search(r"\.task_ref\s*=[^=]", line):
+        if (
+            rel not in ("crates/sim-core/src/material/inventory.rs", "crates/sim-core/src/station/process.rs")
+            and re.search(r"\.task_ref\s*=[^=]", line)
+        ):
             violations.append(("R2", rel, lineno, "direct task reference write outside material or process controller"))
         if rel != "crates/sim-core/src/material/inventory.rs":
             if RE_LOCATION_WRITE.search(line):
@@ -223,13 +313,40 @@ def check_r2_single_writer(
             if RE_CARRIED_REAGENT_WRITE.search(line):
                 violations.append(("R2", rel, lineno, "direct `.carried_reagent =` write outside material/inventory.rs"))
 
+        if rel != "crates/sim-core/src/material/ledger.rs" and RE_REAGENT_LEDGER_WRITE.search(line):
+            violations.append(("R2", rel, lineno, "direct ReagentLedger balance write outside material/ledger.rs"))
+
+        if rel != "crates/sim-core/src/ids.rs" and RE_UNIQUE_IDS_WRITE.search(line):
+            violations.append(("R2", rel, lineno, "direct UniqueIdsManager counter write outside ids.rs"))
+
+        if rel != "crates/sim-core/src/worker/training.rs" and RE_PRACTICE_XP_WRITE.search(line):
+            violations.append(("R2", rel, lineno, "direct Practice.xp write outside worker/training.rs"))
+
+        if rel != "crates/sim-core/src/station/service.rs":
+            if RE_SERVICE_JOB_WRITE.search(line):
+                violations.append(("R2", rel, lineno, "direct ServiceState.job write outside station/service.rs"))
+            if rel != "crates/sim-core/src/spatial/astar.rs" and RE_SERVICE_GEN_WRITE.search(line):
+                violations.append(("R2", rel, lineno, "direct ServiceState.generation write outside station/service.rs"))
+
+        if rel != "crates/sim-core/src/world/intervention.rs" and RE_SUPPLY_INT_WRITE.search(line):
+            violations.append(("R2", rel, lineno, "direct `.supply_interrupted =` write outside world/intervention.rs"))
+
+        if rel != "crates/sim-core/src/environment/mod.rs" and RE_DOOR_QUEUE_WRITE.search(line):
+            violations.append(("R2", rel, lineno, "direct DoorState.queue write outside environment/mod.rs"))
+
         if rel != "crates/sim-core/src/worker.rs" and RE_WORKER_ERGO_WRITE.search(line):
             violations.append(
                 ("R2", rel, lineno, "direct worker gown/fatigue write outside worker.rs")
             )
 
-        if rel != "crates/sim-core/src/record.rs" and RE_LOGS_PUSH.search(line):
-            violations.append(("R2", rel, lineno, "direct `logs.push(` call outside record.rs"))
+        if rel != "crates/sim-core/src/record.rs":
+            if RE_LOGS_PUSH.search(line):
+                violations.append(("R2", rel, lineno, "direct `logs.push(` call outside record.rs"))
+            if RE_PHYSICAL_EVENTS_DIRECT_MUT.search(line):
+                violations.append(("R2", rel, lineno, "direct PhysicalEventLog mutation outside record.rs"))
+
+        if not rel.startswith("crates/sim-core/src/world/") and RE_PHYSICAL_EVENTS_PUSH.search(line):
+            violations.append(("R2", rel, lineno, "`physical_events.push(` outside world/"))
 
         if not (
             rel.startswith("crates/sim-core/src/job/")
@@ -238,16 +355,55 @@ def check_r2_single_writer(
             violations.append(("R2", rel, lineno, "`JobKind::` reference outside job/ or world/jobs/"))
 
 
+PURE_PHYSICAL_PREFIXES = (
+    "crates/sim-core/src/station/",
+    "crates/sim-core/src/material/",
+    "crates/sim-core/src/worker/",
+    "crates/sim-core/src/environment/",
+    "crates/sim-core/src/catalog/",
+    "crates/sim-core/src/world/actions/",
+    "crates/sim-core/src/world/coop/",
+)
+PURE_PHYSICAL_FILES = {
+    "crates/sim-core/src/worker.rs",
+    "crates/sim-core/src/material.rs",
+    "crates/sim-core/src/job/driver.rs",
+    "crates/sim-core/src/job/lease.rs",
+    "crates/sim-core/src/job/compiler.rs",
+    "crates/sim-core/src/job/mind.rs",
+    "crates/sim-core/src/world/actions.rs",
+    "crates/sim-core/src/world/stations.rs",
+    "crates/sim-core/src/world/batch_tick.rs",
+    "crates/sim-core/src/world/airlocks.rs",
+    "crates/sim-core/src/world/facilities.rs",
+    "crates/sim-core/src/world/interlocks.rs",
+    "crates/sim-core/src/world/projection.rs",
+    "crates/sim-core/src/world/projection_types.rs",
+    "crates/sim-core/src/world/env_exec.rs",
+    "crates/sim-core/src/world/ergo_exec.rs",
+    "crates/sim-core/src/world/recovery.rs",
+    "crates/sim-core/src/world/toil_exec.rs",
+    "crates/sim-core/src/world/physical_step.rs",
+    "crates/sim-core/src/world/jobs/physical_sample.rs",
+    "crates/sim-core/src/world/jobs/direct_batch.rs",
+    "crates/sim-core/src/world/invariants/extensions.rs",
+    "crates/sim-core/src/world/invariants/material.rs",
+    "crates/sim-core/src/world/invariants/path.rs",
+    "crates/sim-core/src/world/invariants/reservation.rs",
+    "crates/sim-core/src/world/invariants/structure.rs",
+}
+RE_WORKFLOW_SYMBOL = re.compile(
+    r"\b(?:TaskId|SopId|TaskGraph|TaskBlockReason|DispatchPolicy|WorkflowRuntime|workflow_runtime|expect_wf|expect_wf_mut|Mount)\b"
+    r"|crate::task::|\bself\.(?:tasks|workflow|dispatch_policy)\b"
+)
+
+
 def check_r3_layering(rel: str, code_lines: list[str], violations: list[tuple[str, str, int, str]]) -> None:
-    # These are physical execution owners even where implemented as methods on World.
-    pure_world = {"projection.rs", "facilities.rs", "interlocks.rs", "actions/authority.rs",
-                  "actions/batches.rs", "actions/courses.rs", "actions/operation.rs", "actions/service.rs"}
-    physical = rel.startswith("crates/sim-core/src/station/") or rel.removeprefix("crates/sim-core/src/world/") in pure_world
+    physical = rel in PURE_PHYSICAL_FILES or any(rel.startswith(p) for p in PURE_PHYSICAL_PREFIXES)
     if physical:
-        forbidden = re.compile(r"\b(?:TaskGraph|TaskBlockReason|DispatchPolicy)\b|crate::task::|\bself\.(?:tasks|workflow|dispatch_policy)\b")
         for lineno, line in enumerate(code_lines, 1):
-            if forbidden.search(line):
-                violations.append(("R3", rel, lineno, "physical owner depends on workflow policy or optional mount"))
+            if RE_WORKFLOW_SYMBOL.search(line):
+                violations.append(("R3", rel, lineno, "physical owner depends on workflow symbol or runtime"))
 
     is_domain_or_base = rel in DOMAIN_OR_BASE_SINGLE_FILES or any(
         rel.startswith(prefix) for prefix in DOMAIN_OR_BASE_DIRS

@@ -1,6 +1,6 @@
 use sim_core::{
-    Command, RecordedCommand, SNAPSHOT_SCHEMA_V6, ScenarioDef, SimTick, SnapshotError, TaskStatus,
-    WorkerId, World, WorldSnapshot,
+    Command, RecordedCommand, SNAPSHOT_SCHEMA_V6, SNAPSHOT_SCHEMA_V7, ScenarioDef, SimTick,
+    SnapshotError, TaskStatus, WorkerId, World, WorldSnapshot,
 };
 
 #[test]
@@ -101,9 +101,21 @@ fn s7_04_corrupt_or_wrong_schema_snapshot_rejected_without_mutating_running_worl
     assert!(matches!(
         err_schema,
         SnapshotError::UnsupportedSchema {
-            expected: SNAPSHOT_SCHEMA_V6,
+            expected: SNAPSHOT_SCHEMA_V7,
             ..
         }
+    ));
+    let v6_json = serde_json::to_string(&WorldSnapshot {
+        schema_version: SNAPSHOT_SCHEMA_V6.to_owned(),
+        world: before.clone(),
+    })
+    .expect("serialize v6 schema");
+    assert!(matches!(
+        world.try_replace_from_snapshot_json(&v6_json),
+        Err(SnapshotError::UnsupportedSchema {
+            expected: SNAPSHOT_SCHEMA_V7,
+            ..
+        })
     ));
     assert_eq!(world, before);
 }

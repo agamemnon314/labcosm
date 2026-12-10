@@ -57,7 +57,7 @@ pub(crate) fn draw_station(
         }
     }
     let tile = cell_rect.width() / f32::from(station.footprint_size.width.max(1));
-    if tile >= 24.0 || st.is_running() {
+    if tile >= 24.0 || st.is_running() || st.fault || st.under_repair || st.supply_interrupted {
         draw_beacon_and_nameplate(painter, deck, station, &st, now_secs);
     }
     draw_sample_tray_and_status(painter, &st, view, station, subtick_alpha);

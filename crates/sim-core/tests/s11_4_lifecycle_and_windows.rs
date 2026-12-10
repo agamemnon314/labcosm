@@ -2,7 +2,7 @@ use sim_core::{
     AtomicTaskSpec, BatchDemand, BatchProcessMode, Command, CommandOutcome, CostSpec, FacilityRole,
     FacilitySpec, FacilityTarget, GridPos, InterruptPolicy, MaterialSpec, PersonnelSpec,
     PrecedenceEdge, PrecedenceKind, ReagentAmount, RoomRect, SCENARIO_SCHEMA_S11,
-    SNAPSHOT_SCHEMA_V6, SampleDef, SampleFlowSpec, SampleId, SampleLocation, ScenarioDef, SimTick,
+    SNAPSHOT_SCHEMA_V7, SampleDef, SampleFlowSpec, SampleId, SampleLocation, ScenarioDef, SimTick,
     SkillMask, StationBatchSpec, StationDef, StationHoldPolicy, StationId, StorageSlotDef,
     StorageSlotId, TaskGraphDef, TaskId, TaskNodeDef, TaskNodeView, TaskStatus, TimeSpec,
     TypedReagentSupplyDef, WindowPolicy, WorkerDef, WorkerId, World, WorldView,
@@ -356,7 +356,7 @@ fn s11_4_02_job_lease_bidirectional_reagent_station_and_sample_handover_invarian
 
     // Tamper snapshot lease.station -> null while reservation exists -> rejected by load_snapshot_json
     let valid = mid_load_snap.unwrap();
-    assert!(valid.contains(SNAPSHOT_SCHEMA_V6));
+    assert!(valid.contains(SNAPSHOT_SCHEMA_V7));
     let tampered = valid.replacen("\"station\": 1", "\"station\": null", 1);
     assert_ne!(tampered, valid);
     assert!(World::load_snapshot_json(&tampered).is_err());

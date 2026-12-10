@@ -35,8 +35,9 @@ impl World {
         release_tick: SimTick,
     ) -> SimTick {
         let mut t = created_tick.max(release_tick);
-        for edge in self.tasks.incoming_edges(task_id) {
-            let Some(pred) = self.tasks.find_node(edge.from) else {
+        let tasks = &self.expect_wf().tasks;
+        for edge in tasks.incoming_edges(task_id) {
+            let Some(pred) = tasks.find_node(edge.from) else {
                 continue;
             };
             let ep_tick = match edge.kind {
@@ -93,7 +94,8 @@ impl World {
         let mut used_samples = HashSet::new();
         let mut reagent_totals: BTreeMap<ReagentId, u32> = BTreeMap::new();
 
-        for node in self.tasks.iter_nodes() {
+        let tasks = &self.expect_wf().tasks;
+        for node in tasks.iter_nodes() {
             let TaskNode::Atomic {
                 id,
                 spec,
@@ -111,10 +113,7 @@ impl World {
                 || !spec.candidate_stations().contains(&station_id)
                 || spec.facility.family_id != family_id
                 || now < spec.time.release_tick
-                || !matches!(
-                    eval_start_gates(&self.tasks, *id, now),
-                    GateOutcome::Open { .. }
-                )
+                || !matches!(eval_start_gates(tasks, *id, now), GateOutcome::Open { .. })
                 || self.check_operation_translation(station_id, spec).is_err()
                 || self.check_source_order(*id, spec).is_err()
                 || !self.member_sample_and_worker_ok(
@@ -250,7 +249,7 @@ impl World {
         station_id: StationId,
     ) -> Vec<Option<FamilyId>> {
         let mut seen = Vec::new();
-        for node in self.tasks.iter_nodes() {
+        for node in self.expect_wf().tasks.iter_nodes() {
             if let TaskNode::Atomic {
                 spec,
                 status: TaskStatus::Pending,
@@ -270,7 +269,7 @@ impl World {
     pub(in crate::world) fn batch_cohort_attention_permille(&self, plan: &BatchCohortPlan) -> u16 {
         plan.member_tasks
             .first()
-            .and_then(|&tid| self.tasks.find_node(tid))
+            .and_then(|&tid| self.expect_wf().tasks.find_node(tid))
             .and_then(|n| match n {
                 TaskNode::Atomic { spec, .. } => Some(spec.personnel.attention_permille.min(1000)),
                 TaskNode::Composite { .. } => None,

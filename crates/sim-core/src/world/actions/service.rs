@@ -43,7 +43,7 @@ impl World {
         {
             return Err(ActionBlock::WrongPosition);
         }
-        if !w.skills.satisfies(def.required_skill) {
+        if self.institution.enforce_skills && !w.skills.satisfies(def.required_skill) {
             return Err(ActionBlock::MissingSkill);
         }
         self.credential_gate(operator, station, ActionPhase::Start)

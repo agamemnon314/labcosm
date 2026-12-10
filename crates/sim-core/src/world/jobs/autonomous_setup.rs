@@ -51,8 +51,8 @@ pub(super) fn on_end(
         return;
     }
 
-    if let Some(task_id) = job.task_id
-        && let Some(t_idx) = world.tasks.index_of(task_id)
+    if let Some(task_id) = world.wf_job_task(job.id)
+        && let Some(t_idx) = world.expect_wf().tasks.index_of(task_id)
         && let Some(mode) = job.equipment_mode
     {
         let auto_ticks = mode.auto_ticks;
@@ -61,7 +61,7 @@ pub(super) fn on_end(
         let st_idx = world.station_idx(station_id).expect("valid target station");
         let st_name = world.stations[st_idx].name.clone();
         let expected_end = SimTick(now.0.saturating_add(auto_ticks));
-        world.tasks.mark_autonomous(
+        world.expect_wf_mut().tasks.mark_autonomous(
             t_idx,
             worker_id,
             job.id,
@@ -76,6 +76,23 @@ pub(super) fn on_end(
         {
             world.workers[wi].supervise(process_id, att_permille);
         }
+        world.expect_wf_mut().process_bindings.insert(
+            process_id,
+            crate::world::workflow::ProcessTaskBinding {
+                task_id,
+                station_id,
+                worker_id,
+                setup_job_id: job.id,
+                task_start_tick: job.start_tick,
+                started_auto_tick: now,
+                walk_ticks: job.walk_ticks,
+                load_ticks: mode.load_ticks,
+                auto_ticks,
+                sample_id: None,
+                completed_tick: None,
+                settled: false,
+            },
+        );
         world.stations[st_idx].stage_load(
             ProcessRun {
                 operation: None,
@@ -83,11 +100,9 @@ pub(super) fn on_end(
                 id: process_id,
                 stage: ProcessStage::Loaded,
                 mode,
-                task_ref: Some(task_id),
                 ticks_remaining: auto_ticks,
                 started_by: worker_id,
                 setup_job_id: job.id,
-                task_start_tick: job.start_tick,
                 auto_start_tick: now,
                 walk_ticks: job.walk_ticks,
                 sample_id: None,

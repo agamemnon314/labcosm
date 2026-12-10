@@ -458,6 +458,8 @@ impl ScenarioDef {
                     priority_offset: 0,
                 },
             ],
+            institution: crate::InstitutionProfile::default(),
+            schedule_policy: crate::SchedulePolicy::default(),
             dispatch_policy: DispatchPolicy::default(),
         }
     }

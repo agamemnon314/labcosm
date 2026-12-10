@@ -117,6 +117,7 @@ fn base_scenario(
         batch_orders: Vec::new(),
         doors: Vec::new(),
         room_zones: Vec::new(),
+        ..Default::default()
     }
 }
 

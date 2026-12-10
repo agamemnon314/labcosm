@@ -24,13 +24,15 @@ impl World {
         {
             return Some(0);
         }
-        let Some(task_id) = job.task_id else {
+        let job_id = job.id;
+        let station_id = job.target_station;
+        let Some(task_id) = self.wf_job_task(job_id) else {
             return Some(0);
         };
-        let Some(t_idx) = self.tasks.index_of(task_id) else {
+        let Some(t_idx) = self.expect_wf().tasks.index_of(task_id) else {
             return Some(0);
         };
-        let cancel_req = match self.tasks.get(t_idx) {
+        let cancel_req = match self.expect_wf().tasks.get(t_idx) {
             TaskNode::Atomic {
                 cancel_requested, ..
             } => *cancel_requested,
@@ -39,16 +41,12 @@ impl World {
         if cancel_req {
             return Some(0);
         }
-        match eval_end_gates(&self.tasks, task_id, now) {
+        match eval_end_gates(&self.expect_wf().tasks, task_id, now) {
             GateOutcome::Open { soft_penalty_milli } => Some(soft_penalty_milli),
             GateOutcome::Wait(_) => {
                 let worker_id = self.workers[w_idx].id;
-                let job_id = job.id;
-                let station_id = job.target_station;
-                if let Some(driver) = self.workers[w_idx].cur_driver.as_mut() {
-                    driver.holding_end_gate = true;
-                }
-                self.tasks.mark_holding_end_gate(
+                self.wf_set_job_holding_end_gate(job_id, true);
+                self.expect_wf_mut().tasks.mark_holding_end_gate(
                     t_idx,
                     station_id,
                     Some(worker_id),
@@ -82,7 +80,6 @@ impl World {
         let worker_id = self.workers[w_idx].id;
         if let Some(driver) = self.workers[w_idx].cur_driver.as_mut() {
             driver.ended = true;
-            driver.holding_end_gate = false;
         }
         self.workers[w_idx].cur_driver = None;
         if let Some(mut job) = self.workers[w_idx].cur_job.take() {
@@ -90,8 +87,14 @@ impl World {
             self.reservations.release_claimed_by(worker_id, job.id);
             self.release_job_reagent_reservations(&mut job);
             for &smp_id in &job.lease.samples {
-                Inventory::clear_owner_matching_task(&mut self.samples, smp_id, Some(task_id));
+                if let Some(si) = self.sample_idx(smp_id)
+                    && self.samples[si].claim == Some(crate::MaterialClaim::Job(job.id))
+                {
+                    Inventory::release_claim(&mut self.samples[si]);
+                }
+                self.wf_clear_sample_task_matching(smp_id, Some(task_id));
             }
+            self.wf_unbind_job(job.id);
             self.cancellations.push(CancellationRecord {
                 task_id: Some(task_id),
                 job_id: Some(job.id),
@@ -101,7 +104,9 @@ impl World {
                 was_moving: false,
             });
         }
-        self.tasks.mark_expired(t_idx, predecessor, kind, now);
+        self.expect_wf_mut()
+            .tasks
+            .mark_expired(t_idx, predecessor, kind, now);
         self.logs.record(
             now,
             "task_expired",
@@ -116,7 +121,7 @@ impl World {
     /// their predecessor starts or completes regardless of entity iteration order.
     pub(in crate::world) fn settle_holding_end_gates(&mut self, now: SimTick) -> bool {
         let mut any_settled = false;
-        let max_iters = self.tasks.len().saturating_add(1);
+        let max_iters = self.expect_wf().tasks.len().saturating_add(1);
         for _ in 0..max_iters {
             let mut progressed = false;
             struct EndGateCandidate {
@@ -127,6 +132,7 @@ impl World {
                 is_coop: bool,
             }
             let candidates: Vec<EndGateCandidate> = self
+                .expect_wf()
                 .tasks
                 .iter_nodes()
                 .enumerate()
@@ -157,12 +163,12 @@ impl World {
                     (c.t_idx, c.task_id, c.station_id, c.worker_id, c.is_coop);
                 // Releasing one chamber can settle more than one member of this snapshot.
                 if !matches!(
-                    self.tasks.get(t_idx).atomic_status(),
+                    self.expect_wf().tasks.get(t_idx).atomic_status(),
                     Some(TaskStatus::HoldingForEndGate { .. })
                 ) {
                     continue;
                 }
-                match eval_end_gates(&self.tasks, task_id, now) {
+                match eval_end_gates(&self.expect_wf().tasks, task_id, now) {
                     GateOutcome::Wait(_) => {}
                     GateOutcome::HardExpired { predecessor, kind } => {
                         if is_coop {
@@ -223,10 +229,16 @@ impl World {
             self.expire_active_worker_job(w_idx, t_idx, task_id, predecessor, kind, now);
         } else if station_id.is_some() {
             self.discard_settlement(task_id);
-            self.tasks.mark_expired(t_idx, predecessor, kind, now);
+            self.expect_wf_mut()
+                .tasks
+                .mark_expired(t_idx, predecessor, kind, now);
         } else {
-            self.unattended_unbound.retain(|r| r.task_id != task_id);
-            self.tasks.mark_expired(t_idx, predecessor, kind, now);
+            self.expect_wf_mut()
+                .unattended_unbound
+                .retain(|r| r.task_id != task_id);
+            self.expect_wf_mut()
+                .tasks
+                .mark_expired(t_idx, predecessor, kind, now);
         }
     }
 
@@ -251,13 +263,14 @@ impl World {
         } else if station_id.is_some() {
             self.close_settlement(task_id, soft_penalty_milli, now);
         } else if let Some(pos) = self
+            .expect_wf()
             .unattended_unbound
             .iter()
             .position(|r| r.task_id == task_id)
         {
-            let run = self.unattended_unbound.remove(pos);
+            let run = self.expect_wf_mut().unattended_unbound.remove(pos);
             self.commit_task_produces(Some(task_id), now);
-            self.tasks.mark_completed(
+            self.expect_wf_mut().tasks.mark_completed(
                 t_idx,
                 WorkerId(0),
                 crate::ids::JobId(0),
@@ -284,7 +297,7 @@ impl World {
 
         for w in &self.workers {
             if let Some(job) = &w.cur_job
-                && let Some(tid) = job.task_id
+                && let Some(tid) = self.wf_job_task(job.id)
                 && !job.kind.is_safe_return()
             {
                 labor_tasks.push(tid);
@@ -296,29 +309,29 @@ impl World {
                     facility_tasks.push(tid);
                 }
             } else if let Some(proc) = &st.autonomous_process {
-                facility_tasks.extend(proc.task_ref);
+                facility_tasks.extend(self.wf_process_task(proc.id));
             } else if let Some(batch) = &st.active_batch {
-                for m in &batch.members {
+                for (idx, m) in batch.members.iter().enumerate() {
                     if !m.released {
-                        facility_tasks.extend(m.task_ref);
+                        facility_tasks
+                            .extend(self.wf_batch_member_task(batch.id, batch.member_ordinal(idx)));
                     }
                 }
             } else {
                 for smp_id in Inventory::output_samples_of(&self.samples, st.id) {
-                    if let Some(si) = self.sample_idx(smp_id)
-                        && let Some(tid) = self.samples[si].task_ref
-                    {
+                    if let Some(tid) = self.wf_sample_task(smp_id) {
                         facility_tasks.push(tid);
                     }
                 }
             }
         }
 
+        let tasks = &mut self.expect_wf_mut().tasks;
         for tid in facility_tasks {
-            self.tasks.accrue_tick_costs(tid, true, false);
+            tasks.accrue_tick_costs(tid, true, false);
         }
         for tid in labor_tasks {
-            self.tasks.accrue_tick_costs(tid, false, true);
+            tasks.accrue_tick_costs(tid, false, true);
         }
     }
 }

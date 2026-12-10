@@ -111,6 +111,7 @@ export interface StorageSlotView {
   pos: GridPos;
   interaction_pos: GridPos;
   occupant: number | null;
+  room_supplied?: boolean;
 }
 
 export type SampleLocation =
@@ -171,7 +172,63 @@ export interface SimLogEntry {
   message: string;
 }
 
+export interface PhysicalEvent {
+  tick: number;
+  kind: Record<string, unknown>;
+}
+
+export interface RoomCapability {
+  room: number;
+  station: number;
+  storage: number[];
+  doors: number[];
+  supplied: boolean;
+  supply_interrupted: boolean;
+  fault: boolean;
+  under_repair: boolean;
+  reserve_left: number;
+  reserve_max?: number;
+  effective: string;
+}
+
+export interface InterlockView {
+  side_a: GridPos;
+  side_b: GridPos;
+  bay_a?: GridPos | null;
+  bay_b?: GridPos | null;
+  occupant: number | null;
+  queue_len: number;
+  first_waiter: number | null;
+  phase: string;
+  open_side: GridPos | null;
+  worker: number | null;
+}
+
+export type PhysicalAction =
+  | { kind: "move_worker"; worker_id: number; destination: GridPos }
+  | { kind: "pickup_sample"; worker_id: number; sample_id: number; slot_id: number }
+  | { kind: "place_sample"; worker_id: number; sample_id: number; slot_id: number }
+  | { kind: "load_chamber"; worker_id: number; sample_id: number; station_id: number }
+  | { kind: "start_process"; station_id: number; process_id: number }
+  | { kind: "start_run"; station_id: number; process_id: number; operator: number; remote: boolean }
+  | { kind: "unload_chamber"; worker_id: number; sample_id: number; station_id: number }
+  | { kind: "maintain"; station_id: number; operator: number; generation: number }
+  | { kind: "train"; station_id: number; mentor: number; trainee: number }
+  | { kind: "assess"; station_id: number; assessor: number; trainee: number; session: number }
+  | { kind: "sanitize_room"; worker_id: number; room_id: number; duration_ticks: number }
+  | { kind: string; [key: string]: unknown };
+
+export type WorldIntervention =
+  | { kind: "set_station_supply"; station_id: number; available: boolean }
+  | { kind: "restock_reagent"; amount: number }
+  | { kind: "restock_typed_reagent"; reagent_id: number; amount: number }
+  | { kind: "cancel_job"; job_id: number };
+
 export interface WorldView {
+  has_workflow?: boolean;
+  physical_events?: PhysicalEvent[];
+  room_capabilities?: RoomCapability[];
+  interlocks?: Array<[number, InterlockView]>;
   scenario_id: string;
   scenario_title: string;
   room: RoomRect;
@@ -254,6 +311,8 @@ export interface WasmWorldInstance {
     duration_ticks?: number | null
   ): string;
   apply_command_json(cmd_json: string): string;
+  submit_action_json?(action_json: string): string;
+  apply_intervention_json?(intervention_json: string): string;
   save_snapshot_json?(): string;
   try_replace_from_snapshot_json?(snapshot_json: string): void;
   step_tick(): number | bigint;
@@ -264,8 +323,15 @@ export interface WasmWorldInstance {
   free(): void;
 }
 
+export interface WasmWorldConstructor {
+  new (scenarioJson: string): WasmWorldInstance;
+  physical_only?(scenarioJson: string): WasmWorldInstance;
+  default_s17?(): WasmWorldInstance;
+  default_s20?(): WasmWorldInstance;
+}
+
 export interface WasmWorldBindings {
-  WasmWorld: new (scenarioJson: string) => WasmWorldInstance;
+  WasmWorld: WasmWorldConstructor;
 }
 
 export class WasmLoadError extends Error {
@@ -315,6 +381,34 @@ export class WorldClient {
     this.view = JSON.parse(this.world.view_json()) as WorldView;
   }
 
+  private static fromInstance(instance: WasmWorldInstance): WorldClient {
+    const client = Object.create(WorldClient.prototype) as WorldClient;
+    client.world = instance;
+    client.view = JSON.parse(instance.view_json()) as WorldView;
+    return client;
+  }
+
+  public static physicalOnly(bindings: WasmWorldBindings, scenarioJson: string): WorldClient {
+    if (!bindings.WasmWorld.physical_only) {
+      throw new Error("physical_only not exported by WASM module");
+    }
+    return WorldClient.fromInstance(bindings.WasmWorld.physical_only(scenarioJson));
+  }
+
+  public static fromDefaultS17(bindings: WasmWorldBindings): WorldClient {
+    if (!bindings.WasmWorld.default_s17) {
+      throw new Error("default_s17 not exported by WASM module");
+    }
+    return WorldClient.fromInstance(bindings.WasmWorld.default_s17());
+  }
+
+  public static fromDefaultS20(bindings: WasmWorldBindings): WorldClient {
+    if (!bindings.WasmWorld.default_s20) {
+      throw new Error("default_s20 not exported by WASM module");
+    }
+    return WorldClient.fromInstance(bindings.WasmWorld.default_s20());
+  }
+
   public startManualCheck(
     workerId: number,
     stationId: number,
@@ -327,6 +421,24 @@ export class WorldClient {
 
   public applyCommand(cmd: Record<string, unknown>): CommandOutcome {
     const raw = this.world.apply_command_json(JSON.stringify(cmd));
+    this.refreshView();
+    return JSON.parse(raw) as CommandOutcome;
+  }
+
+  public submitAction(action: PhysicalAction): CommandOutcome {
+    if (!this.world.submit_action_json) {
+      return this.applyCommand({ kind: "submit_action", action });
+    }
+    const raw = this.world.submit_action_json(JSON.stringify(action));
+    this.refreshView();
+    return JSON.parse(raw) as CommandOutcome;
+  }
+
+  public applyIntervention(intervention: WorldIntervention): CommandOutcome {
+    if (!this.world.apply_intervention_json) {
+      return this.applyCommand({ kind: "apply_intervention", intervention });
+    }
+    const raw = this.world.apply_intervention_json(JSON.stringify(intervention));
     this.refreshView();
     return JSON.parse(raw) as CommandOutcome;
   }

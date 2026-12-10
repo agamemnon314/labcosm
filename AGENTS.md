@@ -2,7 +2,7 @@
 
 ## Core development loop: 5-step Reference Research Harness
 
-Every development stage (`S1`, `S2`, ..., `S16`, UI stages, and subsequent modular bricks)
+Every development stage (`S1`, `S2`, ..., `S20.8`, UI stages, and subsequent modular bricks)
 follows the same repeatable five-step loop in [docs/research/workflow.md](docs/research/workflow.md):
 
 1. **Minimal Stage Question**: isolate one new problem per stage card (`docs/stages/Sx-*.md`); do not research unrelated subsystems prematurely.
@@ -17,14 +17,15 @@ follows the same repeatable five-step loop in [docs/research/workflow.md](docs/r
 - Keep unauthorized DLLs, decompiled `.cs` files, XML `Defs`, runtime experiment mods, and third-party assets strictly outside tracked repository paths (and local search caches under gitignored `artifacts/research/`).
 - Preserve separation of simulation kernel (`core`), management rules, and client UI (`app`), deterministic integer progression, read-only views, and native/WebGL2 parity.
 - Preserve the five existing domain boundaries (Man · Machine · Material · Method · Environment; the historical `5M1E` filename does not imply Measurement is implemented) and `Def`–`State` separation as codified in [docs/design-philosophy-5m1e.md](docs/design-philosophy-5m1e.md): `catalog` defines pure semantic/physical archetypes without UI colors or pixels, while `sim-app` drives procedural 2.5D diegetic art from read-only `WorldView`.
-- Enforce architecture guardrails continuously: pass `python scripts/check-architecture.py --enforce` (`<= 600` lines/file, single-writer `R2`, domain layering `R3`, root API `R4`, zero allowlists), keep `#![warn(clippy::too_many_lines)]` (`<= 100` lines/fn under `-D warnings`), and register any new persistent state field's single writer in [docs/architecture.md](docs/architecture.md).
+- Keep physical entities and `step_physical_tick()` strictly independent of `WorkflowRuntime`, `TaskId`, and `SopId`: `WorkflowRuntime` is an optional upper-layer client subscribing to `PhysicalEventLog` by cursor and emitting checked `PhysicalAction` commands; `WorldIntervention` stays separated from embodied `PhysicalAction`.
+- Enforce architecture guardrails continuously: pass `python3 scripts/check-architecture.py --enforce` (`<= 600` lines/file, single-writer `R2`, domain & physical-vs-workflow layering `R3`, root API `R4`, zero allowlists) and `python3 scripts/research/test-physical-architecture.py`, keep `#![warn(clippy::too_many_lines)]` (`<= 100` lines/fn under `-D warnings`), and register any new persistent state field's single writer in [docs/architecture.md](docs/architecture.md).
 - Do not call `cargo test` green or claim reality calibration from game source code alone; distinguish static code audit, runtime game experiments, and hand-calculated/unit verification.
 
-Read [docs/status.md](docs/status.md) for current scope and next-stage direction, [docs/architecture.md](docs/architecture.md) for as-built contracts, [docs/research/README.md](docs/research/README.md) for evidence, and the explicitly selected stage card under `docs/stages/`. S1 is historical, not the active stage.
+Read [docs/status.md](docs/status.md) for current scope and baseline (`Physical World Core v1`, `S20.8`, `SNAPSHOT_SCHEMA_V7`), [docs/architecture.md](docs/architecture.md) for as-built contracts, [docs/research/README.md](docs/research/README.md) for evidence, and the explicitly selected stage card under `docs/stages/`. S1 is historical, not the active stage.
 
-## Next-stage direction (proposal, not implemented)
+## Current baseline & future extension boundary
 
-Prioritize the objective laboratory simulation core. Keep physical actions and process lifetimes independent of business task/plan identity where possible; preserve existing behavior as a migration baseline. TaskGraph, SOP workflows and dispatch strategies should become optional upper-layer clients of the same checked physical execution interface. Start with a minimal no-TaskGraph sample chain and one stage at a time. Do not introduce BO, autonomous science, a general mod loader or organization-management architecture without a separately approved stage.
+**Physical World Core v1** (`S20.8` / `SNAPSHOT_SCHEMA_V7`) is frozen as the objective physical simulation baseline with optional `WorkflowRuntime` decoupling, 3-layer admissibility (`Natural Laws`, `InstitutionProfile`, `SchedulePolicy`), localized `WorkerObservation`, 2.5D diagnostic art (`UI1–UI4`), and cross-platform CI (`.github/workflows/ci.yml`). Any future upper-layer work (e.g. external planners, BO, scientific measurement models, general mod loaders, or organization-management layers) requires a separately approved stage card before implementation.
 
 ## Licensing and contributions
 

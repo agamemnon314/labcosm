@@ -1,5 +1,7 @@
 mod autonomous_setup;
+mod batch_cancel;
 pub(in crate::world) mod batch_load;
+mod cancel;
 mod coop;
 mod direct_batch;
 mod manual_check;
@@ -10,14 +12,12 @@ mod sample_load;
 mod sample_unload;
 pub(in crate::world) mod unbound_work;
 
-use super::{CommandOutcome, World};
+use super::World;
 use crate::ids::{JobId, SampleId, StationId, TaskId, WorkerId};
 use crate::job::{
     Job, JobCondition, JobDriver, JobKind, JobLease, TOIL_GOTO_INTERACTION, Toil, ToilAction,
     ToilCompleteMode,
 };
-use crate::material::Inventory;
-use crate::record::CancellationRecord;
 use crate::scenario::GridPos;
 use crate::task::TaskKind;
 use crate::time::SimTick;
@@ -34,8 +34,8 @@ impl World {
                 self.workers[w]
                     .cur_job
                     .as_ref()
-                    .and_then(|j| j.task_id)
-                    .and_then(|id| self.tasks.installed_ref()?.find_node(id))
+                    .and_then(|j| self.wf_job_task(j.id))
+                    .and_then(|id| self.wf()?.tasks.find_node(id))
                     .map_or(0, |n| {
                         if let crate::TaskNode::Atomic {
                             resume_credit_permille,
@@ -157,11 +157,18 @@ impl World {
         self.workers[w_idx].cur_driver = None;
         self.reservations.release_claimed_by(worker_id, job.id);
         self.release_job_reagent_reservations(&mut job);
+        let leased = self.wf_job_leased_tasks(job.id).to_vec();
         for &smp_id in &job.lease.samples {
-            for &tid in &job.lease.tasks {
-                Inventory::clear_owner_matching_task(&mut self.samples, smp_id, Some(tid));
+            if let Some(si) = self.sample_idx(smp_id)
+                && self.samples[si].claim == Some(crate::MaterialClaim::Job(job.id))
+            {
+                crate::material::Inventory::release_claim(&mut self.samples[si]);
+            }
+            for &tid in &leased {
+                self.wf_clear_sample_task_matching(smp_id, Some(tid));
             }
         }
+        self.wf_unbind_job(job.id);
         Some(job)
     }
 
@@ -217,20 +224,21 @@ impl World {
             equipment_mode: None,
             id: job_id,
             kind,
-            task_id,
             target_station: Some(station_id),
             walk_ticks,
             duration_ticks: work_ticks,
             start_tick: now,
             lease: JobLease {
                 batch_members: Vec::new(),
-                tasks: task_id.into_iter().collect(),
                 station: Some(station_id),
                 samples: Vec::new(),
                 reserved_reagents: Vec::new(),
                 attention_permille,
             },
         };
+        if let Some(tid) = task_id {
+            self.wf_bind_job_tasks(job_id, vec![tid]);
+        }
         let toils = vec![
             Toil {
                 debug_name: TOIL_GOTO_INTERACTION.to_owned(),
@@ -250,14 +258,7 @@ impl World {
             },
         ];
         let mut driver = JobDriver::start(&job, toils);
-        if steps.is_empty() {
-            self.workers[w_idx].pather.stop_dead();
-            self.workers[w_idx].sync_gowning_with_pather();
-            let _ = driver.advance_to_next_toil(now);
-        } else {
-            self.workers[w_idx].pather.start_path(st_inter, steps);
-            self.workers[w_idx].sync_gowning_with_pather();
-        }
+        self.start_station_delay_driver(w_idx, &mut driver, st_inter, steps, now);
         self.workers[w_idx].cur_job = Some(job);
         self.workers[w_idx].cur_driver = Some(driver);
 
@@ -281,6 +282,24 @@ impl World {
             expected_end_tick,
         );
         (job_id, expected_end_tick)
+    }
+
+    fn start_station_delay_driver(
+        &mut self,
+        w_idx: usize,
+        driver: &mut JobDriver,
+        st_inter: GridPos,
+        steps: Vec<GridPos>,
+        now: SimTick,
+    ) {
+        if steps.is_empty() {
+            self.workers[w_idx].pather.stop_dead();
+            self.workers[w_idx].sync_gowning_with_pather();
+            let _ = driver.advance_to_next_toil(now);
+        } else {
+            self.workers[w_idx].pather.start_path(st_inter, steps);
+            self.workers[w_idx].sync_gowning_with_pather();
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -322,7 +341,8 @@ impl World {
 
     pub(in crate::world) fn task_attention_permille(&self, task_id: Option<TaskId>) -> u16 {
         if let Some(tid) = task_id
-            && let Some(crate::task::TaskNode::Atomic { spec, .. }) = self.tasks.find_node(tid)
+            && let Some(crate::task::TaskNode::Atomic { spec, .. }) =
+                self.wf().and_then(|wf| wf.tasks.find_node(tid))
         {
             spec.personnel.attention_permille.min(1000)
         } else {
@@ -341,7 +361,7 @@ impl World {
                 spec,
                 work_progress_ticks,
                 ..
-            }) = self.tasks.find_node(tid)
+            }) = self.wf().and_then(|wf| wf.tasks.find_node(tid))
         {
             let eff = crate::task::BatchController::effective_setup_work_ticks(
                 &self.stations[st_idx].batch_spec,
@@ -381,22 +401,49 @@ impl World {
         let Some(job) = self.workers[w_idx].cur_job.take() else {
             return;
         };
+        let job_id = job.id;
         self.workers[w_idx].cur_driver = None;
-        self.reservations.release_claimed_by(worker_id, job.id);
+        self.reservations.release_claimed_by(worker_id, job_id);
 
+        self.dispatch_job_end(
+            worker_id,
+            &worker_name,
+            job,
+            condition,
+            was_moving,
+            end_penalty_milli,
+            now,
+        );
+        self.wf_unbind_job(job_id);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn dispatch_job_end(
+        &mut self,
+        worker_id: WorkerId,
+        worker_name: &str,
+        job: Job,
+        condition: JobCondition,
+        was_moving: bool,
+        end_penalty_milli: i64,
+        now: SimTick,
+    ) {
         match job.kind {
             JobKind::Handling | JobKind::ChamberTransfer => {
-                let id = job.id;
-                physical_sample::on_end(self, worker_id, job, condition, was_moving, now);
-                if self.has_workflow() {
-                    self.finish_route_leg(id, condition, end_penalty_milli, now);
-                }
+                self.end_route_job(
+                    worker_id,
+                    job,
+                    condition,
+                    was_moving,
+                    end_penalty_milli,
+                    now,
+                );
             }
             JobKind::ManualCheck => {
                 manual_check::on_end(
                     self,
                     worker_id,
-                    &worker_name,
+                    worker_name,
                     job,
                     condition,
                     was_moving,
@@ -408,7 +455,7 @@ impl World {
                 unbound_work::on_end(
                     self,
                     worker_id,
-                    &worker_name,
+                    worker_name,
                     job,
                     condition,
                     was_moving,
@@ -420,7 +467,7 @@ impl World {
                 autonomous_setup::on_end(
                     self,
                     worker_id,
-                    &worker_name,
+                    worker_name,
                     job,
                     condition,
                     was_moving,
@@ -431,7 +478,7 @@ impl World {
                 sample_load::on_end(
                     self,
                     worker_id,
-                    &worker_name,
+                    worker_name,
                     job,
                     condition,
                     was_moving,
@@ -442,7 +489,7 @@ impl World {
                 batch_load::on_end(
                     self,
                     worker_id,
-                    &worker_name,
+                    worker_name,
                     job,
                     condition,
                     was_moving,
@@ -453,7 +500,7 @@ impl World {
                 sample_unload::on_end(
                     self,
                     worker_id,
-                    &worker_name,
+                    worker_name,
                     job,
                     condition,
                     was_moving,
@@ -465,13 +512,45 @@ impl World {
                 safe_return::on_end(
                     self,
                     worker_id,
-                    &worker_name,
+                    worker_name,
                     job,
                     condition,
                     was_moving,
                     now,
                 );
             }
+        }
+    }
+
+    fn end_route_job(
+        &mut self,
+        worker_id: WorkerId,
+        job: Job,
+        condition: JobCondition,
+        was_moving: bool,
+        end_penalty_milli: i64,
+        now: SimTick,
+    ) {
+        let job_id = job.id;
+        let start_tick = job.start_tick;
+        let walk_ticks = job.walk_ticks;
+        let task_id = self.wf_job_task(job_id);
+        physical_sample::on_end(self, worker_id, job, condition, was_moving, now);
+        if let Some(tid) = task_id
+            && condition != JobCondition::Succeeded
+            && let Some(rec) = self.cancellations.last_mut()
+        {
+            rec.task_id = Some(tid);
+        }
+        if self.has_workflow() {
+            self.finish_route_leg(
+                job_id,
+                start_tick,
+                walk_ticks,
+                condition,
+                end_penalty_milli,
+                now,
+            );
         }
     }
 
@@ -486,91 +565,15 @@ impl World {
         }
     }
 
-    pub(super) fn abort_job_before_pickup(
+    pub(in crate::world) fn settle_workflow_launch_toils(
         &mut self,
-        worker_id: WorkerId,
-        worker_name: &str,
-        job: &mut Job,
-        condition: JobCondition,
-        was_moving: bool,
-        now: SimTick,
-    ) {
-        self.release_job_reagent_reservations(job);
-        for &smp_id in &job.lease.samples {
-            for &tid in &job.lease.tasks {
-                Inventory::clear_owner_matching_task(&mut self.samples, smp_id, Some(tid));
-            }
-            if let Some(tid) = job.task_id {
-                Inventory::clear_owner_matching_task(&mut self.samples, smp_id, Some(tid));
-            }
-        }
-        if condition == JobCondition::Preempted {
-            for &tid in &job.lease.tasks {
-                Inventory::clear_owner_for_task(&mut self.samples, tid);
-            }
-            return;
-        }
-        if let Some(task_id) = job.task_id
-            && let Some(t_idx) = self.tasks.index_of(task_id)
-        {
-            self.tasks.mark_cancelled(t_idx, now);
-        }
-        self.cancellations.push(CancellationRecord {
-            task_id: job.task_id,
-            job_id: Some(job.id),
-            worker_id: Some(worker_id),
-            station_id: job.target_station,
-            cancelled_tick: now,
-            was_moving,
-        });
-        self.logs.record(
-            now,
-            "job_cancelled",
-            format!(
-                "{worker_name}({worker_id}) 取消任务 {}（原因 {:?}），已释放人员与设备",
-                job.id, condition
-            ),
-        );
-    }
-
-    pub(in crate::world) fn cancel_in_progress_job(
-        &mut self,
-        t_idx: usize,
         w_idx: usize,
-        worker_id: WorkerId,
-        task_id: TaskId,
-        job_id: JobId,
         now: SimTick,
-    ) -> CommandOutcome {
-        let Some(kind) = self.workers[w_idx].cur_job.as_ref().map(|j| j.kind) else {
-            return CommandOutcome::Rejected {
-                reason: super::RejectReason::JobNotActive { job_id },
-            };
-        };
-        match kind {
-            JobKind::ManualCheck => {
-                manual_check::cancel_in_progress(self, t_idx, w_idx, task_id, job_id, now)
-            }
-            JobKind::UnboundWork => {
-                unbound_work::cancel_in_progress(self, t_idx, w_idx, task_id, job_id, now)
-            }
-            JobKind::AutonomousSetup => {
-                autonomous_setup::cancel_in_progress(self, t_idx, w_idx, task_id, job_id, now)
-            }
-            JobKind::SampleLoad => {
-                sample_load::cancel_in_progress(self, t_idx, w_idx, worker_id, task_id, job_id, now)
-            }
-            JobKind::BatchSetupLoad => {
-                batch_load::cancel_in_progress(self, t_idx, w_idx, task_id, job_id, now)
-            }
-            JobKind::SampleUnloadReturn => {
-                sample_unload::cancel_in_progress(self, t_idx, task_id, now)
-            }
-            JobKind::SafeReturn => safe_return::cancel_in_progress(task_id),
-            JobKind::Handling | JobKind::ChamberTransfer => {
-                self.cancel_sample_route(t_idx, w_idx, task_id, job_id, now)
-            }
-        }
+    ) -> Option<JobCondition> {
+        let mut out = super::physical_step::PhysicalStepOutcome::default();
+        let cond = self.settle_instant_and_zero_walk_toils_with(w_idx, now, &mut out);
+        let _ = self.apply_worker_physical_outcome(&mut out, now);
+        cond
     }
 }
 

@@ -2,7 +2,7 @@ use super::containers::draw_carry_tray;
 use super::palette::{WARN_YELLOW_BG_SOLID, WorkerPalette, palette_for};
 use super::pawn_ergo::{
     draw_gown_head_hood_and_visor, draw_nameplate_fatigue_and_gown_badge,
-    draw_pawn_ergo_status_pill, effective_gown_palette,
+    draw_pawn_ergo_status_pill, draw_worker_training_badge, effective_gown_palette,
 };
 use crate::theme::{
     AMBER_BRIGHT, AUTO_CYAN, NAMEPLATE_BG, TEXT_PRIMARY, WARN_YELLOW, WORK_EMERALD,
@@ -46,6 +46,7 @@ pub(super) fn draw_researcher_pawn(
     draw_pawn_hands_and_cargo(painter, pos, scale, view, worker, pal, facing, work_phase);
     draw_pawn_wait_badge(painter, pos, scale, is_waiting, now_secs);
     draw_pawn_ergo_status_pill(painter, pos, scale, worker, now_secs);
+    draw_worker_training_badge(painter, pos, scale, view, worker);
     draw_pawn_nameplate(painter, center, cell, worker, pal, is_waiting);
 }
 

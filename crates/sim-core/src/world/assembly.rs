@@ -1,42 +1,6 @@
+use super::workflow::WorkflowRuntime;
 use super::*;
 use crate::scenario::PhysicalScenarioDef;
-use std::ops::{Deref, DerefMut};
-
-/// Absent components have no allocation or serialized representation. The checked
-/// workflow entry points and snapshot validator enforce all-or-none installation.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(transparent)]
-pub(crate) struct Mount<T>(Option<Box<T>>);
-
-impl<T> Default for Mount<T> {
-    fn default() -> Self {
-        Self(None)
-    }
-}
-
-impl<T> Mount<T> {
-    fn installed(value: T) -> Self {
-        Self(Some(Box::new(value)))
-    }
-    pub(super) fn is_absent(&self) -> bool {
-        self.0.is_none()
-    }
-    pub(super) fn installed_ref(&self) -> Option<&T> {
-        self.0.as_deref()
-    }
-}
-
-impl<T> Deref for Mount<T> {
-    type Target = T;
-    fn deref(&self) -> &T {
-        self.installed_ref().expect("workflow component required")
-    }
-}
-impl<T> DerefMut for Mount<T> {
-    fn deref_mut(&mut self) -> &mut T {
-        self.0.as_deref_mut().expect("workflow component required")
-    }
-}
 
 fn build_workers(
     primary: crate::scenario::WorkerDef,
@@ -133,11 +97,12 @@ impl World {
 
         let mut world = Self::assemble(physical, stations)?;
         world.ids = ids;
-        world.sops = overlay.sops;
-        world.batch_orders = batch_orders;
-        world.tasks = Mount::installed(tasks);
-        world.workflow = Mount::installed(Default::default());
-        world.dispatch_policy = Mount::installed(overlay.dispatch_policy);
+        world.workflow_runtime = Some(Box::new(WorkflowRuntime::new(
+            tasks,
+            overlay.dispatch_policy,
+            overlay.sops,
+            batch_orders,
+        )));
         world.arbitrate_work(SimTick(0));
         world.refresh_airlocks();
         Ok(world)
@@ -151,44 +116,21 @@ impl World {
 
     #[must_use]
     pub fn has_workflow(&self) -> bool {
-        !self.workflow.is_absent()
+        self.workflow_runtime.is_some()
     }
 
     #[must_use]
     pub fn mounted_policy(&self) -> Option<&DispatchPolicy> {
-        self.dispatch_policy.installed_ref()
+        self.workflow_runtime
+            .as_deref()
+            .map(|wf| &wf.dispatch_policy)
     }
 
     pub(super) fn validate_mount(&self) -> Result<(), String> {
-        let absent = !self.has_workflow();
-        if self.tasks.is_absent() != absent || self.dispatch_policy.is_absent() != absent {
-            return Err("partial workflow installation".into());
-        }
-        if !absent {
+        if self.has_workflow() {
             return Ok(());
         }
-        let linked = self
-            .workers
-            .iter()
-            .filter_map(|w| w.cur_job.as_ref())
-            .any(|j| j.task_id.is_some() || !j.lease.tasks.is_empty())
-            || self.samples.iter().any(|s| s.task_ref.is_some())
-            || self.stations.iter().any(|s| {
-                s.autonomous_process
-                    .as_ref()
-                    .is_some_and(|p| p.task_ref.is_some())
-                    || s.active_batch
-                        .as_ref()
-                        .is_some_and(|b| b.members.iter().any(|m| m.task_ref.is_some()))
-            });
-        if linked
-            || !self.wait_queue.is_empty()
-            || !self.unattended_unbound.is_empty()
-            || !self.sops.is_empty()
-            || !self.batch_orders.is_empty()
-            || self.ids.next_task_id != 1
-            || self.ids.next_request_id != 1
-        {
+        if self.ids.next_task_id != 1 || self.ids.next_request_id != 1 {
             return Err("workflow data in a physical-only world".into());
         }
         Ok(())
@@ -225,7 +167,6 @@ impl World {
                 location: SampleLocation::StorageSlot {
                     slot_id: smp.home_slot,
                 },
-                task_ref: None,
                 claim: None,
                 last_process: None,
                 completed_stations: Vec::new(),
@@ -263,20 +204,16 @@ impl World {
             reagents,
             reservations: ReservationManager::default(),
             coop_sessions: Vec::new(),
-            tasks: Mount::default(),
-            wait_queue: WaitQueue::default(),
-            unattended_unbound: Vec::new(),
             completions: Vec::new(),
             cancellations: Vec::new(),
             physical_events: Default::default(),
-            workflow: Default::default(),
+            workflow_runtime: None,
             logs: EventLog::with_init(SimTick(0), "init", "世界初始化完成（准备接受实验指令）"),
-            dispatch_policy: Mount::default(),
             next_command_seq: 1,
             command_log: Vec::new(),
             environment,
-            sops: Vec::new(),
-            batch_orders: Vec::new(),
+            institution: scenario.institution,
+            schedule_policy: scenario.schedule_policy,
             nav: NavigationGrid::default(),
             path_ws: ScratchSearchWorkspace::default(),
         };

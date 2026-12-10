@@ -342,6 +342,8 @@ fn deadlock_regression_scenario() -> ScenarioDef {
         reagent: None,
         reagents: Vec::new(),
         task_graph: None,
+        institution: Default::default(),
+        schedule_policy: Default::default(),
         dispatch_policy: Default::default(),
         sops: Vec::new(),
         batch_orders: Vec::new(),

@@ -44,19 +44,25 @@ pub(super) fn on_end(
         return;
     }
 
-    if let Some(task_id) = job.task_id
-        && let Some(t_idx) = world.tasks.index_of(task_id)
+    let job_task = world.wf_job_task(job.id);
+    if let Some(task_id) = job_task
+        && let Some(t_idx) = world.expect_wf().tasks.index_of(task_id)
     {
         world.commit_task_produces(Some(task_id), now);
-        world
-            .tasks
-            .mark_completed(t_idx, worker_id, job.id, end_penalty_milli, now);
+        world.expect_wf_mut().tasks.mark_completed(
+            t_idx,
+            worker_id,
+            job.id,
+            end_penalty_milli,
+            now,
+        );
     }
     let station_id = job.target_station.expect("ManualCheck requires station");
     let st_idx = world.station_idx(station_id).expect("valid station");
     let st_name = world.stations[st_idx].name.clone();
-    if let Some(tid) = job.task_id
-        && let Some(crate::task::TaskNode::Atomic { spec, .. }) = world.tasks.find_node(tid)
+    if let Some(tid) = job_task
+        && let Some(crate::task::TaskNode::Atomic { spec, .. }) =
+            world.wf().and_then(|wf| wf.tasks.find_node(tid)).cloned()
     {
         if spec.facility.role == crate::task::FacilityRole::RoomSanitize {
             world.commit_room_impact(tid, job.environment_impact, now);
@@ -81,7 +87,7 @@ pub(super) fn on_end(
     }
     world.completions.push(CompletionRecord {
         job_id: job.id,
-        task_id: job.task_id,
+        task_id: job_task,
         worker_id,
         station_id: Some(station_id),
         start_tick: job.start_tick,

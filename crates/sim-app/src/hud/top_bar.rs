@@ -35,6 +35,7 @@ pub(super) fn render_top_bars(
     view: &WorldView,
     visuals: &VisualStateTracker,
     preset: ScenarioPreset,
+    demo_script_enabled: bool,
     has_snapshot: bool,
     now_secs: f64,
     actions: &mut Vec<HudAction>,
@@ -47,7 +48,7 @@ pub(super) fn render_top_bars(
             theme::rw_window_frame()
                 .inner_margin(Margin::symmetric(10.0_f32, 6.0_f32))
                 .show(ui, |ui| {
-                    render_top_telemetry_row(ui, view, preset, actions);
+                    render_top_telemetry_row(ui, view, preset, demo_script_enabled, actions);
                 });
         });
     track_rect(
@@ -68,82 +69,117 @@ pub(super) fn render_top_bars(
     render_toast_stack(ctx, visuals, now_secs);
 }
 
-fn render_top_telemetry_row(
+fn render_preset_combo(
     ui: &mut egui::Ui,
     view: &WorldView,
     preset: ScenarioPreset,
     actions: &mut Vec<HudAction>,
 ) {
-    ui.horizontal(|ui| {
-        egui::ComboBox::from_id_salt("preset_combo")
-            .selected_text(
-                egui::RichText::new(if preset == ScenarioPreset::FacilityMap {
-                    &view.scenario_title
-                } else {
-                    preset.label()
-                })
-                .strong()
-                .size(12.0)
-                .color(AMBER_BRIGHT),
-            )
-            .width(152.0_f32)
-            .show_ui(ui, |ui| {
-                ui.label(
-                    egui::RichText::new("综合演示（旗舰）")
-                        .size(10.5)
-                        .strong()
-                        .color(AUTO_CYAN),
-                );
-                for p in ScenarioPreset::FLAGSHIP {
-                    if ui.selectable_label(preset == p, p.label()).clicked() {
-                        actions.push(HudAction::SelectPreset(p));
-                    }
-                }
-                ui.separator();
-                ui.label(
-                    egui::RichText::new("阶段回归验证")
-                        .size(10.5)
-                        .strong()
-                        .color(TEXT_MUTED),
-                );
-                for p in ScenarioPreset::STAGE_REGRESSION {
-                    if ui.selectable_label(preset == p, p.label()).clicked() {
-                        actions.push(HudAction::SelectPreset(p));
-                    }
-                }
-            });
-        ui.separator();
-        let active_cnt = view
-            .tasks
-            .iter()
-            .filter(|t| {
-                !matches!(
-                    t.status,
-                    TaskStatus::Completed { .. }
-                        | TaskStatus::Cancelled { .. }
-                        | TaskStatus::Expired { .. }
-                        | TaskStatus::Skipped
-                )
+    egui::ComboBox::from_id_salt("preset_combo")
+        .selected_text(
+            egui::RichText::new(if preset == ScenarioPreset::FacilityMap {
+                &view.scenario_title
+            } else {
+                preset.label()
             })
-            .count();
-        ui.label(
-            egui::RichText::new(format!("完工 {}", view.completed_count))
-                .size(11.5)
-                .strong()
-                .color(OK_GREEN),
-        );
-        ui.label(
-            egui::RichText::new(format!("· 在途 {active_cnt}"))
-                .size(11.5)
-                .color(INFO_BLUE),
-        );
-        if !view.task_blocks.is_empty() {
+            .strong()
+            .size(12.0)
+            .color(AMBER_BRIGHT),
+        )
+        .width(152.0_f32)
+        .show_ui(ui, |ui| {
             ui.label(
-                egui::RichText::new(format!("· 阻塞 {}", view.task_blocks.len()))
+                egui::RichText::new("综合演示（旗舰）")
+                    .size(10.5)
+                    .strong()
+                    .color(AUTO_CYAN),
+            );
+            for p in ScenarioPreset::FLAGSHIP {
+                if ui.selectable_label(preset == p, p.label()).clicked() {
+                    actions.push(HudAction::SelectPreset(p));
+                }
+            }
+            ui.separator();
+            ui.label(
+                egui::RichText::new("阶段回归验证")
+                    .size(10.5)
+                    .strong()
+                    .color(TEXT_MUTED),
+            );
+            for p in ScenarioPreset::STAGE_REGRESSION {
+                if ui.selectable_label(preset == p, p.label()).clicked() {
+                    actions.push(HudAction::SelectPreset(p));
+                }
+            }
+        });
+}
+
+fn render_top_telemetry_row(
+    ui: &mut egui::Ui,
+    view: &WorldView,
+    preset: ScenarioPreset,
+    demo_script_enabled: bool,
+    actions: &mut Vec<HudAction>,
+) {
+    ui.horizontal(|ui| {
+        render_preset_combo(ui, view, preset, actions);
+        ui.separator();
+        if view.has_workflow {
+            let active_cnt = view
+                .tasks
+                .iter()
+                .filter(|t| {
+                    !matches!(
+                        t.status,
+                        TaskStatus::Completed { .. }
+                            | TaskStatus::Cancelled { .. }
+                            | TaskStatus::Expired { .. }
+                            | TaskStatus::Skipped
+                    )
+                })
+                .count();
+            ui.label(
+                egui::RichText::new(format!("完工 {}", view.completed_count))
                     .size(11.5)
                     .strong()
-                    .color(WARN_YELLOW),
+                    .color(OK_GREEN),
             );
+            ui.label(
+                egui::RichText::new(format!("· 在途 {active_cnt}"))
+                    .size(11.5)
+                    .color(INFO_BLUE),
+            );
+            if !view.task_blocks.is_empty() {
+                ui.label(
+                    egui::RichText::new(format!("· 阻塞 {}", view.task_blocks.len()))
+                        .size(11.5)
+                        .strong()
+                        .color(WARN_YELLOW),
+                );
+            }
+        } else {
+            ui.label(
+                egui::RichText::new(format!("纯物理 · 事件 {}", view.physical_events.len()))
+                    .size(11.5)
+                    .strong()
+                    .color(AUTO_CYAN),
+            );
+        }
+        if matches!(
+            preset,
+            ScenarioPreset::S17Physical | ScenarioPreset::S20Facilities
+        ) {
+            let lbl = if demo_script_enabled {
+                "脚本演示"
+            } else {
+                "手动操作"
+            };
+            if theme::seg_button(ui, lbl, !demo_script_enabled)
+                .on_hover_text("切换：自动演示脚本 / 纯手动物理动作")
+                .clicked()
+            {
+                actions.push(HudAction::ToggleDemoScript);
+            }
         }
         let cost_milli = view.cost_summary.total_milli();
         if cost_milli > 0 {
@@ -153,7 +189,7 @@ fn render_top_telemetry_row(
                     .color(AMBER_BRIGHT),
             );
         }
-        if !matches!(view.dispatch_policy, DispatchPolicy::Utility) {
+        if view.has_workflow && !matches!(view.dispatch_policy, DispatchPolicy::Utility) {
             let pol_lbl = match &view.dispatch_policy {
                 DispatchPolicy::Utility => "效用优先",
                 DispatchPolicy::Fifo => "先到先服务",

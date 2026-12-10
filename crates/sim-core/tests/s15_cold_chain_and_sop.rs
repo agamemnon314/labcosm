@@ -166,6 +166,7 @@ fn cold_vs_frozen_scenario(
         sops: Vec::new(),
         batch_orders: Vec::new(),
         dispatch_policy: Default::default(),
+        ..Default::default()
     }
 }
 #[test]
@@ -270,6 +271,7 @@ fn s15_02_thermal_compromise_blocks_downstream_claim_while_allowing_unload_and_c
         sops: Vec::new(),
         batch_orders: Vec::new(),
         dispatch_policy: Default::default(),
+        ..Default::default()
     };
 
     let mut world = World::new(sc).unwrap();
@@ -443,6 +445,8 @@ fn sop_dual_centrifuge_scenario() -> ScenarioDef {
             },
         ],
         dispatch_policy: Default::default(),
+        institution: Default::default(),
+        schedule_policy: Default::default(),
     }
 }
 #[test]

@@ -40,11 +40,21 @@ impl World {
             .find(|s| s.running_id() == Some(id))
             .ok_or(ActionBlock::WrongProcess)?;
         let w = &self.workers[self.worker_idx(worker).ok_or(ActionBlock::UnknownWorker)?];
-        if !w.is_available_for_work(self.now_tick()) {
+        let now = self.now_tick();
+        if w.pather.moving && (self.in_airlock(w.pos) || w.gown_transition.is_some()) {
+            return Err(ActionBlock::InAirlockPassage);
+        }
+        if !w.is_on_duty(now) {
+            return Err(ActionBlock::OffShiftPolicy);
+        }
+        if w.recovering_fatigue {
+            return Err(ActionBlock::FatigueRestPolicy);
+        }
+        if w.cur_job.is_none() && w.pather.moving {
             return Err(ActionBlock::WorkerUnavailable);
         }
         self.credential_gate(worker, st.id, crate::ActionPhase::Start)?;
-        if !w.skills.satisfies(st.required_skills) {
+        if self.institution.enforce_skills && !w.skills.satisfies(st.required_skills) {
             return Err(ActionBlock::MissingSkill);
         }
         let prior = self.supervisor(id);

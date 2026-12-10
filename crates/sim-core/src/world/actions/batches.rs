@@ -95,16 +95,19 @@ impl World {
         if !st.can_run() {
             return Err(ActionBlock::MachineUnavailable);
         }
-        if self
-            .unclean_room(st.footprint_pos, crate::FacilityRole::Process)
-            .is_some()
+        if self.institution.enforce_cleanliness
+            && self
+                .unclean_room(st.footprint_pos, crate::FacilityRole::Process)
+                .is_some()
         {
             return Err(ActionBlock::RoomContaminated);
         }
-        if b.members.iter().filter_map(|m| m.sample_id).any(|id| {
-            self.sample_idx(id)
-                .is_none_or(|i| self.samples[i].thermally_compromised)
-        }) {
+        if self.institution.enforce_thermal_compromise
+            && b.members.iter().filter_map(|m| m.sample_id).any(|id| {
+                self.sample_idx(id)
+                    .is_none_or(|i| self.samples[i].thermally_compromised)
+            })
+        {
             return Err(ActionBlock::Compromised);
         }
         Ok(())
@@ -120,21 +123,6 @@ impl World {
                 station_id,
                 worker_id,
             } => return Some(self.load_carried_batch(station_id, worker_id, now)),
-            SetSupply {
-                station_id,
-                available,
-            } => {
-                let i = self.station_idx(station_id)?;
-                self.stations[i].supply_interrupted = !available;
-                self.physical_events.push(
-                    now,
-                    PhysicalEventKind::SupplyChanged {
-                        station: station_id,
-                        available,
-                    },
-                );
-                station_id
-            }
             StartBatchRun { station_id, .. } | StartBatch { station_id, .. } => {
                 let i = self.station_idx(station_id)?;
                 let b = self.stations[i].active_batch.as_mut()?;

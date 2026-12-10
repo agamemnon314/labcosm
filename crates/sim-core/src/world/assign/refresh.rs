@@ -7,10 +7,18 @@ use std::collections::HashSet;
 
 impl World {
     pub(in crate::world) fn refresh_worker_requests(&mut self, now: SimTick) -> bool {
-        let mut targeted_tasks: HashSet<TaskId> =
-            self.wait_queue.iter().map(|r| r.task_id).collect();
-        let waiting_workers: HashSet<WorkerId> =
-            self.wait_queue.iter().map(|r| r.worker_id).collect();
+        let mut targeted_tasks: HashSet<TaskId> = self
+            .expect_wf()
+            .wait_queue
+            .iter()
+            .map(|r| r.task_id)
+            .collect();
+        let waiting_workers: HashSet<WorkerId> = self
+            .expect_wf()
+            .wait_queue
+            .iter()
+            .map(|r| r.worker_id)
+            .collect();
 
         let mut worker_order: Vec<(WorkerId, usize)> = self
             .workers
@@ -54,6 +62,7 @@ impl World {
                 w.cur_job.is_none()
                     && w.is_available_for_work(now)
                     && self
+                        .expect_wf()
                         .wait_queue
                         .iter()
                         .any(|r| r.worker_id == w.id && self.station_is_busy(r.station_id))
@@ -75,7 +84,7 @@ impl World {
                 true,
                 now,
             ) {
-                self.wait_queue.remove_by_worker(worker_id);
+                self.expect_wf_mut().wait_queue.remove_by_worker(worker_id);
                 targeted_tasks.insert(task_id);
                 self.submit_wait_request(worker_id, task_id, station_id, now);
                 added = true;
@@ -96,7 +105,7 @@ impl World {
         now: SimTick,
     ) -> Option<(TaskId, StationId)> {
         let mut best: Option<(i64, TaskId, StationId)> = None;
-        for &id in self.tasks.ready_set() {
+        for &id in self.expect_wf().tasks.ready_set() {
             let Some(TaskNode::Atomic {
                 spec,
                 legacy_kind,
@@ -104,7 +113,7 @@ impl World {
                 auto_claim,
                 status,
                 ..
-            }) = self.tasks.find_node(id)
+            }) = self.expect_wf().tasks.find_node(id)
             else {
                 continue;
             };
@@ -153,7 +162,7 @@ impl World {
         now: SimTick,
     ) {
         let req_id = self.ids.alloc_request_id();
-        self.wait_queue.submit(WaitRequest {
+        self.expect_wf_mut().wait_queue.submit(WaitRequest {
             id: req_id,
             worker_id,
             task_id,

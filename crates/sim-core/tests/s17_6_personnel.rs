@@ -84,7 +84,7 @@ fn licensed(policy: CredentialPolicy) -> ScenarioDef {
 fn a12_scope_and_expiration_are_independent_of_capability() {
     let mut sc = licensed(CredentialPolicy::Continuous);
     sc.worker.skills = SkillMask::ALL;
-    sc.worker.training.credentials[0].scope = CredentialScope::Sop(SopId(1));
+    sc.worker.training.credentials[0].scope = CredentialScope::Operation(OperationScopeId(1));
     let mut w = carry(sc);
     let block = w.check_action(&load()).unwrap_err();
     assert_eq!(block, ActionBlock::InstitutionalCredential);
@@ -228,7 +228,8 @@ fn cancelling_a_waiter_releases_its_place() {
 #[test]
 fn workflow_and_direct_admission_require_the_same_scope() {
     let mut sc = licensed(CredentialPolicy::StartOnly);
-    sc.station.equipment.credential.as_mut().unwrap().scope = CredentialScope::Sop(SopId(42));
+    sc.station.equipment.credential.as_mut().unwrap().scope =
+        CredentialScope::Operation(OperationScopeId(42));
     let mut w = World::new(sc.clone()).unwrap();
     let cmd = Command::EnqueueManualCheck {
         station_id: E,
@@ -240,7 +241,7 @@ fn workflow_and_direct_admission_require_the_same_scope() {
         b.reason,
         TaskBlockReason::CredentialRequired { station_id: E }
     )));
-    sc.worker.training.credentials[0].scope = CredentialScope::Sop(SopId(42));
+    sc.worker.training.credentials[0].scope = CredentialScope::Operation(OperationScopeId(42));
     let mut w = World::new(sc).unwrap();
     w.apply_command(cmd);
     assert!(w.view().worker.busy);

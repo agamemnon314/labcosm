@@ -176,4 +176,7 @@ impl PhysicalEventLog {
     pub(crate) fn entries(&self) -> &[PhysicalEvent] {
         &self.0
     }
+    pub(crate) fn len(&self) -> usize {
+        self.0.len()
+    }
 }

@@ -1,4 +1,4 @@
-use crate::{SimTick, SopId, StationId};
+use crate::{OperationScopeId, SimTick, StationId};
 use serde::{Deserialize, Serialize};
 /// A two-tier integer learning curve. A completed interval uses its opening tier.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,7 +38,7 @@ pub type Capability = crate::SkillMask;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CredentialScope {
     Station(StationId),
-    Sop(SopId),
+    Operation(OperationScopeId),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CredentialPolicy {
@@ -176,15 +176,10 @@ impl super::WorkerState {
                         j.kind.is_batch_load() && t.debug_name == crate::job::TOIL_BATCH_RUN
                     }))
         });
-        let rate = if load
-            && driver.toil_started_tick < now
-            && !driver.ended
-            && !driver.holding_end_gate
-        {
+        let rate = if load && driver.toil_started_tick < now && !driver.ended {
             self.worked_load_interval()
         } else if driver.toil_started_tick < now
             && !driver.ended
-            && !driver.holding_end_gate
             && driver.cur_toil().is_some_and(|t| {
                 t.complete_mode == crate::ToilCompleteMode::Delay
                     && t.debug_name == crate::job::TOIL_MANUAL_CHECK

@@ -67,7 +67,8 @@ impl World {
         if remote {
             let grant = st.equipment.remote_credential.or(st.equipment.credential);
             if st.equipment.remote_console != Some(w.pos)
-                || !grant.is_some_and(|rule| w.training.permits(rule, self.now_tick()))
+                || (self.institution.enforce_credentials
+                    && !grant.is_some_and(|rule| w.training.permits(rule, self.now_tick())))
             {
                 return Err(ActionBlock::InstitutionalCredential);
             }
@@ -75,7 +76,7 @@ impl World {
             return Err(ActionBlock::WrongPosition);
         }
         self.credential_gate(operator, station, ActionPhase::Start)?;
-        if !w.skills.satisfies(st.required_skills) {
+        if self.institution.enforce_skills && !w.skills.satisfies(st.required_skills) {
             return Err(ActionBlock::MissingSkill);
         }
         if w.available_attention_permille() < 1000 {

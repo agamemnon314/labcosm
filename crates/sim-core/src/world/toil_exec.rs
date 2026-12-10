@@ -1,4 +1,5 @@
 use super::World;
+use super::physical_step::PhysicalStepOutcome;
 use crate::ids::ReagentId;
 use crate::job::{JobCondition, ToilAction, ToilCompleteMode};
 use crate::material::Inventory;
@@ -10,6 +11,7 @@ impl World {
         w_idx: usize,
         action: ToilAction,
         now: SimTick,
+        out: &mut PhysicalStepOutcome,
     ) -> bool {
         let mut station_freed = false;
         let worker_id = self.workers[w_idx].id;
@@ -45,7 +47,7 @@ impl World {
                 );
             }
             ToilAction::ConsumeReagent { reagent_id, amount } => {
-                self.commit_reagent_consumption(w_idx, reagent_id, amount);
+                self.commit_reagent_consumption(w_idx, reagent_id, amount, out);
                 self.logs.record(
                     now,
                     "reagent_consumed",
@@ -62,7 +64,7 @@ impl World {
                 sample_id,
                 station_id,
             } => {
-                self.observe_new_load(sample_id, now);
+                out.loaded_samples.push(sample_id);
                 Inventory::load_into_station(&mut self.samples, sample_id, station_id);
             }
             ToilAction::LoadSampleAndStart {
@@ -71,10 +73,10 @@ impl World {
                 reagent_id,
                 consume_reagent,
             } => {
-                self.observe_new_load(sample_id, now);
+                out.loaded_samples.push(sample_id);
                 Inventory::load_into_station(&mut self.samples, sample_id, station_id);
                 if consume_reagent > 0 {
-                    self.commit_reagent_consumption(w_idx, reagent_id, consume_reagent);
+                    self.commit_reagent_consumption(w_idx, reagent_id, consume_reagent, out);
                     self.logs.record(
                         now,
                         "reagent_consumed",
@@ -90,7 +92,7 @@ impl World {
                 if process.is_some_and(|id| self.sample_process(sample_id) != Some(id)) {
                     return false;
                 }
-                self.unload_chamber(w_idx, station_id, sample_id, now);
+                self.unload_chamber(w_idx, station_id, sample_id, now, out);
                 station_freed = true;
             }
             ToilAction::UnloadSampleFromOutput {
@@ -101,7 +103,7 @@ impl World {
                 station_freed = true;
             }
             ToilAction::PlaceSampleHome { sample_id, slot_id } => {
-                self.place_sample_toil(w_idx, sample_id, slot_id, now);
+                self.place_sample_toil(w_idx, sample_id, slot_id, now, out);
             }
         }
         station_freed
@@ -113,6 +115,7 @@ impl World {
         sample_id: crate::SampleId,
         slot_id: crate::StorageSlotId,
         now: SimTick,
+        out: &mut PhysicalStepOutcome,
     ) {
         let worker_id = self.workers[w_idx].id;
         Inventory::place_sample_home(&mut self.samples, sample_id, slot_id);
@@ -123,12 +126,8 @@ impl World {
                 slot: slot_id,
             },
         );
-        if let Some(job) = self.workers[w_idx]
-            .cur_job
-            .as_ref()
-            .filter(|j| j.task_id.is_none())
-        {
-            self.observe_manual_placement(sample_id, worker_id, job.id, now);
+        if let Some(job) = self.workers[w_idx].cur_job.as_ref() {
+            out.placements.push((sample_id, worker_id, job.id));
         }
     }
 
@@ -192,21 +191,22 @@ impl World {
         );
     }
 
-    fn commit_reagent_consumption(&mut self, w_idx: usize, reagent_id: ReagentId, amount: u32) {
-        let task_id = self.workers[w_idx].cur_job.as_ref().and_then(|j| j.task_id);
-        let unit_cost = self
-            .reagents
-            .get(&reagent_id)
-            .map_or(0, |r| r.unit_cost_milli);
+    fn commit_reagent_consumption(
+        &mut self,
+        w_idx: usize,
+        reagent_id: ReagentId,
+        amount: u32,
+        out: &mut PhysicalStepOutcome,
+    ) {
+        let job_id = self.workers[w_idx].cur_job.as_ref().map(|j| j.id);
         Inventory::consume_reagent_for(
             self.reagents.get_mut(&reagent_id),
             &mut self.workers[w_idx],
             reagent_id,
             amount,
         );
-        if let Some(tid) = task_id {
-            self.tasks
-                .record_material_cost(tid, i64::from(amount).saturating_mul(unit_cost));
+        if let Some(jid) = job_id {
+            out.consumed_reagents.push((jid, reagent_id, amount));
         }
     }
 
@@ -214,6 +214,16 @@ impl World {
         &mut self,
         w_idx: usize,
         now: SimTick,
+    ) -> Option<JobCondition> {
+        let mut out = PhysicalStepOutcome::default();
+        self.settle_instant_and_zero_walk_toils_with(w_idx, now, &mut out)
+    }
+
+    pub(in crate::world) fn settle_instant_and_zero_walk_toils_with(
+        &mut self,
+        w_idx: usize,
+        now: SimTick,
+        out: &mut PhysicalStepOutcome,
     ) -> Option<JobCondition> {
         loop {
             let cur_toil = {
@@ -242,12 +252,13 @@ impl World {
                 }
                 ToilCompleteMode::Instant => {
                     if matches!(toil.action, ToilAction::ConsumeReagent { .. })
-                        && self.stop_invalid_installation(w_idx, now)
+                        && let Some(jid) = self.detect_invalid_installation(w_idx, now, false)
                     {
+                        out.interrupted_jobs.push((w_idx, jid));
                         return None;
                     }
                     let act = toil.action;
-                    let _ = self.execute_toil_action(w_idx, act, now);
+                    let _ = self.execute_toil_action(w_idx, act, now, out);
                     if let Some(driver) = self.workers[w_idx].cur_driver.as_mut()
                         && let Some(cond) = driver.advance_to_next_toil(now)
                     {

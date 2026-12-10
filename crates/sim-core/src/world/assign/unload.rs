@@ -34,7 +34,7 @@ impl World {
                 continue;
             };
             if drafted_from_wait {
-                self.wait_queue.remove_by_worker(w_id);
+                self.expect_wf_mut().wait_queue.remove_by_worker(w_id);
             }
             self.launch_sample_unload_job(w_idx, task_id, st_id, sample_id, unload_ticks, 0, now);
         }
@@ -49,7 +49,8 @@ impl World {
     }
 
     fn collect_unload_candidates(&self, only_cancelling: bool) -> Vec<UnloadCandidate> {
-        self.tasks
+        self.expect_wf()
+            .tasks
             .iter_nodes()
             .enumerate()
             .filter_map(|(idx, node)| {
@@ -75,7 +76,7 @@ impl World {
                 if self
                     .workers
                     .iter()
-                    .any(|w| w.cur_job.as_ref().and_then(|j| j.task_id) == Some(*id))
+                    .any(|w| w.cur_job.as_ref().and_then(|j| self.wf_job_task(j.id)) == Some(*id))
                 {
                     return None;
                 }
@@ -135,7 +136,11 @@ impl World {
                     && require_on_duty_at.is_none_or(|now| w.is_available_for_work(now))
             })
             .filter_map(|(w_idx, w)| {
-                let wait_req = self.wait_queue.iter().find(|r| r.worker_id == w.id);
+                let wait_req = self
+                    .expect_wf()
+                    .wait_queue
+                    .iter()
+                    .find(|r| r.worker_id == w.id);
                 if let Some(req) = wait_req
                     && !self.station_is_busy(req.station_id)
                 {

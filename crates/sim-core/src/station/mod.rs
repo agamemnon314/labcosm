@@ -6,11 +6,10 @@ pub use process::{
 pub use service::ServiceState;
 
 use crate::catalog::{EquipmentArchetype, FootprintSize, expand_footprint_cells};
-use crate::ids::{JobId, SampleId, StationId, TaskId, WorkerId};
+use crate::ids::{JobId, StationId, WorkerId};
 use crate::scenario::GridPos;
 pub mod batch;
-use crate::time::SimTick;
-pub use batch::{ActiveBatchRun, BatchProcessRun, MachineState, StationBatchSpec};
+pub use batch::{ActiveBatchRun, BatchMemberRun, BatchProcessRun, MachineState, StationBatchSpec};
 use serde::{Deserialize, Serialize};
 
 /// Authoritative ownership record pairing a worker and job occupying a station.
@@ -18,25 +17,6 @@ use serde::{Deserialize, Serialize};
 pub struct StationOccupancy {
     pub worker_id: WorkerId,
     pub job_id: JobId,
-}
-
-/// Compatibility projection for workflow clients (`Building_WorkTableAutonomous`).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AutonomousProcess {
-    pub task_id: TaskId,
-    pub started_by: WorkerId,
-    pub setup_job_id: JobId,
-    pub task_start_tick: SimTick,
-    pub auto_start_tick: SimTick,
-    pub walk_ticks: u64,
-    pub setup_ticks: u64,
-    pub ticks_spent: u64,
-    pub ticks_remaining: u64,
-    pub total_auto_ticks: u64,
-    #[serde(default)]
-    pub sample_id: Option<SampleId>,
-    #[serde(default)]
-    pub holding_end_gate: bool,
 }
 
 /// Authoritative runtime state for one station.

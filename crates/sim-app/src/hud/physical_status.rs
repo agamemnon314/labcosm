@@ -1,11 +1,73 @@
 use eframe::egui::Ui;
-use sim_core::{GatePhase, StationView, WorkerView, WorldView};
+use sim_core::{
+    ActionBlock, ActionCategory, ActionPhase, CredentialScope, GatePhase, StationView, WorkerView,
+    WorldView,
+};
+
+#[must_use]
+pub(super) fn format_action_category_cn(cat: ActionCategory) -> &'static str {
+    match cat {
+        ActionCategory::Physical => "物理约束",
+        ActionCategory::Process => "工艺条件",
+        ActionCategory::Credential => "资质授权",
+        ActionCategory::Workflow => "策略/流程",
+    }
+}
+
+#[must_use]
+pub(super) fn format_action_block_cn(reason: ActionBlock) -> &'static str {
+    match reason {
+        ActionBlock::MissingSkill => "缺少所需专业技能",
+        ActionBlock::InstitutionalCredential => "缺少有效资质授权或已过期",
+        ActionBlock::RoleMismatch => "操作角色或协同见证人冲突",
+        ActionBlock::IncompatibleBatch => "批次工艺或物料族不兼容",
+        ActionBlock::MachineUnavailable => "设备故障或处于不可用状态",
+        ActionBlock::MissingSupply => "缺少动力/公用工程供给或备件不足",
+        ActionBlock::RoomContaminated => "所在洁净室洁净度低于阈值",
+        ActionBlock::ActiveBatch => "设备正在执行批处理",
+        ActionBlock::WorkflowBlocked => "受工作流排程约束拦截",
+        ActionBlock::UnknownWorker => "未知人员编号",
+        ActionBlock::UnknownStation => "未知工位编号",
+        ActionBlock::UnknownRoom => "未知房间编号",
+        ActionBlock::InvalidDuration => "作业时长无效",
+        ActionBlock::UnknownSample => "未知样本编号",
+        ActionBlock::UnknownSlot => "未知储位编号",
+        ActionBlock::WorkerBusy => "人员当前正在执行其他作业",
+        ActionBlock::WorkerUnavailable => "人员当前不可用",
+        ActionBlock::InAirlockPassage => "人员正在通过互锁气闸/更衣通道",
+        ActionBlock::OffShiftPolicy => "受休班排班策略限制",
+        ActionBlock::FatigueRestPolicy => "受疲劳休整策略限制",
+        ActionBlock::AttentionExceeded => "人员注意力负荷已满",
+        ActionBlock::WrongPosition => "人员未站定到对应操作位",
+        ActionBlock::Unreachable => "目标操作位或路径不可达",
+        ActionBlock::TrayFull => "随身携带托盘已满",
+        ActionBlock::SampleClaimed => "样本已被其他作业占用",
+        ActionBlock::WrongLocation => "样本当前不处于预期位置",
+        ActionBlock::SlotOccupied => "目标储位已被占用",
+        ActionBlock::StationBusy => "设备当前被占用或正在运行",
+        ActionBlock::ModeUnavailable => "设备未配置对应操作模式或版本不匹配",
+        ActionBlock::WrongProcess => "过程编号或维修代数不匹配",
+        ActionBlock::NotLoaded => "腔室尚未装载或未进入可启动阶段",
+        ActionBlock::StillRunning => "过程仍在运行中，尚未完工",
+        ActionBlock::Compromised => "温敏样本已失活，无法入机",
+    }
+}
+
+#[must_use]
+pub(super) fn format_credential_scope_cn(scope: CredentialScope) -> String {
+    match scope {
+        CredentialScope::Station(sid) => format!("设备 {sid} 专项授权"),
+        CredentialScope::Operation(op) => format!("操作域 {op} 专项授权"),
+    }
+}
+
 pub(super) fn station(ui: &mut Ui, world: &WorldView, station: &StationView) {
     if let Some(op) = station.operation {
         ui.label(format!(
-            "操作版本 {} · 已运行 {} 拍",
+            "操作版本 v{} · 已运行 {} 拍 · 维修代数 {}",
             op.version(),
-            station.service.worked
+            station.service.worked,
+            station.service.generation
         ));
     }
     if station.service.fault || station.service.job.is_some() {
@@ -14,6 +76,9 @@ pub(super) fn station(ui: &mut Ui, world: &WorldView, station: &StationView) {
         } else {
             "设备故障，等待维修"
         });
+    }
+    if station.supply_interrupted {
+        ui.label("供给中断：需恢复工位供电/公用工程后方可启动或继续运行");
     }
     if let Some(job) = station.service.job
         && let Some(w) = world.workers.iter().find(|w| w.active_job_id == Some(job))
@@ -40,13 +105,14 @@ pub(super) fn station(ui: &mut Ui, world: &WorldView, station: &StationView) {
     }
     for (worker, phase, reason) in &station.action_refusals {
         let stage = match phase {
-            sim_core::ActionPhase::Start => "启动预检",
-            sim_core::ActionPhase::Ongoing => "执行中",
-            sim_core::ActionPhase::Commit => "提交预检",
+            ActionPhase::Start => "启动预检",
+            ActionPhase::Ongoing => "执行中",
+            ActionPhase::Commit => "提交预检",
         };
         ui.label(format!(
-            "{worker} · {stage} · {:?} / {reason:?}",
-            reason.category()
+            "{worker} · {stage} · {}：{}",
+            format_action_category_cn(reason.category()),
+            format_action_block_cn(*reason)
         ));
     }
     if let Some(b) = &station.active_batch {
@@ -90,6 +156,7 @@ pub(super) fn station(ui: &mut Ui, world: &WorldView, station: &StationView) {
         ));
     }
 }
+
 pub(super) fn worker(ui: &mut Ui, w: &WorkerView, now: sim_core::SimTick) {
     for (label, skill) in [
         ("装载", w.training.load_practice),
@@ -103,23 +170,27 @@ pub(super) fn worker(ui: &mut Ui, w: &WorkerView, now: sim_core::SimTick) {
         ui.label(format!(
             "{} 培训 · {}",
             c.station,
-            if c.assessed.is_some() {
-                "已评审"
+            if let Some((assessor, tick)) = c.assessed {
+                format!("已由 {assessor} 评审通过 (t={})", tick.0)
             } else {
-                "已结业，待评审"
+                "已结业，待评审".to_owned()
             }
         ));
     }
     for c in &w.training.credentials {
+        let status = if c.expires_at.is_some_and(|t| now >= t) {
+            "授权已过期"
+        } else {
+            "授权有效"
+        };
+        let expiry = c
+            .expires_at
+            .map_or_else(|| "长期有效".to_owned(), |t| format!("第 {} 拍前有效", t.0));
         ui.label(format!(
-            "{:?} · {} · 有效至 {:?}",
-            c.scope,
-            if c.expires_at.is_some_and(|t| now >= t) {
-                "授权已过期"
-            } else {
-                "授权有效"
-            },
-            c.expires_at
+            "{} · {} · {}",
+            format_credential_scope_cn(c.scope),
+            status,
+            expiry
         ));
     }
 }

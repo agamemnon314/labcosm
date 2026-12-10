@@ -20,6 +20,20 @@ pub(super) fn render_tasks_drawer(
     tasks_ui: &mut TasksUiState,
     actions: &mut Vec<HudAction>,
 ) {
+    if !view.has_workflow && view.tasks.is_empty() {
+        ui.colored_label(
+            AUTO_CYAN,
+            "当前为纯物理世界（未挂载 WorkflowRuntime 工作流引擎）。",
+        );
+        ui.label(
+            egui::RichText::new(
+                "请直接在下方检视面板或 [F6] 下发 PhysicalAction（移动/取放样/选装/启动/维修/培训/考核）或注入断供干预。",
+            )
+            .size(10.5)
+            .color(TEXT_MUTED),
+        );
+        return;
+    }
     ui.horizontal(|ui| {
         if theme::seg_button(ui, "工艺图谱 DAG", tasks_ui.mode == TasksViewMode::Dag).clicked()
         {

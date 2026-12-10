@@ -92,7 +92,7 @@ impl ScenarioDef {
         signoff.consumes.clear();
         signoff.auto_ticks = 0;
         signoff.personnel.worker_count = 2;
-        let scope = CredentialScope::Sop(sop.id);
+        let scope = CredentialScope::Operation(crate::OperationScopeId(sop.id.0));
         floor.station.equipment.credential = Some(CredentialRule {
             scope,
             policy: CredentialPolicy::Continuous,

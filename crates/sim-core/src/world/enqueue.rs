@@ -45,17 +45,19 @@ impl World {
         let now = self.clock.ticks_game;
         let task_id = self.ids.alloc_task_id();
         let st_name = self.stations[st_idx].name.clone();
-        self.tasks.push_node(lower_legacy_runtime_task(
-            task_id,
-            station_id,
-            TaskKind::ManualCheck {
-                duration_ticks: duration,
-            },
-            assigned_worker,
-            auto_dispatch,
-            now,
-            None,
-        ));
+        self.expect_wf_mut()
+            .tasks
+            .push_node(lower_legacy_runtime_task(
+                task_id,
+                station_id,
+                TaskKind::ManualCheck {
+                    duration_ticks: duration,
+                },
+                assigned_worker,
+                auto_dispatch,
+                now,
+                None,
+            ));
         let assign_tag = assigned_worker.map_or_else(String::new, |w| format!(" · 指派 {w}"));
         self.logs.record(
             now,
@@ -130,18 +132,20 @@ impl World {
 
         let now = self.clock.ticks_game;
         let task_id = self.ids.alloc_task_id();
-        self.tasks.push_node(lower_legacy_runtime_task(
-            task_id,
-            station_id,
-            TaskKind::AutonomousSelfCheck {
-                setup_ticks: setup,
-                auto_ticks: auto,
-            },
-            assigned_worker,
-            true,
-            now,
-            None,
-        ));
+        self.expect_wf_mut()
+            .tasks
+            .push_node(lower_legacy_runtime_task(
+                task_id,
+                station_id,
+                TaskKind::AutonomousSelfCheck {
+                    setup_ticks: setup,
+                    auto_ticks: auto,
+                },
+                assigned_worker,
+                true,
+                now,
+                None,
+            ));
         self.logs.record(
             now,
             "task_enqueued",
@@ -218,23 +222,25 @@ impl World {
 
         let now = self.clock.ticks_game;
         let task_id = self.ids.alloc_task_id();
-        self.tasks.push_node(lower_legacy_runtime_task(
-            task_id,
-            station_id,
-            TaskKind::SampleProcess {
-                sample_id,
-                load_ticks: load,
-                auto_ticks: auto,
-                unload_ticks: unload,
-                reagent_cost,
-                source_station: None,
-                followup,
-            },
-            assigned_worker,
-            true,
-            now,
-            None,
-        ));
+        self.expect_wf_mut()
+            .tasks
+            .push_node(lower_legacy_runtime_task(
+                task_id,
+                station_id,
+                TaskKind::SampleProcess {
+                    sample_id,
+                    load_ticks: load,
+                    auto_ticks: auto,
+                    unload_ticks: unload,
+                    reagent_cost,
+                    source_station: None,
+                    followup,
+                },
+                assigned_worker,
+                true,
+                now,
+                None,
+            ));
         let reag_desc = if reagent_cost > 0 {
             format!(" · 耗试剂 {reagent_cost}")
         } else {
@@ -283,7 +289,9 @@ impl World {
             "reagent_restock",
             format!("试剂补货 +{amount} 份 {name}（在库 {in_stock}，可预约 {reservable}）"),
         );
-        self.arbitrate_work(now);
+        if self.has_workflow() {
+            self.arbitrate_work(now);
+        }
         CommandOutcome::ReagentRestocked {
             amount,
             in_stock,
@@ -302,7 +310,7 @@ impl World {
         };
         let now = self.clock.ticks_game;
         let request_id = self.ids.alloc_request_id();
-        self.wait_queue.submit(WaitRequest {
+        self.expect_wf_mut().wait_queue.submit(WaitRequest {
             id: request_id,
             worker_id,
             task_id,
@@ -340,17 +348,17 @@ impl World {
                 active_job_id: active.id,
             });
         }
-        if let Some(existing) = self.wait_queue.find_by_worker(worker_id) {
+        if let Some(existing) = self.expect_wf().wait_queue.find_by_worker(worker_id) {
             return Err(RejectReason::WorkerAlreadyWaiting {
                 worker_id,
                 existing_request_id: existing.id,
             });
         }
-        let t_idx = self
-            .tasks
+        let tasks = &self.expect_wf().tasks;
+        let t_idx = tasks
             .index_of(task_id)
             .ok_or(RejectReason::UnknownTask { task_id })?;
-        let (assigned_worker, worker_count, station_opt) = match self.tasks.get(t_idx) {
+        let (assigned_worker, worker_count, station_opt) = match tasks.get(t_idx) {
             TaskNode::Atomic {
                 spec,
                 assigned_worker,
@@ -359,7 +367,7 @@ impl World {
             } => (
                 *assigned_worker,
                 spec.personnel.worker_count,
-                self.tasks.get(t_idx).effective_station(),
+                tasks.get(t_idx).effective_station(),
             ),
             _ => return Err(RejectReason::TaskNotPending { task_id }),
         };
@@ -401,12 +409,12 @@ impl World {
         &mut self,
         request_id: RequestId,
     ) -> CommandOutcome {
-        let Some(pos) = self.wait_queue.index_of(request_id) else {
+        let Some(pos) = self.expect_wf().wait_queue.index_of(request_id) else {
             return CommandOutcome::Rejected {
                 reason: RejectReason::UnknownRequest { request_id },
             };
         };
-        let req = self.wait_queue.remove(pos);
+        let req = self.expect_wf_mut().wait_queue.remove(pos);
         let now = self.clock.ticks_game;
         self.logs.record(
             now,
@@ -438,7 +446,7 @@ impl World {
         }
         if let Some(proc) = &self.stations[st_idx].autonomous_process {
             return Some(CommandOutcome::Rejected {
-                reason: match proc.task_ref {
+                reason: match self.wf_process_task(proc.id) {
                     Some(task_id) => RejectReason::StationRunningAutonomous {
                         station_id,
                         task_id,
@@ -564,7 +572,7 @@ impl World {
             && (self.in_airlock(w.pos) || w.gown_transition.is_some())
         {
             return Err(RejectReason::ActionBlocked {
-                reason: super::ActionBlock::WorkerUnavailable,
+                reason: super::ActionBlock::InAirlockPassage,
             });
         }
         if !w.is_on_duty(now) {

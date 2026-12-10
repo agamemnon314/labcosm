@@ -109,7 +109,7 @@ impl World {
     }
 
     pub(super) fn yield_return_walk(&mut self, task: TaskId, station: StationId, sample: SampleId) {
-        let Some((&job, r)) = self.workflow.routes.iter().find(|(_, r)| {
+        let Some((&job, r)) = self.expect_wf().adapter.routes.iter().find(|(_, r)| {
             r.task == task
                 && r.returning
                 && r.remaining.front().is_some_and(|a| {
@@ -122,18 +122,20 @@ impl World {
             return;
         };
         let w = self.worker_idx(r.worker).expect("route worker");
-        self.workflow.routes.remove(&job);
+        self.expect_wf_mut().adapter.routes.remove(&job);
         self.release_worker_job_without_task_mutation(w);
         if !self.cancellation_requested(task) {
-            let i = self.tasks.index_of(task).unwrap();
+            let i = self.expect_wf().tasks.index_of(task).unwrap();
             let now = self.now_tick();
-            self.tasks.mark_awaiting_unload(i, station, sample, now);
+            self.expect_wf_mut()
+                .tasks
+                .mark_awaiting_unload(i, station, sample, now);
         }
     }
 
     fn dispatch_leg(&mut self, mut route: Route) -> Option<(JobId, SimTick)> {
         let action = route.remaining.pop_front()?;
-        let outcome = self.submit_action_for(action, Some(route.task));
+        let outcome = self.submit_action_from_route(action);
         let CommandOutcome::Accepted {
             job_id,
             expected_end_tick,
@@ -142,18 +144,29 @@ impl World {
         else {
             return None;
         };
-        self.workflow.routes.insert(job_id, route);
+        self.wf_bind_job_tasks(job_id, vec![route.task]);
+        if matches!(
+            action,
+            PhysicalAction::PickupSample { .. }
+                | PhysicalAction::LoadChamber { .. }
+                | PhysicalAction::PlaceSample { .. }
+        ) {
+            self.wf_bind_sample_task(route.sample, Some(route.task));
+        }
+        self.expect_wf_mut().adapter.routes.insert(job_id, route);
         Some((job_id, expected_end_tick))
     }
 
     pub(in crate::world) fn finish_route_leg(
         &mut self,
         id: JobId,
+        job_start_tick: SimTick,
+        job_walk_ticks: u64,
         condition: JobCondition,
         penalty: i64,
         now: SimTick,
     ) {
-        let Some(route) = self.workflow.routes.remove(&id) else {
+        let Some(route) = self.expect_wf_mut().adapter.routes.remove(&id) else {
             return;
         };
         let Route {
@@ -164,19 +177,26 @@ impl World {
             returning,
             ..
         } = route;
-        let i = self.tasks.index_of(task).expect("route task");
+        let i = self.expect_wf().tasks.index_of(task).expect("route task");
         if condition != JobCondition::Succeeded {
-            self.workflow.timings.remove(&task);
-            self.tasks.mark_cancelled(i, now);
+            let wf = self.expect_wf_mut();
+            wf.adapter.timings.remove(&task);
+            wf.tasks.mark_cancelled(i, now);
             return;
         }
         if !route.remaining.is_empty() {
+            if self.sample_idx(sample).is_some_and(|si| {
+                self.samples[si].location == crate::SampleLocation::CarriedBy { worker_id: worker }
+            }) {
+                self.wf_clear_sample_task_matching(sample, Some(task));
+            }
             if let Some((next, _)) = self.dispatch_leg(route) {
                 if !self.cancellation_requested(task) {
-                    self.tasks.continue_action(i, id, next);
+                    self.expect_wf_mut().tasks.continue_action(i, id, next);
                 }
             } else if returning && self.sample_available_to_unload(station, sample) {
-                self.tasks
+                self.expect_wf_mut()
+                    .tasks
                     .request_cancel(i, crate::CancelStage::AwaitingUnloadForCancel);
             } else {
                 self.recover_route(i, worker, sample, now);
@@ -184,52 +204,115 @@ impl World {
         } else if returning {
             self.finish_return_route(&route, id, penalty, now);
         } else {
-            let Some(p) = self.process(station) else {
-                self.recover_route(i, worker, sample, now);
-                return;
-            };
-            let (pid, stage, remaining) = (p.id, p.stage, p.ticks_remaining);
-            if stage == ProcessStage::Loaded {
-                let started = self.submit_action_for(
-                    PhysicalAction::StartRun {
-                        operator: worker,
-                        remote: false,
-                        station_id: station,
-                        process_id: pid,
-                    },
-                    Some(task),
-                );
-                if !matches!(started, CommandOutcome::ProcessStarted { .. }) {
-                    self.tasks
-                        .request_cancel(i, crate::CancelStage::AwaitingUnloadForCancel);
-                    return;
-                }
-            }
-            self.tasks.mark_autonomous(
+            self.finish_load_route(
                 i,
+                task,
+                station,
                 worker,
                 id,
-                Some(station),
+                job_start_tick,
+                job_walk_ticks,
                 now,
-                SimTick(now.0.saturating_add(remaining)),
             );
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
+    fn finish_load_route(
+        &mut self,
+        i: usize,
+        task: TaskId,
+        station: StationId,
+        worker: WorkerId,
+        id: JobId,
+        job_start_tick: SimTick,
+        job_walk_ticks: u64,
+        now: SimTick,
+    ) {
+        let Some(p) = self.process(station) else {
+            let route_sample = match self.expect_wf().tasks.get(i) {
+                crate::TaskNode::Atomic { spec, .. } => match spec.material.sample_flow {
+                    crate::SampleFlowSpec::Single { sample_id, .. } => Some(sample_id),
+                    _ => None,
+                },
+                _ => None,
+            };
+            if let Some(sample) = route_sample {
+                self.recover_route(i, worker, sample, now);
+            } else {
+                self.expect_wf_mut().tasks.mark_cancelled(i, now);
+            }
+            return;
+        };
+        let (pid, stage, remaining, auto_start, mode, sample_id) = (
+            p.id,
+            p.stage,
+            p.ticks_remaining,
+            p.auto_start_tick,
+            p.mode,
+            p.sample_id,
+        );
+        self.expect_wf_mut().process_bindings.insert(
+            pid,
+            super::ProcessTaskBinding {
+                task_id: task,
+                station_id: station,
+                worker_id: worker,
+                setup_job_id: id,
+                task_start_tick: job_start_tick,
+                started_auto_tick: auto_start,
+                walk_ticks: job_walk_ticks,
+                load_ticks: mode.load_ticks,
+                auto_ticks: mode.auto_ticks,
+                sample_id,
+                completed_tick: None,
+                settled: false,
+            },
+        );
+        if stage == ProcessStage::Loaded {
+            let started = self.submit_action_from_route(PhysicalAction::StartRun {
+                operator: worker,
+                remote: false,
+                station_id: station,
+                process_id: pid,
+            });
+            if !matches!(started, CommandOutcome::ProcessStarted { .. }) {
+                self.expect_wf_mut()
+                    .tasks
+                    .request_cancel(i, crate::CancelStage::AwaitingUnloadForCancel);
+                return;
+            }
+            if let Some(b) = self.expect_wf_mut().process_bindings.get_mut(&pid) {
+                b.started_auto_tick = now;
+            }
+        }
+        self.expect_wf_mut().tasks.mark_autonomous(
+            i,
+            worker,
+            id,
+            Some(station),
+            now,
+            SimTick(now.0.saturating_add(remaining)),
+        );
+    }
+
     pub(super) fn has_return_route(&self, id: JobId) -> bool {
-        self.workflow.routes.get(&id).is_some_and(|r| r.returning)
+        self.wf()
+            .is_some_and(|wf| wf.adapter.routes.get(&id).is_some_and(|r| r.returning))
     }
     pub(in crate::world) fn is_return_commit(&self, id: JobId) -> bool {
-        self.has_workflow()
-            && self
-                .workflow
+        self.wf().is_some_and(|wf| {
+            wf.adapter
                 .routes
                 .get(&id)
                 .is_some_and(|r| r.returning && r.remaining.is_empty())
+        })
     }
     pub(in crate::world) fn discard_route(&mut self, id: JobId) {
-        if let Some(r) = self.workflow.routes.remove(&id) {
-            self.workflow.timings.remove(&r.task);
+        if let Some(wf) = self.wf_mut()
+            && let Some(r) = wf.adapter.routes.remove(&id)
+        {
+            wf.adapter.timings.remove(&r.task);
         }
     }
 
@@ -241,20 +324,25 @@ impl World {
             sample,
             ..
         } = *route;
-        let i = self.tasks.index_of(task).expect("linked task");
-        let timing = self.workflow.timings.remove(&task).unwrap_or_default();
+        let i = self.expect_wf().tasks.index_of(task).expect("linked task");
+        let timing = self
+            .expect_wf_mut()
+            .adapter
+            .timings
+            .remove(&task)
+            .unwrap_or_default();
         if self.reject_compromised_return(i, sample, now) {
             self.discard_settlement(task);
             return;
         }
         if self.cancellation_requested(task) {
             self.discard_settlement(task);
-            self.tasks.mark_cancelled(i, now);
+            self.expect_wf_mut().tasks.mark_cancelled(i, now);
             return;
         }
         let mode = self.stations[self.station_idx(station).expect("route station")]
             .physical_mode
-            .unwrap_or_else(|| match self.tasks.get(i) {
+            .unwrap_or_else(|| match self.expect_wf().tasks.get(i) {
                 crate::TaskNode::Atomic { spec, .. } => self.admitted_mode(
                     task,
                     spec.time.work_ticks,
@@ -263,7 +351,7 @@ impl World {
                 ),
                 _ => unreachable!("atomic route"),
             });
-        let start_tick = match self.tasks.get(i) {
+        let start_tick = match self.expect_wf().tasks.get(i) {
             crate::TaskNode::Atomic { started_tick, .. } => started_tick.unwrap_or(now),
             _ => now,
         };
@@ -284,14 +372,15 @@ impl World {
     }
 
     fn recover_route(&mut self, i: usize, worker: WorkerId, sample: SampleId, now: SimTick) {
-        self.workflow.timings.remove(&self.tasks.get(i).id());
+        let tid = self.expect_wf().tasks.get(i).id();
+        self.expect_wf_mut().adapter.timings.remove(&tid);
         if self.samples.iter().any(|s| {
             s.id == sample && s.location == (SampleLocation::CarriedBy { worker_id: worker })
         }) {
             let w = self.worker_idx(worker).expect("route worker");
             super::super::jobs::safe_return::launch(self, i, w, now);
         } else {
-            self.tasks.mark_cancelled(i, now);
+            self.expect_wf_mut().tasks.mark_cancelled(i, now);
         }
     }
 
@@ -306,7 +395,13 @@ impl World {
         let Some(job) = self.workers[w].cur_job.as_ref() else {
             return false;
         };
-        let sample = if let Some(r) = self.workflow.routes.get(&job.id).filter(|r| r.returning) {
+        let sample = if let Some(r) = self
+            .expect_wf()
+            .adapter
+            .routes
+            .get(&job.id)
+            .filter(|r| r.returning)
+        {
             r.sample
         } else if job.kind.is_unload_return() {
             let Some(sample) = job.primary_sample() else {
@@ -319,8 +414,9 @@ impl World {
         let id = job.id;
         self.discard_route(id);
         self.release_worker_job_without_task_mutation(w);
-        crate::material::Inventory::bind_owner(&mut self.samples, sample, task);
-        self.tasks
+        self.wf_bind_sample_task(sample, Some(task));
+        self.expect_wf_mut()
+            .tasks
             .request_cancel(i, crate::CancelStage::AwaitingUnloadForCancel);
         true
     }
@@ -333,9 +429,10 @@ impl World {
         job: JobId,
         now: SimTick,
     ) -> CommandOutcome {
-        if let Some(route) = self.workflow.routes.get(&job) {
+        if let Some(route) = self.expect_wf().adapter.routes.get(&job) {
             if route.returning {
-                self.tasks
+                self.expect_wf_mut()
+                    .tasks
                     .request_cancel(i, crate::CancelStage::SafeUnloadAndReturn);
             } else if self.samples.iter().any(|s| {
                 s.id == route.sample
@@ -362,11 +459,12 @@ impl World {
     }
 
     pub(in crate::world) fn validate_routes(&self) -> Result<(), String> {
+        let wf = self.expect_wf();
         for w in &self.workers {
             let Some(job) = &w.cur_job else { continue };
-            if job.task_id.is_some()
+            if self.wf_job_task(job.id).is_some()
                 && job.kind.is_physical_action()
-                && !self.workflow.routes.contains_key(&job.id)
+                && !wf.adapter.routes.contains_key(&job.id)
             {
                 return Err("missing workflow route".into());
             }
@@ -374,7 +472,7 @@ impl World {
                 return Err("missing equipment mode".into());
             }
         }
-        for (&id, r) in &self.workflow.routes {
+        for (&id, r) in &wf.adapter.routes {
             let Some(job) = self
                 .worker_idx(r.worker)
                 .and_then(|i| self.workers[i].cur_job.as_ref())
@@ -382,10 +480,10 @@ impl World {
                 return Err("missing route job".into());
             };
             if job.id != id
-                || job.task_id != Some(r.task)
+                || self.wf_job_task(job.id) != Some(r.task)
                 || self.sample_idx(r.sample).is_none()
                 || self.station_idx(r.station).is_none()
-                || self.tasks.index_of(r.task).is_none()
+                || wf.tasks.index_of(r.task).is_none()
                 || !r.matches_route(self)
             {
                 return Err("invalid workflow binding".into());

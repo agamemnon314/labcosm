@@ -113,7 +113,7 @@ pub(super) fn launch(
         .unwrap_or_else(|| world.admitted_mode(task_id, load_ticks, auto_ticks, unload_ticks));
     let auto_ticks = mode.auto_ticks;
     let load_ticks = mode.load_ticks;
-    let load_ticks = match world.tasks.find_node(task_id) {
+    let load_ticks = match world.wf().and_then(|wf| wf.tasks.find_node(task_id)) {
         Some(TaskNode::Atomic { spec, .. }) => BatchController::effective_setup_work_ticks(
             &world.stations[st_idx].batch_spec,
             &world.stations[st_idx].machine_state,
@@ -140,7 +140,8 @@ pub(super) fn launch(
     let attention_permille = world.task_attention_permille(Some(task_id));
 
     let job_id = world.ids.alloc_job_id();
-    Inventory::claim_for_job(&mut world.samples, sample_id, job_id, Some(task_id));
+    Inventory::claim_for_job(&mut world.samples, sample_id, job_id);
+    world.wf_bind_sample_task(sample_id, Some(task_id));
     let reserved = world
         .reservations
         .reserve(station_id, worker_id, job_id, None, now);
@@ -170,20 +171,19 @@ pub(super) fn launch(
         equipment_mode: Some(mode),
         id: job_id,
         kind: JobKind::SampleLoad,
-        task_id: Some(task_id),
         target_station: Some(station_id),
         walk_ticks: 0,
         duration_ticks: load_ticks,
         start_tick: now,
         lease: JobLease {
             batch_members: Vec::new(),
-            tasks: vec![task_id],
             station: Some(station_id),
             samples: vec![sample_id],
             reserved_reagents,
             attention_permille,
         },
     };
+    world.wf_bind_job_tasks(job_id, vec![task_id]);
     let driver =
         JobDriver::start(&job, toils).with_operation(world.stations[st_idx].equipment.operation);
     world.workers[w_idx].cur_job = Some(job);
@@ -195,7 +195,7 @@ pub(super) fn launch(
             "[{task_id}] {worker_name}({worker_id}) 出发取样 {sample_id} -> {st_name}（{job_id}, 上机 {load_ticks}t + 自动 {auto_ticks}t + 卸载 {unload_ticks}t）"
         ),
     );
-    if let Some(cond) = world.settle_instant_and_zero_walk_toils(w_idx, now) {
+    if let Some(cond) = world.settle_workflow_launch_toils(w_idx, now) {
         world.cleanup_current_job(w_idx, cond, now);
     }
     (
@@ -222,8 +222,8 @@ pub(super) fn on_end(
         return;
     }
 
-    if let Some(task_id) = job.task_id
-        && let Some(t_idx) = world.tasks.index_of(task_id)
+    if let Some(task_id) = world.wf_job_task(job.id)
+        && let Some(t_idx) = world.expect_wf().tasks.index_of(task_id)
         && let Some(sample_id) = job.primary_sample()
     {
         let mode = job.equipment_mode.expect("admitted sample mode");
@@ -232,7 +232,7 @@ pub(super) fn on_end(
         let station_id = job.target_station.expect("SampleLoad requires station");
         let expected_end = SimTick(now.0.saturating_add(auto_ticks));
         if !cancel_req {
-            world.tasks.mark_autonomous(
+            world.expect_wf_mut().tasks.mark_autonomous(
                 t_idx,
                 worker_id,
                 job.id,
@@ -243,26 +243,40 @@ pub(super) fn on_end(
         }
         let st_idx = world.station_idx(station_id).expect("valid target station");
         let st_name = world.stations[st_idx].name.clone();
-        world.stage_sample(st_idx, worker_id, &job, sample_id, mode, now);
-        if mode.start_trigger == crate::StartTrigger::ExplicitStart {
-            let process_id = world.process(station_id).expect("staged").id;
-            if !matches!(
-                world.submit_action_for(
-                    crate::PhysicalAction::StartRun {
-                        operator: worker_id,
-                        remote: false,
-                        station_id,
-                        process_id
-                    },
-                    Some(task_id)
-                ),
+        let process_id = world.stage_sample(st_idx, worker_id, &job, sample_id, mode, now);
+        world.expect_wf_mut().process_bindings.insert(
+            process_id,
+            crate::world::workflow::ProcessTaskBinding {
+                task_id,
+                station_id,
+                worker_id,
+                setup_job_id: job.id,
+                task_start_tick: job.start_tick,
+                started_auto_tick: now,
+                walk_ticks: job.walk_ticks,
+                load_ticks: mode.load_ticks,
+                auto_ticks,
+                sample_id: Some(sample_id),
+                completed_tick: None,
+                settled: false,
+            },
+        );
+        if mode.start_trigger == crate::StartTrigger::ExplicitStart
+            && !matches!(
+                world.submit_action_from_route(crate::PhysicalAction::StartRun {
+                    operator: worker_id,
+                    remote: false,
+                    station_id,
+                    process_id
+                }),
                 CommandOutcome::ProcessStarted { .. }
-            ) {
-                world
-                    .tasks
-                    .request_cancel(t_idx, CancelStage::AwaitingUnloadForCancel);
-                return;
-            }
+            )
+        {
+            world
+                .expect_wf_mut()
+                .tasks
+                .request_cancel(t_idx, CancelStage::AwaitingUnloadForCancel);
+            return;
         }
         world.logs.record(
             now,
@@ -301,9 +315,11 @@ pub(super) fn cancel_in_progress(
             world.workers[w_idx].cur_driver = None;
             world.reservations.release_claimed_by(worker_id, old_job.id);
             world.release_job_reagent_reservations(&mut old_job);
+            world.wf_unbind_job(old_job.id);
         }
-        Inventory::bind_owner(&mut world.samples, sample_id, task_id);
+        world.wf_bind_sample_task(sample_id, Some(task_id));
         world
+            .expect_wf_mut()
             .tasks
             .request_cancel(t_idx, CancelStage::SafeUnloadStrandedUpstream);
         world.logs.record(

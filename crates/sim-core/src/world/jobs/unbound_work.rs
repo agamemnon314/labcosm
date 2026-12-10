@@ -77,20 +77,19 @@ fn launch_with_reagents(
         equipment_mode: None,
         id: job_id,
         kind: JobKind::UnboundWork,
-        task_id: Some(task_id),
         target_station: None,
         walk_ticks: 0,
         duration_ticks,
         start_tick: now,
         lease: JobLease {
             batch_members: Vec::new(),
-            tasks: vec![task_id],
             station: None,
             samples: Vec::new(),
             reserved_reagents,
             attention_permille,
         },
     };
+    world.wf_bind_job_tasks(job_id, vec![task_id]);
     let driver = JobDriver::start(&job, toils);
     world.workers[w_idx].cur_job = Some(job);
     world.workers[w_idx].cur_driver = Some(driver);
@@ -99,7 +98,7 @@ fn launch_with_reagents(
         "unbound_job_start",
         format!("[{task_id}] {worker_name}({worker_id}) 接取独立作业（{job_id}, 工时 {duration_ticks}t）"),
     );
-    if let Some(cond) = world.settle_instant_and_zero_walk_toils(w_idx, now) {
+    if let Some(cond) = world.settle_workflow_launch_toils(w_idx, now) {
         world.cleanup_current_job(w_idx, cond, now);
     }
     (job_id, SimTick(now.0.saturating_add(duration_ticks)))
@@ -120,18 +119,23 @@ pub(super) fn on_end(
         world.abort_job_before_pickup(worker_id, worker_name, &mut job, condition, was_moving, now);
         return;
     }
-    if let Some(task_id) = job.task_id
-        && let Some(t_idx) = world.tasks.index_of(task_id)
+    let job_task = world.wf_job_task(job.id);
+    if let Some(task_id) = job_task
+        && let Some(t_idx) = world.expect_wf().tasks.index_of(task_id)
     {
         world.commit_task_produces(Some(task_id), now);
         world.commit_room_impact(task_id, job.environment_impact, now);
-        world
-            .tasks
-            .mark_completed(t_idx, worker_id, job.id, end_penalty_milli, now);
+        world.expect_wf_mut().tasks.mark_completed(
+            t_idx,
+            worker_id,
+            job.id,
+            end_penalty_milli,
+            now,
+        );
     }
     world.completions.push(CompletionRecord {
         job_id: job.id,
-        task_id: job.task_id,
+        task_id: job_task,
         worker_id,
         station_id: None,
         start_tick: job.start_tick,

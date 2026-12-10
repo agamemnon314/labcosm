@@ -19,7 +19,10 @@ pub use gizmo_icons::{GizmoIcon, draw_gizmo_icon};
 pub use hit_test::{hit_test_entity, hover_cell_summary};
 pub use overlay::draw_selection_brackets;
 pub(crate) use pawn_ergo::fatigue_bar_color;
-pub use portrait::{draw_researcher_portrait, draw_station_portrait};
+pub use portrait::{
+    StationPortraitStatus, draw_researcher_portrait, draw_station_portrait,
+    draw_station_portrait_status,
+};
 
 use self::flow_overlay::{dag_selected_station, draw_spatial_flow_overlay};
 use self::overlay::draw_motes;

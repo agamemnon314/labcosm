@@ -1,11 +1,9 @@
 use super::super::World;
 use super::ValidatedEntityIds;
 use crate::GridPos;
-use crate::ids::{BatchOrderId, DoorId, RoomId, StationId, StorageSlotId, TaskId, WorkerId};
+use crate::ids::{DoorId, RoomId, StationId, StorageSlotId, WorkerId};
 use crate::spatial::IMPASSABLE_COST;
-use crate::task::{TaskNode, TaskStatus, validate_sop_catalog};
 use crate::time::MAX_SAFE_SIM_TICK;
-use crate::time::SimTick;
 use std::collections::HashSet;
 
 impl World {
@@ -26,19 +24,11 @@ impl World {
         let workers = self.validate_workers_structure(&footprints)?;
         let slots = self.validate_slots_structure()?;
         self.validate_environment_structure(&footprints)?;
-        let tasks = if self.has_workflow() {
-            let tasks = self.validate_tasks_structure(&stations)?;
-            self.validate_sops_and_orders_structure(&tasks)?;
-            tasks
-        } else {
-            HashSet::new()
-        };
         self.validate_history_job_ids()?;
         Ok(ValidatedEntityIds {
             stations,
             workers,
             slots,
-            tasks,
         })
     }
 
@@ -81,18 +71,12 @@ impl World {
         if let Some(proc) = &st.autonomous_process
             && (proc.setup_job_id.0 >= self.ids.next_job_id
                 || if proc.setup_job_id.0 == 0 {
-                    proc.started_by.0 != 0
-                        || proc.task_ref.is_none()
-                        || proc.mode.load_ticks != 0
-                        || proc.sample_id.is_some()
+                    proc.started_by.0 != 0 || proc.mode.load_ticks != 0 || proc.sample_id.is_some()
                 } else {
                     self.worker_idx(proc.started_by).is_none()
                 }
                 || proc.mode.auto_ticks == 0
-                || proc.auto_start_tick > self.now_tick()
-                || (proc.task_ref.is_none()
-                    && proc.stage != crate::ProcessStage::CompletedInChamber
-                    && st.physical_mode != Some(proc.mode)))
+                || proc.auto_start_tick > self.now_tick())
         {
             return Err(format!(
                 "invalid process or setup job {} (next_job_id {})",
@@ -114,17 +98,10 @@ impl World {
                 || (batch.awaiting_start
                     && (st.physical_mode.is_none()
                         || batch.ticks_remaining != batch.total_auto_ticks))
-                || batch.members.iter().any(|m| {
-                    m.units == 0
-                        || m.ticks_remaining > m.total_auto_ticks
-                        || m.task_ref.is_none() && m.sample_id.is_none()
-                        || m.task_ref.is_some_and(|t| {
-                            self.tasks
-                                .installed_ref()
-                                .and_then(|g| g.find_node(t))
-                                .is_none()
-                        })
-                })
+                || batch
+                    .members
+                    .iter()
+                    .any(|m| m.units == 0 || m.ticks_remaining > m.total_auto_ticks)
             {
                 return Err(format!("invalid batch on {}", st.id));
             }
@@ -283,251 +260,6 @@ impl World {
             }
         }
         Ok(seen_slots)
-    }
-
-    fn validate_tasks_structure(
-        &self,
-        seen_stations: &HashSet<StationId>,
-    ) -> Result<HashSet<TaskId>, String> {
-        let mut seen_tasks = HashSet::new();
-        let graph = self.tasks.installed_ref().ok_or("task graph missing")?;
-        for n in graph.iter_nodes() {
-            if matches!(n,crate::TaskNode::Atomic{resume_credit_permille,..} if *resume_credit_permille>=1000)
-            {
-                return Err("invalid resumed work credit".into());
-            }
-            let tid = n.id();
-            if !seen_tasks.insert(tid) {
-                return Err(format!("duplicate task id {tid}"));
-            }
-            if tid.0 >= self.ids.next_task_id {
-                return Err(format!(
-                    "task {tid} exceeds next_task_id {}",
-                    self.ids.next_task_id
-                ));
-            }
-            if let Some(sid) = n.effective_station()
-                && !seen_stations.contains(&sid)
-            {
-                return Err(format!("task {tid} references unknown station {sid}"));
-            }
-            if let TaskNode::Atomic {
-                spec,
-                started_tick,
-                status,
-                ..
-            } = n
-            {
-                self.validate_task_status_links(
-                    tid,
-                    n.effective_station(),
-                    *started_tick,
-                    spec.time.work_ticks,
-                    status,
-                )?;
-            }
-        }
-        graph.validate_stn().map_err(|e| e.to_string())?;
-        Ok(seen_tasks)
-    }
-
-    fn validate_task_status_links(
-        &self,
-        task_id: TaskId,
-        bound_station: Option<StationId>,
-        started_tick: Option<SimTick>,
-        max_work_ticks: u64,
-        status: &TaskStatus,
-    ) -> Result<(), String> {
-        match status {
-            TaskStatus::Suspended {
-                last_worker_id,
-                work_progress_ticks,
-                ..
-            } => {
-                self.validate_suspended_task_link(
-                    task_id,
-                    started_tick,
-                    max_work_ticks,
-                    *last_worker_id,
-                    *work_progress_ticks,
-                )?;
-            }
-            TaskStatus::InProgress {
-                worker_id,
-                job_id,
-                co_workers,
-                ..
-            } => {
-                self.validate_active_participant(task_id, *worker_id, *job_id, "in progress")?;
-                let mut seen_cw = HashSet::from([*worker_id]);
-                for &(cw_id, cw_jid) in co_workers {
-                    if !seen_cw.insert(cw_id) {
-                        return Err(format!("task {task_id} duplicate co-worker {cw_id}"));
-                    }
-                    self.validate_active_participant(task_id, cw_id, cw_jid, "co-worker")?;
-                }
-            }
-            TaskStatus::AutonomousRunning { .. } => {
-                if let Some(sid) = bound_station {
-                    let Some(si) = self.station_idx(sid) else {
-                        return Err(format!("task {task_id} unknown station {sid}"));
-                    };
-                    let in_auto = self.stations[si]
-                        .autonomous_process
-                        .as_ref()
-                        .and_then(|p| p.task_ref)
-                        == Some(task_id);
-                    let in_batch = self.stations[si].active_batch.as_ref().is_some_and(|b| {
-                        b.members
-                            .iter()
-                            .any(|m| !m.released && m.task_ref == Some(task_id))
-                    });
-                    if !in_auto && !in_batch {
-                        return Err(format!(
-                            "task {task_id} AutonomousRunning without matching station {sid} process"
-                        ));
-                    }
-                } else if !self.unattended_unbound.iter().any(|r| r.task_id == task_id) {
-                    return Err(format!(
-                        "task {task_id} unbound AutonomousRunning without timer"
-                    ));
-                }
-            }
-            TaskStatus::HoldingForEndGate {
-                station_id,
-                worker_id,
-                job_id,
-                co_workers,
-                ..
-            } => {
-                self.validate_holding_task_link(
-                    task_id,
-                    *station_id,
-                    *worker_id,
-                    *job_id,
-                    co_workers,
-                )?;
-            }
-            TaskStatus::AwaitingUnload {
-                station_id,
-                sample_id,
-                ..
-            } => {
-                if self.station_idx(*station_id).is_none() {
-                    return Err(format!(
-                        "task {task_id} awaiting unload on unknown station {station_id}"
-                    ));
-                }
-                if !self.sample_available_to_unload(*station_id, *sample_id)
-                    && !self.manually_carried(task_id, *sample_id)
-                {
-                    return Err(format!(
-                        "task {task_id} awaiting unload sample {sample_id} missing from station {station_id} output"
-                    ));
-                }
-            }
-            _ => {}
-        }
-        Ok(())
-    }
-
-    fn validate_suspended_task_link(
-        &self,
-        task_id: TaskId,
-        started_tick: Option<SimTick>,
-        max_work_ticks: u64,
-        last_worker_id: WorkerId,
-        work_progress_ticks: u64,
-    ) -> Result<(), String> {
-        if self.worker_idx(last_worker_id).is_none() {
-            return Err(format!(
-                "suspended task {task_id} references unknown worker {last_worker_id}"
-            ));
-        }
-        if started_tick.is_none() {
-            return Err(format!("suspended task {task_id} missing started_tick"));
-        }
-        if work_progress_ticks > max_work_ticks {
-            return Err(format!(
-                "suspended task {task_id} work_progress_ticks {work_progress_ticks} > {max_work_ticks}"
-            ));
-        }
-        if self.workers.iter().any(|w| {
-            w.cur_job
-                .as_ref()
-                .is_some_and(|j| j.lease.tasks.contains(&task_id))
-        }) {
-            return Err(format!(
-                "suspended task {task_id} still leased by active job"
-            ));
-        }
-        Ok(())
-    }
-
-    fn validate_active_participant(
-        &self,
-        task_id: TaskId,
-        worker_id: WorkerId,
-        job_id: crate::ids::JobId,
-        role: &str,
-    ) -> Result<(), String> {
-        let Some(wi) = self.worker_idx(worker_id) else {
-            return Err(format!("task {task_id} {role} unknown worker {worker_id}"));
-        };
-        if self.workers[wi].cur_job.as_ref().map(|j| j.id) != Some(job_id) {
-            return Err(format!(
-                "task {task_id} {role} job {job_id} not active on worker {worker_id}"
-            ));
-        }
-        Ok(())
-    }
-
-    fn validate_holding_task_link(
-        &self,
-        task_id: TaskId,
-        station_id: Option<StationId>,
-        worker_id: Option<crate::ids::WorkerId>,
-        job_id: Option<crate::ids::JobId>,
-        co_workers: &[(crate::ids::WorkerId, crate::ids::JobId)],
-    ) -> Result<(), String> {
-        if let (Some(wid), Some(jid)) = (worker_id, job_id) {
-            self.validate_active_participant(task_id, wid, jid, "holding")?;
-            for &(cw_id, cw_jid) in co_workers {
-                self.validate_active_participant(task_id, cw_id, cw_jid, "holding co-worker")?;
-            }
-        } else if let Some(sid) = station_id {
-            let Some(si) = self.station_idx(sid) else {
-                return Err(format!("holding task {task_id} unknown station {sid}"));
-            };
-            if !self.has_delivered(task_id, self.stations[si].id) {
-                return Err(format!("holding task {task_id} missing receipt for {sid}"));
-            }
-        }
-        Ok(())
-    }
-
-    fn validate_sops_and_orders_structure(&self, tasks: &HashSet<TaskId>) -> Result<(), String> {
-        validate_sop_catalog(&self.sops)?;
-        let mut seen_orders: HashSet<BatchOrderId> = HashSet::new();
-        for ord in &self.batch_orders {
-            if !seen_orders.insert(ord.id) {
-                return Err(format!("duplicate batch order {}", ord.id));
-            }
-            if !self.sops.iter().any(|s| s.id == ord.sop_id) {
-                return Err(format!(
-                    "order {} references unknown {}",
-                    ord.id, ord.sop_id
-                ));
-            }
-            if !tasks.contains(&ord.root_task_id) {
-                return Err(format!(
-                    "order {} references unknown root task {}",
-                    ord.id, ord.root_task_id
-                ));
-            }
-        }
-        Ok(())
     }
 
     fn validate_history_job_ids(&self) -> Result<(), String> {

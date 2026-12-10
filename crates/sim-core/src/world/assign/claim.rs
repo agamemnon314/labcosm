@@ -268,7 +268,8 @@ impl World {
     pub(in crate::world) fn compute_task_blocks(&self) -> Vec<TaskBlockInfo> {
         let now = self.clock.ticks_game;
         let mut out = Vec::new();
-        for node in self.tasks.iter_nodes() {
+        let tasks = &self.expect_wf().tasks;
+        for node in tasks.iter_nodes() {
             let TaskNode::Atomic {
                 id,
                 spec,
@@ -296,7 +297,7 @@ impl World {
                     }
                 }
                 TaskStatus::HoldingForEndGate { .. } => {
-                    if let GateOutcome::Wait(info) = eval_end_gates(&self.tasks, *id, now) {
+                    if let GateOutcome::Wait(info) = eval_end_gates(tasks, *id, now) {
                         out.push(TaskBlockInfo {
                             task_id: *id,
                             reason: TaskBlockReason::HoldingEndGate {
@@ -458,7 +459,8 @@ impl World {
         spec: &AtomicTaskSpec,
         now: SimTick,
     ) -> Result<i64, TaskBlockReason> {
-        let started_and_prog = self.tasks.find_node(task_id).and_then(|n| match n {
+        let tasks = &self.expect_wf().tasks;
+        let started_and_prog = tasks.find_node(task_id).and_then(|n| match n {
             TaskNode::Atomic {
                 started_tick: Some(_),
                 work_progress_ticks,
@@ -471,14 +473,14 @@ impl World {
                 .resume_work_duration(task_id, spec.time.work_ticks.saturating_sub(progress))
                 .saturating_add(spec.time.auto_ticks)
                 .max(1);
-            eval_resume_gates(&self.tasks, task_id, rem, now)
+            eval_resume_gates(tasks, task_id, rem, now)
         } else {
             if now < spec.time.release_tick {
                 return Err(TaskBlockReason::BeforeReleaseTick {
                     release_tick: spec.time.release_tick,
                 });
             }
-            eval_start_gates(&self.tasks, task_id, now)
+            eval_start_gates(tasks, task_id, now)
         };
         match outcome {
             GateOutcome::Open { soft_penalty_milli } => Ok(soft_penalty_milli),
@@ -509,7 +511,7 @@ impl World {
             || self
                 .workers
                 .iter()
-                .any(|w| w.cur_job.as_ref().and_then(|j| j.task_id) == Some(task_id))
+                .any(|w| w.cur_job.as_ref().and_then(|j| self.wf_job_task(j.id)) == Some(task_id))
         {
             return None;
         }

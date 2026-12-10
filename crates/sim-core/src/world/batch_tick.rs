@@ -1,9 +1,19 @@
 use super::World;
 use crate::station::batch::BatchController;
-use crate::{AvailabilityMode, BatchProcessMode, PhysicalEventKind, SimTick};
+use crate::{AvailabilityMode, BatchProcessMode, PhysicalEventKind, SimTick, StationId};
+
+#[derive(Clone, Copy, Debug)]
+pub(in crate::world) struct BatchCompletionLog {
+    pub station: StationId,
+    pub serial: bool,
+    pub member_count: usize,
+}
 
 impl World {
-    pub(in crate::world) fn tick_batch_stations(&mut self, now: SimTick) -> bool {
+    pub(in crate::world) fn tick_batch_stations(
+        &mut self,
+        now: SimTick,
+    ) -> (bool, Vec<BatchCompletionLog>) {
         let mut order: Vec<_> = self
             .stations
             .iter()
@@ -13,22 +23,60 @@ impl World {
             .collect();
         order.sort_by_key(|(id, _)| *id);
         let mut changed = false;
+        let mut completed = Vec::new();
         for (_, i) in order {
-            changed |= self.advance_batch(i, now);
+            let (step_changed, log) = self.advance_batch(i, now);
+            changed |= step_changed;
+            if let Some(entry) = log {
+                completed.push(entry);
+            }
         }
-        changed
+        (changed, completed)
     }
 
-    fn advance_batch(&mut self, i: usize, now: SimTick) -> bool {
+    pub(in crate::world) fn record_batch_completion_logs(
+        &mut self,
+        logs: &[BatchCompletionLog],
+        now: SimTick,
+    ) {
+        for entry in logs {
+            let Some(i) = self.station_idx(entry.station) else {
+                continue;
+            };
+            let st_name = &self.stations[i].name;
+            if entry.serial {
+                self.logs.record(
+                    now,
+                    "sbatch_complete",
+                    format!(
+                        "{st_name}({station}) s-batch 串行批序列全部完工（t={now}）",
+                        station = entry.station
+                    ),
+                );
+            } else {
+                let member_count = entry.member_count;
+                self.logs.record(
+                    now,
+                    "pbatch_complete",
+                    format!(
+                        "{st_name}({station}) p-batch 并行批完工并释放（{member_count} 项，t={now}）",
+                        station = entry.station
+                    ),
+                );
+            }
+        }
+    }
+
+    fn advance_batch(&mut self, i: usize, now: SimTick) -> (bool, Option<BatchCompletionLog>) {
         let station = self.stations[i].id;
         let monitored = self.monitoring_admits(i);
         let st = &mut self.stations[i];
         let can_run = st.can_run() && monitored;
         let Some(batch) = st.active_batch.as_mut() else {
-            return false;
+            return (false, None);
         };
         if batch.awaiting_start || now <= batch.auto_start_tick {
-            return false;
+            return (false, None);
         }
         if can_run && batch.ticks_remaining > 0 {
             let serial = matches!(batch.mode, BatchProcessMode::SerialBatch { .. });
@@ -75,13 +123,17 @@ impl World {
             }
         );
         if !done && !item {
-            return false;
+            return (false, None);
         }
         self.release_batch_members(i, now)
     }
 
     /// Retrying release never advances an equipment clock or records a second cycle.
-    pub(in crate::world) fn release_batch_members(&mut self, i: usize, now: SimTick) -> bool {
+    pub(in crate::world) fn release_batch_members(
+        &mut self,
+        i: usize,
+        now: SimTick,
+    ) -> (bool, Option<BatchCompletionLog>) {
         let station = self.stations[i].id;
         let mut batch = self.stations[i].active_batch.take().expect("active batch");
         let hold = self.stations[i].holds_finished_sample(self.stations[i].physical_mode);
@@ -112,31 +164,16 @@ impl World {
         }
         let retained = batch.members.iter().any(|m| !m.released);
         if retained {
-            self.stations[i].active_batch = Some(batch.clone());
+            self.stations[i].active_batch = Some(batch);
+            return (!ready.is_empty(), None);
         }
-        for &idx in &ready {
-            self.observe_batch_member(station, &batch, idx, now);
-        }
-        if retained {
-            return !ready.is_empty();
-        }
-        let st_name = &self.stations[i].name;
-        if matches!(batch.mode, BatchProcessMode::SerialBatch { .. }) {
-            self.logs.record(
-                now,
-                "sbatch_complete",
-                format!("{st_name}({station}) s-batch 串行批序列全部完工（t={now}）"),
-            );
-        } else {
-            let member_count = batch.members.len();
-            self.logs.record(
-                now,
-                "pbatch_complete",
-                format!(
-                    "{st_name}({station}) p-batch 并行批完工并释放（{member_count} 项，t={now}）"
-                ),
-            );
-        }
-        true
+        (
+            true,
+            Some(BatchCompletionLog {
+                station,
+                serial: matches!(batch.mode, BatchProcessMode::SerialBatch { .. }),
+                member_count: batch.members.len(),
+            }),
+        )
     }
 }

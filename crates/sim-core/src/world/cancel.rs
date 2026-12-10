@@ -11,7 +11,7 @@ impl World {
         &self,
         t_idx: usize,
     ) -> Option<(StationId, SampleId)> {
-        let TaskNode::Atomic { spec, .. } = self.tasks.get(t_idx) else {
+        let TaskNode::Atomic { spec, .. } = self.expect_wf().tasks.get(t_idx) else {
             return None;
         };
         let SampleFlowSpec::Single {
@@ -32,7 +32,7 @@ impl World {
 
     pub(in crate::world) fn cancel_task(&mut self, task_id: TaskId) -> CommandOutcome {
         let now = self.clock.ticks_game;
-        let Some(idx) = self.tasks.index_of(task_id) else {
+        let Some(idx) = self.expect_wf().tasks.index_of(task_id) else {
             return CommandOutcome::Rejected {
                 reason: RejectReason::UnknownTask { task_id },
             };
@@ -43,7 +43,7 @@ impl World {
             status,
             cancel_requested,
             ..
-        } = self.tasks.get(idx)
+        } = self.expect_wf().tasks.get(idx)
         else {
             return CommandOutcome::Rejected {
                 reason: RejectReason::InvalidTaskGraph {
@@ -51,7 +51,7 @@ impl World {
                 },
             };
         };
-        let station_opt = self.tasks.get(idx).effective_station();
+        let station_opt = self.expect_wf().tasks.get(idx).effective_station();
         let is_sample_task = !matches!(spec.material.sample_flow, SampleFlowSpec::None);
         if *cancel_requested || matches!(status, TaskStatus::Cancelling { .. }) {
             return CommandOutcome::Rejected {
@@ -88,7 +88,8 @@ impl World {
                 self.cancel_holding_end_gate(idx, task_id, station_id, now)
             }
             TaskStatus::AwaitingUnload { .. } => {
-                self.tasks
+                self.expect_wf_mut()
+                    .tasks
                     .request_cancel(idx, CancelStage::SafeUnloadAndReturn);
                 self.logs.record(
                     now,
@@ -197,7 +198,8 @@ impl World {
                 },
             };
         }
-        self.tasks
+        self.expect_wf_mut()
+            .tasks
             .request_cancel(idx, CancelStage::WaitingAutoFinishForRecovery);
         self.logs.record(
             now,
@@ -222,9 +224,11 @@ impl World {
         if station_id.is_some() {
             self.discard_settlement(task_id);
         } else {
-            self.unattended_unbound.retain(|r| r.task_id != task_id);
+            self.expect_wf_mut()
+                .unattended_unbound
+                .retain(|r| r.task_id != task_id);
         }
-        self.tasks.mark_cancelled(idx, now);
+        self.expect_wf_mut().tasks.mark_cancelled(idx, now);
         self.cancellations.push(CancellationRecord {
             task_id: Some(task_id),
             job_id: None,
@@ -248,10 +252,11 @@ impl World {
         station_id: Option<StationId>,
         now: crate::time::SimTick,
     ) -> CommandOutcome {
-        self.wait_queue.remove_by_task(task_id);
+        self.expect_wf_mut().wait_queue.remove_by_task(task_id);
         if let Some((src_sid, sample_id)) = self.stranded_upstream_output(idx) {
-            Inventory::bind_owner(&mut self.samples, sample_id, task_id);
-            self.tasks
+            self.wf_bind_sample_task(sample_id, Some(task_id));
+            self.expect_wf_mut()
+                .tasks
                 .request_cancel(idx, CancelStage::SafeUnloadStrandedUpstream);
             self.logs.record(
                 now,
@@ -266,7 +271,7 @@ impl World {
                 current_tick: now,
             };
         }
-        self.tasks.mark_cancelled(idx, now);
+        self.expect_wf_mut().tasks.mark_cancelled(idx, now);
         self.cancellations.push(CancellationRecord {
             task_id: Some(task_id),
             job_id: None,
@@ -299,13 +304,11 @@ impl World {
                 reason: RejectReason::JobNotActive { job_id },
             };
         };
-        if let Some(task_id) = self.workers[w_idx].cur_job.as_ref().and_then(|j| j.task_id) {
-            let has_batch = self.workers[w_idx]
-                .cur_job
-                .as_ref()
-                .is_some_and(|j| j.leased_tasks().len() > 1);
+        let task_id = self.wf_job_task(job_id);
+        if let Some(tid) = task_id {
+            let has_batch = self.wf_job_leased_tasks(job_id).len() > 1;
             let is_coop = matches!(
-                self.tasks.find_node(task_id),
+                self.expect_wf().tasks.find_node(tid),
                 Some(TaskNode::Atomic {
                     status: TaskStatus::InProgress { co_workers, .. }
                         | TaskStatus::HoldingForEndGate { co_workers, .. },
@@ -315,28 +318,33 @@ impl World {
             if has_batch
                 || is_coop
                 || matches!(
-                    self.tasks.find_node(task_id),
+                    self.expect_wf().tasks.find_node(tid),
                     Some(TaskNode::Atomic { spec, .. })
                         if !matches!(spec.material.sample_flow, SampleFlowSpec::None)
                 )
             {
-                return self.cancel_task(task_id);
+                return self.cancel_task(tid);
             }
         }
 
-        let task_id = self.workers[w_idx].cur_job.as_ref().and_then(|j| j.task_id);
         let direct = task_id.is_none()
             && self.workers[w_idx]
                 .cur_job
                 .as_ref()
                 .is_some_and(|j| j.kind.is_physical_action() || j.kind.is_batch_load());
-        if !self.finish_direct_group(w_idx, JobCondition::InterruptForced, now) {
+        let managed = self
+            .wf()
+            .map(|wf| wf.job_tasks.keys().copied().collect())
+            .unwrap_or_default();
+        if !self.finish_direct_group(w_idx, JobCondition::InterruptForced, now, &managed) {
             self.cleanup_current_job(w_idx, JobCondition::InterruptForced, now);
         }
         if direct {
             self.hold_blocked_direct_return(w_idx);
         }
-        self.arbitrate_work(now);
+        if self.has_workflow() {
+            self.arbitrate_work(now);
+        }
         CommandOutcome::Cancelled {
             task_id,
             job_id: Some(job_id),

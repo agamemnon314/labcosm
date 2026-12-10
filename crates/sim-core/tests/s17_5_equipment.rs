@@ -153,25 +153,19 @@ fn explicit_start_and_supply_loss_preserve_remaining_work() {
         },
     );
     w.step_tick();
-    submit(
-        &mut w,
-        SetSupply {
-            station_id: E,
-            available: false,
-        },
-    );
+    w.apply_intervention(WorldIntervention::SetStationSupply {
+        station_id: E,
+        available: false,
+    });
     let mut w = restore(&w);
     let before = w.view().samples[0].ambient_exposure_ticks;
     w.advance_to(SimTick(9)).unwrap();
     assert_eq!(w.view().samples[0].ambient_exposure_ticks, before + 2);
     assert_eq!(w.view().station.active_batch.unwrap().ticks_remaining, 2);
-    submit(
-        &mut w,
-        SetSupply {
-            station_id: E,
-            available: true,
-        },
-    );
+    w.apply_intervention(WorldIntervention::SetStationSupply {
+        station_id: E,
+        available: true,
+    });
     w.advance_to(SimTick(11)).unwrap();
     assert_eq!(w.view().station.output_samples, vec![S]);
 }
@@ -327,7 +321,7 @@ fn batch_identity_is_independent_of_setup_job_and_persists() {
     let old = w
         .save_snapshot_json()
         .unwrap()
-        .replace(SNAPSHOT_SCHEMA_V6, SNAPSHOT_SCHEMA_V5);
+        .replace(SNAPSHOT_SCHEMA_V7, SNAPSHOT_SCHEMA_V6);
     assert!(World::load_snapshot_json(&old).is_err());
 }
 
@@ -376,7 +370,7 @@ fn regulated_start_requires_named_authorized_worker_at_declared_console() {
         scope,
         expires_at: Some(SimTick(4)),
     });
-    let remote_scope = CredentialScope::Sop(SopId(45));
+    let remote_scope = CredentialScope::Operation(OperationScopeId(45));
     sc.station.equipment.remote_credential = Some(CredentialRule {
         scope: remote_scope,
         policy: CredentialPolicy::StartOnly,

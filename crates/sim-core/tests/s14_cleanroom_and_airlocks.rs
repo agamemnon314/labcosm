@@ -158,6 +158,7 @@ fn two_room_airlock_scenario(airlock_cost: u16, include_lower_door: bool) -> Sce
         dispatch_policy: Default::default(),
         sops: Vec::new(),
         batch_orders: Vec::new(),
+        ..Default::default()
     }
 }
 
@@ -236,6 +237,7 @@ fn cleanroom_block_scenario() -> ScenarioDef {
         dispatch_policy: Default::default(),
         sops: Vec::new(),
         batch_orders: Vec::new(),
+        ..Default::default()
     }
 }
 

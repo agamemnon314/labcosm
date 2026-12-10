@@ -44,7 +44,7 @@ impl World {
         now: SimTick,
     ) -> Vec<(TaskId, JobId)> {
         let mut candidates = self.collect_unified_candidates(now);
-        candidates.sort_by_cached_key(|c| self.dispatch_policy.rank_key(&c.meta));
+        candidates.sort_by_cached_key(|c| self.expect_wf().dispatch_policy.rank_key(&c.meta));
 
         let mut launched = Vec::new();
         for cand in candidates {
@@ -107,7 +107,7 @@ impl World {
         now: SimTick,
     ) -> Option<JobId> {
         if !matches!(
-            self.tasks.get(t_idx).atomic_status(),
+            self.expect_wf().tasks.get(t_idx).atomic_status(),
             Some(TaskStatus::AwaitingUnload { .. })
         ) || self.reservations.is_reserved(station_id)
             || !self.sample_available_to_unload(station_id, sample_id)
@@ -149,7 +149,7 @@ impl World {
             (false, self.workers[p_idx].id, p_idx)
         };
         if drafted {
-            self.wait_queue.remove_by_worker(w_id);
+            self.expect_wf_mut().wait_queue.remove_by_worker(w_id);
         }
         self.launch_sample_unload_job(
             w_idx,
@@ -161,7 +161,8 @@ impl World {
             now,
         );
         let job_id = self.workers[w_idx].cur_job.as_ref().map(|j| j.id)?;
-        self.tasks
+        self.expect_wf_mut()
+            .tasks
             .mark_in_progress(t_idx, w_id, job_id, Some(station_id), 0, now);
         Some(job_id)
     }
@@ -216,19 +217,25 @@ impl World {
             return Vec::new();
         };
         if drafted {
-            self.wait_queue.remove_by_worker(w_id);
+            self.expect_wf_mut().wait_queue.remove_by_worker(w_id);
         }
         let (job_id, member_ids) = crate::world::jobs::batch_load::launch(self, w_idx, &plan, now);
         let mut out = Vec::with_capacity(member_ids.len());
         for tid in member_ids {
-            self.wait_queue.remove_by_task(tid);
-            if let Some(ti) = self.tasks.index_of(tid) {
-                let soft = match eval_start_gates(&self.tasks, tid, now) {
+            self.expect_wf_mut().wait_queue.remove_by_task(tid);
+            if let Some(ti) = self.expect_wf().tasks.index_of(tid) {
+                let soft = match eval_start_gates(&self.expect_wf().tasks, tid, now) {
                     GateOutcome::Open { soft_penalty_milli } => soft_penalty_milli,
                     _ => 0,
                 };
-                self.tasks
-                    .mark_in_progress(ti, w_id, job_id, Some(station_id), soft, now);
+                self.expect_wf_mut().tasks.mark_in_progress(
+                    ti,
+                    w_id,
+                    job_id,
+                    Some(station_id),
+                    soft,
+                    now,
+                );
             }
             out.push((tid, job_id));
         }
@@ -242,7 +249,7 @@ impl World {
         task_id: TaskId,
         now: SimTick,
     ) -> Option<JobId> {
-        let (spec, legacy_kind, assigned_worker, status) = match self.tasks.get(t_idx) {
+        let (spec, legacy_kind, assigned_worker, status) = match self.expect_wf().tasks.get(t_idx) {
             TaskNode::Atomic {
                 spec,
                 legacy_kind,
@@ -275,16 +282,17 @@ impl World {
         )?;
         let target_station = sid_opt?;
         if drafted {
-            self.wait_queue.remove_by_worker(w_id);
+            self.expect_wf_mut().wait_queue.remove_by_worker(w_id);
         }
-        self.wait_queue.remove_by_task(task_id);
-        let kind =
-            self.tasks
-                .find_record(task_id)
-                .map(|r| r.kind)
-                .unwrap_or(TaskKind::ManualCheck {
-                    duration_ticks: spec.time.work_ticks.max(1),
-                });
+        self.expect_wf_mut().wait_queue.remove_by_task(task_id);
+        let kind = self
+            .expect_wf()
+            .tasks
+            .find_record(task_id)
+            .map(|r| r.kind)
+            .unwrap_or(TaskKind::ManualCheck {
+                duration_ticks: spec.time.work_ticks.max(1),
+            });
         let has_sample = !matches!(spec.material.sample_flow, SampleFlowSpec::None);
         let steps = self.resolve_grant_walk_steps(
             self.workers[w_idx].pos,
@@ -294,8 +302,14 @@ impl World {
         )?;
         let (job_id, _) =
             self.launch_task_job(w_idx, target_station, Some(task_id), kind, steps, now)?;
-        self.tasks
-            .mark_in_progress(t_idx, w_id, job_id, Some(target_station), soft_penalty, now);
+        self.expect_wf_mut().tasks.mark_in_progress(
+            t_idx,
+            w_id,
+            job_id,
+            Some(target_station),
+            soft_penalty,
+            now,
+        );
         Some(job_id)
     }
 
@@ -307,7 +321,7 @@ impl World {
         now: SimTick,
     ) -> Option<JobId> {
         let (spec, legacy_kind, assigned_worker, work_progress_ticks, status) =
-            match self.tasks.get(t_idx) {
+            match self.expect_wf().tasks.get(t_idx) {
                 TaskNode::Atomic {
                     spec,
                     legacy_kind,
@@ -345,7 +359,7 @@ impl World {
             now,
         )?;
         if drafted {
-            self.wait_queue.remove_by_worker(w_id);
+            self.expect_wf_mut().wait_queue.remove_by_worker(w_id);
         }
         let remaining_ticks = spec
             .time
@@ -360,7 +374,8 @@ impl World {
             remaining_ticks,
             now,
         );
-        self.tasks
+        self.expect_wf_mut()
+            .tasks
             .mark_in_progress(t_idx, w_id, job_id, None, soft_penalty, now);
         Some(job_id)
     }
@@ -386,7 +401,12 @@ impl World {
             {
                 continue;
             }
-            let wait_req = self.wait_queue.iter().find(|r| r.worker_id == w.id);
+            let wait_req = self
+                .expect_wf()
+                .wait_queue
+                .iter()
+                .find(|r| r.worker_id == w.id);
+            let in_wait = wait_req.is_some();
             if let Some(req) = wait_req
                 && !self.station_is_busy(req.station_id)
             {
@@ -415,7 +435,7 @@ impl World {
             });
             if dist != u64::MAX {
                 let rank_dist = if allow_same_station_preempt { 0 } else { dist };
-                eligible.push((wait_req.is_some(), rank_dist, w.id, w_idx, sid_opt, soft));
+                eligible.push((in_wait, rank_dist, w.id, w_idx, sid_opt, soft));
             }
         }
         eligible.sort_by_key(|(in_wait, dist, wid, ..)| (*in_wait, *dist, *wid));
@@ -499,7 +519,12 @@ impl World {
             {
                 continue;
             }
-            let wait_req = self.wait_queue.iter().find(|r| r.worker_id == w.id);
+            let wait_req = self
+                .expect_wf()
+                .wait_queue
+                .iter()
+                .find(|r| r.worker_id == w.id);
+            let in_wait = wait_req.is_some();
             if let Some(req) = wait_req
                 && !self.station_is_busy(req.station_id)
             {
@@ -513,7 +538,7 @@ impl World {
                 .find_path(&mut self.path_ws.0, w.pos, first_target)
                 .map_or(u64::MAX, |p| p.len() as u64);
             if dist != u64::MAX {
-                eligible.push((wait_req.is_some(), dist, w.id, w_idx));
+                eligible.push((in_wait, dist, w.id, w_idx));
             }
         }
         eligible.sort_by_key(|(in_wait, dist, wid, _)| (*in_wait, *dist, *wid));

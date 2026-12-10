@@ -266,6 +266,8 @@ impl ScenarioDef {
             }],
             initial_tasks: Vec::new(),
             task_graph: Some(s12_task_graph()),
+            institution: crate::InstitutionProfile::default(),
+            schedule_policy: crate::SchedulePolicy::default(),
             dispatch_policy: crate::job::DispatchPolicy::default(),
             sops: Vec::new(),
             batch_orders: Vec::new(),

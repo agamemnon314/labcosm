@@ -257,8 +257,8 @@ fn airlock_holds_passenger_through_loss_of_power_and_job_cancellation() {
         .active_job_id
         .unwrap();
     let station = StationId(3);
-    let power = |available| Command::SubmitAction {
-        action: PhysicalAction::SetSupply {
+    let power = |available| Command::ApplyIntervention {
+        intervention: WorldIntervention::SetStationSupply {
             station_id: station,
             available,
         },
@@ -453,8 +453,8 @@ fn unpowered_room_and_independent_slot_have_distinct_conditions_after_restore() 
         sample.max_ambient_exposure_ticks = Some(2);
     }
     let mut w = World::new_physical_only(sc.split().0).unwrap();
-    let cmd = Command::SubmitAction {
-        action: PhysicalAction::SetSupply {
+    let cmd = Command::ApplyIntervention {
+        intervention: WorldIntervention::SetStationSupply {
             station_id: StationId(4),
             available: false,
         },

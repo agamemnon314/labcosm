@@ -5,6 +5,7 @@ mod drawer_misc;
 mod drawer_schedule;
 mod drawer_tasks;
 mod inspect_pane;
+mod physical_controls;
 mod physical_status;
 mod presets;
 mod task_dag;
@@ -31,7 +32,8 @@ use crate::theme::{
 use crate::tween::{SelectedTarget, VisualStateTracker};
 use eframe::egui::{self, Key, Margin, Pos2, Rect, Rounding, Stroke, Vec2};
 use sim_core::{
-    DispatchPolicy, GridPos, ReagentId, RoomId, SopId, StationId, TaskId, WorkerId, WorldView,
+    DispatchPolicy, GridPos, PhysicalAction, ReagentId, RoomId, SampleId, SopId, StationId, TaskId,
+    WorkerId, WorldIntervention, WorldView,
 };
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
@@ -90,6 +92,15 @@ pub enum HudAction {
     CancelMostRelevant,
     CancelTask(TaskId),
     TogglePause,
+    ToggleDemoScript,
+    SubmitPhysicalAction(PhysicalAction),
+    ApplyIntervention(WorldIntervention),
+    LoadSelection {
+        station_id: StationId,
+        worker_id: WorkerId,
+        version: u32,
+        samples: Vec<SampleId>,
+    },
     SetSpeed(u32),
     StepOne,
     StepFive,
@@ -109,6 +120,7 @@ pub fn render_rimworld_hud(
     view: &WorldView,
     visuals: &VisualStateTracker,
     preset: ScenarioPreset,
+    demo_script_enabled: bool,
     selected: SelectedTarget,
     open_drawer: &mut Option<MainDrawer>,
     tasks_ui: &mut TasksUiState,
@@ -136,6 +148,7 @@ pub fn render_rimworld_hud(
         view,
         visuals,
         preset,
+        demo_script_enabled,
         has_snapshot,
         now_secs,
         &mut actions,
@@ -163,6 +176,8 @@ pub fn render_rimworld_hud(
         pointer,
         pane_w,
         view,
+        preset,
+        demo_script_enabled,
         selected,
         open_drawer,
         tasks_ui,
@@ -204,6 +219,8 @@ fn render_left_cluster(
     pointer: Option<Pos2>,
     pane_w: f32,
     view: &WorldView,
+    preset: ScenarioPreset,
+    demo_script_enabled: bool,
     selected: SelectedTarget,
     open_drawer: &mut Option<MainDrawer>,
     tasks_ui: &mut TasksUiState,
@@ -222,6 +239,8 @@ fn render_left_cluster(
                     screen,
                     pane_w,
                     view,
+                    preset,
+                    demo_script_enabled,
                     selected,
                     open_drawer,
                     tasks_ui,
@@ -237,8 +256,12 @@ fn render_left_cluster(
                 .inner_margin(Margin::same(10.0_f32))
                 .show(ui, |ui| {
                     ui.set_width(pane_w - 22.0_f32);
-                    ui.set_height(152.0_f32);
-                    render_inspect_pane_body(ui, view, selected, subtick_alpha, actions);
+                    ui.set_height(180.0_f32);
+                    egui::ScrollArea::vertical()
+                        .id_salt("inspect_pane_scroll")
+                        .show(ui, |ui| {
+                            render_inspect_pane_body(ui, view, selected, subtick_alpha, actions);
+                        });
                 });
         });
     track_rect(screen, pointer, left_area.response.rect, pointer_over_hud);
@@ -250,6 +273,8 @@ fn render_drawer_panel(
     screen: Rect,
     pane_w: f32,
     view: &WorldView,
+    preset: ScenarioPreset,
+    demo_script_enabled: bool,
     selected: SelectedTarget,
     open_drawer: &mut Option<MainDrawer>,
     tasks_ui: &mut TasksUiState,
@@ -306,7 +331,16 @@ fn render_drawer_panel(
                 MainDrawer::Schedule => render_schedule_drawer(ui, view, actions),
                 MainDrawer::Materials => render_materials_drawer(ui, view, actions),
                 MainDrawer::Logs => render_logs_drawer(ui, view),
-                MainDrawer::Dispatch => render_dispatch_drawer(ui, view, selected, actions),
+                MainDrawer::Dispatch => {
+                    render_dispatch_drawer(
+                        ui,
+                        view,
+                        preset,
+                        demo_script_enabled,
+                        selected,
+                        actions,
+                    );
+                }
             }
         });
 }

@@ -19,8 +19,9 @@ pub mod world;
 
 pub use catalog::{
     CleanroomGown, ContainerKind, DoorKind, EquipmentArchetype, EquipmentCapabilities,
-    EquipmentProfile, FatigueStage, FootprintSize, OperationDef, RoomProtectionDef, RoomZoneKind,
-    ServiceDef, StorageCondition, SupplyLossPolicy, WorkerRole, expand_footprint_cells,
+    EquipmentProfile, FatigueStage, FootprintSize, InstitutionProfile, OperationDef,
+    RoomProtectionDef, RoomZoneKind, SchedulePolicy, ServiceDef, StorageCondition,
+    SupplyLossPolicy, WorkerRole, expand_footprint_cells,
 };
 pub use environment::{
     DoorDef, DoorState, DoorView, EnvTopologyError, EnvironmentImpact, EnvironmentState,
@@ -28,8 +29,9 @@ pub use environment::{
     RoomZoneDef, build_environment,
 };
 pub use ids::{
-    BatchOrderId, CoopGroupId, DoorId, FamilyId, JobId, ProcessId, ReagentId, RequestId, RoomId,
-    SampleId, SkillMask, SopId, StationId, StorageSlotId, TaskId, UniqueIdsManager, WorkerId,
+    BatchOrderId, CoopGroupId, DoorId, FamilyId, JobId, OperationScopeId, ProcessId, ReagentId,
+    RequestId, RoomId, SampleId, SkillMask, SopId, StationId, StorageSlotId, TaskId,
+    UniqueIdsManager, WorkerId,
 };
 pub use job::{
     DispatchPolicy, Job, JobCondition, JobDriver, JobLease, PREEMPT_HYSTERESIS, PawnPather,
@@ -41,8 +43,8 @@ pub use job::{
 };
 pub use material::{
     FollowupStep, MaterialClaim, ProtectionSource, ReagentLedger, ReagentLedgerView,
-    ReagentSupplyDef, SampleDef, SampleLocation, SampleState, SampleView, StorageSlotDef,
-    StorageSlotState, StorageSlotView, TypedReagentLedgerView, TypedReagentSupplyDef,
+    ReagentSupplyDef, SampleDef, SampleLocation, SampleState, StorageSlotDef, StorageSlotState,
+    StorageSlotView, TypedReagentLedgerView, TypedReagentSupplyDef,
 };
 pub use record::{
     CancellationRecord, CompletionRecord, PhysicalEvent, PhysicalEventKind, SimLogEntry,
@@ -57,13 +59,12 @@ pub use scenario::{
     WorkflowScenarioOverlay,
 };
 pub use snapshot::{
-    RecordedCommand, ReplayError, SNAPSHOT_SCHEMA_V3, SNAPSHOT_SCHEMA_V5, SNAPSHOT_SCHEMA_V6,
-    SnapshotError, WorldSnapshot,
+    SNAPSHOT_SCHEMA_V3, SNAPSHOT_SCHEMA_V5, SNAPSHOT_SCHEMA_V6, SNAPSHOT_SCHEMA_V7, SnapshotError,
 };
 pub use spatial::{IMPASSABLE_COST, NavigationGrid, SearchWorkspace, find_shortest_path};
 pub use station::{
-    AutonomousProcess, BatchProcessRun, CompletionDisposition, EquipmentModeSpec, ProcessRun,
-    ProcessStage, ServiceState, StartTrigger, StationOccupancy, StationState,
+    BatchProcessRun, CompletionDisposition, EquipmentModeSpec, ProcessRun, ProcessStage,
+    ServiceState, StartTrigger, StationOccupancy, StationState,
 };
 pub use task::{
     ActiveBatchRun, AtomicTaskSpec, AvailabilityMode, BatchDemand, BatchMemberRun, BatchOrderDef,
@@ -83,9 +84,12 @@ pub use worker::{
     TrainingProfile, WorkerErgonomics, WorkerState, WorkerTickActivity,
 };
 pub use world::{
-    ActionBlock, ActionCategory, ActionCheck, ActionDiagnostic, ActionPhase, AirlockPassage,
-    AirlockView, Command, CommandOutcome, CoopExecutionSession, CoopMember, CoopRole, ExecutionRef,
-    GatePhase, HoldingForRecovery, InterlockView, PhysicalAction, PhysicalProjection, RejectReason,
-    RoomCapability, SimError, StationReservationView, StationView, WorkerObservation, WorkerView,
-    World, WorldView,
+    ActionBlock, ActionCategory, ActionCheck, ActionDiagnostic, ActionPhase, ActiveBatchView,
+    AirlockPassage, AirlockView, AutonomousProcess, BatchMemberView, Command, CommandOutcome,
+    CoopExecutionSession, CoopMember, CoopRole, ExecutionRef, GatePhase, HoldingForRecovery,
+    InterlockView, ObservedBatchSummary, ObservedDoorView, ObservedReagentView, ObservedSampleView,
+    ObservedSlotView, ObservedStationPanel, ObservedWorkerPresence, PhysicalAction,
+    PhysicalProjection, ProcessRunView, RecordedCommand, RejectReason, ReplayError, RoomCapability,
+    SampleView, SimError, StationReservationView, StationView, WorkerObservation, WorkerView,
+    World, WorldIntervention, WorldSnapshot, WorldView,
 };

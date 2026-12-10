@@ -1,26 +1,18 @@
-use crate::catalog::{
-    CleanroomGown, EquipmentArchetype, FootprintSize, WorkerRole, expand_footprint_cells,
+use super::view_types::{
+    ActiveBatchView, AutonomousProcess, ProcessRunView, SampleView, StationReservationView,
+    StationView, WorkerView,
 };
 use crate::environment::{DoorView, RoomView};
-use crate::ids::{JobId, ReagentId, SampleId, SkillMask, StationId, WorkerId};
+use crate::ids::{ReagentId, WorkerId};
 use crate::job::DispatchPolicy;
-use crate::material::{ReagentLedgerView, SampleView, StorageSlotView, TypedReagentLedgerView};
+use crate::material::{ReagentLedgerView, StorageSlotView, TypedReagentLedgerView};
 use crate::record::{CancellationRecord, CompletionRecord, SimLogEntry};
 use crate::reservation::WaitRequest;
 use crate::scenario::{GridPos, RoomRect};
-use crate::station::{AutonomousProcess, StationOccupancy};
-use crate::task::{
-    ActiveBatchRun, MachineState, StationBatchSpec, TaskBlockInfo, TaskCostBreakdown,
-    TaskGraphView, TaskRecord,
-};
+use crate::station::StationOccupancy;
+use crate::task::{TaskBlockInfo, TaskCostBreakdown, TaskGraphView, TaskRecord};
 use crate::time::SimTick;
-use crate::worker::ShiftSchedule;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
-
-fn default_tray_capacity() -> u32 {
-    1
-}
 
 fn default_true() -> bool {
     true
@@ -30,129 +22,12 @@ fn is_true(v: &bool) -> bool {
     *v
 }
 
-fn is_zero_u16(v: &u16) -> bool {
-    *v == 0
-}
-
-fn is_false(v: &bool) -> bool {
-    !*v
-}
-
-/// Read-only UI/headless projection of [`crate::World`] state (`view()` has zero side effects).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct WorkerView {
-    #[serde(default, skip_serializing_if = "crate::TrainingProfile::is_default")]
-    pub training: crate::TrainingProfile,
-    pub id: WorkerId,
-    pub name: String,
-    #[serde(default, skip_serializing_if = "WorkerRole::is_default")]
-    pub role: WorkerRole,
-    pub pos: GridPos,
-    pub skills: SkillMask,
-    #[serde(default = "default_tray_capacity")]
-    pub tray_capacity: u32,
-    pub busy: bool,
-    pub moving: bool,
-    #[serde(default, skip_serializing_if = "is_zero_u16")]
-    pub airlock_ticks_left: u16,
-    pub cur_toil_kind: Option<String>,
-    pub path_remaining: Vec<GridPos>,
-    pub active_job_id: Option<JobId>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub recovery: Option<crate::HoldingForRecovery>,
-    pub ticks_spent: u64,
-    pub ticks_remaining: u64,
-    pub total_duration: u64,
-    pub carried_sample: Option<SampleId>,
-    #[serde(default)]
-    pub carried_samples: Vec<SampleId>,
-    #[serde(default)]
-    pub active_attention_permille: u16,
-    pub carried_reagent: u32,
-    pub carried_reagents: BTreeMap<ReagentId, u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub shift: Option<ShiftSchedule>,
-    #[serde(default = "default_true", skip_serializing_if = "is_true")]
-    pub on_duty: bool,
-    #[serde(default, skip_serializing_if = "CleanroomGown::is_default")]
-    pub gown: CleanroomGown,
-    #[serde(default, skip_serializing_if = "is_zero_u16")]
-    pub gowning_ticks_left: u16,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gown_transition: Option<crate::GownTransition>,
-    #[serde(default, skip_serializing_if = "is_zero_u16")]
-    pub fatigue_permille: u16,
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub recovering_fatigue: bool,
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub has_ergonomics: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct StationView {
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub action_refusals: Vec<(WorkerId, crate::ActionPhase, crate::ActionBlock)>,
-    #[serde(default, skip_serializing_if = "crate::ServiceState::is_default")]
-    pub service: crate::ServiceState,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub operation: Option<crate::OperationDef>,
-    pub id: StationId,
-    pub name: String,
-    #[serde(default, skip_serializing_if = "EquipmentArchetype::is_default")]
-    pub archetype: EquipmentArchetype,
-    pub footprint_pos: GridPos,
-    #[serde(default, skip_serializing_if = "FootprintSize::is_default")]
-    pub footprint_size: FootprintSize,
-    pub interaction_pos: GridPos,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub extra_interaction_pos: Vec<GridPos>,
-    pub default_check_duration_ticks: u64,
-    pub default_auto_setup_ticks: u64,
-    pub default_auto_run_ticks: u64,
-    #[serde(default)]
-    pub batch_spec: StationBatchSpec,
-    #[serde(default)]
-    pub machine_state: MachineState,
-    #[serde(default)]
-    pub active_batch: Option<ActiveBatchRun>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub supply_interrupted: bool,
-    pub occupied_by: Option<StationOccupancy>,
-    pub autonomous: Option<AutonomousProcess>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub process: Option<crate::ProcessRun>,
-    pub output_sample: Option<SampleId>,
-    #[serde(default)]
-    pub output_samples: Vec<SampleId>,
-    pub is_busy: bool,
-}
-
-impl StationView {
-    pub fn footprint_cells(&self) -> impl Iterator<Item = GridPos> {
-        expand_footprint_cells(self.footprint_pos, self.footprint_size)
-    }
-
-    #[must_use]
-    pub fn contains_footprint_cell(&self, pos: GridPos) -> bool {
-        self.footprint_cells().any(|c| c == pos)
-    }
-
-    #[must_use]
-    pub fn all_interaction_spots(&self) -> Vec<GridPos> {
-        let mut spots = Vec::with_capacity(1 + self.extra_interaction_pos.len());
-        spots.push(self.interaction_pos);
-        spots.extend_from_slice(&self.extra_interaction_pos);
-        spots
-    }
-
-    #[must_use]
-    pub fn has_interaction_spot(&self, pos: GridPos) -> bool {
-        pos == self.interaction_pos || self.extra_interaction_pos.contains(&pos)
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldView {
+    #[serde(default = "default_true", skip_serializing_if = "is_true")]
+    pub has_workflow: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub physical_events: Vec<crate::PhysicalEvent>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub room_capabilities: Vec<super::RoomCapability>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -201,20 +76,23 @@ impl WorldView {
     }
 }
 
-use super::World;
+use super::{RecordedCommand, World};
 use crate::job::ToilCompleteMode;
 use crate::material::{Inventory, SampleLocation};
-use crate::snapshot::RecordedCommand;
 use crate::station::StationState;
 use crate::worker::WorkerState;
 
 impl World {
-    pub(in crate::world) fn project_worker(&self, w: &WorkerState) -> WorkerView {
+    pub(in crate::world) fn project_worker_with(
+        &self,
+        w: &WorkerState,
+        holding_end_gate: bool,
+    ) -> WorkerView {
         let (active_job_id, cur_toil_kind, ticks_spent, ticks_remaining, total_duration) =
             match (&w.cur_job, &w.cur_driver) {
                 (Some(job), Some(driver)) if !driver.ended => {
                     let toil_opt = driver.cur_toil();
-                    let toil_name = if driver.holding_end_gate {
+                    let toil_name = if holding_end_gate {
                         Some("hold_end_gate".to_owned())
                     } else {
                         toil_opt.map(|t| t.debug_name.clone())
@@ -279,7 +157,15 @@ impl World {
         }
     }
 
-    pub(in crate::world) fn project_station(&self, st: &StationState) -> StationView {
+    pub(in crate::world) fn project_worker(&self, w: &WorkerState) -> WorkerView {
+        let holding = w
+            .cur_job
+            .as_ref()
+            .is_some_and(|j| self.wf_is_job_holding_end_gate(j.id));
+        self.project_worker_with(w, holding)
+    }
+
+    pub(in crate::world) fn project_station_physical(&self, st: &StationState) -> StationView {
         let occupied_by = self
             .reservations
             .reserved_by(st.id)
@@ -287,16 +173,10 @@ impl World {
                 worker_id: r.claimant,
                 job_id: r.job_id,
             });
-        let autonomous = st
-            .autonomous_process
+        let active_batch = st
+            .active_batch
             .as_ref()
-            .and_then(crate::ProcessRun::legacy_view);
-        let process = st
-            .autonomous_process
-            .as_ref()
-            .filter(|p| p.task_ref.is_none() || st.physical_mode.is_some())
-            .cloned();
-        let active_batch = st.active_batch.clone();
+            .map(|b| ActiveBatchView::from_physical(b, None));
         let output_samples = Inventory::output_samples_of(&self.samples, st.id);
         let output_sample = output_samples.first().copied();
         let is_busy = occupied_by.is_some()
@@ -322,12 +202,47 @@ impl World {
             machine_state: st.machine_state.clone(),
             active_batch,
             occupied_by,
-            autonomous,
-            process,
+            autonomous: None,
+            process: st
+                .autonomous_process
+                .as_ref()
+                .map(|p| ProcessRunView::from_physical(p, None)),
             output_sample,
             output_samples,
             is_busy,
         }
+    }
+
+    pub(in crate::world) fn project_station(&self, st: &StationState) -> StationView {
+        let mut view = self.project_station_physical(st);
+        let wf = self.wf();
+        if let Some(p) = &st.autonomous_process {
+            let binding = wf.and_then(|rt| rt.process_bindings.get(&p.id));
+            view.autonomous = binding.map(|b| AutonomousProcess {
+                task_id: b.task_id,
+                started_by: p.started_by,
+                setup_job_id: p.setup_job_id,
+                task_start_tick: b.task_start_tick,
+                auto_start_tick: p.auto_start_tick,
+                walk_ticks: p.walk_ticks,
+                setup_ticks: p.mode.load_ticks,
+                ticks_spent: p.mode.auto_ticks.saturating_sub(p.ticks_remaining),
+                ticks_remaining: p.ticks_remaining,
+                total_auto_ticks: p.mode.auto_ticks,
+                sample_id: p.sample_id,
+                holding_end_gate: false,
+            });
+            view.process = if binding.is_some() && st.physical_mode.is_none() {
+                None
+            } else {
+                Some(ProcessRunView::from_physical(p, binding))
+            };
+        }
+        view.active_batch = st.active_batch.as_ref().map(|b| {
+            let binding = wf.and_then(|rt| rt.batch_bindings.get(&b.id));
+            ActiveBatchView::from_physical(b, binding)
+        });
+        view
     }
 
     /// Pure read-only view for UI, CLI, and WASM inspection (zero mutation).
@@ -350,9 +265,8 @@ impl World {
         let (reagent, reagent_catalog) = self.project_reagents();
 
         let task_graph = self
-            .tasks
-            .installed_ref()
-            .map(|graph| graph.project_graph_view())
+            .wf()
+            .map(|wf| wf.tasks.project_graph_view())
             .unwrap_or_default();
         let cost_summary = task_graph.cost_breakdown.clone();
         let task_blocks = if self.has_workflow() {
@@ -364,6 +278,8 @@ impl World {
         let (sops, batch_orders) = self.project_sops_and_orders();
 
         WorldView {
+            has_workflow: self.has_workflow(),
+            physical_events: self.physical_events.entries().to_vec(),
             room_capabilities: self.room_capabilities(),
             interlocks: self
                 .environment
@@ -386,14 +302,16 @@ impl World {
             reagent,
             reagent_catalog,
             tasks: self
-                .tasks
-                .installed_ref()
-                .map(|graph| graph.project_legacy_records())
+                .wf()
+                .map(|wf| wf.tasks.project_legacy_records())
                 .unwrap_or_default(),
             task_graph,
             cost_summary,
             task_blocks,
-            wait_queue: self.wait_queue.to_vec(),
+            wait_queue: self
+                .wf()
+                .map(|wf| wf.wait_queue.to_vec())
+                .unwrap_or_default(),
             reservations: self.reservation_views(),
             completed_count: self.completions.len() as u64,
             completions: self.completions.clone(),
@@ -408,7 +326,9 @@ impl World {
         }
     }
 
-    pub(in crate::world) fn project_materials(&self) -> (Vec<StorageSlotView>, Vec<SampleView>) {
+    pub(in crate::world) fn project_materials_physical(
+        &self,
+    ) -> (Vec<StorageSlotView>, Vec<SampleView>) {
         let storage_slots: Vec<StorageSlotView> = self
             .storage_slots
             .iter()
@@ -425,6 +345,7 @@ impl World {
                     interaction_pos: slot.interaction_pos,
                     occupant,
                     storage_condition: slot.storage_condition,
+                    room_supplied: slot.room_supplied,
                 }
             })
             .collect();
@@ -443,11 +364,8 @@ impl World {
                 name: smp.name.clone(),
                 home_slot: smp.home_slot,
                 location: smp.location,
-                owner_task: smp.task_ref,
-                claim: smp.claim.filter(|_| {
-                    smp.task_ref.is_none()
-                        && self.stations.iter().any(|s| s.physical_mode.is_some())
-                }),
+                owner_task: None,
+                claim: self.material_claim(smp.id),
                 completed_stations: smp.completed_stations.clone(),
                 container: smp.container,
                 storage_condition: smp.storage_condition,
@@ -458,6 +376,22 @@ impl World {
             })
             .collect();
 
+        (storage_slots, samples)
+    }
+
+    pub(in crate::world) fn project_materials(&self) -> (Vec<StorageSlotView>, Vec<SampleView>) {
+        let (storage_slots, mut samples) = self.project_materials_physical();
+        for (idx, smp) in self.samples.iter().enumerate() {
+            let owner_task = self.wf_sample_task(smp.id);
+            let claim = smp.claim.filter(|_| {
+                owner_task.is_none() && self.stations.iter().any(|s| s.physical_mode.is_some())
+            });
+            samples[idx] = super::view_types::SampleView {
+                owner_task,
+                claim,
+                ..samples[idx].clone()
+            };
+        }
         (storage_slots, samples)
     }
 
@@ -501,7 +435,10 @@ impl World {
     fn project_sops_and_orders(
         &self,
     ) -> (Vec<crate::task::SopView>, Vec<crate::task::BatchOrderView>) {
-        let sops = self
+        let Some(wf) = self.wf() else {
+            return (Vec::new(), Vec::new());
+        };
+        let sops = wf
             .sops
             .iter()
             .map(|s| crate::task::SopView {
@@ -511,7 +448,7 @@ impl World {
                 step_count: s.steps.len(),
             })
             .collect();
-        let batch_orders = self
+        let batch_orders = wf
             .batch_orders
             .iter()
             .map(|o| crate::task::BatchOrderView {
@@ -530,7 +467,10 @@ impl World {
 
     #[must_use]
     pub fn state_digest(&self) -> String {
-        let bytes = serde_json::to_vec(&self.view()).unwrap_or_default();
+        let mut view = self.view();
+        // PhysicalEvent log is projected in WorldView for UI diagnostics without perturbing historical digests.
+        view.physical_events.clear();
+        let bytes = serde_json::to_vec(&view).unwrap_or_default();
         let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
         for b in bytes {
             hash ^= u64::from(b);
@@ -545,21 +485,6 @@ impl World {
     }
 }
 
-/// Backward compatible order annotation derived only when building a view.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct StationReservationView {
-    pub station_id: StationId,
-    pub claimant: WorkerId,
-    pub job_id: JobId,
-    pub task_id: Option<crate::TaskId>,
-    pub reserved_tick: SimTick,
-    #[serde(
-        default = "crate::reservation::default_one_u8",
-        skip_serializing_if = "crate::reservation::is_one_u8"
-    )]
-    pub max_claimants: u8,
-}
-
 impl super::World {
     pub(in crate::world) fn reservation_order(&self, worker: WorkerId) -> Option<crate::TaskId> {
         let job = self.workers[self.worker_idx(worker)?].cur_job.as_ref()?;
@@ -567,7 +492,7 @@ impl super::World {
         if job.kind.is_physical_action() {
             None
         } else {
-            job.task_id
+            self.wf_job_task(job.id)
         }
     }
     fn reservation_views(&self) -> Vec<StationReservationView> {

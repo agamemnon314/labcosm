@@ -1,6 +1,6 @@
-use super::{AutonomousProcess, StationState};
+use super::StationState;
 use crate::catalog::FacilityRole;
-use crate::ids::{FamilyId, JobId, ProcessId, SampleId, TaskId, WorkerId};
+use crate::ids::{FamilyId, JobId, ProcessId, SampleId, WorkerId};
 use crate::time::SimTick;
 use serde::{Deserialize, Serialize};
 
@@ -59,10 +59,8 @@ pub struct ProcessRun {
     pub mode: EquipmentModeSpec,
     pub environment_impact: crate::EnvironmentImpact,
     pub stage: ProcessStage,
-    pub task_ref: Option<TaskId>,
     pub started_by: WorkerId,
     pub setup_job_id: JobId,
-    pub task_start_tick: SimTick,
     pub auto_start_tick: SimTick,
     pub walk_ticks: u64,
     pub ticks_remaining: u64,
@@ -70,24 +68,6 @@ pub struct ProcessRun {
 }
 
 impl ProcessRun {
-    #[must_use]
-    pub fn legacy_view(&self) -> Option<AutonomousProcess> {
-        Some(AutonomousProcess {
-            task_id: self.task_ref?,
-            started_by: self.started_by,
-            setup_job_id: self.setup_job_id,
-            task_start_tick: self.task_start_tick,
-            auto_start_tick: self.auto_start_tick,
-            walk_ticks: self.walk_ticks,
-            setup_ticks: self.mode.load_ticks,
-            ticks_spent: self.mode.auto_ticks.saturating_sub(self.ticks_remaining),
-            ticks_remaining: self.ticks_remaining,
-            total_auto_ticks: self.mode.auto_ticks,
-            sample_id: self.sample_id,
-            holding_end_gate: false,
-        })
-    }
-
     pub(crate) fn start_run(&mut self, now: SimTick) {
         assert_eq!(self.stage, ProcessStage::Loaded);
         self.auto_start_tick = now;
@@ -124,20 +104,8 @@ impl StationState {
         self.autonomous_process = Some(process);
     }
 
-    pub(crate) fn detach_order(&mut self) {
-        if let Some(p) = self.autonomous_process.as_mut() {
-            p.task_ref = None;
-        }
-    }
-
     pub(crate) fn take_process(&mut self) -> Option<ProcessRun> {
         self.autonomous_process.take()
-    }
-}
-
-impl super::batch::BatchMemberRun {
-    pub(crate) fn detach_order(&mut self) {
-        self.task_ref = None;
     }
 }
 

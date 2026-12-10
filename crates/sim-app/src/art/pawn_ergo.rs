@@ -1,8 +1,8 @@
 use super::palette::{WARN_YELLOW_BG_SOLID, WorkerPalette};
-use crate::theme::{AUTO_CYAN, TEXT_PRIMARY, WARN_YELLOW, WORK_EMERALD};
+use crate::theme::{AUTO_CYAN, DANGER_RED, OK_GREEN, TEXT_PRIMARY, WARN_YELLOW, WORK_EMERALD};
 use crate::tween::Rot4;
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, Rounding, Stroke, Vec2};
-use sim_core::{CleanroomGown, WorkerView};
+use sim_core::{CleanroomGown, WorkerView, WorldView};
 
 const GOWN_PILL_BG: Color32 = Color32::from_rgb(16, 46, 62);
 const REST_PILL_BG: Color32 = WARN_YELLOW_BG_SOLID;
@@ -159,4 +159,45 @@ pub(crate) fn fatigue_bar_color(worker: &WorkerView) -> Color32 {
     } else {
         WORK_EMERALD
     }
+}
+
+pub(super) fn draw_worker_training_badge(
+    painter: &egui::Painter,
+    pos: Pos2,
+    scale: f32,
+    view: &WorldView,
+    worker: &WorkerView,
+) {
+    let badge = if worker.cur_toil_kind.as_deref() == Some("maintain_equipment") {
+        Some(("维修中", WARN_YELLOW, Color32::from_rgb(60, 44, 14)))
+    } else if worker
+        .training
+        .credentials
+        .iter()
+        .any(|c| c.expires_at.is_some_and(|exp| view.now_tick >= exp))
+    {
+        Some(("证过期", DANGER_RED, Color32::from_rgb(68, 22, 26)))
+    } else if worker.training.courses.iter().any(|c| c.assessed.is_none()) {
+        Some(("待考核", WARN_YELLOW, Color32::from_rgb(58, 44, 16)))
+    } else if !worker.training.credentials.is_empty() {
+        Some(("持证", OK_GREEN, Color32::from_rgb(18, 48, 32)))
+    } else {
+        None
+    };
+    let Some((label, border, bg)) = badge else {
+        return;
+    };
+    let r = Rect::from_center_size(
+        Pos2::new(pos.x - 16.0_f32 * scale, pos.y - 16.0_f32 * scale),
+        Vec2::new(34.0_f32 * scale.max(0.85_f32), 12.5_f32),
+    );
+    painter.rect_filled(r, Rounding::same(2.5_f32), bg);
+    painter.rect_stroke(r, Rounding::same(2.5_f32), Stroke::new(1.0_f32, border));
+    painter.text(
+        r.center(),
+        egui::Align2::CENTER_CENTER,
+        label,
+        FontId::proportional(8.0_f32),
+        border,
+    );
 }

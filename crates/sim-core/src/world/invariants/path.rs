@@ -7,7 +7,7 @@ impl World {
     pub(super) fn validate_path_invariants(&self) -> Result<(), String> {
         let blocked: HashSet<GridPos> = self.blocked_cells().into_iter().collect();
         for w in &self.workers {
-            Self::validate_batch_lease(w)?;
+            self.validate_batch_lease(w)?;
             if w.training.proficiency.rate_permille == 0
                 || w.cur_driver
                     .as_ref()
@@ -100,18 +100,16 @@ impl World {
 }
 
 impl World {
-    fn validate_batch_lease(w: &crate::WorkerState) -> Result<(), String> {
+    fn validate_batch_lease(&self, w: &crate::WorkerState) -> Result<(), String> {
         if let Some(job) = &w.cur_job
             && job.kind.is_batch_load()
-            && job.task_id.is_some()
+            && !self.wf_job_leased_tasks(job.id).is_empty()
         {
             let members = &job.lease.batch_members;
             if job.equipment_mode.is_none()
                 || members.is_empty()
-                || members.len() != job.lease.tasks.len()
-                || members.iter().zip(&job.lease.tasks).any(|(m, &t)| {
-                    m.task_ref != Some(t)
-                        || m.released
+                || members.iter().any(|m| {
+                    m.released
                         || m.available_in_chamber
                         || m.units == 0
                         || m.total_auto_ticks == 0

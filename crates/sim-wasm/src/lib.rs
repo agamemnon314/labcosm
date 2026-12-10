@@ -1,7 +1,10 @@
 #![forbid(unsafe_code)]
 #![warn(clippy::too_many_lines)]
 
-use sim_core::{Command, MAX_SAFE_SIM_TICK, ScenarioDef, SimTick, StationId, WorkerId, World};
+use sim_core::{
+    Command, MAX_SAFE_SIM_TICK, PhysicalAction, ScenarioDef, SimTick, StationId, WorkerId, World,
+    WorldIntervention,
+};
 use wasm_bindgen::prelude::*;
 
 fn js_err(msg: impl Into<String>) -> JsValue {
@@ -134,6 +137,21 @@ impl WasmWorld {
         Ok(Self { inner: world })
     }
 
+    pub fn default_s17() -> Result<WasmWorld, JsValue> {
+        let world = World::new_physical_only(ScenarioDef::s17_physical().split().0)
+            .map_err(|e| js_err(e.to_string()))?;
+        Ok(Self { inner: world })
+    }
+
+    pub fn default_s20() -> Result<WasmWorld, JsValue> {
+        let scenario: ScenarioDef =
+            serde_json::from_str(include_str!("../../../scenarios/demos/s20_facilities.json"))
+                .map_err(|e| js_err(format!("s20 scenario JSON parse error: {e}")))?;
+        let world =
+            World::new_physical_only(scenario.split().0).map_err(|e| js_err(e.to_string()))?;
+        Ok(Self { inner: world })
+    }
+
     pub fn load_snapshot_json(snapshot_json: &str) -> Result<WasmWorld, JsValue> {
         let world = World::load_snapshot_json(snapshot_json).map_err(|e| js_err(e.to_string()))?;
         Ok(Self { inner: world })
@@ -155,6 +173,20 @@ impl WasmWorld {
         let cmd: Command = serde_json::from_str(cmd_json)
             .map_err(|e| js_err(format!("command JSON parse error: {e}")))?;
         let outcome = self.inner.apply_command(cmd);
+        serde_json::to_string(&outcome).map_err(|e| js_err(e.to_string()))
+    }
+
+    pub fn submit_action_json(&mut self, action_json: &str) -> Result<String, JsValue> {
+        let action: PhysicalAction = serde_json::from_str(action_json)
+            .map_err(|e| js_err(format!("physical action JSON parse error: {e}")))?;
+        let outcome = self.inner.apply_command(Command::SubmitAction { action });
+        serde_json::to_string(&outcome).map_err(|e| js_err(e.to_string()))
+    }
+
+    pub fn apply_intervention_json(&mut self, intervention_json: &str) -> Result<String, JsValue> {
+        let intervention: WorldIntervention = serde_json::from_str(intervention_json)
+            .map_err(|e| js_err(format!("intervention JSON parse error: {e}")))?;
+        let outcome = self.inner.apply_intervention(intervention);
         serde_json::to_string(&outcome).map_err(|e| js_err(e.to_string()))
     }
 

@@ -1,10 +1,11 @@
 use super::walls::WallMask;
 use crate::camera::CameraProjection;
 use crate::theme::{
-    AMBER_BRIGHT, AUTO_CYAN, DANGER_RED, INFO_BLUE, NAMEPLATE_BG, WALL_OUTLINE, WORK_EMERALD,
+    AMBER_BRIGHT, AUTO_CYAN, DANGER_RED, INFO_BLUE, NAMEPLATE_BG, SLATE_INPUT, WALL_OUTLINE,
+    WARN_YELLOW, WORK_EMERALD,
 };
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, Rounding, Stroke, Vec2};
-use sim_core::{DoorKind, DoorView, RoomView, RoomZoneKind, WorldView};
+use sim_core::{DoorKind, DoorView, GatePhase, RoomCapability, RoomView, RoomZoneKind, WorldView};
 
 pub(super) fn draw_room_zones_underlay(
     painter: &egui::Painter,
@@ -24,13 +25,15 @@ pub(super) fn draw_room_zones_underlay(
         let tint = zone_tint(rm.kind);
         let dirty = rm.min_cleanliness_permille > 0
             && rm.cleanliness_permille < rm.min_cleanliness_permille;
+        let cap = view.room_capabilities.iter().find(|c| c.room == rm.id);
+        let cap_lost = cap.is_some_and(|c| !c.supplied && c.reserve_left == 0);
         for &c in &rm.cells {
             let r = proj.cell_rect(c.x, c.y);
             if tint.a() > 0 {
                 painter.rect_filled(r, 0.0, tint);
             }
-            if dirty {
-                let warn_alpha = (22.0_f32 + pulse * 26.0_f32) as u8;
+            if dirty || cap_lost {
+                let warn_alpha = (18.0_f32 + pulse * 22.0_f32) as u8;
                 painter.rect_filled(
                     r,
                     0.0,
@@ -99,8 +102,9 @@ fn draw_room_zone_badge(
     if proj.cell_px < 9.0_f32 {
         return;
     }
+    let cap = view.room_capabilities.iter().find(|c| c.room == rm.id);
     let pct = f32::from(rm.cleanliness_permille) * 0.1_f32;
-    let label = if proj.cell_px < 26.0 {
+    let base_label = if proj.cell_px < 26.0 {
         rm.name.clone()
     } else if dirty {
         format!("{} {} · {:.0}% 需消杀!", rm.id, rm.name, pct)
@@ -115,8 +119,22 @@ fn draw_room_zone_badge(
     } else {
         format!("{} {} · {}", rm.id, rm.name, rm.kind.label_cn())
     };
+    let (label, cap_alert) = match cap {
+        Some(c) if c.under_repair => (format!("{base_label} · 机组维修"), Some(WARN_YELLOW)),
+        Some(c) if c.fault => (format!("{base_label} · 机组故障"), Some(DANGER_RED)),
+        Some(c) if !c.supplied && c.reserve_left == 0 => {
+            (format!("{base_label} · 断供失效!"), Some(DANGER_RED))
+        }
+        Some(c) if !c.supplied || c.supply_interrupted => (
+            format!("{base_label} · 断供 余{}t", c.reserve_left),
+            Some(WARN_YELLOW),
+        ),
+        _ => (base_label, None),
+    };
     let accent = if dirty {
         DANGER_RED
+    } else if let Some(col) = cap_alert {
+        col
     } else {
         zone_accent(rm.kind)
     };
@@ -143,7 +161,7 @@ fn draw_room_zone_badge(
     let pos = proj.cell_rect(anchor.x, anchor.y).left_top() + Vec2::new(4.0, 4.0);
     let pill = Rect::from_min_size(pos, size);
     painter.rect_filled(pill, Rounding::same(3.5_f32), NAMEPLATE_BG);
-    let stroke_col = if dirty {
+    let stroke_col = if dirty || cap_alert == Some(DANGER_RED) {
         DANGER_RED.gamma_multiply(0.55_f32 + 0.45_f32 * pulse)
     } else {
         accent.gamma_multiply(0.75_f32)
@@ -159,6 +177,38 @@ fn draw_room_zone_badge(
         accent,
     );
     painter.galley(pos + Vec2::new(12.0, 2.0), text, text_color);
+    if let Some(c) = cap {
+        draw_room_reserve_bar(painter, pill, c);
+    }
+}
+
+fn draw_room_reserve_bar(painter: &egui::Painter, pill: Rect, cap: &RoomCapability) {
+    if cap.supplied && cap.reserve_left >= cap.reserve_max {
+        return;
+    }
+    let bar = Rect::from_min_size(
+        Pos2::new(pill.left(), pill.bottom() + 2.0_f32),
+        Vec2::new(pill.width(), 4.5_f32),
+    );
+    painter.rect_filled(bar, Rounding::same(1.5_f32), SLATE_INPUT);
+    let max = cap.reserve_max.max(cap.reserve_left).max(1) as f32;
+    let frac = (f32::from(cap.reserve_left) / max).clamp(0.0_f32, 1.0_f32);
+    let col = if cap.reserve_left == 0 {
+        DANGER_RED
+    } else {
+        WARN_YELLOW
+    };
+    if frac > 0.0 {
+        painter.rect_filled(
+            Rect::from_min_size(
+                bar.min,
+                Vec2::new((bar.width() * frac).max(3.0), bar.height()),
+            ),
+            Rounding::same(1.5_f32),
+            col,
+        );
+    }
+    painter.rect_stroke(bar, Rounding::same(1.5_f32), Stroke::new(0.8_f32, col));
 }
 
 pub(super) fn draw_interior_doors(
@@ -181,7 +231,15 @@ pub(super) fn draw_interior_doors(
         match door.kind {
             DoorKind::Airlock => {
                 if let Some((_, lock)) = view.interlocks.iter().find(|(id, _)| *id == door.id) {
-                    draw_interlocked_faces(painter, r, door.pos, lock);
+                    draw_interlocked_faces(
+                        painter,
+                        proj,
+                        r,
+                        door.pos,
+                        lock,
+                        occupant_dwell,
+                        now_secs,
+                    );
                 } else {
                     draw_airlock_chamber(painter, r, door, horizontal, occupant_dwell, now_secs);
                 }
@@ -193,11 +251,49 @@ pub(super) fn draw_interior_doors(
 
 fn draw_interlocked_faces(
     painter: &egui::Painter,
+    proj: &CameraProjection,
     rect: Rect,
     cell: sim_core::GridPos,
     gate: &sim_core::InterlockView,
+    occupant_dwell: Option<u16>,
+    now_secs: f64,
 ) {
+    for bay in [gate.bay_a, gate.bay_b].into_iter().flatten() {
+        let br = proj.cell_rect(bay.x, bay.y).shrink(rect.width() * 0.16_f32);
+        painter.rect_stroke(
+            br,
+            Rounding::same(3.0_f32),
+            Stroke::new(1.2_f32, INFO_BLUE.gamma_multiply(0.55_f32)),
+        );
+        painter.text(
+            br.center(),
+            egui::Align2::CENTER_CENTER,
+            "让行位",
+            FontId::proportional(8.0_f32),
+            INFO_BLUE.gamma_multiply(0.85_f32),
+        );
+    }
+    let pulse = (now_secs * 5.0).sin() as f32 * 0.5_f32 + 0.5_f32;
+    let frame_col = match gate.phase {
+        GatePhase::NoSupply | GatePhase::ExitBlocked => DANGER_RED,
+        GatePhase::Dwelling => AMBER_BRIGHT,
+        GatePhase::Approaching => INFO_BLUE,
+        GatePhase::Entering | GatePhase::Exiting => WORK_EMERALD,
+        GatePhase::Idle => AUTO_CYAN,
+    };
     painter.rect_filled(rect.shrink(1.0), 2.0, Color32::from_rgb(49, 64, 76));
+    painter.rect_stroke(
+        rect.shrink(1.0),
+        2.0,
+        Stroke::new(
+            1.6_f32,
+            if matches!(gate.phase, GatePhase::ExitBlocked | GatePhase::NoSupply) {
+                frame_col.gamma_multiply(0.55_f32 + 0.45_f32 * pulse)
+            } else {
+                frame_col.gamma_multiply(0.7_f32)
+            },
+        ),
+    );
     let half = rect.width().min(rect.height()) * 0.43;
     let center = rect.center();
     for face in [gate.side_a, gate.side_b] {
@@ -208,7 +304,13 @@ fn draw_interlocked_faces(
         let gap = if open { 0.77 } else { 0. };
         let leaf = Stroke::new(
             (half * 0.16).max(2.0),
-            if open { WORK_EMERALD } else { AUTO_CYAN },
+            if open {
+                WORK_EMERALD
+            } else if matches!(gate.phase, GatePhase::NoSupply | GatePhase::ExitBlocked) {
+                DANGER_RED
+            } else {
+                AUTO_CYAN
+            },
         );
         for direction in [-1., 1.] {
             painter.line_segment(
@@ -217,6 +319,48 @@ fn draw_interlocked_faces(
             );
         }
     }
+    draw_interlock_phase_pill(painter, rect, gate, occupant_dwell);
+}
+
+fn draw_interlock_phase_pill(
+    painter: &egui::Painter,
+    rect: Rect,
+    gate: &sim_core::InterlockView,
+    occupant_dwell: Option<u16>,
+) {
+    let base = match gate.phase {
+        GatePhase::NoSupply => Some(("断供闭锁", DANGER_RED)),
+        GatePhase::ExitBlocked => Some(("出口受阻", DANGER_RED)),
+        GatePhase::Dwelling => Some(("互锁停留", AMBER_BRIGHT)),
+        GatePhase::Approaching => Some(("让行归位", INFO_BLUE)),
+        GatePhase::Entering => Some(("入口开放", WORK_EMERALD)),
+        GatePhase::Exiting => Some(("出口开放", WORK_EMERALD)),
+        GatePhase::Idle => None,
+    };
+    let text = match (base, occupant_dwell, gate.queue_len) {
+        (Some((lbl, col)), Some(t), q) if q > 0 => Some((format!("{lbl} {t}t 队{q}"), col)),
+        (Some((lbl, col)), Some(t), _) => Some((format!("{lbl} {t}t"), col)),
+        (Some((lbl, col)), None, q) if q > 0 => Some((format!("{lbl} 队{q}"), col)),
+        (Some((lbl, col)), None, _) => Some((lbl.to_owned(), col)),
+        (None, _, q) if q > 0 => Some((format!("排队 {q}"), WARN_YELLOW)),
+        (None, _, _) => None,
+    };
+    let Some((label, col)) = text else {
+        return;
+    };
+    let badge = Rect::from_center_size(
+        Pos2::new(rect.center().x, rect.top() - 8.0_f32),
+        Vec2::new(70.0_f32, 15.0_f32),
+    );
+    painter.rect_filled(badge, Rounding::same(4.0_f32), NAMEPLATE_BG);
+    painter.rect_stroke(badge, Rounding::same(4.0_f32), Stroke::new(1.0_f32, col));
+    painter.text(
+        badge.center(),
+        egui::Align2::CENTER_CENTER,
+        label,
+        FontId::proportional(9.0_f32),
+        col,
+    );
 }
 
 fn draw_airlock_chamber(

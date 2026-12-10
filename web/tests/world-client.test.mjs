@@ -125,3 +125,33 @@ test("S6 WorldClient: releases worker at t=2, rejects cancel in [2,8), and compl
   assert.equal(client.view.completions[0].auto_ticks, 6);
   client.dispose();
 });
+
+test("UI4 WorldClient: default_s17/default_s20 physical-only constructors, submitAction, applyIntervention, and physical_events", async () => {
+  const { loadWasmKernel, WorldClient } = await import("../src/world-client.ts");
+
+  const wasmBytes = fs.readFileSync(path.join(webDir, "pkg", "sim_wasm_bg.wasm"));
+  const bindings = await loadWasmKernel("../pkg/sim_wasm.js", wasmBytes);
+
+  const s17 = WorldClient.fromDefaultS17(bindings);
+  assert.equal(s17.view.has_workflow, false);
+  const moved = s17.submitAction({
+    kind: "move_worker",
+    worker_id: s17.view.worker.id,
+    destination: s17.view.station.interaction_pos,
+  });
+  assert.equal(moved.status, "accepted");
+  s17.dispose();
+
+  const s20 = WorldClient.fromDefaultS20(bindings);
+  assert.equal(s20.view.has_workflow, false);
+  assert.equal(s20.view.storage_slots?.[0]?.room_supplied ?? false, false);
+  assert.equal(s20.view.storage_slots?.[1]?.room_supplied, true);
+  const out = s20.applyIntervention({
+    kind: "set_station_supply",
+    station_id: 4,
+    available: false,
+  });
+  assert.notEqual(out.status, "rejected");
+  assert.ok((s20.view.physical_events?.length ?? 0) >= 1);
+  s20.dispose();
+});

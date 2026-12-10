@@ -179,7 +179,12 @@ impl World {
             {
                 continue;
             }
-            let wait_req = self.wait_queue.iter().find(|r| r.worker_id == w.id);
+            let wait_req = self
+                .expect_wf()
+                .wait_queue
+                .iter()
+                .find(|r| r.worker_id == w.id);
+            let in_wait = wait_req.is_some();
             if let Some(req) = wait_req
                 && !self.station_is_busy(req.station_id)
             {
@@ -206,7 +211,7 @@ impl World {
                 0
             };
             if dist != u64::MAX || allow_lead_unreachable {
-                idle_pool.push((!can_lead, wait_req.is_some(), dist, w.id, w_idx));
+                idle_pool.push((!can_lead, in_wait, dist, w.id, w_idx));
             }
         }
         idle_pool
@@ -351,6 +356,8 @@ impl World {
             return false;
         }
         let cur_meta = self.task_policy_meta(cur_tid, vec![cur_tid], now);
-        self.dispatch_policy.should_preempt(cand_meta, &cur_meta)
+        self.expect_wf()
+            .dispatch_policy
+            .should_preempt(cand_meta, &cur_meta)
     }
 }

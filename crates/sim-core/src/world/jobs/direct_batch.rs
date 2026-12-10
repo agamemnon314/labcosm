@@ -31,12 +31,11 @@ impl World {
         let id = self.ids.alloc_job_id();
         assert!(self.reservations.reserve(station, worker, id, None, now));
         for &sample in &samples {
-            Inventory::claim_for_job(&mut self.samples, sample, id, None);
+            Inventory::claim_for_job(&mut self.samples, sample, id);
         }
         let job = Job {
             id,
             kind: JobKind::BatchSetupLoad,
-            task_id: None,
             target_station: Some(station),
             walk_ticks: 0,
             duration_ticks: duration,
@@ -76,26 +75,24 @@ impl World {
         job: &Job,
         condition: JobCondition,
         now: SimTick,
-    ) {
+    ) -> Vec<crate::SampleId> {
         let station = job.target_station.expect("batch target");
         let i = self.station_idx(station).expect("batch station");
         let mode = job.equipment_mode.expect("batch mode");
         if condition != JobCondition::Succeeded {
             for &sample in &job.lease.samples {
                 let receipt = self.custody_receipt(sample, worker).expect("picked up");
-                Inventory::claim_for_job(&mut self.samples, sample, receipt, None);
+                Inventory::claim_for_job(&mut self.samples, sample, receipt);
             }
-            return;
+            return Vec::new();
         }
         let members = job
             .lease
             .samples
             .iter()
             .map(|&sample| {
-                self.observe_new_load(sample, now);
                 Inventory::load_into_station(&mut self.samples, sample, station);
                 BatchMemberRun {
-                    task_ref: None,
                     units: 1,
                     sample_id: Some(sample),
                     total_auto_ticks: mode.auto_ticks,
@@ -139,5 +136,6 @@ impl World {
             self.physical_events
                 .push(now, PhysicalEventKind::BatchStarted { station, process });
         }
+        job.lease.samples.clone()
     }
 }

@@ -1,4 +1,4 @@
-use super::super::containers::draw_container_glyph;
+use super::super::containers::draw_container_glyph_protected;
 use super::super::overlay::draw_world_fillable_bar;
 use crate::theme::{
     AMBER_BRIGHT, AUTO_CYAN, DANGER_RED, NAMEPLATE_BG, SLATE_BORDER, TEXT_PRIMARY, WALL_OUTLINE,
@@ -39,9 +39,13 @@ pub(super) struct StationDrawCtx<'a> {
     pub batch_running: bool,
     pub occ: Option<StationOccupancy>,
     pub human_active_worker: Option<&'a WorkerView>,
+    pub repair_worker: Option<&'a WorkerView>,
     pub reserved_en_route: bool,
     pub output_blocked: bool,
     pub needs_cip: bool,
+    pub fault: bool,
+    pub under_repair: bool,
+    pub supply_interrupted: bool,
     pub has_inside_sample: bool,
     pub accent: Color32,
     pub chassis_fill: Color32,
@@ -49,7 +53,9 @@ pub(super) struct StationDrawCtx<'a> {
 
 impl StationDrawCtx<'_> {
     pub fn is_running(&self) -> bool {
-        self.auto.is_some() || self.batch_running || self.human_active_worker.is_some()
+        (self.auto.is_some() || self.batch_running || self.human_active_worker.is_some())
+            && !self.fault
+            && !self.supply_interrupted
     }
 }
 
@@ -123,6 +129,10 @@ pub(super) fn build_station_ctx<'a>(
             .iter()
             .find(|w| w.id == o.worker_id && w.busy && !w.moving)
     });
+    let repair_worker = station
+        .service
+        .job
+        .and_then(|jid| view.workers.iter().find(|w| w.active_job_id == Some(jid)));
     let reserved_en_route = occ.is_some() && human_active_worker.is_none();
     let has_output = station.output_sample.is_some();
     let output_blocked = view.task_blocks.iter().any(|b| {
@@ -132,13 +142,22 @@ pub(super) fn build_station_ctx<'a>(
         )
     });
     let needs_cip = matches!(station.machine_state, MachineState::DirtyNeedsCip { .. });
+    let fault = station.service.fault;
+    let under_repair = station.service.job.is_some();
+    let supply_interrupted = station.supply_interrupted;
     let has_inside_sample = view.samples.iter().any(|s| {
         matches!(
             s.location,
             SampleLocation::InsideStation { station_id } if station_id == station.id
         )
     });
-    let (accent, chassis_fill) = if output_blocked {
+    let (accent, chassis_fill) = if under_repair {
+        (WARN_YELLOW, Color32::from_rgb(64, 52, 28))
+    } else if fault {
+        (DANGER_RED, Color32::from_rgb(66, 32, 36))
+    } else if supply_interrupted {
+        (DANGER_RED, Color32::from_rgb(38, 36, 44))
+    } else if output_blocked {
         (DANGER_RED, Color32::from_rgb(66, 38, 42))
     } else if needs_cip {
         (WARN_YELLOW, Color32::from_rgb(66, 50, 34))
@@ -160,9 +179,13 @@ pub(super) fn build_station_ctx<'a>(
         batch_running,
         occ,
         human_active_worker,
+        repair_worker,
         reserved_en_route,
         output_blocked,
         needs_cip,
+        fault,
+        under_repair,
+        supply_interrupted,
         has_inside_sample,
         accent,
         chassis_fill,
@@ -253,8 +276,17 @@ pub(super) fn draw_beacon_and_nameplate(
     st: &StationDrawCtx<'_>,
     now_secs: f64,
 ) {
+    if st.supply_interrupted {
+        painter.rect_filled(
+            deck,
+            Rounding::same(4.0),
+            Color32::from_rgba_unmultiplied(12, 14, 20, 110),
+        );
+    }
     let accent = st.accent;
-    let beacon_pulse = if st.is_running() {
+    let beacon_pulse = if st.fault && !st.under_repair {
+        ((now_secs * 7.5).sin() as f32 * 0.45_f32 + 0.55_f32).clamp(0.15_f32, 1.0_f32)
+    } else if st.is_running() || st.under_repair {
         ((now_secs * 5.0).sin() as f32 * 0.25_f32 + 0.75_f32).clamp(0.4_f32, 1.0_f32)
     } else {
         0.7_f32
@@ -267,25 +299,7 @@ pub(super) fn draw_beacon_and_nameplate(
     );
     painter.circle_filled(beacon_pos, 2.3_f32, accent.gamma_multiply(beacon_pulse));
 
-    if st.needs_cip {
-        let cip_r = Rect::from_min_size(
-            Pos2::new(deck.left() + 4.0_f32, deck.top() + 4.0_f32),
-            Vec2::new(34.0_f32, 13.0_f32),
-        );
-        painter.rect_filled(cip_r, Rounding::same(2.0), Color32::from_rgb(76, 48, 14));
-        painter.rect_stroke(
-            cip_r,
-            Rounding::same(2.0),
-            Stroke::new(1.0_f32, WARN_YELLOW),
-        );
-        painter.text(
-            cip_r.center(),
-            egui::Align2::CENTER_CENTER,
-            "待CIP",
-            FontId::proportional(8.5),
-            AMBER_BRIGHT,
-        );
-    }
+    draw_station_status_pills(painter, deck, st);
 
     let text = painter.layout_no_wrap(
         station.name.clone(),
@@ -301,6 +315,73 @@ pub(super) fn draw_beacon_and_nameplate(
         Stroke::new(0.8_f32, SLATE_BORDER),
     );
     painter.galley(label_center - text.size() * 0.5, text, TEXT_PRIMARY);
+}
+
+fn draw_station_status_pills(painter: &egui::Painter, deck: Rect, st: &StationDrawCtx<'_>) {
+    let mut y = deck.top() + 4.0_f32;
+    let pills: &[(&str, Color32, Color32, Color32)] = &[
+        (
+            "维修",
+            Color32::from_rgb(76, 56, 16),
+            WARN_YELLOW,
+            AMBER_BRIGHT,
+        ),
+        (
+            "故障",
+            Color32::from_rgb(84, 22, 26),
+            DANGER_RED,
+            DANGER_RED,
+        ),
+        (
+            "断供",
+            Color32::from_rgb(54, 24, 34),
+            DANGER_RED,
+            AMBER_BRIGHT,
+        ),
+        (
+            "待CIP",
+            Color32::from_rgb(76, 48, 14),
+            WARN_YELLOW,
+            AMBER_BRIGHT,
+        ),
+    ];
+    let flags = [
+        st.under_repair,
+        st.fault && !st.under_repair,
+        st.supply_interrupted,
+        st.needs_cip,
+    ];
+    for ((label, bg, border, fg), active) in pills.iter().zip(flags) {
+        if !active {
+            continue;
+        }
+        let pill_r = Rect::from_min_size(
+            Pos2::new(deck.left() + 4.0_f32, y),
+            Vec2::new(34.0_f32, 13.0_f32),
+        );
+        painter.rect_filled(pill_r, Rounding::same(2.0), *bg);
+        painter.rect_stroke(pill_r, Rounding::same(2.0), Stroke::new(1.0_f32, *border));
+        painter.text(
+            pill_r.center(),
+            egui::Align2::CENTER_CENTER,
+            *label,
+            FontId::proportional(8.5),
+            *fg,
+        );
+        y += 15.0_f32;
+    }
+    if st.under_repair {
+        let wc = Pos2::new(deck.right() - 12.0_f32, deck.top() + 14.0_f32);
+        painter.line_segment(
+            [wc + Vec2::new(-3.5, 3.5), wc + Vec2::new(3.5, -3.5)],
+            Stroke::new(2.0_f32, AMBER_BRIGHT),
+        );
+        painter.circle_stroke(
+            wc + Vec2::new(3.5, -3.5),
+            2.5_f32,
+            Stroke::new(1.2_f32, AMBER_BRIGHT),
+        );
+    }
 }
 
 pub(super) fn draw_sample_tray_and_status(
@@ -338,11 +419,11 @@ pub(super) fn draw_sample_tray_and_status(
             Stroke::new(1.1_f32, fill),
         );
         let out_smp = view.samples.iter().find(|s| s.id == out_id);
-        let (kind, cond) = out_smp.map_or(
-            (ContainerKind::StandardTube, StorageCondition::Ambient),
-            |s| (s.container, s.storage_condition),
+        let (kind, cond, prot) = out_smp.map_or(
+            (ContainerKind::StandardTube, StorageCondition::Ambient, None),
+            |s| (s.container, s.storage_condition, s.container_protection),
         );
-        draw_container_glyph(painter, tray, kind, cond);
+        draw_container_glyph_protected(painter, tray, kind, cond, prot);
         if st.auto.is_none() && st.human_active_worker.is_none() {
             let tag = Rect::from_center_size(
                 Pos2::new(st.bench.center().x, st.bench.bottom() + 9.0_f32),
@@ -395,7 +476,42 @@ fn draw_station_progress_pill(
         Pos2::new(st.bench.center().x, st.bench.bottom() + 9.0_f32),
         Vec2::new((st.bench.width() * 0.94_f32).min(116.0_f32), 14.0_f32),
     );
-    if let Some(auto_proc) = st.auto {
+    if st.under_repair {
+        let (spent, total) = st
+            .repair_worker
+            .filter(|w| w.total_duration > 0)
+            .map_or((0, 1), |w| (w.ticks_spent, w.total_duration));
+        let ratio = (spent as f32 / total as f32).clamp(0.0_f32, 1.0_f32);
+        let label = match st.repair_worker {
+            Some(w) if w.total_duration > 0 => format!("维修 {} {spent}/{total}", w.id),
+            Some(w) => format!("维修派往 {}", w.id),
+            None => "维修中".to_owned(),
+        };
+        draw_world_fillable_bar(painter, pill_rect, ratio, WARN_YELLOW, &label);
+    } else if st.fault || st.supply_interrupted {
+        painter.rect_filled(
+            pill_rect,
+            Rounding::same(2.0),
+            Color32::from_rgb(76, 22, 26),
+        );
+        painter.rect_stroke(
+            pill_rect,
+            Rounding::same(2.0),
+            Stroke::new(1.0_f32, DANGER_RED),
+        );
+        let label = if st.fault {
+            "故障停机"
+        } else {
+            "断供停机"
+        };
+        painter.text(
+            pill_rect.center(),
+            egui::Align2::CENTER_CENTER,
+            label,
+            FontId::proportional(9.5),
+            AMBER_BRIGHT,
+        );
+    } else if let Some(auto_proc) = st.auto {
         let total = auto_proc.total_auto_ticks.max(1) as f32;
         let alpha_add = if view.paused || view.now_tick <= auto_proc.auto_start_tick {
             0.0_f32

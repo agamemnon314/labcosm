@@ -1,4 +1,6 @@
-use super::containers::{draw_container_glyph, storage_condition_accent};
+use super::containers::{
+    draw_container_glyph, draw_container_glyph_protected, storage_condition_accent,
+};
 use crate::camera::CameraProjection;
 use crate::theme::{
     AMBER_BRIGHT, DANGER_RED, INFO_BLUE, NAMEPLATE_BG, OK_GREEN, TEXT_PRIMARY, WALL_OUTLINE,
@@ -121,36 +123,58 @@ pub(super) fn draw_storage_slot(
     );
 
     let (cond_border, cond_tag) = storage_condition_accent(slot.storage_condition);
+    let room_power_lost = slot.room_supplied
+        && view.room_at(slot.pos).is_some_and(|rm| {
+            view.room_capabilities
+                .iter()
+                .any(|c| c.room == rm.id && !c.supplied && c.reserve_left == 0)
+        });
+    let effective_border = if room_power_lost {
+        DANGER_RED
+    } else {
+        cond_border
+    };
     painter.rect_filled(
         rack.translate(Vec2::new(cell * 0.04_f32, cell * 0.06_f32)),
         Rounding::same(4.0),
         Color32::from_rgba_unmultiplied(8, 12, 18, 85),
     );
     painter.rect_filled(rack, Rounding::same(4.0), Color32::from_rgb(42, 52, 64));
-    painter.rect_stroke(rack, Rounding::same(4.0), Stroke::new(1.5_f32, cond_border));
+    painter.rect_stroke(
+        rack,
+        Rounding::same(4.0),
+        Stroke::new(1.5_f32, effective_border),
+    );
     let bay = rack.shrink(cell * 0.10_f32);
     painter.rect_filled(bay, Rounding::same(3.0), Color32::from_rgb(20, 29, 40));
 
     if let Some(sample_id) = slot.occupant {
-        let (kind, s_cond) = view
-            .samples
-            .iter()
-            .find(|s| s.id == sample_id)
-            .map_or((ContainerKind::StandardTube, slot.storage_condition), |s| {
-                (s.container, s.storage_condition)
-            });
+        let smp_opt = view.samples.iter().find(|s| s.id == sample_id);
+        let (kind, s_cond, prot) = smp_opt.map_or(
+            (ContainerKind::StandardTube, slot.storage_condition, None),
+            |s| (s.container, s.storage_condition, s.container_protection),
+        );
         let item_rect =
             Rect::from_center_size(bay.center(), Vec2::new(cell * 0.44_f32, cell * 0.40_f32));
-        draw_container_glyph(painter, item_rect, kind, s_cond);
+        draw_container_glyph_protected(painter, item_rect, kind, s_cond, prot);
         let lbl_pos = Pos2::new(rack.center().x, rack.top() - 8.5_f32);
         let lbl_bg = Rect::from_center_size(lbl_pos, Vec2::new(cell * 0.62_f32, 13.0_f32));
         painter.rect_filled(lbl_bg, Rounding::same(2.0), NAMEPLATE_BG);
+        let compromised = smp_opt.is_some_and(|s| s.thermally_compromised);
         painter.text(
             lbl_pos,
             egui::Align2::CENTER_CENTER,
-            format!("{sample_id}"),
+            if compromised {
+                format!("失活 {sample_id}")
+            } else {
+                format!("{sample_id}")
+            },
             FontId::proportional(9.0),
-            AMBER_BRIGHT,
+            if compromised {
+                DANGER_RED
+            } else {
+                AMBER_BRIGHT
+            },
         );
     } else {
         let lbl_pos = Pos2::new(rack.center().x, rack.top() - 8.5_f32);
@@ -164,14 +188,21 @@ pub(super) fn draw_storage_slot(
             TEXT_PRIMARY,
         );
     }
-    if let Some(temp) = cond_tag {
+    let tag_txt = if room_power_lost {
+        Some(("房供失效", DANGER_RED))
+    } else if slot.room_supplied {
+        Some((cond_tag.map_or("房供", |_| "房供4°"), cond_border))
+    } else {
+        cond_tag.map(|t| (t, cond_border))
+    };
+    if let Some((temp, col)) = tag_txt {
         let t_pos = Pos2::new(rack.right() - 2.0_f32, rack.bottom() - 2.0_f32);
         painter.text(
             t_pos,
             egui::Align2::RIGHT_BOTTOM,
             temp,
             FontId::monospace(8.0),
-            cond_border,
+            col,
         );
     }
 }

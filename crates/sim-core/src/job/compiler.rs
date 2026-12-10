@@ -5,7 +5,7 @@ use super::{
 };
 use crate::GridPos;
 use crate::ids::{ReagentId, SampleId, StationId, StorageSlotId};
-use crate::task::ReagentAmount;
+use crate::material::ReagentAmount;
 
 #[derive(Clone, Debug)]
 pub struct BatchSampleLeg {

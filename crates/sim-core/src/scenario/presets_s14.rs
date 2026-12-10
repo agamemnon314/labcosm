@@ -432,6 +432,8 @@ impl ScenarioDef {
             reagents,
             initial_tasks: Vec::new(),
             task_graph: Some(s14_task_graph()),
+            institution: crate::InstitutionProfile::default(),
+            schedule_policy: crate::SchedulePolicy::default(),
             dispatch_policy: DispatchPolicy::default(),
             sops: Vec::new(),
             batch_orders: Vec::new(),

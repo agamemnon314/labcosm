@@ -1,11 +1,12 @@
 use super::HudAction;
 use super::widgets::track_rect;
 use crate::art::{
-    draw_researcher_portrait, draw_selection_brackets, draw_station_portrait, fatigue_bar_color,
+    StationPortraitStatus, draw_researcher_portrait, draw_selection_brackets,
+    draw_station_portrait_status, fatigue_bar_color,
 };
 use crate::theme::{
-    AMBER_BRIGHT, AUTO_CYAN, GIZMO_BG, GIZMO_HOVER, INFO_BLUE, NAMEPLATE_BG, SLATE_BORDER,
-    TEXT_MUTED, TEXT_PRIMARY, WARN_YELLOW, WORK_EMERALD,
+    AMBER_BRIGHT, AUTO_CYAN, DANGER_RED, GIZMO_BG, GIZMO_HOVER, INFO_BLUE, NAMEPLATE_BG, OK_GREEN,
+    SLATE_BORDER, TEXT_MUTED, TEXT_PRIMARY, WARN_YELLOW, WORK_EMERALD,
 };
 use crate::tween::SelectedTarget;
 use eframe::egui::{self, Color32, FontId, Margin, Pos2, Rect, Rounding, Sense, Stroke, Vec2};
@@ -115,7 +116,7 @@ fn draw_worker_card(
         dot_col,
     );
 
-    draw_worker_card_ergo_overlays(&painter, card_rect, w);
+    draw_worker_card_ergo_overlays(&painter, card_rect, w, view.now_tick);
 
     let name_band = Rect::from_min_max(
         Pos2::new(card_rect.left() + 1.0_f32, card_rect.bottom() - 28.0_f32),
@@ -172,7 +173,12 @@ fn draw_worker_card(
     ));
 }
 
-fn draw_worker_card_ergo_overlays(painter: &egui::Painter, card_rect: Rect, w: &WorkerView) {
+fn draw_worker_card_ergo_overlays(
+    painter: &egui::Painter,
+    card_rect: Rect,
+    w: &WorkerView,
+    now_tick: sim_core::SimTick,
+) {
     if !w.carried_samples.is_empty() {
         painter.text(
             Pos2::new(card_rect.left() + 5.0_f32, card_rect.top() + 7.0_f32),
@@ -180,6 +186,29 @@ fn draw_worker_card_ergo_overlays(painter: &egui::Painter, card_rect: Rect, w: &
             format!("管{}", w.carried_samples.len()),
             FontId::proportional(8.5),
             AUTO_CYAN,
+        );
+    }
+    let cred_badge = if w
+        .training
+        .credentials
+        .iter()
+        .any(|c| c.expires_at.is_some_and(|exp| now_tick >= exp))
+    {
+        Some(("过期", DANGER_RED))
+    } else if w.training.courses.iter().any(|c| c.assessed.is_none()) {
+        Some(("待评", WARN_YELLOW))
+    } else if !w.training.credentials.is_empty() {
+        Some(("持证", OK_GREEN))
+    } else {
+        None
+    };
+    if let Some((tag, col)) = cred_badge {
+        painter.text(
+            Pos2::new(card_rect.right() - 4.0_f32, card_rect.bottom() - 39.0_f32),
+            egui::Align2::RIGHT_TOP,
+            tag,
+            FontId::proportional(8.0),
+            col,
         );
     }
     if !w.gown.is_default() {
@@ -245,6 +274,41 @@ fn draw_mini_shift_strip(
     );
 }
 
+fn station_card_subtitle(station: &StationView) -> (String, Color32) {
+    if station.service.job.is_some() {
+        ("维修中".to_owned(), WARN_YELLOW)
+    } else if station.service.fault {
+        ("故障停机".to_owned(), DANGER_RED)
+    } else if station.supply_interrupted {
+        ("断供停机".to_owned(), DANGER_RED)
+    } else if matches!(station.machine_state, MachineState::DirtyNeedsCip { .. }) {
+        ("需清洗".to_owned(), WARN_YELLOW)
+    } else if let Some(out_s) = station.output_sample
+        && station.autonomous.is_none()
+    {
+        (format!("待卸 {out_s}"), WARN_YELLOW)
+    } else if let Some(run) = &station.process {
+        match run.stage {
+            sim_core::ProcessStage::Loaded => ("待启动".to_owned(), WARN_YELLOW),
+            sim_core::ProcessStage::Running => {
+                (format!("余 {} 拍", run.ticks_remaining), AUTO_CYAN)
+            }
+            sim_core::ProcessStage::CompletedInChamber => ("腔内待取".to_owned(), WARN_YELLOW),
+        }
+    } else if let Some(auto) = &station.autonomous {
+        (
+            format!("自动 {}/{}", auto.ticks_spent, auto.total_auto_ticks),
+            AUTO_CYAN,
+        )
+    } else if station.active_batch.is_some() {
+        ("批运行".to_owned(), AUTO_CYAN)
+    } else if station.occupied_by.is_some() {
+        ("运行中".to_owned(), WORK_EMERALD)
+    } else {
+        ("待机".to_owned(), TEXT_MUTED)
+    }
+}
+
 fn draw_station_card(
     ui: &mut egui::Ui,
     station: &StationView,
@@ -270,12 +334,11 @@ fn draw_station_card(
         st_rect.left_top() + Vec2::new(9.0_f32, 6.0_f32),
         Pos2::new(st_rect.right() - 9.0_f32, st_rect.bottom() - 29.0_f32),
     );
-    draw_station_portrait(
+    draw_station_portrait_status(
         &st_painter,
         st_icon_rect,
         station.archetype,
-        station.process.is_some() || station.autonomous.is_some() || station.active_batch.is_some(),
-        station.occupied_by.is_some(),
+        StationPortraitStatus::from_station(station),
     );
     let st_band = Rect::from_min_max(
         Pos2::new(st_rect.left() + 1.0_f32, st_rect.bottom() - 28.0_f32),
@@ -290,32 +353,7 @@ fn draw_station_card(
         FontId::proportional(9.2),
         TEXT_PRIMARY,
     );
-    let (st_sub, st_col) = if matches!(station.machine_state, MachineState::DirtyNeedsCip { .. }) {
-        ("需清洗".to_owned(), WARN_YELLOW)
-    } else if let Some(out_s) = station.output_sample
-        && station.autonomous.is_none()
-    {
-        (format!("待卸 {out_s}"), WARN_YELLOW)
-    } else if let Some(run) = &station.process {
-        match run.stage {
-            sim_core::ProcessStage::Loaded => ("待启动".to_owned(), WARN_YELLOW),
-            sim_core::ProcessStage::Running => {
-                (format!("余 {} 拍", run.ticks_remaining), AUTO_CYAN)
-            }
-            sim_core::ProcessStage::CompletedInChamber => ("腔内待取".to_owned(), WARN_YELLOW),
-        }
-    } else if let Some(auto) = &station.autonomous {
-        (
-            format!("自动 {}/{}", auto.ticks_spent, auto.total_auto_ticks),
-            AUTO_CYAN,
-        )
-    } else if station.active_batch.is_some() {
-        ("批运行".to_owned(), AUTO_CYAN)
-    } else if station.occupied_by.is_some() {
-        ("运行中".to_owned(), WORK_EMERALD)
-    } else {
-        ("待机".to_owned(), TEXT_MUTED)
-    };
+    let (st_sub, st_col) = station_card_subtitle(station);
     st_painter.text(
         Pos2::new(st_band.center().x, st_band.bottom() - 2.5_f32),
         egui::Align2::CENTER_BOTTOM,

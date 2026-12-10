@@ -134,7 +134,7 @@ impl World {
             status: crate::TaskStatus::Suspended { last_worker_id, .. },
             spec,
             ..
-        }) = self.tasks.find_node(id)
+        }) = self.expect_wf().tasks.find_node(id)
         else {
             return work;
         };
@@ -149,6 +149,88 @@ impl World {
             self.workers[i]
                 .training
                 .check_duration_credit(work, *resume_credit_permille)
+        })
+    }
+
+    pub(in crate::world) fn check_room_cleanliness_gate(
+        &self,
+        pos: crate::GridPos,
+        role: FacilityRole,
+    ) -> Result<(), TaskBlockReason> {
+        if let Some(rm) = self.unclean_room(pos, role) {
+            return Err(TaskBlockReason::RoomCleanlinessTooLow {
+                room_id: rm.id,
+                current_permille: rm.cleanliness_permille,
+                required_permille: rm.min_cleanliness_permille,
+            });
+        }
+        Ok(())
+    }
+
+    pub(in crate::world) fn check_worker_fatigue_block(
+        &self,
+        spec: &crate::AtomicTaskSpec,
+        now: crate::SimTick,
+    ) -> Option<TaskBlockReason> {
+        let req_count = usize::from(spec.personnel.worker_count);
+        if req_count == 0 {
+            return None;
+        }
+        let avail_qual = self
+            .workers
+            .iter()
+            .filter(|w| {
+                w.skills.satisfies(spec.personnel.required_skills) && w.is_available_for_work(now)
+            })
+            .count();
+        if avail_qual >= req_count {
+            return None;
+        }
+        let resting = self
+            .workers
+            .iter()
+            .filter(|w| {
+                w.skills.satisfies(spec.personnel.required_skills)
+                    && w.is_on_duty(now)
+                    && w.recovering_fatigue
+            })
+            .min_by_key(|w| {
+                (
+                    w.fatigue_permille
+                        .saturating_sub(w.resume_threshold_permille()),
+                    w.id,
+                )
+            })?;
+        Some(TaskBlockReason::WorkerFatigued {
+            worker_id: resting.id,
+            fatigue_permille: resting.fatigue_permille,
+            resume_threshold_permille: resting.resume_threshold_permille(),
+        })
+    }
+
+    pub(in crate::world) fn awaiting_unload_fatigue_block(
+        &self,
+        reachable: &[&crate::WorkerState],
+        now: crate::SimTick,
+    ) -> Option<TaskBlockReason> {
+        if reachable.iter().any(|w| w.is_available_for_work(now)) {
+            return None;
+        }
+        let resting = reachable
+            .iter()
+            .copied()
+            .filter(|w| w.is_on_duty(now) && w.recovering_fatigue)
+            .min_by_key(|w| {
+                (
+                    w.fatigue_permille
+                        .saturating_sub(w.resume_threshold_permille()),
+                    w.id,
+                )
+            })?;
+        Some(TaskBlockReason::WorkerFatigued {
+            worker_id: resting.id,
+            fatigue_permille: resting.fatigue_permille,
+            resume_threshold_permille: resting.resume_threshold_permille(),
         })
     }
 }

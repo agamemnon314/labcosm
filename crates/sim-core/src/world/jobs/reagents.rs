@@ -15,7 +15,7 @@ impl World {
         let Some(tid) = task_id else {
             return (Vec::new(), Vec::new());
         };
-        let Some(node) = self.tasks.find_node(tid) else {
+        let Some(node) = self.wf().and_then(|wf| wf.tasks.find_node(tid)) else {
             return (Vec::new(), Vec::new());
         };
         match node {
@@ -157,20 +157,21 @@ impl World {
             equipment_mode: None,
             id: job_id,
             kind,
-            task_id,
             target_station: Some(station_id),
             walk_ticks: 0,
             duration_ticks: work_ticks,
             start_tick: now,
             lease: JobLease {
                 batch_members: Vec::new(),
-                tasks: task_id.into_iter().collect(),
                 station: Some(station_id),
                 samples: Vec::new(),
                 reserved_reagents,
                 attention_permille,
             },
         };
+        if let Some(tid) = task_id {
+            self.wf_bind_job_tasks(job_id, vec![tid]);
+        }
         let driver = JobDriver::start(&job, toils);
         self.workers[w_idx].cur_job = Some(job);
         self.workers[w_idx].cur_driver = Some(driver);
@@ -180,7 +181,7 @@ impl World {
             "job_start",
             format!("{task_prefix}{worker_name}({worker_id}) 取料并前往 {st_name}（{job_id}）"),
         );
-        if let Some(cond) = self.settle_instant_and_zero_walk_toils(w_idx, now) {
+        if let Some(cond) = self.settle_workflow_launch_toils(w_idx, now) {
             self.cleanup_current_job(w_idx, cond, now);
         }
         (

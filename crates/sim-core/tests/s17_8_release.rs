@@ -148,7 +148,7 @@ fn v5_refuses_a_v4_header_and_forged_delivery_source() {
     w.advance_to(SimTick(12)).unwrap();
     let mut s = serde_json::to_value(w.save_snapshot()).unwrap();
     let p = s
-        .pointer_mut("/world/workflow/pending/1/source")
+        .pointer_mut("/world/workflow_runtime/adapter/pending/1/source")
         .expect("serialized settlement");
     *p = serde_json::json!(999);
     assert!(World::load_snapshot_json(&s.to_string()).is_err());

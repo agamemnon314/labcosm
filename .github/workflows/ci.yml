@@ -1,0 +1,117 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust-and-architecture:
+    name: Rust, WASM Clippy & Architecture Guards
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux UI build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxcb-render0-dev \
+            libxcb-shape0-dev \
+            libxcb-xfixes0-dev \
+            libxkbcommon-dev
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo registry & target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Architecture guardrails (R1-R4) & self-tests
+        run: |
+          python3 scripts/check-architecture.py --enforce
+          python3 scripts/research/test-physical-architecture.py
+
+      - name: Validate research lock JSON & ensure no unauthorized game assets tracked
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("research/rimworld-1.7.5028.lock.json").read_text(encoding="utf-8"))
+          assert data.get("schema_version") == 2, f"unexpected lock schema_version: {data.get('schema_version')}"
+          assert isinstance(data.get("audited_decompiled_files"), list) and len(data["audited_decompiled_files"]) > 0
+          assert isinstance(data.get("evidence_claims"), list) and len(data["evidence_claims"]) > 0
+          print(
+              f"lock_ok: files={len(data['audited_decompiled_files'])} "
+              f"claims={len(data['evidence_claims'])}"
+          )
+          PY
+          git ls-files | python3 - <<'PY'
+          import sys
+          tracked = [line.strip() for line in sys.stdin if line.strip()]
+          forbidden = [p for p in tracked if p.startswith("artifacts/") or p.endswith(".dll") or p.endswith(".exe")]
+          assert not forbidden, f"forbidden tracked files: {forbidden}"
+          print(f"tracked_clean: count={len(tracked)}")
+          PY
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Clippy (native workspace)
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Clippy (wasm32-unknown-unknown)
+        run: |
+          cargo clippy -p sim-core -p sim-wasm -p sim-app --lib --target wasm32-unknown-unknown --locked -- -D warnings
+          cargo clippy -p sim-wasm --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
+
+      - name: Test workspace
+        run: cargo test --workspace --locked
+
+      - name: Build sim-cli
+        run: cargo build -p sim-cli --locked
+
+  web-and-wasm-parity:
+    name: Web Build, TypeCheck & WASM Parity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo registry & target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install wasm-bindgen-cli (0.2.130)
+        run: |
+          if ! command -v wasm-bindgen >/dev/null 2>&1 || [ "$(wasm-bindgen --version)" != "wasm-bindgen 0.2.130" ]; then
+            cargo install wasm-bindgen-cli --version 0.2.130 --locked
+          fi
+
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Build WASM, bundle Web, typecheck & run parity tests
+        working-directory: web
+        run: |
+          npm run build:wasm
+          npm run build
+          npm run check
+          npm test

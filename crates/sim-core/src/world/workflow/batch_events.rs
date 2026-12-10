@@ -1,38 +1,47 @@
 use super::settlement::Origin;
 use crate::World;
-use crate::ids::{SampleId, StationId};
-use crate::task::{ActiveBatchRun, SampleFlowSpec, TaskNode};
+use crate::ids::{ProcessId, SampleId, StationId};
+use crate::task::{SampleFlowSpec, TaskNode};
 use crate::time::SimTick;
 
 impl World {
-    pub(in crate::world) fn observe_batch_member(
+    pub(in crate::world) fn observe_batch_member_by_binding(
         &mut self,
         station: StationId,
-        batch: &ActiveBatchRun,
-        idx: usize,
+        process_id: ProcessId,
+        member_ordinal: usize,
         now: SimTick,
     ) {
-        let member = &batch.members[idx];
-        let Some(task) = member.task_ref else {
-            return;
+        let record_info = {
+            let Some(batch) = self.expect_wf().batch_bindings.get(&process_id) else {
+                return;
+            };
+            let Some(member) = batch.members.get(&member_ordinal) else {
+                return;
+            };
+            (
+                member.task_id,
+                member.sample_id,
+                crate::CompletionRecord {
+                    job_id: batch.setup_job_id,
+                    task_id: Some(member.task_id),
+                    worker_id: batch.started_by,
+                    station_id: Some(station),
+                    start_tick: batch.batch_start_tick,
+                    completed_tick: now,
+                    walk_ticks: batch.walk_ticks,
+                    duration_ticks: batch.setup_ticks,
+                    auto_ticks: member.total_auto_ticks,
+                },
+            )
         };
-        let record = crate::CompletionRecord {
-            job_id: batch.setup_job_id,
-            task_id: Some(task),
-            worker_id: batch.started_by,
-            station_id: Some(station),
-            start_tick: batch.batch_start_tick,
-            completed_tick: now,
-            walk_ticks: batch.walk_ticks,
-            duration_ticks: batch.setup_ticks,
-            auto_ticks: member.total_auto_ticks,
-        };
+        let (_, sample_id, record) = record_info;
         self.observe_ready(
             Origin::Batch {
-                process: batch.id,
-                member: batch.member_ordinal(idx),
+                process: process_id,
+                member: member_ordinal,
             },
-            member.sample_id,
+            sample_id,
             record,
             now,
         );
@@ -44,7 +53,7 @@ impl World {
         source_st: StationId,
         smp_id: SampleId,
     ) -> bool {
-        self.tasks.iter_nodes().any(|n| match n {
+        self.expect_wf().tasks.iter_nodes().any(|n| match n {
             TaskNode::Atomic { spec, .. }
                 if !n.is_terminal()
                     && n.id() != producer

@@ -1,66 +1,57 @@
 # PD World — 验收与实测记录
 
-> `legacy-v0.4`（引擎 `0.3.0`）历史基线的 `T01`–`T27` 记录已随代码封存至标签 `legacy-v0.4`；下方历史记录按原阶段保留，不代表最新提交已重新运行全套测试。
-
-## S17 物理内核与 V4 快照
-
-[评审和复验](stages/S17-review.md)记录了 Carbon High 对 4d85444 和 b629e3a 的静态意见、修复依据与新旧轨迹比较。原生与 WASM 在 t=0 到 12 按同一命令时间表比较每拍状态摘要和完整视图，并在 WASM t=6 读回快照。入口为 web/tests/wasm-parity.test.mjs 和 sim-cli 的 --physical-only。96 条 Golden 由 cargo test --workspace --locked 执行，成功条件包括逐拍摘要链及中间态回读。
-
-## 2026-12-09 历史验证索引（静态文档核对）
-
-基线 `5855d7a`，S1–S16 + UI1–UI3。以下索引核对了仓库内测试/阶段规格；此次文档更新没有重新执行 Rust、WASM、原生 UI、游戏源码 Harness 或性能基准，不新增“全部通过”的声明。
-
-| 机制 | 测试入口或证据 |
-| --- | --- |
-| GPR、分层 TaskGraph | [`s11_1_task_graph_gpr.rs`](../crates/sim-core/tests/s11_1_task_graph_gpr.rs) |
-| 并行/串行批、CIP | [`s11_2_batch_and_cip.rs`](../crates/sim-core/tests/s11_2_batch_and_cip.rs)、[`s11_2_serial_and_cip.rs`](../crates/sim-core/tests/s11_2_serial_and_cip.rs) |
-| 托盘、注意力、抢占、组合快照 | [`s11_3_tray_and_mind.rs`](../crates/sim-core/tests/s11_3_tray_and_mind.rs)、[`s11_3_attention_and_flagship.rs`](../crates/sim-core/tests/s11_3_attention_and_flagship.rs)、[`s11_4_lifecycle_and_windows.rs`](../crates/sim-core/tests/s11_4_lifecycle_and_windows.rs)、[`s11_4_dispatch_and_snapshots.rs`](../crates/sim-core/tests/s11_4_dispatch_and_snapshots.rs) |
-| 策略与增量索引 | [`s11_5_policy_and_readyset.rs`](../crates/sim-core/tests/s11_5_policy_and_readyset.rs)、[阶段基准记录](stages/S11.5-policy-and-readyset.md) |
-| 多人协作与班次 | [`s12_coop_and_shifts.rs`](../crates/sim-core/tests/s12_coop_and_shifts.rs)、[`s12_shifts_and_flagship.rs`](../crates/sim-core/tests/s12_shifts_and_flagship.rs) |
-| 多格设备、房间、冷链/SOP、更衣疲劳 | [`S13`](../crates/sim-core/tests/s13_catalog_and_multicell.rs)、[`S14`](../crates/sim-core/tests/s14_cleanroom_and_airlocks.rs)、[`S15`](../crates/sim-core/tests/s15_cold_chain_and_sop.rs)、[`S16`](../crates/sim-core/tests/s16_gowning_and_fatigue.rs) |
-| V3 快照、确定性轨迹与跨端 | [`golden_behavior.rs`](../crates/sim-core/tests/golden_behavior.rs)、[`wasm-parity.test.mjs`](../web/tests/wasm-parity.test.mjs)；[S16 阶段记录](stages/S16-cleanroom-gowning-and-fatigue.md)列出 23×4=92 条轨迹和 9 项 Web 测试 |
-| 地图编辑、原生/Web 实景示意 | [`maps/tests.rs`](../crates/sim-app/src/app/maps/tests.rs)、[UI3 阶段记录](stages/UI3-facility-map-editor.md)；原文记录五区合图巡检 30 个工位等结果 |
-
-阶段测试覆盖不等于真实实验室验证，也不证明新旧机制所有组合均正确。后续优先增加无 TaskGraph 操作链、动作开始/持续/提交边界、冷链×搬运、洁净度×批处理、更衣×中断及监督×休息反例。实际执行结果应标明提交 SHA、运行环境、命令、退出状态及未覆盖边界。
+> 2026-12-10（基线：**Physical World Core v1 · `S20.8` · `SNAPSHOT_SCHEMA_V7`**）。本页记录当前冻结基线的全量验证实测与各历史阶段基线索引；`legacy-v0.4`（`ed6a30a`）历史基线记录已封存。
 
 ---
 
-## 历史基线（保留原记录）
+## 一、`S20.5–S20.8 + UI4`（Physical World Core v1）全量实测汇总
 
+实测平台：macOS (`darwin 25.5.0`, Apple Silicon)，Rust `1.100.1`，Node.js `24`，`wasm-bindgen 0.2.130`。
 
-## 2026-12-08：`S1–S10.3` 实测汇总（Rust `57/57` + 架构护栏 `0` 违规 + Web `8/8` + E2E）
+### 1. 工具链、架构守卫、Web/WASM 与全工作区测试
 
-### 1. 分阶段核心内核手算与反例测试（`cargo test --workspace --locked`，`57/57` 通过）
+| 检查命令 | 实测结果 | 覆盖内容 |
+| --- | --- | --- |
+| `cargo fmt --all -- --check` | **通过** | 全工作区 Rust 代码格式校验 |
+| `python3 scripts/check-architecture.py --enforce` | **通过** | `files=252 total_violations=0 (R1=0, R2=0, R3=0, R4=0)`（含 `snapshot.rs` `R3`、7 项新增 `R2` 单写者与原始字符串剥离） |
+| `python3 scripts/research/test-physical-architecture.py` | **18/18 通过** | 物理/工作流边界隔离、单写者反例、原始字符串与字符字面量测试 |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | **通过** | 全工作区 0 警告（含 `clippy::too_many_lines` `<= 100` 行/函数） |
+| `cargo clippy -p sim-wasm --target wasm32-unknown-unknown --all-targets --locked -- -D warnings` | **通过** | WASM 目标 0 警告 |
+| `cargo test --workspace --locked` | **全绿通过** | 含 `sim-core` 单元测试（2/2）、`golden_behavior`（96 条确定性轨迹）、`s1`–`s20` 全部集成测试、`ui4_view_projection`（1/1）、`s20_6_rules_and_observation`（4/4）、`s20_7_physical_fuzz`（4/4）、`sim-app` 单元测试（14/14） |
+| `cargo build -p sim-cli --locked` | **通过** | 无头 CLI 编译通过 |
+| `npm --prefix web run build:wasm && build && check && test` | **12/12 通过** | `S1–S20` 原生 `sim-cli` vs `sim-wasm` 逐拍摘要/快照一致性、`WasmWorld` 纯物理/预设构造、`WorldClient` `submitAction` & `applyIntervention` 测试 |
 
-| 测试套件 | 用例数 | 核对核心边界 | 实测结果 |
-| --- | --- | --- | --- |
-| `sim-core` 单元测试 | **2/2** | `subtick_progress` 亚刻小数累积无副作用；`NavigationGrid` 连通性与最优路径长度与参考 BFS 全盘一致 | **通过** |
-| [`golden_behavior.rs`](../crates/sim-core/tests/golden_behavior.rs) | **1/1（60 轨迹）** | `15` 个场景 × `4` 条轨迹（`1` 正常推进 + `3` 固定种子随机命令流 + `t=25/100` 快照重放对比）逐 Tick 匹配 `C0` 锁定的 [`behavior_digests.json`](../crates/sim-core/tests/golden/behavior_digests.json) | **通过** |
-| [`s1_manual_check.rs`](../crates/sim-core/tests/s1_manual_check.rs) | **6/6** | `t=4/5/20` 边界、重复开始不重置、非法输入原子性、只读 `view()`、分块一致、`duration=7` | **通过** |
-| [`s2_walk_to_station.rs`](../crates/sim-core/tests/s2_walk_to_station.rs) | **5/5** | 直行 `3t→8t`、障碍绕行 `5t→10t`、设备占地不可穿越 `4t→9t`、围死不可达零占用、纯度检查 | **通过** |
-| [`s3_task_queue.rs`](../crates/sim-core/tests/s3_task_queue.rs) | **5/5** | 排队 `[0,3)+[3,8)`、忙碌入队不覆盖、Pending 零占槽、`3+3+5→11`、非法入队零变更 | **通过** |
-| [`s4_cancel_job.rs`](../crates/sim-core/tests/s4_cancel_job.rs) | **5/5** | `t=2` 取消重开 + `t=3` 过期取消不误伤 + `t=5` 不复活、途中停步释放、完成后取消拒绝 | **通过** |
-| [`s5_two_workers_reservation.rs`](../crates/sim-core/tests/s5_two_workers_reservation.rs) | **5/5** | `[0,4)+[4,8)` 互斥、同单争抢唯一成交、出发前预约、撤回等待、不可达零泄露 | **通过** |
-| [`s6_autonomous_station.rs`](../crates/sim-core/tests/s6_autonomous_station.rs) | **5/5** | `[0,2)` 释放人、`[2,8)` 自动运行、启动期取消拦截自主段、自动段拒绝取消、第 2 人等待 | **通过** |
-| [`s7_save_load_replay.rs`](../crates/sim-core/tests/s7_save_load_replay.rs) | **6/6** | 行走/人工/自主中段快照等价（`SNAPSHOT_SCHEMA_V2`）、损坏/错版本拒绝、命令重放、`s7_06` 7 类业务状态篡改快照原子拒绝 | **通过** |
-| [`s8_sample_lifecycle.rs`](../crates/sim-core/tests/s8_sample_lifecycle.rs) | **5/5** | 唯一物理位置转移、输出位占位阻塞、携行取消安全归位、自主期取消强制卸载归位、中段快照 | **通过** |
-| [`s9_reagent_consumables.rs`](../crates/sim-core/tests/s9_reagent_consumables.rs) | **5/5** | 有限试剂守恒、缺料阻塞与补料唤醒、装机前退库/装机后不退、`s9_05` checked 溢出拒绝 | **通过** |
-| [`s10_two_station_pipeline.rs`](../crates/sim-core/tests/s10_two_station_pipeline.rs) | **7/7** | `A→B` 串行、下游背压级联、背压快照恢复、`s10_04/05` 下游取消上游安全卸载、`s10_06` 全员排队防死锁、`s10_07` `36×22` 多区迷宫 12 单全清 | **通过** |
+### 2. NIBRT 多套件长程压测与模糊不变量实测（`S20.7`）
 
-> 以上所有仿真集成测试均在 `step_tick()` 末尾启用了 `debug_assert_eq!(self.validate_invariants(), Ok(()))`，并在 `S10.1` / `S10.2` 新增用例中逐 Tick 显式校验全套双向结构与守恒不变量。
+- **随机模糊与收敛回归**（`cargo test -p sim-core --test s20_7_physical_fuzz --locked`，`4/4` 通过）：
+  - `s17_and_s20_multi_seed_physical_fuzz_preserves_invariants_and_replay`：`S17`、`S20` 纯物理多种子 400 拍随机操作、中途 `SNAPSHOT_SCHEMA_V7` 存读与 `replay_physical` 摘要逐位一致；
+  - `nibrt_five_suite_dynamic_multi_seed_fuzz`：`80×50` NIBRT 五套件（30 工位、18 门、21 分区）纯物理与挂载 `WorkflowRuntime` 双模式多种子 500 拍随机动作/干预、中途存读、不变量/物料守恒与重放一致；
+  - `nibrt_airlock_contention_storm_drains_cleanly_after_supply_restored`：36 人跨气闸风暴 + 断供 10 拍 + 复供后全部气闸队列完全排空；
+  - `multi_waiter_passing_bay_triangle_does_not_deadlock`：`S20.7` 捕获并修复两处互锁气闸多排队者死锁后的最小三角排队回归。
+- **高并发单世界吞吐基准**（`cargo run -p sim-core --example facility_stress_bench --release --locked`，40 人 × 30 台设备 × 210 样件 × 5,000 拍）：
+  - 总运行时间（含每拍 `world.view()` + 外部动作调度 + `step_tick`）：`1565.19 ms`（`total_p50 = 303 µs`，`total_p95 = 352 µs`，`total_p99 = 440 µs`，`total_max = 1988 µs`）；
+  - 纯内核 `world.step_tick()` 单拍耗时：`kernel_p50 = 89 µs`，`kernel_p95 = 105 µs`，`kernel_p99 = 138 µs`，`kernel_max = 317 µs`；
+  - 5,000 拍累计 `physical_events = 112`，全部 210 件样件与试剂双分录守恒严格成立，周期 `validate_invariants()` 零违约。
 
-### 2. 工具链、架构护栏与跨端无头对齐校验
+### 3. 自动化 CI 与证据锁
 
-| 检查命令 | 实测结果 |
+- GitHub Actions 工作流 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) 已落地跨端 rustfmt / clippy / wasm32 clippy / workspace test / `check-architecture.py --enforce` / `test-physical-architecture.py` / `web` build + check + parity test 与 `research/rimworld-1.7.5028.lock.json` 结构校验。
+- 未包含在自动化无头测试内的边界：原生桌面/Chrome 人工目视交互截图、百万拍以上超长程事件日志归档截断、以及实际实验室物理/GMP 工艺校准。
+
+---
+
+## 二、分阶段测试与证据索引
+
+| 阶段范围 | 测试入口与记录 |
 | --- | --- |
-| `cargo fmt --all -- --check` | **通过**（退出码 0） |
-| `cargo clippy --workspace --all-targets --locked -- -D warnings` | **通过**（0 警告，含全仓 `#![warn(clippy::too_many_lines)]` ≤ 100 行/函数） |
-| `cargo clippy -p sim-core --all-targets --locked -- -D warnings -W clippy::too-many-lines` | **通过**（0 警告，含 `tests/` 与 `examples/`） |
-| `cargo clippy -p sim-core -p sim-wasm -p sim-app --lib --target wasm32-unknown-unknown --locked -- -D warnings` | **通过**（0 警告） |
-| `python scripts/check-architecture.py --enforce` | **通过**（`files=93 total_violations=0 (R1=0, R2=0, R3=0, R4=0)`） |
-| `cargo test --workspace --locked` | **57/57 通过**（含 `golden_behavior` `60/60` 轨迹） |
-| `cargo run -p sim-core --release --example pathfinding_bench` | **通过**（`36×22` 12 单 `6.96 us/tick`、`64×40` 样本仿真 `44.92 us/tick`、`128×80` `97.81 us/tick`、`WallMask` `0.64 ms/60f`，详情见 [S10.3 阶段规格](stages/S10.3-architecture-reset.md)） |
-| `npm --prefix web run build:wasm` / `check` / `build` | **通过** |
-| `npm --prefix web test` | **8/8 通过**（`S1–S10.2` `sim-cli` vs `sim-wasm` 摘要与拒绝一致 + `WasmLoadError` + `WorldClient`） |
-| `npm --prefix web run test:e2e` | **通过**（静态 HTTP MIME + `S1–S10.2` 全部场景 JSON + 零外链 + `WorldClient` E2E 闭环） |
-| `python scripts/research/verify-rimworld-1.7-local.py` | **通过**（`schema v2`：`1` 程序集 + `64` 反编译 `.cs` + `2` 官方 `Source` + `5` XML `Defs` + `21` 方法级行为证据全匹配） |
+| `S1–S10.3` 基础闭环、物料守恒、流水线与架构重置 | [`s1`](../crates/sim-core/tests/s1_manual_check.rs)–[`s10`](../crates/sim-core/tests/s10_two_station_pipeline.rs)、[`golden_behavior.rs`](../crates/sim-core/tests/golden_behavior.rs) |
+| `S11–S12` GPR 图排程、批与 CIP、策略索引、协同与班次 | [`s11_1`](../crates/sim-core/tests/s11_1_task_graph_gpr.rs)–[`s12_shifts`](../crates/sim-core/tests/s12_shifts_and_flagship.rs)、[S11.5 基准](stages/S11.5-policy-and-readyset.md) |
+| `S13–S16 + UI1–UI3` 5M1E 原型、洁净区、冷链/SOP、更衣疲劳与地图编辑器 | [`s13`](../crates/sim-core/tests/s13_catalog_and_multicell.rs)–[`s16`](../crates/sim-core/tests/s16_gowning_and_fatigue.rs)、[`maps/tests.rs`](../crates/sim-app/src/app/maps/tests.rs)、[UI3 阶段卡](stages/UI3-facility-map-editor.md) |
+| `S17.0–S20.4` 独立物理世界、能力体系、维修、保护与互锁气闸 | [`s17_1`](../crates/sim-core/tests/s17_1_process.rs)–[`s17_8`](../crates/sim-core/tests/s17_8_release.rs)、[`s20_world`](../crates/sim-core/tests/s20_world.rs)、[`s20_edges`](../crates/sim-core/tests/s20_edges.rs)、[S17 评审](stages/S17-review.md)、[十卡验收](stages/S20-implementation-review.md) |
+| `S20.5–S20.8 + UI4` 依赖反转、三层准入、局部观察、2.5D 诊断与模糊压测 | [`s20_6_rules_and_observation.rs`](../crates/sim-core/tests/s20_6_rules_and_observation.rs)、[`ui4_view_projection.rs`](../crates/sim-core/tests/ui4_view_projection.rs)、[`s20_7_physical_fuzz.rs`](../crates/sim-core/tests/s20_7_physical_fuzz.rs)、[`facility_stress_bench.rs`](../crates/sim-core/examples/facility_stress_bench.rs) |
+
+---
+
+## 三、历史基线归档（2026-12-08 `S1–S10.3` 原记录）
+
+- 当时基线 `Rust 57/57`、`files=93 total_violations=0`、`Web 8/8` 与 `pathfinding_bench`（`36×22` `6.96 us/tick`、`64×40` `44.92 us/tick`、`128×80` `97.81 us/tick`）的原始实测数值继续保留于 git 历史与 [S10.3 阶段规格](stages/S10.3-architecture-reset.md)。

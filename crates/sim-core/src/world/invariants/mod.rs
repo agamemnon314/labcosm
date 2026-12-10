@@ -3,16 +3,16 @@ mod material;
 mod path;
 mod reservation;
 mod structure;
+mod workflow;
 
 use super::World;
-use crate::ids::{StationId, StorageSlotId, TaskId, WorkerId};
+use crate::ids::{StationId, StorageSlotId, WorkerId};
 use std::collections::HashSet;
 
 pub(super) struct ValidatedEntityIds {
     pub(super) stations: HashSet<StationId>,
     pub(super) workers: HashSet<WorkerId>,
     pub(super) slots: HashSet<StorageSlotId>,
-    pub(super) tasks: HashSet<TaskId>,
 }
 
 impl World {
@@ -22,14 +22,14 @@ impl World {
         self.validate_physical_extensions()?;
         let ids = self.validate_structure_invariants()?;
         self.validate_path_invariants()?;
-        if self.has_workflow() {
-            self.validate_routes()?;
-            self.validate_settlements()?;
-        }
-        self.validate_groups()?;
+        let paused = self.wf_paused_jobs();
+        self.validate_groups(&paused)?;
         self.validate_airlocks()?;
-        self.validate_reservation_invariants(&ids.stations, &ids.workers, &ids.tasks)?;
-        self.validate_material_invariants(&ids.stations, &ids.slots, &ids.tasks)?;
+        self.validate_reservation_invariants(&ids.stations, &ids.workers)?;
+        self.validate_material_invariants(&ids.stations, &ids.slots)?;
+        if self.has_workflow() {
+            self.validate_workflow_invariants(&ids)?;
+        }
         Ok(())
     }
 }

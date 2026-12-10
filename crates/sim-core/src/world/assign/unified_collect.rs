@@ -77,8 +77,8 @@ impl World {
     }
 
     fn collect_ready_task_candidates(&self, now: SimTick, out: &mut Vec<UnifiedCandidate>) {
-        for &id in self.tasks.ready_set() {
-            let Some(t_idx) = self.tasks.index_of(id) else {
+        for &id in self.expect_wf().tasks.ready_set() {
+            let Some(t_idx) = self.expect_wf().tasks.index_of(id) else {
                 continue;
             };
             let TaskNode::Atomic {
@@ -86,7 +86,7 @@ impl World {
                 auto_claim: true,
                 status,
                 ..
-            } = self.tasks.get(t_idx)
+            } = self.expect_wf().tasks.get(t_idx)
             else {
                 continue;
             };
@@ -106,7 +106,7 @@ impl World {
                 && spec
                     .primary_station_hint()
                     .is_some_and(|sid| self.is_batch_station(sid));
-            if is_batch_process || self.wait_queue.iter().any(|r| r.task_id == id) {
+            if is_batch_process || self.expect_wf().wait_queue.iter().any(|r| r.task_id == id) {
                 continue;
             }
             out.push(UnifiedCandidate {
@@ -157,7 +157,7 @@ impl World {
             return led.interaction_pos;
         }
         for &tid in &plan.member_tasks {
-            if let Some(TaskNode::Atomic { spec, .. }) = self.tasks.find_node(tid)
+            if let Some(TaskNode::Atomic { spec, .. }) = self.expect_wf().tasks.find_node(tid)
                 && let SampleFlowSpec::Single {
                     sample_id,
                     source_station,

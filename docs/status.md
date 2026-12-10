@@ -1,73 +1,61 @@
 # 当前进度与范围
 
-S17.8 已将设备的物理释放与订单结束窗拆开。实现范围、证据和未覆盖边界见[阶段卡](stages/S17.8-physical-release.md)。
+> 更新时间：2026-12-10（基线：**Physical World Core v1 · `S20.8` · `SNAPSHOT_SCHEMA_V7`**）。
 
-**S17.9a–S20.4 的实现与证据见[十张卡验收记录](stages/S20-implementation-review.md)。** 原生和网页预设均可选择「S20 断供、维修与互锁气闸」。[原计划](stages/S17.9-S20-roadmap.md)保留实施前的手算预期，[设计依据](research/S17.9-S20-design-evidence.md)列出本地 RimWorld 方法指纹和其他游戏的公开资料。
+截至 `S20.8`，PD World 已完成从 `S1` 到 `S20.8` 及 `UI1–UI4` 的阶段闭环。客观物理世界内核（空间、人、机、料、环、具身动作 `PhysicalAction`、环境扰动 `WorldIntervention`、三层准入规则与局部感官投影 `WorkerObservation`）已彻底剥离工作流反向依赖；`WorkflowRuntime`（`TaskGraph`、SOP 订单与中央派工策略）收拢为可选上层客户端，通过只读事件游标与受检物理动作接口驱动同一物理内核。
 
-- 2026-12-09。在本地分支 `refactor/s17-physical-world-core` 上完成 S17.0–S17.7，起点为 `9837f39`。[计划](stages/S17-physical-world-core-plan.md)和[评审记录](stages/S17-review.md)区分了实现、独立审查和实测范围。
-- 重建基线：已在历史提交 `ed6a30a584cae9122838b302d582bd2acc7258a1` 创建归档标签 **`legacy-v0.4`**，主干从零渐进重构。
-- 主干历史基线：**`S1–S16 + UI1–UI3` 原型已进入主干**（[S16 阶段规格](stages/S16-cleanroom-gowning-and-fatigue.md) · [5M1E 架构总纲](design-philosophy-5m1e.md) · [架构契约](architecture.md)）。
+- 重建基线：已在历史提交 `ed6a30a584cae9122838b302d582bd2acc7258a1` 创建归档标签 **`legacy-v0.4`**，主干从零渐进构建。
+- `S17.0–S17.7` 参见 [总计划](stages/S17-physical-world-core-plan.md) 与 [评审记录](stages/S17-review.md)；`S17.8` 参见 [物理释放阶段卡](stages/S17.8-physical-release.md)；`S17.9a–S20.4` 参见 [十张卡验收记录](stages/S20-implementation-review.md) 与 [设计依据](research/S17.9-S20-design-evidence.md)；`S20.5–S20.8 + UI4` 参见对应阶段卡。
 
 ## 已实现的阶段
 
-以下为当前代码与阶段记录支持的实现范围，不代表全部组合场景、真实工艺或最新提交均已独立复测。性能和测试结果为各阶段原有记录；见 [验证记录](verification.md)。
+以下为当前代码与阶段记录支持的实现范围，不代表真实实验室物理或 GMP 工艺验证。实测结果与未覆盖边界见 [验证记录](verification.md)。
 
 1. **ILSpy + Reference Research Harness 基建（`schema_version: 2` 方法级证据锁）**：
-   - 仓库外部署 `ILSpy GUI 11.2.0.10050` 与 `ilspycmd 9.1.0.7988`（`.NET 8`），离线全量反编译本地 `RimWorld 1.7.5028 rev893`（`9,256` 个 `.cs` 文件）；
+   - 仓库外部署 `ILSpy GUI` 与 `ilspycmd`（`.NET 8`），离线全量反编译本地 `RimWorld 1.7.5028 rev893`（`9,256` 个 `.cs` 文件）；
    - [rw_harness.py](../scripts/research/rw_harness.py) 索引全量 C# 类型/方法与 `14,084` 个 XML `Def`（支持 `ParentName` 继承展开），禁止跨文件广播 `--symbols` 并支持逐方法/行区间 `add-claim`；
-   - [verify-rimworld-1.7-local.py](../scripts/research/verify-rimworld-1.7-local.py) 校验证据锁 [rimworld-1.7.5028.lock.json](../research/rimworld-1.7.5028.lock.json)（覆盖 `1` 个程序集、本地反编译 `.cs`、官方 `Source`、XML `Defs` 与 **`66` 条方法级证据，含新阶段的静态预研**，逐行验证符号真实存在）。
+   - [verify-rimworld-1.7-local.py](../scripts/research/verify-rimworld-1.7-local.py) 校验证据锁 [rimworld-1.7.5028.lock.json](../research/rimworld-1.7.5028.lock.json)（覆盖 `1` 个程序集、本地反编译 `.cs`、官方 `Source`、XML `Defs` 与 `66` 条方法级证据）。
 2. **S1–S6 核心闭环**：确定性整数 Tick 时钟、4 邻域空间与操作位分离、Pending/Job 分离、靶向取消与防过期误伤、双人预约与 FIFO 仲裁、人机时间线分离（`AutonomousProcess`）。
-3. **S7–S10 版本化快照、物料守恒与双机流水线**：[`snapshot.rs`](../crates/sim-core/src/snapshot.rs) 已升级至 **`SNAPSHOT_SCHEMA_V6`**（支持命令重放；不承诺读取旧 schema 快照）；[`material/`](../crates/sim-core/src/material/) 建模 `SampleLocation` 唯一物理所有权、`Inventory` 单一写入者与多品类 `ReagentLedger` 产耗守恒；支持多设备泛化与下游背压阻塞级联疏通。
-4. **S10.1–S10.3 基础巩固、零分配寻路与架构重构**：消除巨型单文件，`python scripts/check-architecture.py --enforce`（`0` 违规、`0` 白名单，`≤ 600` 行/文件）与 `#![warn(clippy::too_many_lines)]`（`≤ 100` 行/函数）全量强制执行；[`spatial/`](../crates/sim-core/src/spatial/) 引入 $O(1)$ 连通分量查询与零分配确定性 Manhattan A*。
-5. **S11.1–S11.2 工业排程内核与批工艺设备状态**（[S11.1 规格](stages/S11.1-task-graph-and-gpr.md) · [S11.2 规格](stages/S11.2-batch-and-machine-state-cip.md)）：
+3. **S7–S10 快照协议、物料守恒与双机流水线**：[`snapshot.rs`](../crates/sim-core/src/snapshot.rs) 与 [`world/persistence.rs`](../crates/sim-core/src/world/persistence.rs) 现行版本已升级至 **`SNAPSHOT_SCHEMA_V7`**（拒绝历史 `V6`/`V5`/`V3` 快照；支持命令重放与 `replay_physical`）；[`material/`](../crates/sim-core/src/material/) 建模 `SampleLocation` 唯一物理所有权、`Inventory` 单一写入者与多品类 `ReagentLedger` 产耗守恒；支持多设备泛化与下游背压阻塞级联疏通。
+4. **S10.1–S10.3 基础巩固、零分配寻路与架构重构**：消除巨型单文件，`python3 scripts/check-architecture.py --enforce`（`0` 违规、`0` 白名单，`≤ 600` 行/文件）与 `#![warn(clippy::too_many_lines)]`（`≤ 100` 行/函数）全量强制执行；[`spatial/`](../crates/sim-core/src/spatial/) 引入 $O(1)$ 连通分量查询与零分配确定性 Manhattan A*。
+5. **S11.1–S11.5 图排程、批工艺、游戏 AI 引擎、租约权威化与可替换策略**：
    - 分层复合 `TaskGraph`、4 类 GPR 时序依赖（`ES/SS/EE/SE` + `min_lag/max_lag` + `HardExpire/SoftPenalty`）、STN Bellman-Ford 校验与 5D 整数成本汇总；
-   - `[MBS+TW]` 成批形成、`ParallelBatch` / `SerialBatch`（`ItemAvailability` vs `BatchAvailability`）、`MachineState`（`CleanReady`/`Configured`/`DirtyNeedsCip`）与强制 `CIP` 清洗。
-6. **S11.3 游戏 AI 执行引擎与旗舰生物工艺流程**（[S11.3 规格](stages/S11.3-game-ai-job-engine-and-bioprocess.md)）：
-   - `ReadySet` + 6 级 `PreconditionPipeline`、纯整数效用 `WorkerMind` 与 `PreemptResume` 无损挂起续做、`CarryTray` 多孔托盘分块采样、`attention_permille ≤ 1000` 半托管并行监护与 [`s11_3_bioprocess_flagship.json`](../scenarios/s11_3_bioprocess_flagship.json) 全流程。
-7. **S11.4 语义收敛、`JobLease` 唯一权威化与正交组合验证**（[S11.4 规格](stages/S11.4-semantics-and-lease-consolidation.md)）：
-   - `TaskStatus::Suspended` + `eval_resume_gates` 彻底分离首启开始窗与抢占恢复结束期限；
-   - 移除 `Job` 上 5 个冗余持有字段，确立 `job.lease: JobLease` 单一资源真相源并强制双向守恒校验；
-   - 落地两层安全兜底（`WaitQueue` FIFO + `0‰` 取消清场 + 无人任务）+ Layer 1 全类别统一 Utility 竞标（含原子抢占防截胡）+ `UNLOAD_ATTENTION_PERMILLE = 200‰` 常规卸载契约，补齐 `6` 组正交机制组合回归测试（`s11_4_01..06`）。
-8. **S11.5 可替换 `DispatchPolicy` 与实证 `ReadyIndex` 优化**（[S11.5 规格](stages/S11.5-policy-and-readyset.md)）：
-   - 抽离 [`DispatchPolicy`](../crates/sim-core/src/job/policy.rs)（`Utility` / `Fifo` / 外部排程适配 `FixedOrder`）并支持 `Command::SetDispatchPolicy` 运行期确定性切换与回放，保持中央资源/前置/CIP 硬约束仲裁不变；
-   - 以 [`readyset_bench.rs`](../crates/sim-core/examples/readyset_bench.rs) 实证 `N=100/500/1000` 全量扫描基线后落地 [`ReadyIndex`](../crates/sim-core/src/task/ready.rs) 增量维护（`N=1000` 从 `3427.87 us/tick` 降至 `23.42 us/tick`，`146.4×` 加速，状态摘要逐位一致且 `debug_assert_eq!` 每 Tick 校验等价）。
-9. **S12 多人协同作业与确定性班次日历**（[S12 规格](stages/S12-cooperative-work-and-shifts.md)）：
-   - `worker_count > 1` 全取全弃（all-or-nothing）原子班组认领、`StationReservation.max_claimants` 多占有者预约、无序到达屏障（`compute_frozen_coop_jobs`）、锁步工时倒数与原子完工/取消/`SafeReturn`；
-   - [`ShiftSchedule`](../crates/sim-core/src/worker.rs) 纯整数周期在岗窗口、`PreemptResume` 换班无损挂起续做、`NonPreemptive` 跨班安全收尾、`TaskBlockReason::WorkerOffShift` 精准诊断与次班边界自动唤醒，以及 [`s12_coop_shift_lab.json`](../scenarios/s12_coop_shift_lab.json) 全流程与 `多人协同` / `休班` HUD 状态展示。
-10. **S13 五维原型目录底座（`catalog`）与多格占地 / 多操作位“机”实体化**（[S13 规格](stages/S13-catalog-and-multicell-stations.md) · [5M1E 架构总纲](design-philosophy-5m1e.md)）：
-   - 新增 [`catalog/`](../crates/sim-core/src/catalog/mod.rs) 静态五维原型目录（`EquipmentArchetype` / `EquipmentProfile` / `FootprintSize` / `WorkerRole` / `ContainerKind` / `StorageCondition`），将 `Def`–`State` 边界与 `World-First, Graph-Second` 写入架构守卫；
-   - `StationDef`/`StationView` 支持 `w×h` 多格占地阻挡、`extra_interaction_pos` 有序多操作位（同排并肩/对向协同互不重叠）与多格命中/视口渲染，新增 [`s13_multicell_bioreactor_lab.json`](../scenarios/s13_multicell_bioreactor_lab.json)（`14×9`、`2×2` 反应器双工位协同接种 + `2×1` ÄKTA 绕障）及 `20×4` Golden 回归保护。
-11. **UI2 五维原型功能美术分件拆绘与空间 `TaskGraph` 可视化**（[UI2 规格](stages/UI2-diegetic-art-and-dag-view.md)）：
-   - 将设备渲染拆分为 [`art/stations/`](../crates/sim-app/src/art/stations/mod.rs) 按 `EquipmentArchetype` 重绘反应器/离心机/层析系统/生物安全柜/QC仪等 8 类动态 2.5D 矢量剪影；新增 `WorkerRole` 洁净服特征与按 `Rot4` 偏移的 `ContainerKind`/`StorageCondition` 多品托盘与存储柜；
-   - 新增数据驱动的 [`flow_overlay.rs`](../crates/sim-app/src/art/flow_overlay.rs) 空间工艺流向弧线与 [`task_dag.rs`](../crates/sim-app/src/hud/task_dag.rs) 交互式 `TaskGraph` DAG 视图（点击节点双向联动选中并高亮地图工位，彻底移除硬编码流水线箭头），且保持 `sim-core` 零逻辑/摘要变更。
-12. **S14 多房间洁净区、加权气闸通行与消杀闭环（`environment`）**（[S14 规格](stages/S14-multiroom-airlocks-and-cleanroom.md)）：
-    - 新增 [`environment/`](../crates/sim-core/src/environment/mod.rs) 拓扑防渗漏洪水填充（`DoorDef`/`RoomZoneDef` 强校验、禁止跨越无门开放边界）与单一写者 `EnvironmentState`；
-    - 接入 [`PawnPather`](../crates/sim-core/src/job/pather.rs) 加权 A* 气闸驻留代价（`step_ticks_left`）与门控自动开关，以及仅限 `FacilityRole::Process` 的房间粒子散发、`TaskBlockReason::RoomCleanlinessTooLow` 硬阻断与 `Command::EnqueueRoomSanitize` 全屋消杀闭环；
-    - 新增 [`s14_cleanroom_airlock_lab.json`](../scenarios/s14_cleanroom_airlock_lab.json)（`15×9` 四分区洁净车间）、`sim-app` 分区地面色调/2.5D 气闸门控视觉（[`art/environment.rs`](../crates/sim-app/src/art/environment.rs)）及 `21×4` Golden 与 WASM 逐位一致性回归保护。
-13. **S15 冷链温敏样本暴露与 `SopDef` / `BatchOrderDef` 三段式工艺配方（`material` + `sop`）**（[S15 规格](stages/S15-cold-chain-and-sop.md)）：
-    - 在 [`material/`](../crates/sim-core/src/material/inventory.rs) 引入温敏暴露计数与单调失活机制（`RE_THERMAL_EXPOSURE_WRITE` 单一写者，室温对比 `StorageCondition` 分级，设备腔体内与 `-80°C` / `4°C` 槽位免暴露，失活阻断新工序认领但保障安全卸载返回）；
-    - 新增 [`sop.rs`](../crates/sim-core/src/task/sop.rs) 建模可复用 `SopDef`（支持按 `EquipmentArchetype` 自动池化为 `CandidateStations`）与 `BatchOrderDef` 参数化批次订单，支撑 `task_graph: None` 纯三段式场景与运行期 `Command::SubmitBatchOrder` 动态投产；
-    - 新增 [`s15_cold_chain_and_sop_lab.json`](../scenarios/s15_cold_chain_and_sop_lab.json)（`15×9` 冷链与双离心 SOP 并行车间）、手托盘冷链暴露预算胶囊、`Materials` Drawer 温敏条及 `22×4` Golden 与 WASM 逐位一致性回归保护。
-14. **S16 洁净更衣分段驻留与人员疲劳/休整滞回闭环（`worker` / “人”）**（[S16 规格](stages/S16-cleanroom-gowning-and-fatigue.md)）：
-    - 在 [`catalog/personnel.rs`](../crates/sim-core/src/catalog/personnel.rs) 新增 `CleanroomGown`（`LabCoat` / `CleanSuitC` / `SterileSuitB`）与 `FatigueStage`，在 [`worker.rs`](../crates/sim-core/src/worker.rs) 引入 `WorkerErgonomics`（`RE_WORKER_ERGO_WRITE` 单一写者）并将跨级更衣（`+2t/级`）与休息区退更（`+1t`）无缝融入 `PawnPather.step_ticks_left`；
-    - 实现分段整数疲劳累计（含防护服热负荷）与非抢占滞回休整机制：达 `rest_threshold` 且当前作业安全完工后自动路径前往 `OfficeRest` 快速恢复至 `<= resume_threshold` 自动复工，阻塞诊断报 `TaskBlockReason::WorkerFatigued` 且 Layer 0 取消卸载设有安全清场例外；
-    - 新增 [`s16_gowning_and_fatigue_lab.json`](../scenarios/s16_gowning_and_fatigue_lab.json)（`15×9` 四分区五维协同车间）、`sim-app` 无菌帽罩护目镜/浮动更衣休整胶囊/疲劳进度条（[`pawn_ergo.rs`](../crates/sim-app/src/art/pawn_ergo.rs)）及 `23×4` Golden 与 `WasmWorld::default_s16` 跨端逐位一致性回归保护。
+   - `[MBS+TW]` 成批形成、`ParallelBatch` / `SerialBatch`、`MachineState`（`CleanReady`/`Configured`/`DirtyNeedsCip`）与强制 `CIP` 清洗；
+   - `ReadySet` + `ReadyIndex` 增量维护（`N=1000` `146.4×` 加速）、`WorkerMind` 与 `PreemptResume` 无损挂起续做、`CarryTray` 多孔托盘、`attention_permille ≤ 1000` 半托管监护、`job.lease: JobLease` 单一资源真相源及可替换 [`DispatchPolicy`](../crates/sim-core/src/job/policy.rs)（`Utility` / `Fifo` / `FixedOrder`）。
+6. **S12 多人协同作业与确定性班次日历**：`worker_count > 1` 全取全弃原子班组认领、`StationReservation.max_claimants`、无序到达屏障、锁步工时倒数与 [`ShiftSchedule`](../crates/sim-core/src/worker.rs) 循环在岗窗口。
+7. **S13–S16 + UI1–UI2 五维原型目录（5M1E）与深化**：
+   - [`catalog/`](../crates/sim-core/src/catalog/mod.rs) 静态原型目录（零 UI 依赖）、多格占地与多操作位协同（`S13`）；
+   - [`art/stations/`](../crates/sim-app/src/art/stations/mod.rs) 2.5D 矢量剪影、空间工艺流向弧线与交互式 `TaskGraph` DAG（`UI2`）；
+   - [`environment/`](../crates/sim-core/src/environment/mod.rs) 防渗漏多房间拓扑、加权气闸通行与 `RoomSanitize` 清洁闭环（`S14`）；
+   - 温敏暴露与单调失活 + `SopDef`/`BatchOrderDef` 三段式工艺配方（`S15`）；
+   - 分级更衣驻留与分段疲劳/休整滞回闭环（`S16`）。
+8. **UI3 车间地图编辑器与 NIBRT 参考布局**：场景草稿与运行世界分离；默认 NIBRT 整厂平面图（`58×50`，26 工位、83 家具）与含 G032 独立展厅的五区合图（`80×50`，30 工位、97 家具）；支撑布局调整、校验、撤销、本地存储与 JSON 导入/导出（[UI3 规格](stages/UI3-facility-map-editor.md)）。
+9. **S17.0–S17.8 独立物理世界与物理解放**：
+   - 通过 `World::new_physical_only`、`WasmWorld.physical_only` 或 `sim-cli run --physical-only` 装配无工作流纯物理世界；
+   - [12 拍样品链](../scenarios/s17_physical.json)支持动作脚本与工作流适配器；设备物理完成释放与订单结束窗彻底解耦（[S17.8](stages/S17.8-physical-release.md)），`PhysicalEventLog` 记录纯物理事件流。
+10. **S17.9a–S20.4 物理能力体系升级**：
+    - `ProcessId` 唯一过程身份与动作操作者权威边界（`S17.9a–b`）；
+    - `Practice` 熟练度经验、`TrainingProfile` 师徒培训/独立考核与带期限授权证书（`S18.1–S18.2`）；
+    - `OperationDef` 声明式操作版本门控与 `ServiceState` 设备磨损/故障/备件维修周期（`S19.1–S19.2`）；
+    - 房间 `RoomProtectionDef` 主动保护与断供储备倒计时、带 `side_a`/`side_b`/`bay_a`/`bay_b` 让行位与电源供给的互锁气闸、独立自主环境演化（`S20.1–S20.3`）；
+    - 三列对照等价验收（[S20.4](stages/S20.4-physical-core-acceptance.md) · [十卡验收](stages/S20-implementation-review.md)）。
+11. **S20.5 物理与工作流彻底反转与两阶段 `step_tick`**（[S20.5](stages/S20.5-invert-workflow-deps.md)）：
+    - `Option<Box<WorkflowRuntime>>` 统一收拢工作流与派工状态，彻底移除 `Mount::Deref` 与物理实体上的 `task_ref`/`SopId`/`holding_end_gate` 字段；
+    - `CredentialScope::Operation(OperationScopeId)` 与 SOP 编译期单向映射；
+    - `step_tick()` 拆分为 `step_physical_tick()` + `step_workflow_tick()`，工作流通过游标订阅 `PhysicalEventLog` 结算；全物理模块纳入 `R3` 零工作流符号编译前静态守卫。
+12. **S20.6 三层准入分离、扰动隔离与局部感官投影**（[S20.6](stages/S20.6-rules-and-observation.md)）：
+    - 分离 `WorldIntervention`（`SetStationSupply`、`RestockTypedReagent`、管理员级取消）与具身操作 `PhysicalAction`；
+    - 拆分自然物理规律 / 制度安全（`InstitutionProfile`）/ 管理排班策略（`SchedulePolicy`）三层准入语义并细化 `ActionBlock` 拒因；
+    - `WorkerObservation` 升级为同房 + 远程终端局部感官投影（含设备面板/故障/剩余工时、样件暴露与容器来源、房间洁净度与断供储备余量、气闸相位与同房人员/监护列表）。
+13. **UI4 2.5D 诊断功能美术与物理交互闭环**（[UI4](stages/UI4-diegetic-art-and-controls.md)）：
+    - 修复故障/断供仍亮健康青灯失真，补齐故障灯/扳手维修条/断供暗化、房间储备倒计时条、互锁气闸相位指示、自保护容器特征与师徒考核/证书过期徽标；
+    - 原生与 WASM 客户端（`default_s17` / `default_s20` / `submitAction` / `applyIntervention`）支持隐藏无工作流旧按钮、展示 `PhysicalEvent` 事件流、自动脚本/手动物理控制切换与中文可读拒因。
+14. **S20.7–S20.8 NIBRT 动态压测、架构守卫补全、CI 与基线冻结**（[S20.7](stages/S20.7-nibrt-stress-and-fuzz.md) · [S20.8](stages/S20.8-ci-and-docs-freeze.md)）：
+    - 基于 `scenarios/maps/five_suite_lab.json` 激活动态五套件车间，落地多种子 `PhysicalAction` + `WorldIntervention` 不变量模糊测试（捕获并修复两处互锁气闸多排队者让行死锁）及 `40` 人 × `30` 台设备 × `210` 样件 × `5,000` 拍单世界基准；
+    - 剥离 `snapshot.rs` 对 `crate::world` 依赖，补全 `check-architecture.py` 7 项 `R2` 单写者与原始字符串剥离，建立 `.github/workflows/ci.yml` 并冻结 **Physical World Core v1** 基线。
 
-15. **UI3 车间地图编辑器与 NIBRT 参考布局**（[UI3 规格](stages/UI3-facility-map-editor.md)）：
-    - 场景草稿与运行世界分离；编辑器和模拟器共用画布与 WorldView，支持设备移动、布局验证、撤销、保存及 JSON 导入/导出。
-    - 整厂参考布局 58×50 格，26 个工位、83 件家具；带 G032 的游戏合图 80×50 格，30 个工位、97 件家具。布局尺寸与数量为模型数据，不是现场资产清单；G032 连廊为游戏化连接。
+## 已知边界与非目标
 
-16. **S17 独立物理世界与可选工作流**
-    - 通过 World::new_physical_only、WasmWorld.physical_only 或 sim-cli run --physical-only 构造。存档 V5 可在工作流未装配时保存、恢复和重放。旧版本快照直接报版本错误。
-    - [12 拍样品链](../scenarios/s17_physical.json)支持动作脚本和工作流适配器。设备持有独立过程和批成员，库存记录位置和责任。操作员可以取放、启动前撤料、协作、交接监护、消杀房间和处置受阻归还。
-    - 人员能力、手工装样熟练度和有期限授权分开。气闸有容量、队列和区间计时。温区保护、输出容量及供给中断行为按设备声明。
-    - PD 开发与 GMP 见证是两套 Rust 组装示例。桌面和 Web 的 S17 演示使用同一条合成的单件操作链。
-
-## 已验证与待后续阶段边界
-
-- **阶段记录所覆盖的运行边界**：单工人与受既有 `WaitQueue`/ID 顺序约束的多工人确定性调度、多人协同作业（`worker_count > 1` 与多操作位并行/对向站位）、确定性循环班次与跨班交接、洁净室分级更衣驻留与分段疲劳/休整区滞回恢复、多房间洁净分区（`RM1..RM4`）、加权气闸驻留与 `RoomSanitize` 清洁闭环、冷链温敏暴露与单调失活阻断、`SopDef` 模板实例化与多设备池化、5M1E 原型目录与 `w×h` 多格设备占地寻路/阻挡/命中、五维分件功能美术与交互式空间 `TaskGraph` DAG、可替换 `DispatchPolicy`（`Utility` / `Fifo` / `FixedOrder`）、`ReadyIndex` 增量等价维护、`PreemptResume` 与首启/结束时间窗、多品类试剂/样品/`JobLease` 双向守恒、托盘搬运×部分装机取消、注意力预算×常规/取消卸载、`SNAPSHOT_SCHEMA_V5` 中间态读档及 `24×4` 场景 Golden 轨迹。
-- **尚未完善的机制与已知边界**：
-  - **协同与上游扩展边界**：多人协同暂保持不支持 `Single` 物理样品流与 `p-batch`/`s-batch` 过程批（场景校验器显式拒绝）；`Factorio` 与 `ONI` 尚未完成与 `RimWorld 1.7.5028` 同等级别的方法级反编译证据锁。
-  - **人员和环境**。熟练度目前只调整单件与批装样。气闸组采用保守的最小容量，未模拟真实压差、门扇互锁传感器或气流。洁净度和疲劳使用合成整数。
-  - **工作流适配**。独立取放和工序共享 Job/Toil、过程、准入和恢复规则。旧场景保留瞬时取放，含试剂、上游取货和组批的复合作业仍按多步骤编译，保留完整预约。逐拍等价的实测范围见阶段卡。
-  - **科学与管理扩展**：尚无经校准的实验结果/测量模型、BO/Agent 闭环或稳定 Mod ABI；暂不推进这些上层能力。
+- **协同与批处理边界**：多人协同暂保持不支持 `Single` 物理样品流与 `p-batch`/`s-batch` 过程批（场景校验器显式拒绝）；`Factorio` 与 `ONI` 尚未建立与 `RimWorld 1.7.5028` 同等级别的方法级反编译证据锁。
+- **物理真实性边界**：熟练度采用确定性整数加成；气闸互锁与洁净度/疲劳使用离散整数拓扑与合成衰减率，未模拟真实流体压差 CFD、门扇硬件传感器延迟或生物动力学。
+- **尚未纳入本基线的上层扩展**：科学实验结果/测量模型（Measurement）、贝叶斯优化（BO）、外部 RL 智能体训练框架、通用 Mod 插件 ABI 与组织管理架构，均不在 **Physical World Core v1** 范围内。

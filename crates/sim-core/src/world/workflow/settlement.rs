@@ -1,5 +1,4 @@
 use super::super::World;
-use crate::material::Inventory;
 use crate::task::precedence::{GateOutcome, eval_end_gates};
 use crate::{
     CancelStage, CompletionRecord, JobId, PhysicalEventKind as E, ProcessId, SampleId,
@@ -46,8 +45,8 @@ impl World {
     ) {
         let task = record.task_id.expect("linked order");
         let station = record.station_id.expect("equipment");
-        let i = self.tasks.index_of(task).expect("linked order");
-        if self.tasks.get(i).is_terminal() {
+        let i = self.expect_wf().tasks.index_of(task).expect("linked order");
+        if self.expect_wf().tasks.get(i).is_terminal() {
             return;
         }
         let event = match origin {
@@ -83,7 +82,7 @@ impl World {
                 .rposition(|e| e.kind == E::OutputAvailable { station, sample: s })
                 .expect("physical availability")
         });
-        self.workflow.pending.insert(
+        self.expect_wf_mut().adapter.pending.insert(
             task,
             Pending {
                 source,
@@ -99,31 +98,36 @@ impl World {
         );
         if self.cancellation_requested(task) {
             if sample.is_some() {
-                self.tasks
+                self.expect_wf_mut()
+                    .tasks
                     .request_cancel(i, CancelStage::AwaitingUnloadForCancel);
             } else {
                 self.discard_settlement(task);
-                self.tasks.mark_cancelled(i, now);
+                self.expect_wf_mut().tasks.mark_cancelled(i, now);
             }
             return;
         }
         if let GateOutcome::HardExpired { predecessor, kind } =
-            eval_end_gates(&self.tasks, task, now)
+            eval_end_gates(&self.expect_wf().tasks, task, now)
         {
             self.discard_settlement(task);
-            self.tasks.mark_expired(i, predecessor, kind, now);
+            self.expect_wf_mut()
+                .tasks
+                .mark_expired(i, predecessor, kind, now);
             return;
         }
         if output
             && handoff
             && let Some(s) = sample
         {
-            Inventory::detach_order(&mut self.samples, s);
+            self.wf_clear_sample_task_matching(s, Some(task));
         }
         if let Some(s) = sample
             && !(output && handoff)
         {
-            self.tasks.mark_awaiting_unload(i, station, s, now);
+            self.expect_wf_mut()
+                .tasks
+                .mark_awaiting_unload(i, station, s, now);
             let name = &self.stations[self.station_idx(station).expect("station")].name;
             let location = if output { "输出位" } else { "腔内" };
             if matches!(origin, Origin::Process(_)) {
@@ -139,14 +143,14 @@ impl World {
     }
 
     fn settle_delivery(&mut self, task: TaskId, now: SimTick) {
-        let i = self.tasks.index_of(task).expect("order");
-        if let Some(sample) = self.workflow.pending[&task].sample
+        let i = self.expect_wf().tasks.index_of(task).expect("order");
+        if let Some(sample) = self.expect_wf().adapter.pending[&task].sample
             && self.reject_compromised_return(i, sample, now)
         {
             self.discard_settlement(task);
             return;
         }
-        let p = &self.workflow.pending[&task];
+        let p = &self.expect_wf().adapter.pending[&task];
         let proof = if let Some(sample) = p.sample
             && self.sample_idx(sample).is_some_and(|i| {
                 matches!(self.samples[i].location, SampleLocation::StorageSlot { .. })
@@ -160,16 +164,24 @@ impl World {
         } else {
             p.ready
         };
-        let p = self.workflow.pending.get_mut(&task).expect("pending order");
+        let p = self
+            .expect_wf_mut()
+            .adapter
+            .pending
+            .get_mut(&task)
+            .expect("pending order");
         p.delivered = Some(proof);
         let station = p.record.station_id;
-        match eval_end_gates(&self.tasks, task, now) {
+        match eval_end_gates(&self.expect_wf().tasks, task, now) {
             GateOutcome::Wait(_) => self
+                .expect_wf_mut()
                 .tasks
                 .mark_holding_end_gate(i, station, None, None, now),
             GateOutcome::HardExpired { predecessor, kind } => {
                 self.discard_settlement(task);
-                self.tasks.mark_expired(i, predecessor, kind, now);
+                self.expect_wf_mut()
+                    .tasks
+                    .mark_expired(i, predecessor, kind, now);
             }
             GateOutcome::Open { soft_penalty_milli } => {
                 self.close_settlement(task, soft_penalty_milli, now)
@@ -179,7 +191,7 @@ impl World {
 
     pub(in crate::world) fn settle_return(&mut self, record: CompletionRecord, now: SimTick) {
         let task = record.task_id.expect("return order");
-        let Some(p) = self.workflow.pending.get_mut(&task) else {
+        let Some(p) = self.expect_wf_mut().adapter.pending.get_mut(&task) else {
             return;
         };
         p.record = record;
@@ -188,25 +200,23 @@ impl World {
     }
 
     pub(in crate::world) fn close_settlement(&mut self, task: TaskId, penalty: i64, now: SimTick) {
-        let Some(mut p) = self.workflow.pending.remove(&task) else {
+        let Some(mut p) = self.expect_wf_mut().adapter.pending.remove(&task) else {
             return;
         };
         let station = p.record.station_id.expect("equipment");
-        let i = self.tasks.index_of(task).expect("order");
-        self.workflow.timings.remove(&task);
+        let i = self.expect_wf().tasks.index_of(task).expect("order");
+        self.expect_wf_mut().adapter.timings.remove(&task);
         if let Some(sample) = p.sample {
-            let s = self.sample_idx(sample).expect("sample");
-            if self.samples[s].task_ref == Some(task) {
-                Inventory::detach_order(&mut self.samples, sample);
-            }
+            self.wf_clear_sample_task_matching(sample, Some(task));
             if p.handoff
                 && self
-                    .workflow
+                    .expect_wf()
+                    .adapter
                     .handoffs
                     .get(&sample)
                     .is_none_or(|h| h.source < p.source)
             {
-                self.workflow.handoffs.insert(
+                self.expect_wf_mut().adapter.handoffs.insert(
                     sample,
                     Handoff {
                         origin: p.origin,
@@ -220,8 +230,13 @@ impl World {
             }
         }
         self.commit_task_produces(Some(task), now);
-        self.tasks
-            .mark_completed(i, p.record.worker_id, p.record.job_id, penalty, now);
+        self.expect_wf_mut().tasks.mark_completed(
+            i,
+            p.record.worker_id,
+            p.record.job_id,
+            penalty,
+            now,
+        );
         p.record.completed_tick = now;
         self.completions.push(p.record);
         if let Some(sample) = p.sample
@@ -235,62 +250,55 @@ impl World {
     }
 
     pub(in crate::world) fn discard_settlement(&mut self, task: TaskId) {
-        self.workflow.timings.remove(&task);
-        let Some(p) = self.workflow.pending.remove(&task) else {
+        let wf = self.expect_wf_mut();
+        wf.adapter.timings.remove(&task);
+        let Some(p) = wf.adapter.pending.remove(&task) else {
             return;
         };
         if let Some(sample) = p.sample
-            && let Some(s) = self.sample_idx(sample)
-            && self.samples[s].task_ref == Some(task)
+            && wf.sample_tasks.get(&sample).copied() == Some(task)
         {
-            Inventory::detach_order(&mut self.samples, sample);
-            let Some(st) = p.record.station_id.and_then(|s| self.station_idx(s)) else {
-                return;
-            };
-            let st = &mut self.stations[st];
-            if st
-                .autonomous_process
-                .as_ref()
-                .is_some_and(|r| r.task_ref == Some(task))
-            {
-                st.detach_order();
-            }
-            if let Some(b) = st.active_batch.as_mut()
-                && let Some(m) = b.members.iter_mut().find(|m| m.task_ref == Some(task))
-            {
-                m.detach_order();
-            }
+            wf.sample_tasks.remove(&sample);
         }
+        wf.process_bindings.retain(|_, b| b.task_id != task);
+        for b in wf.batch_bindings.values_mut() {
+            b.members.retain(|_, m| m.task_id != task);
+        }
+        wf.batch_bindings.retain(|_, b| !b.members.is_empty());
     }
 
     pub(in crate::world) fn has_delivered(&self, task: TaskId, station: StationId) -> bool {
-        self.workflow
-            .pending
-            .get(&task)
-            .is_some_and(|p| p.delivered.is_some() && p.record.station_id == Some(station))
+        self.wf().is_some_and(|wf| {
+            wf.adapter
+                .pending
+                .get(&task)
+                .is_some_and(|p| p.delivered.is_some() && p.record.station_id == Some(station))
+        })
     }
 
     pub(in crate::world) fn manually_carried(&self, task: TaskId, sample: SampleId) -> bool {
-        self.workflow.pending.get(&task).is_some_and(|p| {
-            p.sample == Some(sample)
-                && p.manual
-                    .is_some_and(|(w, j)| self.custody_receipt(sample, w) == Some(j))
+        self.wf().is_some_and(|wf| {
+            wf.adapter.pending.get(&task).is_some_and(|p| {
+                p.sample == Some(sample)
+                    && p.manual
+                        .is_some_and(|(w, j)| self.custody_receipt(sample, w) == Some(j))
+            })
         })
     }
 
     /// Reprocessing before a required storage delivery invalidates that delivery.
     pub(in crate::world) fn observe_new_load(&mut self, sample: SampleId, now: SimTick) {
-        if !self.has_workflow() {
+        let Some(wf) = self.wf() else {
             return;
-        }
-        let old = self.workflow.pending.iter().find_map(|(&task, p)| {
+        };
+        let old = wf.adapter.pending.iter().find_map(|(&task, p)| {
             (p.sample == Some(sample) && p.manual.is_some() && p.delivered.is_none())
                 .then_some(task)
         });
         if let Some(task) = old {
             self.discard_settlement(task);
-            let i = self.tasks.index_of(task).expect("order");
-            self.tasks.mark_cancelled(i, now);
+            let i = self.expect_wf().tasks.index_of(task).expect("order");
+            self.expect_wf_mut().tasks.mark_cancelled(i, now);
             self.logs.record(
                 now,
                 "delivery_interrupted",
@@ -300,10 +308,10 @@ impl World {
     }
 
     pub(in crate::world) fn reserve_manual_unload(&mut self, sample: SampleId, station: StationId) {
-        if !self.has_workflow() {
+        let Some(wf) = self.wf() else {
             return;
-        }
-        if let Some((&task, _)) = self.workflow.pending.iter().find(|(_, p)| {
+        };
+        if let Some((&task, _)) = wf.adapter.pending.iter().find(|(_, p)| {
             p.sample == Some(sample)
                 && p.record.station_id == Some(station)
                 && p.delivered.is_none()
@@ -319,10 +327,10 @@ impl World {
         worker: WorkerId,
         job: JobId,
     ) {
-        if !self.has_workflow() {
+        let Some(wf) = self.wf_mut() else {
             return;
-        }
-        if let Some((_, p)) = self.workflow.pending.iter_mut().find(|(_, p)| {
+        };
+        if let Some((_, p)) = wf.adapter.pending.iter_mut().find(|(_, p)| {
             p.sample == Some(sample)
                 && p.record.station_id == Some(station)
                 && p.delivered.is_none()
@@ -338,21 +346,21 @@ impl World {
         job: JobId,
         now: SimTick,
     ) {
-        if !self.has_workflow() {
+        let Some(wf) = self.wf() else {
             return;
-        }
+        };
         let Some((&task, p)) =
-            self.workflow.pending.iter().find(|(_, p)| {
+            wf.adapter.pending.iter().find(|(_, p)| {
                 p.sample == Some(sample) && p.manual.is_some_and(|(w, _)| w == worker)
             })
         else {
             return;
         };
         let mut r = p.record.clone();
-        let i = self.tasks.index_of(task).expect("order");
+        let i = self.expect_wf().tasks.index_of(task).expect("order");
         if self.cancellation_requested(task) || self.reject_compromised_return(i, sample, now) {
             if self.cancellation_requested(task) {
-                self.tasks.mark_cancelled(i, now);
+                self.expect_wf_mut().tasks.mark_cancelled(i, now);
             }
             self.discard_settlement(task);
             return;
@@ -371,11 +379,12 @@ impl World {
         producer: Option<TaskId>,
     ) -> bool {
         let mut expected = false;
-        for e in self.tasks.incoming_edges(consumer) {
+        for e in self.expect_wf().tasks.incoming_edges(consumer) {
             if e.kind != crate::PrecedenceKind::EndToStart {
                 continue;
             }
-            let Some(n @ crate::TaskNode::Atomic { spec, .. }) = self.tasks.find_node(e.from)
+            let Some(n @ crate::TaskNode::Atomic { spec, .. }) =
+                self.expect_wf().tasks.find_node(e.from)
             else {
                 continue;
             };
@@ -403,7 +412,8 @@ impl World {
         } = spec.material.sample_flow
         {
             let producer = self
-                .workflow
+                .expect_wf()
+                .adapter
                 .handoffs
                 .get(&sample_id)
                 .filter(|h| h.station == station)
@@ -420,7 +430,7 @@ impl World {
         sample: SampleId,
         station: StationId,
     ) -> bool {
-        let Some(h) = self.workflow.handoffs.get(&sample) else {
+        let Some(h) = self.expect_wf().adapter.handoffs.get(&sample) else {
             return false;
         };
         self.sample_idx(sample).is_some_and(|s| {

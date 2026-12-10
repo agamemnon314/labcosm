@@ -3,13 +3,43 @@ use crate::theme::{
 };
 use crate::tween::Rot4;
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, Rounding, Stroke, Vec2};
-use sim_core::{ContainerKind, StorageCondition, WorkerView, WorldView};
+use sim_core::{ContainerKind, ProtectionSource, StorageCondition, WorkerView, WorldView};
 
 pub(crate) fn storage_condition_accent(cond: StorageCondition) -> (Color32, Option<&'static str>) {
     match cond {
         StorageCondition::Ambient => (Color32::from_rgb(106, 126, 146), None),
         StorageCondition::Cold4C => (Color32::from_rgb(72, 198, 242), Some("4°C")),
         StorageCondition::FrozenMinus80 => (Color32::from_rgb(129, 140, 248), Some("-80°")),
+    }
+}
+
+pub(crate) fn draw_container_glyph_protected(
+    painter: &egui::Painter,
+    rect: Rect,
+    kind: ContainerKind,
+    cond: StorageCondition,
+    container_protection: Option<StorageCondition>,
+) {
+    if let Some(prot) = container_protection {
+        let (frost, _) = storage_condition_accent(prot);
+        let jacket = rect.expand(1.6_f32);
+        painter.rect_filled(
+            jacket,
+            Rounding::same(3.2_f32),
+            Color32::from_rgba_unmultiplied(16, 44, 64, 110),
+        );
+        painter.rect_stroke(jacket, Rounding::same(3.2_f32), Stroke::new(1.2_f32, frost));
+    }
+    draw_container_glyph(painter, rect, kind, cond);
+    if let Some(prot) = container_protection {
+        let (frost, _) = storage_condition_accent(prot);
+        painter.text(
+            Pos2::new(rect.left() + 1.0_f32, rect.top() + 1.0_f32),
+            egui::Align2::LEFT_TOP,
+            "保",
+            FontId::proportional((rect.width() * 0.36_f32).clamp(6.5_f32, 9.0_f32)),
+            frost,
+        );
     }
 }
 
@@ -245,14 +275,14 @@ pub(super) fn draw_carry_tray(
             Pos2::new(cx, tray_r.center().y - 1.5_f32 * scale),
             Vec2::new(9.5_f32 * scale, 10.5_f32 * scale),
         );
-        let (kind, cond) = view.samples.iter().find(|s| s.id == sid).map_or(
-            (ContainerKind::StandardTube, StorageCondition::Ambient),
-            |s| (s.container, s.storage_condition),
+        let (kind, cond, prot) = view.samples.iter().find(|s| s.id == sid).map_or(
+            (ContainerKind::StandardTube, StorageCondition::Ambient, None),
+            |s| (s.container, s.storage_condition, s.container_protection),
         );
-        slot_rects.push((item_r, kind, cond));
+        slot_rects.push((item_r, kind, cond, prot));
     }
-    for (r, kind, cond) in slot_rects {
-        draw_container_glyph(painter, r, kind, cond);
+    for (r, kind, cond, prot) in slot_rects {
+        draw_container_glyph_protected(painter, r, kind, cond, prot);
     }
     if total_reagent > 0 && shown_samples < 3 {
         let cx = if shown_samples == 0 {
@@ -297,8 +327,12 @@ fn draw_carry_tray_thermal_pill(
             .find(|s| s.id == *sid)
             .and_then(|s| s.max_ambient_exposure_ticks.map(|m| (s, m)))
     }) {
+        let self_protected = smp.container_protection.is_some()
+            || matches!(smp.protection, Some((ProtectionSource::Container, _)));
         let col = if smp.thermally_compromised {
             DANGER_RED
+        } else if self_protected {
+            WORK_EMERALD
         } else if smp.ambient_exposure_ticks.saturating_mul(100) >= max.saturating_mul(65) {
             WARN_YELLOW
         } else {
@@ -306,6 +340,8 @@ fn draw_carry_tray_thermal_pill(
         };
         let label = if smp.thermally_compromised {
             "温敏失活!".to_owned()
+        } else if self_protected {
+            "保温自护".to_owned()
         } else {
             format!("冷链 {}/{max}t", smp.ambient_exposure_ticks)
         };

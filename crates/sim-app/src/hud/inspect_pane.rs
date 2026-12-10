@@ -1,14 +1,17 @@
 use super::HudAction;
 use super::widgets::draw_panel_fillable_bar;
-use crate::art::{draw_researcher_portrait, draw_station_portrait, fatigue_bar_color};
+use crate::art::{
+    StationPortraitStatus, draw_researcher_portrait, draw_station_portrait_status,
+    fatigue_bar_color,
+};
 use crate::theme::{
     self, AMBER_BRIGHT, AUTO_CYAN, INFO_BLUE, OK_GREEN, TEXT_MUTED, WARN_YELLOW, WORK_EMERALD,
 };
 use crate::tween::SelectedTarget;
 use eframe::egui::{self, Sense, Vec2};
 use sim_core::{
-    BatchProcessMode, FatigueStage, MachineState, SkillMask, StationId, StationView, TaskStatus,
-    WorkerId, WorkerView, WorldView,
+    BatchProcessMode, FatigueStage, MachineState, PhysicalAction, SkillMask, StationId,
+    StationView, TaskStatus, WorkerId, WorkerView, WorldView,
 };
 
 pub(super) fn render_inspect_pane_body(
@@ -86,13 +89,20 @@ fn render_station_inspect(
     };
     ui.horizontal(|ui| {
         let (icon_r, _) = ui.allocate_exact_size(Vec2::splat(36.0_f32), Sense::hover());
-        draw_station_portrait(
-            &ui.painter_at(icon_r),
-            icon_r,
-            st.archetype,
-            st.process.is_some() || st.autonomous.is_some() || st.active_batch.is_some(),
-            st.occupied_by.is_some(),
-        );
+        let p_status = if st.service.job.is_some() {
+            StationPortraitStatus::UnderRepair
+        } else if st.service.fault {
+            StationPortraitStatus::Fault
+        } else if st.supply_interrupted {
+            StationPortraitStatus::SupplyInterrupted
+        } else if st.process.is_some() || st.autonomous.is_some() || st.active_batch.is_some() {
+            StationPortraitStatus::AutoRunning
+        } else if st.occupied_by.is_some() {
+            StationPortraitStatus::Occupied
+        } else {
+            StationPortraitStatus::Idle
+        };
+        draw_station_portrait_status(&ui.painter_at(icon_r), icon_r, st.archetype, p_status);
         ui.vertical(|ui| {
             ui.label(
                 egui::RichText::new(format!(
@@ -134,7 +144,17 @@ fn render_station_inspect(
                         format!("{} {} · 洁净 {pct:.1}%/{req:.0}%", rm.id, rm.name),
                     );
                     if dirty && theme::seg_button(ui, "消杀", true).clicked() {
-                        actions.push(HudAction::EnqueueRoomSanitize(rm.id));
+                        if view.has_workflow {
+                            actions.push(HudAction::EnqueueRoomSanitize(rm.id));
+                        } else {
+                            actions.push(HudAction::SubmitPhysicalAction(
+                                PhysicalAction::SanitizeRoom {
+                                    worker_id: view.worker.id,
+                                    room_id: rm.id,
+                                    duration_ticks: 3,
+                                },
+                            ));
+                        }
                     }
                 });
             }
@@ -142,6 +162,7 @@ fn render_station_inspect(
     });
     ui.add_space(5.0_f32);
     render_station_status_body(ui, view, st, subtick_alpha, actions);
+    super::physical_controls::render_station_physical_controls(ui, view, st, actions);
 }
 
 fn render_station_status_body(
@@ -367,6 +388,7 @@ fn render_worker_inspect(
     }
     ui.add_space(5.0_f32);
     render_worker_activity_body(ui, view, w, subtick_alpha, actions);
+    super::physical_controls::render_worker_physical_controls(ui, view, w, actions);
 }
 
 fn render_worker_activity_body(

@@ -20,7 +20,7 @@ pub use toil::{
     ToilAction, ToilCompleteMode,
 };
 
-use crate::ids::{JobId, SampleId, StationId, TaskId};
+use crate::ids::{JobId, SampleId, StationId};
 use crate::time::SimTick;
 use serde::{Deserialize, Serialize};
 
@@ -114,7 +114,6 @@ pub enum JobCondition {
 pub struct Job {
     pub id: JobId,
     pub kind: JobKind,
-    pub task_id: Option<TaskId>,
     pub target_station: Option<StationId>,
     pub walk_ticks: u64,
     pub duration_ticks: u64,
@@ -129,10 +128,5 @@ impl Job {
     #[must_use]
     pub fn primary_sample(&self) -> Option<SampleId> {
         self.lease.samples.first().copied()
-    }
-
-    #[must_use]
-    pub fn leased_tasks(&self) -> &[TaskId] {
-        &self.lease.tasks
     }
 }

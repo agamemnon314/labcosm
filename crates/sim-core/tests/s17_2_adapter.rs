@@ -139,7 +139,7 @@ fn missing_action_binding_is_rejected_before_resume() {
     let mut w = World::new(ScenarioDef::s17_physical()).unwrap();
     w.apply_command(Command::EnqueueTaskGraph { graph: graph() });
     let mut v = serde_json::to_value(w.save_snapshot()).unwrap();
-    v["world"]["workflow"]["routes"] = serde_json::json!({});
+    v["world"]["workflow_runtime"]["adapter"]["routes"] = serde_json::json!({});
     assert!(World::load_snapshot_json(&v.to_string()).is_err());
 }
 

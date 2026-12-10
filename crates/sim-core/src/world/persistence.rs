@@ -1,14 +1,60 @@
-use super::World;
-use crate::scenario::ScenarioDef;
-use crate::snapshot::{
-    RecordedCommand, ReplayError, SNAPSHOT_SCHEMA_V6, SnapshotError, WorldSnapshot,
-};
+use super::{Command, SimError, World};
+use crate::scenario::{ScenarioDef, ScenarioError};
+use crate::snapshot::{SNAPSHOT_SCHEMA_V7, SnapshotError};
 use crate::time::SimTick;
+use serde::{Deserialize, Serialize};
+use std::fmt;
+
+/// Authoritative external command entry captured for deterministic command-log replay.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecordedCommand {
+    pub seq: u64,
+    pub tick: SimTick,
+    pub command: Command,
+}
+
+/// Versioned mid-run simulation snapshot (`Verse.GameDataSaveLoader` + `ScribeMetaHeaderUtility` analog).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WorldSnapshot {
+    pub schema_version: String,
+    pub world: World,
+}
+
+/// Errors returned during [`World::replay`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ReplayError {
+    Scenario(ScenarioError),
+    Sim(SimError),
+    UnorderedCommand {
+        seq: u64,
+        command_tick: SimTick,
+        current_tick: SimTick,
+    },
+}
+
+impl fmt::Display for ReplayError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Scenario(err) => write!(f, "replay scenario error: {err}"),
+            Self::Sim(err) => write!(f, "replay simulation error: {err}"),
+            Self::UnorderedCommand {
+                seq,
+                command_tick,
+                current_tick,
+            } => write!(
+                f,
+                "unordered command seq={seq} at tick {command_tick} while world is at {current_tick}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for ReplayError {}
 
 impl World {
     pub fn save_snapshot(&self) -> WorldSnapshot {
         WorldSnapshot {
-            schema_version: SNAPSHOT_SCHEMA_V6.to_owned(),
+            schema_version: SNAPSHOT_SCHEMA_V7.to_owned(),
             world: self.clone(),
         }
     }
@@ -20,10 +66,10 @@ impl World {
 
     /// Validates schema version and world invariants before returning a restored [`World`].
     pub fn load_snapshot(mut snapshot: WorldSnapshot) -> Result<Self, SnapshotError> {
-        if snapshot.schema_version != SNAPSHOT_SCHEMA_V6 {
+        if snapshot.schema_version != SNAPSHOT_SCHEMA_V7 {
             return Err(SnapshotError::UnsupportedSchema {
                 found: snapshot.schema_version,
-                expected: SNAPSHOT_SCHEMA_V6,
+                expected: SNAPSHOT_SCHEMA_V7,
             });
         }
         snapshot.world.clock.real_time_accum_secs = 0.0;
@@ -50,10 +96,10 @@ impl World {
         }
         let header: Header =
             serde_json::from_str(json).map_err(|e| SnapshotError::Parse(e.to_string()))?;
-        if header.schema_version != SNAPSHOT_SCHEMA_V6 {
+        if header.schema_version != SNAPSHOT_SCHEMA_V7 {
             return Err(SnapshotError::UnsupportedSchema {
                 found: header.schema_version,
-                expected: SNAPSHOT_SCHEMA_V6,
+                expected: SNAPSHOT_SCHEMA_V7,
             });
         }
         let snapshot: WorldSnapshot =

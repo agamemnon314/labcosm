@@ -1,6 +1,6 @@
 use super::super::World;
 use crate::catalog::StorageCondition;
-use crate::ids::{SampleId, StationId, StorageSlotId, TaskId, WorkerId};
+use crate::ids::{SampleId, StationId, StorageSlotId, WorkerId};
 use crate::material::{SampleLocation, SampleState};
 use std::collections::{HashMap, HashSet};
 
@@ -15,7 +15,6 @@ impl World {
         &self,
         seen_stations: &HashSet<StationId>,
         seen_slots: &HashSet<StorageSlotId>,
-        _seen_tasks: &HashSet<TaskId>,
     ) -> Result<(), String> {
         let mut seen_samples = HashSet::new();
         let mut counters = MaterialCounters {
@@ -73,25 +72,23 @@ impl World {
     fn validate_sample_owner(&self, smp: &SampleState) -> Result<(), String> {
         use crate::MaterialClaim;
         let valid = match smp.claim {
-            None => {
-                matches!(smp.location, SampleLocation::StorageSlot { .. }) && smp.task_ref.is_none()
-            }
+            None => matches!(smp.location, SampleLocation::StorageSlot { .. }),
             Some(MaterialClaim::Job(id)) => {
                 let leased = self.workers.iter().any(|w| w.cur_job.as_ref().is_some_and(|j|
                     j.id == id && j.lease.samples.contains(&smp.id)
                     && !matches!(smp.location, SampleLocation::CarriedBy {worker_id} if worker_id != w.id)));
                 let carried = matches!(smp.location, SampleLocation::CarriedBy { worker_id }
                      if self.custody_receipt(smp.id, worker_id)==Some(id))
-                    && smp.task_ref.is_none()
                     && id.0 > 0
                     && id.0 < self.ids.next_job_id;
                 leased || carried
             }
             Some(MaterialClaim::Process(id)) => self.stations.iter().any(|st| {
                 smp.location == (SampleLocation::InsideStation { station_id: st.id })
-                    && st.autonomous_process.as_ref().is_some_and(|p| {
-                        p.id == id && p.sample_id == Some(smp.id) && p.task_ref == smp.task_ref
-                    })
+                    && st
+                        .autonomous_process
+                        .as_ref()
+                        .is_some_and(|p| p.id == id && p.sample_id == Some(smp.id))
             }),
             Some(MaterialClaim::Batch(station_id)) => {
                 smp.location == (SampleLocation::InsideStation { station_id })
@@ -113,11 +110,6 @@ impl World {
                 "sample {} invalid physical claim {:?}",
                 smp.id, smp.claim
             ));
-        }
-        if let Some(tid) = smp.task_ref
-            && self.tasks.find_node(tid).is_none()
-        {
-            return Err(format!("sample {} unknown task reference {tid}", smp.id));
         }
         Ok(())
     }
@@ -252,8 +244,7 @@ impl World {
                     || (p.stage == crate::ProcessStage::CompletedInChamber)
                         != (p.ticks_remaining == 0)
                     || (p.stage == crate::ProcessStage::Loaded
-                        && p.ticks_remaining != p.mode.auto_ticks)
-                    || (p.task_ref.is_none() && p.sample_id.is_none()))
+                        && p.ticks_remaining != p.mode.auto_ticks))
             {
                 return Err(format!("invalid process on {}", st.id));
             }

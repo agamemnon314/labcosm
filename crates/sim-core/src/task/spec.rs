@@ -1,4 +1,4 @@
-use crate::ids::{FamilyId, ReagentId, SampleId, SkillMask, StationId};
+use crate::ids::{FamilyId, SampleId, SkillMask, StationId};
 use crate::material::FollowupStep;
 use crate::scenario::GridPos;
 use crate::time::SimTick;
@@ -108,12 +108,7 @@ impl Default for PersonnelSpec {
     }
 }
 
-/// Typed reagent quantity for consumption or production.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ReagentAmount {
-    pub reagent_id: ReagentId,
-    pub amount: u32,
-}
+pub use crate::material::ReagentAmount;
 
 /// Dimension 3: Tracked sample flow attached to an atomic task.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

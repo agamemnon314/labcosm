@@ -1,16 +1,41 @@
 use super::super::{CommandOutcome, RejectReason, World};
 use crate::{
-    AtomicTaskSpec, EnvironmentImpact, FacilityRole, FacilitySpec, FacilityTarget, RoomId,
+    AtomicTaskSpec, EnvironmentImpact, FacilityRole, FacilitySpec, FacilityTarget, RoomId, SimTick,
     StationId, TaskId, TaskNode, TaskStatus, TimeSpec, WorkerId,
 };
 
 impl World {
+    pub(in crate::world) fn commit_room_impact(
+        &mut self,
+        tid: TaskId,
+        impact: EnvironmentImpact,
+        now: SimTick,
+    ) -> bool {
+        let EnvironmentImpact::SanitizesRoom(rid) = impact else {
+            return false;
+        };
+        let Some(rname) = self.environment.room_by_id(rid).map(|r| r.name.clone()) else {
+            return false;
+        };
+        if self.environment.sanitize_room(rid) {
+            self.logs.record(
+                now,
+                "room_sanitized",
+                format!("[{tid}] 已完成 {rname}({rid}) 洁净消杀，洁净度恢复 1000‰"),
+            );
+            return true;
+        }
+        false
+    }
+
     pub(in crate::world) fn admitted_impact(
         &self,
         task: Option<TaskId>,
         station: Option<StationId>,
     ) -> EnvironmentImpact {
-        let Some(TaskNode::Atomic { spec, .. }) = task.and_then(|t| self.tasks.find_node(t)) else {
+        let Some(TaskNode::Atomic { spec, .. }) =
+            task.and_then(|t| self.expect_wf().tasks.find_node(t))
+        else {
             return EnvironmentImpact::ShedsParticles;
         };
         match spec.facility.role {
@@ -86,7 +111,7 @@ impl World {
             },
             ..AtomicTaskSpec::default()
         };
-        self.tasks.push_node(TaskNode::Atomic {
+        self.expect_wf_mut().tasks.push_node(TaskNode::Atomic {
             id: task_id,
             name: format!("洁净区消杀 {room_name}"),
             parent_id: None,

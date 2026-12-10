@@ -416,6 +416,8 @@ impl ScenarioDef {
                 nodes: build_s11_1_nodes(),
                 edges: build_s11_1_edges(),
             }),
+            institution: crate::InstitutionProfile::default(),
+            schedule_policy: crate::SchedulePolicy::default(),
             dispatch_policy: crate::job::DispatchPolicy::default(),
             sops: Vec::new(),
             batch_orders: Vec::new(),

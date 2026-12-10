@@ -5,9 +5,16 @@ pub(crate) use inventory::Inventory;
 pub use ledger::{ReagentLedger, ReagentSupplyDef, TypedReagentSupplyDef};
 
 use crate::catalog::{ContainerKind, StorageCondition};
-use crate::ids::{ReagentId, SampleId, StationId, StorageSlotId, TaskId, WorkerId};
+use crate::ids::{ReagentId, SampleId, StationId, StorageSlotId, WorkerId};
 use crate::scenario::GridPos;
 use serde::{Deserialize, Serialize};
+
+/// Typed reagent quantity for consumption or production.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReagentAmount {
+    pub reagent_id: ReagentId,
+    pub amount: u32,
+}
 
 fn is_zero_u32(v: &u32) -> bool {
     *v == 0
@@ -126,7 +133,6 @@ pub struct SampleState {
     pub name: String,
     pub home_slot: StorageSlotId,
     pub location: SampleLocation,
-    pub task_ref: Option<TaskId>,
     pub claim: Option<MaterialClaim>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_process: Option<crate::ProcessId>,
@@ -166,6 +172,8 @@ pub struct StorageSlotView {
     pub occupant: Option<SampleId>,
     #[serde(default, skip_serializing_if = "StorageCondition::is_default")]
     pub storage_condition: StorageCondition,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub room_supplied: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -175,33 +183,6 @@ pub enum ProtectionSource {
     Slot,
     Chamber,
     Container,
-}
-
-/// Read-only sample projection in [`crate::WorldView`].
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SampleView {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub protection: Option<(ProtectionSource, StorageCondition)>,
-    pub id: SampleId,
-    pub name: String,
-    pub home_slot: StorageSlotId,
-    pub location: SampleLocation,
-    pub owner_task: Option<TaskId>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub claim: Option<MaterialClaim>,
-    pub completed_stations: Vec<StationId>,
-    #[serde(default, skip_serializing_if = "ContainerKind::is_default")]
-    pub container: ContainerKind,
-    #[serde(default, skip_serializing_if = "StorageCondition::is_default")]
-    pub storage_condition: StorageCondition,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub max_ambient_exposure_ticks: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub container_protection: Option<StorageCondition>,
-    #[serde(default, skip_serializing_if = "is_zero_u32")]
-    pub ambient_exposure_ticks: u32,
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub thermally_compromised: bool,
 }
 
 /// Read-only reagent ledger projection in [`crate::WorldView`].

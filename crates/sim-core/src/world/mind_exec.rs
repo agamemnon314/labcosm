@@ -14,7 +14,7 @@ impl World {
         policy: DispatchPolicy,
     ) -> super::CommandOutcome {
         let now = self.clock.ticks_game;
-        *self.dispatch_policy = policy.clone();
+        self.expect_wf_mut().dispatch_policy = policy.clone();
         self.logs.record(
             now,
             "dispatch_policy_updated",
@@ -32,6 +32,7 @@ impl World {
     ) -> CandidatePolicyMeta {
         let batch_len = member_tasks.len().max(1);
         let created_tick = self
+            .expect_wf()
             .tasks
             .find_node(task_id)
             .and_then(|n| match n {
@@ -66,7 +67,7 @@ impl World {
             spec,
             work_progress_ticks,
             ..
-        }) = self.tasks.find_node(task_id)
+        }) = self.expect_wf().tasks.find_node(task_id)
         else {
             return 0;
         };
@@ -122,13 +123,13 @@ impl World {
         remaining_duration: u64,
         now: SimTick,
     ) -> Option<i64> {
-        let already_started = self
-            .tasks
+        let tasks = &self.expect_wf().tasks;
+        let already_started = tasks
             .find_node(task_id)
             .and_then(TaskNode::started_tick)
             .is_some();
         let mut min_slack: Option<i64> = None;
-        for edge in self.tasks.incoming_edges(task_id) {
+        for edge in tasks.incoming_edges(task_id) {
             if already_started
                 && matches!(
                     edge.kind,
@@ -140,7 +141,7 @@ impl World {
             let Some(max_lag) = edge.max_lag else {
                 continue;
             };
-            let Some(pred) = self.tasks.find_node(edge.from) else {
+            let Some(pred) = tasks.find_node(edge.from) else {
                 continue;
             };
             let anchor = match edge.kind {
@@ -180,21 +181,21 @@ impl World {
     ) -> Option<(TaskId, usize, &crate::job::Job, &crate::job::JobDriver)> {
         let w = &self.workers[w_idx];
         let job = w.cur_job.as_ref()?;
-        let tid = job.task_id?;
+        let tid = self.wf_job_task(job.id)?;
         let driver = w.cur_driver.as_ref()?;
         if !w.is_available_for_work(now)
             || self.in_airlock(w.pos)
             || !job.kind.supports_preempt_resume()
-            || job.lease.tasks.len() > 1
+            || self.wf_job_leased_tasks(job.id).len() > 1
             || w.total_carried_reagents() > 0
             || Inventory::carried_sample_of(&self.samples, w.id).is_some()
             || driver.ended
-            || driver.holding_end_gate
+            || self.wf_is_job_holding_end_gate(job.id)
         {
             return None;
         }
-        let t_idx = self.tasks.index_of(tid)?;
-        let TaskNode::Atomic { spec, .. } = self.tasks.get(t_idx) else {
+        let t_idx = self.expect_wf().tasks.index_of(tid)?;
+        let TaskNode::Atomic { spec, .. } = self.expect_wf().tasks.get(t_idx) else {
             return None;
         };
         (spec.personnel.worker_count <= 1
@@ -225,7 +226,11 @@ impl World {
                 continue;
             };
             let cur_meta = self.task_policy_meta(cur_tid, vec![cur_tid], now);
-            if !self.dispatch_policy.should_preempt(cand_meta, &cur_meta) {
+            if !self
+                .expect_wf()
+                .dispatch_policy
+                .should_preempt(cand_meta, &cur_meta)
+            {
                 continue;
             }
             let freed_avail_att = 1000u16.saturating_sub(w.supervision_attention_permille());
@@ -237,7 +242,10 @@ impl World {
                 continue;
             }
             let delta = driver.settled_delay().map_or(0, |v| v.0);
-            let evict_key = self.dispatch_policy.incumbent_evict_key(w.id, &cur_meta);
+            let evict_key = self
+                .expect_wf()
+                .dispatch_policy
+                .incumbent_evict_key(w.id, &cur_meta);
             if best.as_ref().is_none_or(|(bk, ..)| evict_key < *bk) {
                 best = Some((evict_key, w_idx, cur_tid, cur_t_idx, delta));
             }
@@ -246,17 +254,20 @@ impl World {
     }
 
     pub(super) fn restore_work_credit(&mut self, w: usize, now: SimTick) {
-        let worker = &self.workers[w];
-        let Some(t) = worker.cur_job.as_ref().and_then(|j| j.task_id) else {
+        let Some(t) = self.workers[w]
+            .cur_job
+            .as_ref()
+            .and_then(|j| self.wf_job_task(j.id))
+        else {
             return;
         };
-        if worker.cur_driver.as_ref().is_some_and(|d| {
+        if self.workers[w].cur_driver.as_ref().is_some_and(|d| {
             d.toil_started_tick < now
                 && d.ticks_spent_this_toil == 0
                 && d.cur_toil()
                     .is_some_and(|t| t.complete_mode == ToilCompleteMode::Delay)
         }) {
-            let c = self.tasks.take_resume_credit(t);
+            let c = self.expect_wf_mut().tasks.take_resume_credit(t);
             if c > 0 {
                 self.workers[w]
                     .cur_driver
@@ -282,8 +293,11 @@ impl World {
             .as_ref()
             .and_then(|d| d.settled_delay())
             .map(|v| v.1);
-        self.tasks.save_resume_credit(cur_t_idx, credit);
-        self.tasks
+        self.expect_wf_mut()
+            .tasks
+            .save_resume_credit(cur_t_idx, credit);
+        self.expect_wf_mut()
+            .tasks
             .suspend_for_preemption(cur_t_idx, w_id, delta, now);
         self.cleanup_current_job(w_idx, crate::job::JobCondition::Preempted, now);
         self.logs.record(

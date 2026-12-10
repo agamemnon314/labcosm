@@ -1,7 +1,39 @@
 use super::palette::palette_for;
-use crate::theme::{AMBER_BRIGHT, AUTO_CYAN, INFO_BLUE, WORK_EMERALD};
+use crate::theme::{AMBER_BRIGHT, AUTO_CYAN, DANGER_RED, INFO_BLUE, WARN_YELLOW, WORK_EMERALD};
 use eframe::egui::{self, Color32, Pos2, Rect, Rounding, Stroke, Vec2};
-use sim_core::{EquipmentArchetype, WorkerId, WorkerRole};
+use sim_core::{EquipmentArchetype, StationView, WorkerId, WorkerRole};
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum StationPortraitStatus {
+    Idle,
+    Occupied,
+    AutoRunning,
+    Fault,
+    SupplyInterrupted,
+    UnderRepair,
+}
+
+impl StationPortraitStatus {
+    #[must_use]
+    pub fn from_station(station: &StationView) -> Self {
+        if station.service.job.is_some() {
+            Self::UnderRepair
+        } else if station.service.fault {
+            Self::Fault
+        } else if station.supply_interrupted {
+            Self::SupplyInterrupted
+        } else if station.process.is_some()
+            || station.autonomous.is_some()
+            || station.active_batch.is_some()
+        {
+            Self::AutoRunning
+        } else if station.occupied_by.is_some() {
+            Self::Occupied
+        } else {
+            Self::Idle
+        }
+    }
+}
 
 /// Renders a stylized researcher portrait bust inside `ColonistBar` or `InspectPane`.
 pub fn draw_researcher_portrait(
@@ -138,12 +170,29 @@ pub fn draw_station_portrait(
     auto_running: bool,
     occupied: bool,
 ) {
-    let accent = if auto_running {
-        AUTO_CYAN
+    let status = if auto_running {
+        StationPortraitStatus::AutoRunning
     } else if occupied {
-        WORK_EMERALD
+        StationPortraitStatus::Occupied
     } else {
-        INFO_BLUE
+        StationPortraitStatus::Idle
+    };
+    draw_station_portrait_status(painter, rect, archetype, status);
+}
+
+/// Renders an archetype-aware miniature equipment icon reflecting fault/outage/repair state.
+pub fn draw_station_portrait_status(
+    painter: &egui::Painter,
+    rect: Rect,
+    archetype: EquipmentArchetype,
+    status: StationPortraitStatus,
+) {
+    let accent = match status {
+        StationPortraitStatus::UnderRepair => WARN_YELLOW,
+        StationPortraitStatus::Fault | StationPortraitStatus::SupplyInterrupted => DANGER_RED,
+        StationPortraitStatus::AutoRunning => AUTO_CYAN,
+        StationPortraitStatus::Occupied => WORK_EMERALD,
+        StationPortraitStatus::Idle => INFO_BLUE,
     };
     let box_r = rect.shrink(rect.width() * 0.12_f32);
     painter.rect_filled(box_r, Rounding::same(4.0), Color32::from_rgb(34, 46, 58));

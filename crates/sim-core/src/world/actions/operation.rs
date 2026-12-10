@@ -63,7 +63,6 @@ impl World {
                     station_id: station,
                     sample_id: ids[0],
                 },
-                None,
             )
         } else {
             self.load_selected_batch(station, worker, self.now_tick(), ids)

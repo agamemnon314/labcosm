@@ -28,6 +28,7 @@ function resolveToolEnv() {
 
 const env = resolveToolEnv();
 const exeSuffix = process.platform === "win32" ? ".exe" : "";
+const cargoTargetDir = env.CARGO_TARGET_DIR || path.join(repoDir, "target");
 
 console.log("[build:wasm] Building sim-wasm (wasm32-unknown-unknown --release --locked)...");
 execFileSync(
@@ -38,8 +39,7 @@ execFileSync(
 
 fs.mkdirSync(pkgDir, { recursive: true });
 const simWasmPath = path.join(
-  repoDir,
-  "target",
+  cargoTargetDir,
   "wasm32-unknown-unknown",
   "release",
   "sim_wasm.wasm"
@@ -72,8 +72,7 @@ execFileSync(
 
 fs.mkdirSync(pkgAppDir, { recursive: true });
 const simAppWasmPath = path.join(
-  repoDir,
-  "target",
+  cargoTargetDir,
   "wasm32-unknown-unknown",
   "release",
   "sim_app.wasm"

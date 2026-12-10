@@ -32,7 +32,8 @@ pub(super) fn launch(
         world.storage_slots[world.slot_idx(home_slot).expect("valid slot")].interaction_pos;
 
     let job_id = world.ids.alloc_job_id();
-    Inventory::claim_for_job(&mut world.samples, sample_id, job_id, Some(task_id));
+    Inventory::claim_for_job(&mut world.samples, sample_id, job_id);
+    world.wf_bind_sample_task(sample_id, Some(task_id));
     let reserved = world
         .reservations
         .reserve(station_id, worker_id, job_id, None, now);
@@ -87,20 +88,19 @@ pub(super) fn launch(
         equipment_mode: None,
         id: job_id,
         kind: JobKind::SampleUnloadReturn,
-        task_id: Some(task_id),
         target_station: Some(station_id),
         walk_ticks: 0,
         duration_ticks: unload_ticks,
         start_tick: now,
         lease: JobLease {
             batch_members: Vec::new(),
-            tasks: vec![task_id],
             station: Some(station_id),
             samples: vec![sample_id],
             reserved_reagents: Vec::new(),
             attention_permille: attention_permille.min(1000),
         },
     };
+    world.wf_bind_job_tasks(job_id, vec![task_id]);
     let driver = JobDriver::start(&job, toils);
     world.workers[w_idx].cur_job = Some(job);
     world.workers[w_idx].cur_driver = Some(driver);
@@ -109,7 +109,7 @@ pub(super) fn launch(
         "unload_start",
         format!("[{task_id}] {worker_name}({worker_id}) 前往 {st_name} 卸载 {sample_id} 并送回 {home_slot}"),
     );
-    if let Some(cond) = world.settle_instant_and_zero_walk_toils(w_idx, now) {
+    if let Some(cond) = world.settle_workflow_launch_toils(w_idx, now) {
         world.cleanup_current_job(w_idx, cond, now);
     }
 }
@@ -130,10 +130,10 @@ pub(super) fn on_end(
         return;
     }
 
-    if let Some(task_id) = job.task_id
-        && let Some(t_idx) = world.tasks.index_of(task_id)
+    if let Some(task_id) = world.wf_job_task(job.id)
+        && let Some(t_idx) = world.expect_wf().tasks.index_of(task_id)
     {
-        let cancel_req = match world.tasks.get(t_idx) {
+        let cancel_req = match world.expect_wf().tasks.get(t_idx) {
             TaskNode::Atomic {
                 cancel_requested, ..
             } => *cancel_requested,
@@ -141,6 +141,7 @@ pub(super) fn on_end(
         };
         if let Some(smp_id) = job.primary_sample() {
             Inventory::clear_owner(&mut world.samples, smp_id, None);
+            world.wf_clear_sample_task_matching(smp_id, Some(task_id));
             if world.reject_compromised_return(t_idx, smp_id, now) {
                 world.discard_settlement(task_id);
                 return;
@@ -148,7 +149,7 @@ pub(super) fn on_end(
         }
         if cancel_req {
             world.discard_settlement(task_id);
-            world.tasks.mark_cancelled(t_idx, now);
+            world.expect_wf_mut().tasks.mark_cancelled(t_idx, now);
             world.cancellations.push(CancellationRecord {
                 task_id: Some(task_id),
                 job_id: Some(job.id),
@@ -163,7 +164,7 @@ pub(super) fn on_end(
                 format!("[{task_id}] {worker_name}({worker_id}) 已完成样品归位收尾并取消任务"),
             );
         } else {
-            let (setup_ticks, auto_ticks, started) = match world.tasks.get(t_idx) {
+            let (setup_ticks, auto_ticks, started) = match world.expect_wf().tasks.get(t_idx) {
                 TaskNode::Atomic {
                     spec, created_tick, ..
                 } => (spec.time.work_ticks, spec.time.auto_ticks, *created_tick),
@@ -184,7 +185,7 @@ pub(super) fn on_end(
                 now,
             );
             if !matches!(
-                world.tasks.get(t_idx).atomic_status(),
+                world.expect_wf().tasks.get(t_idx).atomic_status(),
                 Some(crate::TaskStatus::Completed { .. })
             ) {
                 return;
@@ -207,6 +208,7 @@ pub(super) fn cancel_in_progress(
     now: SimTick,
 ) -> CommandOutcome {
     world
+        .expect_wf_mut()
         .tasks
         .request_cancel(t_idx, CancelStage::UnloadingAndReturning);
     world.logs.record(

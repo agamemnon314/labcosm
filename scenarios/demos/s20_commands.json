@@ -40,9 +40,9 @@
   {
     "at_tick": 0,
     "cmd": {
-      "kind": "submit_action",
-      "action": {
-        "kind": "set_supply",
+      "kind": "apply_intervention",
+      "intervention": {
+        "kind": "set_station_supply",
         "station_id": 4,
         "available": false
       }

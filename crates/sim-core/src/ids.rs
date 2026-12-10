@@ -43,6 +43,10 @@ pub struct DoorId(pub u32);
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct SopId(pub u32);
 
+/// Stable physical operation-scope identifier for credentials (`S20.5+`).
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct OperationScopeId(pub u32);
+
 /// Stable batch production order identifier (`S15+`).
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct BatchOrderId(pub u32);
@@ -159,6 +163,12 @@ impl fmt::Display for DoorId {
 impl fmt::Display for SopId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "SOP{}", self.0)
+    }
+}
+
+impl fmt::Display for OperationScopeId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "OP{}", self.0)
     }
 }
 

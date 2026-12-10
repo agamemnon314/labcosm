@@ -5,7 +5,12 @@ impl World {
     pub(in crate::world) fn tick_unattended_unbound(&mut self, now: SimTick) -> bool {
         let mut progressed = false;
         let mut finished = Vec::new();
-        for (i, run) in self.unattended_unbound.iter_mut().enumerate() {
+        for (i, run) in self
+            .expect_wf_mut()
+            .unattended_unbound
+            .iter_mut()
+            .enumerate()
+        {
             if now <= run.started_tick {
                 continue;
             }
@@ -15,15 +20,15 @@ impl World {
             }
         }
         for i in finished.into_iter().rev() {
-            let run = self.unattended_unbound.remove(i);
-            let Some(t_idx) = self.tasks.index_of(run.task_id) else {
+            let run = self.expect_wf_mut().unattended_unbound.remove(i);
+            let Some(t_idx) = self.expect_wf().tasks.index_of(run.task_id) else {
                 continue;
             };
-            match eval_end_gates(&self.tasks, run.task_id, now) {
+            match eval_end_gates(&self.expect_wf().tasks, run.task_id, now) {
                 GateOutcome::Open { soft_penalty_milli } => {
                     self.commit_task_produces(Some(run.task_id), now);
                     let _ = self.commit_room_impact(run.task_id, run.environment_impact, now);
-                    self.tasks.mark_completed(
+                    self.expect_wf_mut().tasks.mark_completed(
                         t_idx,
                         WorkerId(0),
                         JobId(0),
@@ -44,12 +49,14 @@ impl World {
                     progressed = true;
                 }
                 GateOutcome::Wait(_) => {
-                    self.unattended_unbound.push(run);
-                    self.tasks
-                        .mark_holding_end_gate(t_idx, None, None, None, now);
+                    let wf = self.expect_wf_mut();
+                    wf.unattended_unbound.push(run);
+                    wf.tasks.mark_holding_end_gate(t_idx, None, None, None, now);
                 }
                 GateOutcome::HardExpired { predecessor, kind } => {
-                    self.tasks.mark_expired(t_idx, predecessor, kind, now);
+                    self.expect_wf_mut()
+                        .tasks
+                        .mark_expired(t_idx, predecessor, kind, now);
                     progressed = true;
                 }
             }

@@ -18,7 +18,9 @@ pub(super) fn assemble(
 impl PdLabApp {
     pub(super) fn step_demo(&mut self, ticks: u64) {
         for _ in 0..ticks {
-            before_tick(self.preset, &mut self.world);
+            if self.demo_script_enabled {
+                before_tick(self.preset, &mut self.world);
+            }
             self.world.step_tick();
         }
     }

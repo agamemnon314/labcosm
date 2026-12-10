@@ -45,31 +45,37 @@ impl World {
     pub(in crate::world) fn validate_settlements(&self) -> Result<(), String> {
         let mut used = HashSet::new();
         let events = self.physical_events();
-        for n in self.tasks.iter_nodes() {
+        for n in self.expect_wf().tasks.iter_nodes() {
             if let Some(TaskStatus::AwaitingUnload {
                 station_id,
                 sample_id,
                 ..
             }) = n.atomic_status()
-                && self.workflow.pending.get(&n.id()).is_none_or(|p| {
-                    p.sample != Some(*sample_id) || p.record.station_id != Some(*station_id)
-                })
+                && self
+                    .expect_wf()
+                    .adapter
+                    .pending
+                    .get(&n.id())
+                    .is_none_or(|p| {
+                        p.sample != Some(*sample_id) || p.record.station_id != Some(*station_id)
+                    })
             {
                 return Err(format!("missing return receipt for {}", n.id()));
             }
         }
         for w in &self.workers {
             if let Some(job) = &w.cur_job
-                && let Some(task) = job.task_id
+                && let Some(task) = self.wf_job_task(job.id)
                 && !self.cancellation_requested(task)
                 && (job.kind.is_unload_return() || self.has_return_route(job.id))
-                && !self.workflow.pending.contains_key(&task)
+                && !self.expect_wf().adapter.pending.contains_key(&task)
             {
                 return Err(format!("missing active return receipt for {task}"));
             }
         }
-        for (&task, p) in &self.workflow.pending {
+        for (&task, p) in &self.expect_wf().adapter.pending {
             let node = self
+                .expect_wf()
                 .tasks
                 .find_node(task)
                 .ok_or_else(|| format!("unknown order {task}"))?;
@@ -96,7 +102,7 @@ impl World {
                 return Err(format!("invalid settlement for {task}"));
             }
         }
-        for (&sample, h) in &self.workflow.handoffs {
+        for (&sample, h) in &self.expect_wf().adapter.handoffs {
             if !self.valid_physical_source(h.origin, h.source, h.ready, Some(sample), h.station)
                 || h.history == 0
                 || self.samples[self.sample_idx(sample).expect("validated sample")]
@@ -104,7 +110,10 @@ impl World {
                     .get(h.history - 1)
                     != Some(&h.station)
                 || !matches!(
-                    self.tasks.find_node(h.task).and_then(|n| n.atomic_status()),
+                    self.expect_wf()
+                        .tasks
+                        .find_node(h.task)
+                        .and_then(|n| n.atomic_status()),
                     Some(TaskStatus::Completed { .. })
                 )
             {

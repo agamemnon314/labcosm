@@ -31,6 +31,13 @@ pub(super) fn render_schedule_drawer(
 }
 
 fn render_policy_switcher(ui: &mut egui::Ui, view: &WorldView, actions: &mut Vec<HudAction>) {
+    if !view.has_workflow {
+        ui.colored_label(
+            AUTO_CYAN,
+            "纯物理世界模式：未挂载中央调度策略（仅保留人员班次表观测）",
+        );
+        return;
+    }
     ui.label(
         egui::RichText::new("中央调度策略")
             .strong()

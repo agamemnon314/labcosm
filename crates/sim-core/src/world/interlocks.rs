@@ -16,6 +16,10 @@ pub enum GatePhase {
 pub struct InterlockView {
     pub side_a: GridPos,
     pub side_b: GridPos,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bay_a: Option<GridPos>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bay_b: Option<GridPos>,
     pub occupant: Option<WorkerId>,
     pub queue_len: usize,
     pub first_waiter: Option<WorkerId>,
@@ -53,9 +57,9 @@ impl World {
         {
             (GatePhase::Entering, Some(w.pos))
         } else if let Some(w) = next
-            && let Some(side) = def.side_for_bay(w.pos)
-            && w.pather.remaining_steps.front() == Some(&side)
-            && !self.workers.iter().any(|p| p.pos == side)
+            && def
+                .side_for_bay(w.pos)
+                .is_some_and(|side| w.pather.remaining_steps.front() == Some(&side))
         {
             (GatePhase::Approaching, None)
         } else {
@@ -64,6 +68,8 @@ impl World {
         Some(InterlockView {
             side_a: def.side_a,
             side_b: def.side_b,
+            bay_a: def.bay_a,
+            bay_b: def.bay_b,
             occupant: occupant.map(|w| w.id),
             queue_len: d.queue.len(),
             first_waiter: d.queue.first().map(|(_, id)| *id),
@@ -95,8 +101,16 @@ impl World {
                     || state.phase == GatePhase::Entering
                         && state.open_side.and_then(|s| gate.opposite(s)) == Some(target);
                 let reserved_for_queue = d.queue.iter().any(|(_, id)| {
-                    self.worker_idx(*id)
-                        .is_some_and(|idx| gate.side_for_bay(self.workers[idx].pos) == Some(target))
+                    self.worker_idx(*id).is_some_and(|idx| {
+                        let wk = &self.workers[idx];
+                        gate.side_for_bay(wk.pos) == Some(target)
+                            || wk
+                                .pather
+                                .remaining_steps
+                                .front()
+                                .and_then(|&p| gate.side_for_bay(p))
+                                == Some(target)
+                    })
                 });
                 if reserved_for_exit || reserved_for_queue {
                     blocked.insert(w.id);
@@ -138,21 +152,25 @@ impl World {
             };
             let Some(side) = landing else { continue };
             let Some(bay) = def.bay(side) else { continue };
-            if !self.nav.is_walkable(bay)
-                || self.workers.iter().any(|w| w.pos == bay)
-                || detours.iter().any(|(_, _, dest)| *dest == bay)
-            {
+            if !self.nav.is_walkable(bay) {
                 continue;
             }
-            if let Some(w) = self.workers.iter().find(|w| {
+            for w in self.workers.iter().filter(|w| {
                 w.pos == side
                     && w.pather.remaining_steps.front() == Some(&door.pos)
                     && blocked.contains(&w.id)
             }) {
-                detours.push((w.id, side, bay));
+                detours.push((w.id, side, bay, door.pos));
             }
         }
-        for (id, side, bay) in detours {
+        for (_, side, _, door_pos) in &detours {
+            for w in &self.workers {
+                if w.pos != *door_pos && w.pather.remaining_steps.front() == Some(side) {
+                    blocked.insert(w.id);
+                }
+            }
+        }
+        for (id, side, bay, _) in detours {
             let i = self.worker_idx(id).expect("queued worker");
             let path = &mut self.workers[i].pather.remaining_steps;
             path.push_front(side);

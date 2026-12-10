@@ -38,7 +38,7 @@ impl World {
 
         let now = self.clock.ticks_game;
         let (new_nodes, new_edges) = nodes_from_graph_def(graph, now, Some(&id_remap));
-        let mut cloned_tasks = self.tasks.clone();
+        let mut cloned_tasks = self.expect_wf().tasks.clone();
         if let Err(err) = cloned_tasks.try_merge_subgraph(new_nodes, new_edges) {
             return CommandOutcome::Rejected {
                 reason: RejectReason::InvalidTaskGraph {
@@ -50,7 +50,7 @@ impl World {
         for _ in 0..allocated.len() {
             let _ = self.ids.alloc_task_id();
         }
-        self.tasks = cloned_tasks;
+        self.expect_wf_mut().tasks = cloned_tasks;
         self.logs.record(
             now,
             "task_graph_enqueued",
@@ -232,7 +232,9 @@ impl World {
                 "试剂补货 +{amount} 份 {name}（{reagent_id}，在库 {in_stock}，可预约 {reservable}）"
             ),
         );
-        self.arbitrate_work(now);
+        if self.has_workflow() {
+            self.arbitrate_work(now);
+        }
         CommandOutcome::ReagentRestocked {
             amount,
             in_stock,

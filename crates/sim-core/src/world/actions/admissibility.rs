@@ -22,17 +22,21 @@ impl World {
         }
         if let Some(w) = worker {
             let operator = &self.workers[w];
-            self.credential_gate(operator.id, station, phase)?;
+            if self.institution.enforce_credentials {
+                self.credential_gate(operator.id, station, phase)?;
+            }
             if phase == ActionPhase::Start && operator.available_attention_permille() < 1000 {
                 return Err(ActionBlock::AttentionExceeded);
             }
-            if !operator.skills.satisfies(st.required_skills) {
+            if self.institution.enforce_skills && !operator.skills.satisfies(st.required_skills) {
                 return Err(ActionBlock::MissingSkill);
             }
         }
         BatchController::check_machine_compatibility(station, &st.machine_state, role, family)
             .map_err(|_| ActionBlock::MachineUnavailable)?;
-        if self.unclean_room(st.footprint_pos, role).is_some() {
+        if self.institution.enforce_cleanliness
+            && self.unclean_room(st.footprint_pos, role).is_some()
+        {
             return Err(ActionBlock::RoomContaminated);
         }
         Ok(())
@@ -40,9 +44,14 @@ impl World {
 }
 
 use crate::material::Inventory;
-use crate::{JobCondition, SimTick, ToilAction, WorkerId};
+use crate::{SimTick, ToilAction, WorkerId};
 impl World {
-    pub(in crate::world) fn available_operator(&self, id: WorkerId) -> Result<usize, ActionBlock> {
+    /// Layer 1 (Natural Physical Laws): worker exists, single-job exclusivity, attention,
+    /// and non-interruptible airlock/gowning passage.
+    pub(in crate::world) fn check_physical_operator(
+        &self,
+        id: WorkerId,
+    ) -> Result<usize, ActionBlock> {
         let index = self.worker_idx(id).ok_or(ActionBlock::UnknownWorker)?;
         let worker = &self.workers[index];
         if worker.cur_job.is_some() {
@@ -51,8 +60,34 @@ impl World {
         if worker.available_attention_permille() < 1000 {
             return Err(ActionBlock::AttentionExceeded);
         }
-        self.check_worker_available_for_command(index, self.now_tick())
-            .map_err(|_| ActionBlock::WorkerUnavailable)?;
+        if worker.pather.moving && (self.in_airlock(worker.pos) || worker.gown_transition.is_some())
+        {
+            return Err(ActionBlock::InAirlockPassage);
+        }
+        Ok(index)
+    }
+
+    /// Layer 3 (Management & Schedule Policy): explicit policy switches for direct actions.
+    pub(in crate::world) fn check_schedule_policy_for_operator(&self, index: usize) -> ActionCheck {
+        let worker = &self.workers[index];
+        if self.schedule_policy.enforce_shift_on_physical_actions
+            && !worker.is_on_duty(self.now_tick())
+        {
+            return Err(ActionBlock::OffShiftPolicy);
+        }
+        if self
+            .schedule_policy
+            .enforce_fatigue_rest_on_physical_actions
+            && worker.recovering_fatigue
+        {
+            return Err(ActionBlock::FatigueRestPolicy);
+        }
+        Ok(())
+    }
+
+    pub(in crate::world) fn available_operator(&self, id: WorkerId) -> Result<usize, ActionBlock> {
+        let index = self.check_physical_operator(id)?;
+        self.check_schedule_policy_for_operator(index)?;
         Ok(index)
     }
 
@@ -71,18 +106,19 @@ impl World {
 
     /// Exposure is settled at the interval boundary, before any instant toil can
     /// withdraw the next ingredient or commit a load. Recovery cannot re-enter here.
-    pub(in crate::world) fn stop_invalid_installation(&mut self, w: usize, now: SimTick) -> bool {
+    pub(in crate::world) fn detect_invalid_installation(
+        &self,
+        w: usize,
+        now: SimTick,
+        paused: bool,
+    ) -> Option<crate::JobId> {
         let worker = &self.workers[w];
         let (Some(job), Some(driver)) = (&worker.cur_job, &worker.cur_driver) else {
-            return false;
+            return None;
         };
-        let Some(station) = job.target_station else {
-            return false;
-        };
+        let station = job.target_station?;
         let batch = job.kind.is_batch_load();
-        let Some(mode) = job.equipment_mode else {
-            return false;
-        };
+        let mode = job.equipment_mode?;
         let setup = job.kind.is_setup();
         if !setup
             && !batch
@@ -93,19 +129,20 @@ impl World {
                 )
             })
         {
-            return false;
+            return None;
         }
-        let compromised = job.lease.samples.iter().any(|&id| {
-            self.sample_idx(id)
-                .is_some_and(|i| self.samples[i].thermally_compromised)
-        });
+        let compromised = self.institution.enforce_thermal_compromise
+            && job.lease.samples.iter().any(|&id| {
+                self.sample_idx(id)
+                    .is_some_and(|i| self.samples[i].thermally_compromised)
+            });
         let rate = if setup {
             1000
         } else {
             u64::from(worker.training.load_rate())
         };
         let at_commit = now > driver.toil_started_tick
-            && !driver.holding_end_gate
+            && !paused
             && driver.cur_toil().is_some_and(|t| {
                 t.complete_mode == crate::ToilCompleteMode::Delay
                     && (batch || setup || matches!(t.action, ToilAction::LoadSampleAndStart { .. }))
@@ -126,20 +163,6 @@ impl World {
                     ActionPhase::Commit,
                 )
                 .is_err();
-        if !compromised && !invalid_mode {
-            return false;
-        }
-        if let Some(task) = job.task_id
-            && let Some(i) = self.tasks.index_of(task)
-        {
-            if self.worker_active_coop_task(w).is_some() {
-                self.cancel_task(task);
-            } else {
-                let _ = self.cancel_in_progress_job(i, w, worker.id, task, job.id, now);
-            }
-        } else {
-            self.cleanup_current_job(w, JobCondition::InterruptForced, now);
-        }
-        true
+        (compromised || invalid_mode).then_some(job.id)
     }
 }

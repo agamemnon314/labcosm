@@ -149,11 +149,12 @@ impl World {
             {
                 return Err(ActionBlock::WrongLocation);
             }
-            if sample.thermally_compromised {
+            if self.institution.enforce_thermal_compromise && sample.thermally_compromised {
                 return Err(ActionBlock::Compromised);
             }
         } else {
-            if !worker.skills.satisfies(station.required_skills) {
+            if self.institution.enforce_skills && !worker.skills.satisfies(station.required_skills)
+            {
                 return Err(ActionBlock::MissingSkill);
             }
             self.credential_gate(worker.id, station_id, ActionPhase::Start)?;
@@ -197,12 +198,12 @@ impl World {
     }
 
     pub fn check_action(&self, action: &PhysicalAction) -> ActionCheck {
-        self.check_action_for(action, None)
+        self.check_action_mode(action, false)
     }
-    fn check_action_for(
+    pub(in crate::world) fn check_action_mode(
         &self,
         action: &PhysicalAction,
-        task: Option<crate::TaskId>,
+        allow_versioned_load: bool,
     ) -> ActionCheck {
         use PhysicalAction::*;
         if let PlaceSample {
@@ -234,7 +235,7 @@ impl World {
                 sample_id,
                 slot_id,
                 matches!(action, PickupSample { .. }),
-                task.is_some(),
+                allow_versioned_load,
             ),
             MoveWorker {
                 worker_id,
@@ -250,7 +251,7 @@ impl World {
                 Err(ActionBlock::WrongProcess)
             }
             LoadChamber { station_id, .. }
-                if task.is_none()
+                if !allow_versioned_load
                     && self
                         .equipment(station_id)
                         .is_some_and(|e| e.operation.is_some()) =>
@@ -352,10 +353,6 @@ impl World {
                 self.legacy_start_allowed(station_id)?;
                 self.check_batch_start(station_id, setup_job_id)
             }
-            SetSupply { station_id, .. } => self
-                .station_idx(station_id)
-                .map(|_| ())
-                .ok_or(ActionBlock::UnknownStation),
             JointCheck {
                 station_id,
                 operator,
@@ -401,14 +398,20 @@ impl World {
         }
     }
     pub(super) fn submit_action(&mut self, action: PhysicalAction) -> CommandOutcome {
-        self.submit_action_for(action, None)
+        self.submit_action_mode(action, false)
     }
-    pub(in crate::world) fn submit_action_for(
+    pub(in crate::world) fn submit_action_from_route(
         &mut self,
         action: PhysicalAction,
-        task: Option<crate::TaskId>,
     ) -> CommandOutcome {
-        if let Err(reason) = self.check_action_for(&action, task) {
+        self.submit_action_mode(action, true)
+    }
+    fn submit_action_mode(
+        &mut self,
+        action: PhysicalAction,
+        allow_versioned_load: bool,
+    ) -> CommandOutcome {
+        if let Err(reason) = self.check_action_mode(&action, allow_versioned_load) {
             return CommandOutcome::Rejected {
                 reason: RejectReason::ActionBlocked { reason },
             };
@@ -481,21 +484,7 @@ impl World {
             );
             return CommandOutcome::ProcessStarted { process_id };
         }
-        if task.is_none()
-            && let PhysicalAction::UnloadChamber {
-                sample_id,
-                station_id,
-                ..
-            }
-            | PhysicalAction::TakeFromRun {
-                sample_id,
-                station_id,
-                ..
-            } = action
-        {
-            self.reserve_manual_unload(sample_id, station_id);
-        }
-        super::jobs::physical_sample::launch(self, action, task)
+        super::jobs::physical_sample::launch(self, action)
     }
 }
 
@@ -522,9 +511,10 @@ impl World {
         if self.reservations.is_reserved(station_id) {
             return Err(ActionBlock::StationBusy);
         }
-        if p.sample_id
-            .and_then(|id| self.sample_idx(id))
-            .is_some_and(|i| self.samples[i].thermally_compromised)
+        if self.institution.enforce_thermal_compromise
+            && p.sample_id
+                .and_then(|id| self.sample_idx(id))
+                .is_some_and(|i| self.samples[i].thermally_compromised)
         {
             return Err(ActionBlock::Compromised);
         }

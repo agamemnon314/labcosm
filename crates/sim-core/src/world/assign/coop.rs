@@ -22,7 +22,7 @@ impl World {
         now: SimTick,
     ) -> Option<JobId> {
         let (spec, legacy_kind, assigned_worker, work_progress_ticks, auto_ticks) =
-            match self.tasks.get(t_idx) {
+            match self.expect_wf().tasks.get(t_idx) {
                 TaskNode::Atomic {
                     spec,
                     legacy_kind,
@@ -63,7 +63,7 @@ impl World {
         )?;
 
         let (lead_w_idx, lead_w_id, co_worker_slots) = self.commit_gang_selection(gang, now);
-        self.wait_queue.remove_by_task(task_id);
+        self.expect_wf_mut().wait_queue.remove_by_task(task_id);
         let group = crate::CoopGroupId(self.ids.next_job_id);
         let lead_jid = self.launch_coop_station_worker_job(
             lead_w_idx,
@@ -92,7 +92,7 @@ impl World {
             co_workers.push((cw_id, cw_jid));
         }
         self.register_group(Some(sid), (lead_w_id, lead_jid), &co_workers);
-        self.tasks.mark_in_progress_coop(
+        self.expect_wf_mut().tasks.mark_in_progress_coop(
             t_idx,
             lead_w_id,
             lead_jid,
@@ -111,22 +111,22 @@ impl World {
         task_id: TaskId,
         now: SimTick,
     ) -> Option<JobId> {
-        let (spec, legacy_kind, assigned_worker, work_progress_ticks) = match self.tasks.get(t_idx)
-        {
-            TaskNode::Atomic {
-                spec,
-                legacy_kind,
-                assigned_worker,
-                work_progress_ticks,
-                ..
-            } => (
-                spec.clone(),
-                legacy_kind.clone(),
-                *assigned_worker,
-                *work_progress_ticks,
-            ),
-            TaskNode::Composite { .. } => return None,
-        };
+        let (spec, legacy_kind, assigned_worker, work_progress_ticks) =
+            match self.expect_wf().tasks.get(t_idx) {
+                TaskNode::Atomic {
+                    spec,
+                    legacy_kind,
+                    assigned_worker,
+                    work_progress_ticks,
+                    ..
+                } => (
+                    spec.clone(),
+                    legacy_kind.clone(),
+                    *assigned_worker,
+                    *work_progress_ticks,
+                ),
+                TaskNode::Composite { .. } => return None,
+            };
         let count = usize::from(spec.personnel.worker_count.max(1));
         let work_pos = match spec.facility.target {
             FacilityTarget::Unbound { work_pos } => work_pos,
@@ -161,6 +161,7 @@ impl World {
             now,
         )?;
         let (lead_w_idx, lead_w_id, co_worker_slots) = self.commit_gang_selection(gang, now);
+        self.expect_wf_mut().wait_queue.remove_by_task(task_id);
         let (lead_jid, _) = crate::world::jobs::unbound_work::launch(
             self,
             lead_w_idx,
@@ -183,7 +184,7 @@ impl World {
             co_workers.push((cw_id, cw_jid));
         }
         self.register_group(None, (lead_w_id, lead_jid), &co_workers);
-        self.tasks.mark_in_progress_coop(
+        self.expect_wf_mut().tasks.mark_in_progress_coop(
             t_idx,
             lead_w_id,
             lead_jid,
@@ -204,8 +205,12 @@ impl World {
         for s in gang {
             if s.is_preempt {
                 let job = self.workers[s.w_idx].cur_job.as_ref().expect("preempt job");
-                let cur_tid = job.task_id.expect("preempt task_id");
-                let cur_t_idx = self.tasks.index_of(cur_tid).expect("valid task_idx");
+                let cur_tid = self.wf_job_task(job.id).expect("preempt task_id");
+                let cur_t_idx = self
+                    .expect_wf()
+                    .tasks
+                    .index_of(cur_tid)
+                    .expect("valid task_idx");
                 let delta = self.workers[s.w_idx]
                     .cur_driver
                     .as_ref()
@@ -217,7 +222,7 @@ impl World {
                     .unwrap_or(0);
                 self.suspend_worker_for_preemption(s.w_idx, cur_tid, cur_t_idx, delta, now);
             } else if s.is_wait {
-                self.wait_queue.remove_by_worker(s.wid);
+                self.expect_wf_mut().wait_queue.remove_by_worker(s.wid);
             }
             finalized.push((s.w_idx, s.wid));
         }

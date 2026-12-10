@@ -123,7 +123,7 @@ fn no_orders_twelve_ticks_and_exact_mid_run_restore() {
             1 => assert_eq!(w.material_claim(S), Some(MaterialClaim::Job(JobId(1)))),
             5..=8 => {
                 let run = w.process(E).unwrap();
-                assert_eq!((run.id, run.task_ref), (P, None));
+                assert_eq!(run.id, P);
                 assert_eq!(w.material_claim(S), Some(MaterialClaim::Process(P)));
                 assert!(!v.workers[0].busy);
                 assert_eq!(
@@ -236,7 +236,7 @@ fn cancelled_chamber_transfer_preserves_current_container() {
 fn v5_refuses_corrupted_process_or_custody_and_rejects_v3_before_body_decode() {
     let w = until(6);
     let snapshot = serde_json::to_value(w.save_snapshot()).unwrap();
-    assert_eq!(snapshot["schema_version"], SNAPSHOT_SCHEMA_V6);
+    assert_eq!(snapshot["schema_version"], SNAPSHOT_SCHEMA_V7);
     for (ptr, value) in [
         (
             "/world/stations/0/autonomous_process/id",
@@ -335,6 +335,7 @@ fn a18_unmounted_world_runs_restores_and_replays_with_no_control_components() {
                 "tasks",
                 "dispatch_policy",
                 "workflow",
+                "workflow_runtime",
                 "sops",
                 "batch_orders",
                 "wait_queue",
@@ -342,6 +343,7 @@ fn a18_unmounted_world_runs_restores_and_replays_with_no_control_components() {
             ] {
                 assert!(snapshot["world"].get(field).is_none(), "{field}");
             }
+            assert!(snapshot["world"]["samples"][0].get("task_ref").is_none());
             let restored = World::load_snapshot_json(&json).unwrap();
             assert_eq!(pure.save_snapshot(), restored.save_snapshot());
             pure = restored;
@@ -351,7 +353,7 @@ fn a18_unmounted_world_runs_restores_and_replays_with_no_control_components() {
                 .as_object_mut()
                 .unwrap()
                 .remove("workflow");
-            snapshot["world"]["samples"][0]["task_ref"] = serde_json::json!(19);
+            snapshot["world"]["workflow_runtime"] = serde_json::json!({"routes":{}});
             assert!(World::load_snapshot_json(&snapshot.to_string()).is_err());
         }
     }

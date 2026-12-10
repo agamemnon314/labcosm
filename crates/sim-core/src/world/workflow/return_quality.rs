@@ -5,7 +5,7 @@ impl World {
         let worker = &self.workers[w];
         let Some(job) = &worker.cur_job else { return };
         let id: JobId = job.id;
-        let task = if let Some(route) = self.workflow.routes.get(&id) {
+        let task = if let Some(route) = self.expect_wf().adapter.routes.get(&id) {
             route.task
         } else if job.kind.requires_mode()
             && !job.kind.is_batch_load()
@@ -15,20 +15,30 @@ impl World {
                 .and_then(|s| self.station_idx(s))
                 .is_some_and(|i| self.stations[i].physical_mode.is_some())
         {
-            let Some(task) = job.task_id else { return };
+            let Some(task) = self.wf_job_task(id) else {
+                return;
+            };
             task
         } else {
             return;
         };
-        if worker
-            .cur_driver
-            .as_ref()
-            .is_none_or(|d| d.holding_end_gate || d.holding_for_recovery)
+        let holding = self.wf_is_job_holding_end_gate(id);
+        if holding
+            || worker
+                .cur_driver
+                .as_ref()
+                .is_none_or(|d| d.holding_for_recovery)
         {
             return;
         }
-        let timing = self.workflow.timings.entry(task).or_default();
-        let count = if worker.pather.moving {
+        let is_moving = worker.pather.moving;
+        let timing = self
+            .expect_wf_mut()
+            .adapter
+            .timings
+            .entry(task)
+            .or_default();
+        let count = if is_moving {
             &mut timing.walk
         } else {
             &mut timing.manual
@@ -42,7 +52,7 @@ impl World {
         sample: SampleId,
         now: SimTick,
     ) -> bool {
-        let task = self.tasks.get(i).id();
+        let task = self.expect_wf().tasks.get(i).id();
         if self.cancellation_requested(task)
             || !self
                 .sample_idx(sample)
@@ -50,7 +60,7 @@ impl World {
         {
             return false;
         }
-        self.tasks.mark_cancelled(i, now);
+        self.expect_wf_mut().tasks.mark_cancelled(i, now);
         self.logs.record(
             now,
             "quality_rejected",

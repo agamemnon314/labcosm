@@ -124,11 +124,7 @@ fn build_toil(
     (toil, worker_id, sample, station)
 }
 
-pub(in crate::world) fn launch(
-    world: &mut World,
-    action: PhysicalAction,
-    task: Option<crate::TaskId>,
-) -> CommandOutcome {
+pub(in crate::world) fn launch(world: &mut World, action: PhysicalAction) -> CommandOutcome {
     let (mut toil, worker_id, sample, station) = build_toil(world, action);
     let w = world.worker_idx(worker_id).expect("checked worker");
     let now = world.now_tick();
@@ -138,7 +134,7 @@ pub(in crate::world) fn launch(
         toil.target_station = station;
     }
     if let Some(id) = sample {
-        Inventory::claim_for_job(&mut world.samples, id, job_id, task);
+        Inventory::claim_for_job(&mut world.samples, id, job_id);
     }
     if let PhysicalAction::Maintain { station_id, .. } = action {
         let i = world.station_idx(station_id).expect("checked");
@@ -178,14 +174,12 @@ pub(in crate::world) fn launch(
         } else {
             JobKind::Handling
         },
-        task_id: task,
         target_station: station,
         walk_ticks,
         duration_ticks,
         start_tick: now,
         lease: JobLease {
             station,
-            tasks: task.into_iter().collect(),
             samples: sample.into_iter().collect(),
             attention_permille: 1000,
             ..Default::default()
@@ -252,7 +246,7 @@ pub(super) fn on_end(
     }
     if condition != JobCondition::Succeeded {
         world.cancellations.push(CancellationRecord {
-            task_id: job.task_id,
+            task_id: None,
             job_id: Some(job.id),
             worker_id: Some(worker),
             station_id: job.target_station,
@@ -280,7 +274,7 @@ pub(super) fn on_end(
             let previous = world
                 .custody_receipt(sample, worker_id)
                 .expect("held sample");
-            Inventory::claim_for_job(&mut world.samples, sample, previous, None);
+            Inventory::claim_for_job(&mut world.samples, sample, previous);
         }
         _ => {}
     }
@@ -295,7 +289,7 @@ impl World {
         sample: SampleId,
         mode: EquipmentModeSpec,
         now: SimTick,
-    ) {
+    ) -> crate::ProcessId {
         let process = self.ids.alloc_process_id();
         let station = self.stations[index].id;
         self.stations[index].stage_load(
@@ -305,10 +299,8 @@ impl World {
                 id: process,
                 mode,
                 stage: ProcessStage::Loaded,
-                task_ref: job.task_id,
                 started_by: worker,
                 setup_job_id: job.id,
-                task_start_tick: job.start_tick,
                 auto_start_tick: now,
                 walk_ticks: job.walk_ticks,
                 ticks_remaining: mode.auto_ticks,
@@ -330,6 +322,7 @@ impl World {
             self.physical_events
                 .push(now, PhysicalEventKind::ProcessStarted { station, process });
         }
+        process
     }
 
     pub(in crate::world) fn unload_chamber(
@@ -338,6 +331,7 @@ impl World {
         station: StationId,
         sample: SampleId,
         now: SimTick,
+        out: &mut crate::world::physical_step::PhysicalStepOutcome,
     ) {
         let i = self.station_idx(station).expect("checked station");
         let worker = self.workers[w].id;
@@ -375,7 +369,7 @@ impl World {
             }
         }
         Inventory::pickup_sample(&mut self.samples, sample, worker);
-        Inventory::claim_for_job(&mut self.samples, sample, job, None);
+        Inventory::claim_for_job(&mut self.samples, sample, job);
         self.physical_events.push(
             now,
             PhysicalEventKind::SampleUnloaded {
@@ -384,13 +378,7 @@ impl World {
                 job,
             },
         );
-        if self.workers[w]
-            .cur_job
-            .as_ref()
-            .is_some_and(|j| j.task_id.is_none())
-        {
-            self.observe_manual_unload(sample, station, worker, job);
-        }
+        out.unloads.push((sample, station, worker, job));
     }
 }
 

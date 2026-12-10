@@ -1,6 +1,7 @@
 use super::World;
+use crate::catalog::FacilityRole;
 use crate::material::Inventory;
-use crate::task::{BatchController, FacilityRole};
+use crate::station::batch::BatchController;
 use crate::{PhysicalEventKind, SimTick};
 
 impl World {
@@ -58,7 +59,6 @@ impl World {
                 self.stations[i].take_process();
             }
             changed = true;
-            self.observe_process(station, &done, now);
         }
         changed
     }

@@ -1,5 +1,5 @@
 use super::super::World;
-use crate::ids::{StationId, TaskId, WorkerId};
+use crate::ids::StationId;
 use crate::material::Inventory;
 use std::collections::HashSet;
 
@@ -7,18 +7,15 @@ impl World {
     pub(super) fn validate_reservation_invariants(
         &self,
         seen_stations: &HashSet<StationId>,
-        seen_workers: &HashSet<WorkerId>,
-        seen_tasks: &HashSet<TaskId>,
+        _seen_workers: &HashSet<crate::ids::WorkerId>,
     ) -> Result<(), String> {
-        self.validate_worker_job_reservations(seen_stations, seen_tasks)?;
-        self.validate_station_reservation_table(seen_stations)?;
-        self.validate_wait_requests(seen_stations, seen_workers, seen_tasks)
+        self.validate_worker_job_reservations(seen_stations)?;
+        self.validate_station_reservation_table(seen_stations)
     }
 
     fn validate_worker_job_reservations(
         &self,
         seen_stations: &HashSet<StationId>,
-        seen_tasks: &HashSet<TaskId>,
     ) -> Result<(), String> {
         for w in &self.workers {
             if w.active_attention_permille() > 1000 {
@@ -37,14 +34,6 @@ impl World {
                     w.id, job.id, self.ids.next_job_id
                 ));
             }
-            for tid in &job.lease.tasks {
-                if !seen_tasks.contains(tid) {
-                    return Err(format!(
-                        "worker {} job {} lease references unknown task {tid}",
-                        w.id, job.id
-                    ));
-                }
-            }
             for &smp_id in &job.lease.samples {
                 let Some(si) = self.sample_idx(smp_id) else {
                     return Err(format!(
@@ -52,11 +41,7 @@ impl World {
                         w.id, job.id
                     ));
                 };
-                if self.samples[si].claim != Some(crate::MaterialClaim::Job(job.id))
-                    || self.samples[si]
-                        .task_ref
-                        .is_some_and(|t| !job.lease.tasks.contains(&t))
-                {
+                if self.samples[si].claim != Some(crate::MaterialClaim::Job(job.id)) {
                     return Err(format!(
                         "worker {} job {} lease sample {smp_id} owner mismatch",
                         w.id, job.id
@@ -211,45 +196,6 @@ impl World {
                 }
             } else if list[0].coop_group.is_some() {
                 return Err("exclusive reservation has group".into());
-            }
-        }
-        Ok(())
-    }
-
-    fn validate_wait_requests(
-        &self,
-        seen_stations: &HashSet<StationId>,
-        seen_workers: &HashSet<WorkerId>,
-        seen_tasks: &HashSet<TaskId>,
-    ) -> Result<(), String> {
-        let mut seen_requests = HashSet::new();
-        for req in self.wait_queue.iter() {
-            if !seen_requests.insert(req.id) {
-                return Err(format!("duplicate wait request id {}", req.id));
-            }
-            if req.id.0 >= self.ids.next_request_id {
-                return Err(format!(
-                    "wait request {} exceeds next_request_id {}",
-                    req.id, self.ids.next_request_id
-                ));
-            }
-            if !seen_workers.contains(&req.worker_id) {
-                return Err(format!(
-                    "wait request {} references unknown worker {}",
-                    req.id, req.worker_id
-                ));
-            }
-            if !seen_stations.contains(&req.station_id) {
-                return Err(format!(
-                    "wait request {} references unknown station {}",
-                    req.id, req.station_id
-                ));
-            }
-            if !seen_tasks.contains(&req.task_id) {
-                return Err(format!(
-                    "wait request {} references unknown task {}",
-                    req.id, req.task_id
-                ));
             }
         }
         Ok(())

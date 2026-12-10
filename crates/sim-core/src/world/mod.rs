@@ -1,7 +1,6 @@
-mod assembly;
-use assembly::Mount;
 mod actions;
 mod airlocks;
+mod assembly;
 mod facilities;
 mod interlocks;
 pub use airlocks::{AirlockPassage, AirlockView};
@@ -14,6 +13,7 @@ mod cancel;
 pub mod command;
 mod coop;
 mod coop_shift;
+mod physical_step;
 mod recovery;
 pub use coop::{CoopExecutionSession, CoopMember, CoopRole};
 pub use recovery::HoldingForRecovery;
@@ -22,43 +22,54 @@ mod enqueue;
 mod enqueue_graph;
 mod env_exec;
 mod ergo_exec;
+mod intervention;
 mod invariants;
 mod jobs;
 mod mind_exec;
 mod persistence;
+pub use persistence::{RecordedCommand, ReplayError, WorldSnapshot};
 mod runner;
 mod sop_thermal_exec;
 mod stations;
 mod workflow;
 pub use workflow::ExecutionRef;
 mod projection;
-pub use projection::{PhysicalProjection, WorkerObservation};
+pub mod projection_types;
+pub use projection::PhysicalProjection;
+pub use projection_types::{
+    ObservedBatchSummary, ObservedDoorView, ObservedReagentView, ObservedSampleView,
+    ObservedSlotView, ObservedStationPanel, ObservedWorkerPresence, WorkerObservation,
+};
 mod toil_exec;
 pub mod view;
+pub mod view_types;
 
 pub use actions::{
     ActionBlock, ActionCategory, ActionCheck, ActionDiagnostic, ActionPhase, PhysicalAction,
 };
-pub use command::{Command, CommandOutcome, RejectReason, SimError};
-pub use view::{StationReservationView, StationView, WorkerView, WorldView};
+pub use command::{Command, CommandOutcome, RejectReason, SimError, WorldIntervention};
+pub use view::WorldView;
+pub use view_types::{
+    ActiveBatchView, AutonomousProcess, BatchMemberView, ProcessRunView, SampleView,
+    StationReservationView, StationView, WorkerView,
+};
 
 use crate::environment::{EnvironmentState, build_environment};
 use crate::ids::{
-    ReagentId, SampleId, StationId, StorageSlotId, TaskId, UniqueIdsManager, WorkerId,
+    JobId, ReagentId, SampleId, StationId, StorageSlotId, TaskId, UniqueIdsManager, WorkerId,
 };
 use crate::job::{DispatchPolicy, JobCondition, PawnPather};
 use crate::material::{Inventory, ReagentLedger, SampleLocation, SampleState, StorageSlotState};
 use crate::record::{CancellationRecord, CompletionRecord, EventLog};
-use crate::reservation::{ReservationManager, WaitQueue};
+use crate::reservation::ReservationManager;
 use crate::scenario::{GridPos, RoomRect, ScenarioDef, ScenarioError};
-use crate::snapshot::RecordedCommand;
 use crate::spatial::{NavigationGrid, SearchWorkspace};
 use crate::station::StationState;
-use crate::task::{BatchOrderRecord, SopDef, TaskGraph, lower_initial_task};
+use crate::task::lower_initial_task;
 use crate::time::{SimTick, TickManager};
 use crate::worker::WorkerState;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 fn default_next_command_seq() -> u64 {
     1
@@ -86,6 +97,7 @@ pub struct UnattendedUnboundRun {
 
 /// Single authoritative S1–S11.1 simulation world.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct World {
     pub(super) scenario_id: String,
     pub(super) scenario_title: String,
@@ -104,30 +116,22 @@ pub struct World {
     pub(super) reservations: ReservationManager,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     coop_sessions: Vec<CoopExecutionSession>,
-    #[serde(default, skip_serializing_if = "Mount::is_absent")]
-    pub(super) tasks: Mount<TaskGraph>,
-    #[serde(default, skip_serializing_if = "WaitQueue::is_empty")]
-    pub(super) wait_queue: WaitQueue,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(super) unattended_unbound: Vec<UnattendedUnboundRun>,
     pub(super) completions: Vec<CompletionRecord>,
     pub(super) cancellations: Vec<CancellationRecord>,
     pub(super) logs: EventLog,
     physical_events: crate::record::PhysicalEventLog,
-    #[serde(default, skip_serializing_if = "Mount::is_absent")]
-    workflow: Mount<workflow::WorkflowAdapter>,
-    #[serde(default, skip_serializing_if = "Mount::is_absent")]
-    pub(super) dispatch_policy: Mount<DispatchPolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    workflow_runtime: Option<Box<workflow::WorkflowRuntime>>,
     #[serde(default = "default_next_command_seq")]
     pub(super) next_command_seq: u64,
     #[serde(default)]
     pub(super) command_log: Vec<RecordedCommand>,
     #[serde(default, skip_serializing_if = "EnvironmentState::is_empty")]
     pub(super) environment: EnvironmentState,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(super) sops: Vec<SopDef>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(super) batch_orders: Vec<BatchOrderRecord>,
+    #[serde(default, skip_serializing_if = "crate::InstitutionProfile::is_default")]
+    pub(super) institution: crate::InstitutionProfile,
+    #[serde(default, skip_serializing_if = "crate::SchedulePolicy::is_default")]
+    pub(super) schedule_policy: crate::SchedulePolicy,
     #[serde(skip)]
     pub(super) nav: NavigationGrid,
     #[serde(skip)]
@@ -135,6 +139,16 @@ pub struct World {
 }
 
 impl World {
+    #[must_use]
+    pub const fn institution(&self) -> crate::InstitutionProfile {
+        self.institution
+    }
+
+    #[must_use]
+    pub const fn schedule_policy(&self) -> crate::SchedulePolicy {
+        self.schedule_policy
+    }
+
     #[must_use]
     pub fn now_tick(&self) -> SimTick {
         self.clock.ticks_game
@@ -248,112 +262,152 @@ impl World {
         }
     }
 
-    pub fn step_tick(&mut self) -> SimTick {
-        if self.has_workflow() {
-            for i in 0..self.workers.len() {
-                self.account_route_interval(i);
-            }
-        }
+    /// Pure physical tick without mounting or touching any workflow runtime (`S20.5`).
+    pub fn step_physical_tick(&mut self) -> SimTick {
         let mut blocked = self.airlock_blocked_workers();
         self.route_to_passing_bays(&mut blocked);
-        let activity = self.sample_interval(&blocked);
+        let activity = self.sample_interval(&blocked, &[]);
         let now = self.clock.increment_tick();
-        if self.has_workflow() {
-            self.accrue_step_tick_costs();
+        self.step_thermal_exposure_tick(now);
+        self.step_room_reserves();
+        let serviced = self.service_interval_owners();
+        let _ = self.tick_autonomous_stations(now);
+        let (_, batch_logs) = self.tick_batch_stations(now);
+        self.record_batch_completion_logs(&batch_logs, now);
+        self.finish_service_intervals(serviced, now);
+        let empty = BTreeSet::new();
+        for i in 0..self.workers.len() {
+            if self.detect_expired_authorization(i, now).is_some()
+                && !self.finish_direct_group(i, JobCondition::InterruptForced, now, &empty)
+            {
+                self.cleanup_current_job(i, JobCondition::InterruptForced, now);
+            }
         }
+        let frozen_coop_jobs = self.compute_frozen_coop_jobs(now, &empty);
+        let mut out = physical_step::PhysicalStepOutcome::default();
+        for w_idx in 0..self.workers.len() {
+            if blocked.contains(&self.workers[w_idx].id) {
+                continue;
+            }
+            let _ = self.step_worker_tick(
+                w_idx,
+                now,
+                &frozen_coop_jobs,
+                &empty,
+                &empty,
+                false,
+                &mut out,
+            );
+        }
+        self.step_environment_tick(&activity, now);
+        let _ = self.step_worker_ergonomics_tick(&activity, now);
+        self.handoff_off_duty(now);
+        self.refresh_groups(&empty);
+        self.refresh_airlocks();
+        debug_assert_eq!(self.validate_invariants(), Ok(()));
+        now
+    }
+
+    pub fn step_tick(&mut self) -> SimTick {
+        if !self.has_workflow() {
+            return self.step_physical_tick();
+        }
+        let pre = self.step_workflow_pre_tick();
+        let mut blocked = self.airlock_blocked_workers();
+        self.route_to_passing_bays(&mut blocked);
+        let activity = self.sample_interval(&blocked, &pre.extra_shedding);
+        let now = self.clock.increment_tick();
+        self.accrue_step_tick_costs();
         self.step_thermal_exposure_tick(now);
         self.step_room_reserves();
 
-        let mut state_freed = self.has_workflow() && self.tick_unattended_unbound(now);
+        let mut state_freed = self.tick_unattended_unbound(now);
         let serviced = self.service_interval_owners();
         state_freed |= self.tick_autonomous_stations(now);
-        state_freed |= self.tick_batch_stations(now);
+        let (batch_freed, batch_logs) = self.tick_batch_stations(now);
+        state_freed |= batch_freed;
         self.finish_service_intervals(serviced, now);
+        let mut out = physical_step::PhysicalStepOutcome::default();
+        self.sync_workflow_events(&out, now);
+        self.record_batch_completion_logs(&batch_logs, now);
         for i in 0..self.workers.len() {
-            state_freed |= self.stop_expired_authorization(i, now);
+            if let Some(jid) = self.detect_expired_authorization(i, now) {
+                self.interrupt_workflow_job(i, jid, now);
+                state_freed = true;
+            }
         }
-        let frozen_coop_jobs = self.compute_frozen_coop_jobs(now);
+        let (paused_jobs, managed_jobs) = self.workflow_tick_sets();
+        let frozen_coop_jobs = self.compute_frozen_coop_jobs(now, &managed_jobs);
         for w_idx in 0..self.workers.len() {
             if blocked.contains(&self.workers[w_idx].id) {
                 continue;
             }
             let before = self.workers[w_idx].pos;
-            state_freed |= self.step_worker_tick(w_idx, now, &frozen_coop_jobs);
-            // A pending urgent job may now preempt this worker. A move
-            // between adjacent chambers is still part of the same passage.
+            state_freed |= self.step_worker_tick(
+                w_idx,
+                now,
+                &frozen_coop_jobs,
+                &paused_jobs,
+                &managed_jobs,
+                true,
+                &mut out,
+            );
+            state_freed |= self.apply_worker_physical_outcome(&mut out, now);
             let after = self.workers[w_idx].pos;
             state_freed |= before != after
                 && self.in_airlock(before)
                 && self.preemptible_job(w_idx, now).is_some();
         }
         self.step_environment_tick(&activity, now);
-        state_freed |= self.step_worker_ergonomics_tick(&activity, now);
-        if self.has_workflow() {
-            if self.settle_holding_end_gates(now) {
-                state_freed = true;
-            }
-            if self.suspend_off_shift_preemptible_tasks(now) {
-                state_freed = true;
-            }
-            self.handoff_off_duty(now);
-            let shift_entered = self.any_worker_entered_shift(now);
-            if state_freed || shift_entered || self.any_time_gated_task_ready(now) {
-                self.arbitrate_work(now);
-                if self.settle_holding_end_gates(now) {
-                    self.arbitrate_work(now);
-                }
-            } else {
-                self.sweep_expired_pending_tasks(now);
-            }
-        } else {
-            self.handoff_off_duty(now);
-        }
-        self.refresh_groups();
+        let (ergo_changed, started_rest) = self.step_worker_ergonomics_tick(&activity, now);
+        state_freed |= ergo_changed;
+        out.started_rest = started_rest;
+        self.step_workflow_post_tick(now, state_freed, out);
+        let (paused_after, _) = self.workflow_tick_sets();
+        self.refresh_groups(&paused_after);
         self.refresh_airlocks();
         debug_assert_eq!(self.validate_invariants(), Ok(()));
         now
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn step_worker_tick(
         &mut self,
         w_idx: usize,
         now: SimTick,
-        frozen_coop_jobs: &HashSet<crate::ids::JobId>,
+        frozen_coop_jobs: &HashSet<JobId>,
+        paused_jobs: &BTreeSet<JobId>,
+        managed_jobs: &BTreeSet<JobId>,
+        defer_job_end: bool,
+        out: &mut physical_step::PhysicalStepOutcome,
     ) -> bool {
         if self.workers[w_idx]
             .cur_driver
             .as_ref()
             .is_some_and(|d| d.holding_for_recovery)
         {
-            return self.resume_recovery(w_idx, now);
+            return self.resume_recovery(w_idx, now, out, defer_job_end);
         }
-        if self.stop_invalid_installation(w_idx, now) {
+        let cur_paused = self.workers[w_idx]
+            .cur_job
+            .as_ref()
+            .is_some_and(|j| paused_jobs.contains(&j.id));
+        if let Some(jid) = self.detect_invalid_installation(w_idx, now, cur_paused) {
+            if defer_job_end && managed_jobs.contains(&jid) {
+                out.interrupted_jobs.push((w_idx, jid));
+            } else {
+                self.cleanup_current_job(w_idx, JobCondition::InterruptForced, now);
+            }
             return true;
         }
         let arrived = self.step_worker_pather_with_gowning(w_idx, now);
         if arrived {
-            if self.workers[w_idx].cur_job.is_none() {
-                self.hold_blocked_direct_return(w_idx);
-                return true;
-            }
-            self.log_station_arrival(w_idx, now);
-            let arrival_cond = self.workers[w_idx]
-                .cur_driver
-                .as_mut()
-                .and_then(|d| d.notify_pather_arrived(now));
-            if let Some(cond) = arrival_cond {
-                return self.finish_or_hold_worker_job(w_idx, cond, now);
-            }
-            if let Some(cond) = self.settle_instant_and_zero_walk_toils(w_idx, now) {
-                return self.finish_or_hold_worker_job(w_idx, cond, now);
-            }
-            return false;
+            return self.step_worker_arrival(w_idx, now, managed_jobs, defer_job_end, out);
         }
-        if self.workers[w_idx]
-            .cur_job
-            .as_ref()
-            .is_some_and(|j| frozen_coop_jobs.contains(&j.id))
-        {
+        let Some(cur_jid) = self.workers[w_idx].cur_job.as_ref().map(|j| j.id) else {
+            return false;
+        };
+        if frozen_coop_jobs.contains(&cur_jid) || paused_jobs.contains(&cur_jid) {
             return false;
         }
 
@@ -361,44 +415,102 @@ impl World {
             .coop_sessions
             .iter()
             .any(|s| s.members.iter().any(|m| m.worker == self.workers[w_idx].id));
-        self.restore_work_credit(w_idx, now);
+        if defer_job_end {
+            self.restore_work_credit(w_idx, now);
+        }
         let driver_out = self.workers[w_idx].tick_admitted_work(now, joint);
         let mut freed = false;
         if let Some((maybe_action, end_condition)) = driver_out {
             if let Some(act) = maybe_action
-                && self.execute_toil_action(w_idx, act, now)
+                && self.execute_toil_action(w_idx, act, now, out)
             {
                 freed = true;
             }
             if let Some(cond) = end_condition {
-                freed |= self.finish_or_hold_worker_job(w_idx, cond, now);
+                freed |= self.complete_worker_step_job(
+                    w_idx,
+                    cond,
+                    now,
+                    managed_jobs,
+                    defer_job_end,
+                    out,
+                );
             } else if maybe_action.is_some()
-                && let Some(cond) = self.settle_instant_and_zero_walk_toils(w_idx, now)
+                && let Some(cond) = self.settle_instant_and_zero_walk_toils_with(w_idx, now, out)
             {
-                freed |= self.finish_or_hold_worker_job(w_idx, cond, now);
+                freed |= self.complete_worker_step_job(
+                    w_idx,
+                    cond,
+                    now,
+                    managed_jobs,
+                    defer_job_end,
+                    out,
+                );
             }
         }
         freed
     }
 
-    fn finish_or_hold_worker_job(
+    fn step_worker_arrival(
+        &mut self,
+        w_idx: usize,
+        now: SimTick,
+        managed_jobs: &BTreeSet<JobId>,
+        defer_job_end: bool,
+        out: &mut physical_step::PhysicalStepOutcome,
+    ) -> bool {
+        if self.workers[w_idx].cur_job.is_none() {
+            self.hold_blocked_direct_return(w_idx);
+            return true;
+        }
+        self.log_station_arrival(w_idx, now);
+        let arrival_cond = self.workers[w_idx]
+            .cur_driver
+            .as_mut()
+            .and_then(|d| d.notify_pather_arrived(now));
+        if let Some(cond) = arrival_cond {
+            return self.complete_worker_step_job(
+                w_idx,
+                cond,
+                now,
+                managed_jobs,
+                defer_job_end,
+                out,
+            );
+        }
+        if let Some(cond) = self.settle_instant_and_zero_walk_toils_with(w_idx, now, out) {
+            return self.complete_worker_step_job(
+                w_idx,
+                cond,
+                now,
+                managed_jobs,
+                defer_job_end,
+                out,
+            );
+        }
+        if !defer_job_end && !out.interrupted_jobs.is_empty() {
+            out.interrupted_jobs.clear();
+            self.cleanup_current_job(w_idx, JobCondition::InterruptForced, now);
+            return true;
+        }
+        false
+    }
+
+    fn complete_worker_step_job(
         &mut self,
         w_idx: usize,
         cond: JobCondition,
         now: SimTick,
+        managed_jobs: &BTreeSet<JobId>,
+        defer_job_end: bool,
+        out: &mut physical_step::PhysicalStepOutcome,
     ) -> bool {
-        if self.finish_direct_group(w_idx, cond, now) {
-            return true;
-        }
-        if let Some(coop_tid) = self.worker_active_coop_task(w_idx) {
-            return self.handle_coop_worker_job_end(w_idx, coop_tid, cond, now);
-        }
-        if cond == JobCondition::Succeeded {
-            if let Some(penalty) = self.try_complete_worker_job(w_idx, now) {
-                self.cleanup_current_job_with_penalty(w_idx, JobCondition::Succeeded, penalty, now);
-                return true;
-            }
+        if defer_job_end {
+            out.finished_workers.push((w_idx, cond));
             return false;
+        }
+        if self.finish_direct_group(w_idx, cond, now, managed_jobs) {
+            return true;
         }
         self.cleanup_current_job(w_idx, cond, now);
         true
@@ -427,7 +539,8 @@ impl World {
     }
 
     fn any_time_gated_task_ready(&self, now: SimTick) -> bool {
-        self.tasks.has_newly_ready_time_gated_task(now)
+        self.wf()
+            .is_some_and(|wf| wf.tasks.has_newly_ready_time_gated_task(now))
     }
 
     pub fn advance_to(&mut self, target: SimTick) -> Result<u64, SimError> {

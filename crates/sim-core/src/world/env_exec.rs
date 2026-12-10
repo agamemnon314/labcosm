@@ -1,7 +1,7 @@
 use super::World;
 use crate::{
     CleanroomGown, EnvironmentImpact, FacilityRole, GridPos, ProcessStage, RoomId, RoomZoneKind,
-    SimTick, TaskBlockReason, TaskId, WorkerTickActivity,
+    SimTick, WorkerTickActivity,
 };
 use std::collections::BTreeSet;
 
@@ -20,24 +20,11 @@ impl World {
             role == FacilityRole::Process && r.cleanliness_permille < r.min_cleanliness_permille
         })
     }
-    pub(in crate::world) fn check_room_cleanliness_gate(
-        &self,
-        pos: GridPos,
-        role: FacilityRole,
-    ) -> Result<(), TaskBlockReason> {
-        if let Some(rm) = self.unclean_room(pos, role) {
-            return Err(TaskBlockReason::RoomCleanlinessTooLow {
-                room_id: rm.id,
-                current_permille: rm.cleanliness_permille,
-                required_permille: rm.min_cleanliness_permille,
-            });
-        }
-        Ok(())
-    }
 
     pub(super) fn sample_interval(
         &self,
         blocked: &std::collections::HashSet<crate::WorkerId>,
+        extra_shedding: &[GridPos],
     ) -> Interval {
         let mut interval = Interval {
             workers: Vec::with_capacity(self.workers.len()),
@@ -91,12 +78,8 @@ impl World {
                 shed(station.footprint_pos);
             }
         }
-        for run in &self.unattended_unbound {
-            if run.environment_impact == EnvironmentImpact::ShedsParticles
-                && let Some(p) = run.work_pos
-            {
-                shed(p);
-            }
+        for &p in extra_shedding {
+            shed(p);
         }
         interval
     }
@@ -121,28 +104,5 @@ impl World {
                 format!("{rid} 洁净消杀完成，洁净度恢复 1000‰"),
             );
         }
-    }
-
-    pub(in crate::world) fn commit_room_impact(
-        &mut self,
-        tid: TaskId,
-        impact: EnvironmentImpact,
-        now: SimTick,
-    ) -> bool {
-        let EnvironmentImpact::SanitizesRoom(rid) = impact else {
-            return false;
-        };
-        let Some(rname) = self.environment.room_by_id(rid).map(|r| r.name.clone()) else {
-            return false;
-        };
-        if self.environment.sanitize_room(rid) {
-            self.logs.record(
-                now,
-                "room_sanitized",
-                format!("[{tid}] 已完成 {rname}({rid}) 洁净消杀，洁净度恢复 1000‰"),
-            );
-            return true;
-        }
-        false
     }
 }

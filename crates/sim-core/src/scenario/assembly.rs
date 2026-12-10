@@ -28,6 +28,10 @@ pub struct PhysicalScenarioDef {
     pub reagent: Option<ReagentSupplyDef>,
     #[serde(default)]
     pub reagents: Vec<TypedReagentSupplyDef>,
+    #[serde(default, skip_serializing_if = "crate::InstitutionProfile::is_default")]
+    pub institution: crate::InstitutionProfile,
+    #[serde(default, skip_serializing_if = "crate::SchedulePolicy::is_default")]
+    pub schedule_policy: crate::SchedulePolicy,
 }
 
 /// Optional control definitions applied once, at assembly.
@@ -65,6 +69,8 @@ impl ScenarioDef {
             samples,
             reagent,
             reagents,
+            institution,
+            schedule_policy,
             initial_tasks,
             task_graph,
             sops,
@@ -88,6 +94,8 @@ impl ScenarioDef {
                 samples,
                 reagent,
                 reagents,
+                institution,
+                schedule_policy,
             },
             WorkflowScenarioOverlay {
                 initial_tasks,
@@ -119,6 +127,8 @@ impl PhysicalScenarioDef {
             samples,
             reagent,
             reagents,
+            institution,
+            schedule_policy,
         } = self;
         let WorkflowScenarioOverlay {
             initial_tasks,
@@ -143,6 +153,8 @@ impl PhysicalScenarioDef {
             samples,
             reagent,
             reagents,
+            institution,
+            schedule_policy,
             initial_tasks,
             task_graph,
             sops,

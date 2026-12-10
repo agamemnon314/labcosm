@@ -1,6 +1,6 @@
 # 项目文档
 
-更新时间：2026-12-09。当前实现以 [状态页](status.md) 为准；`stages/` 是各阶段形成时的规格和证据记录，不是实时功能清单。
+更新时间：2026-12-10（基线：**Physical World Core v1 · `S20.8 / SNAPSHOT_SCHEMA_V7`**）。当前实现以 [状态页](status.md) 为准；`stages/` 是各阶段形成时的规格和证据记录。
 
 ## 车间地图
 
@@ -10,24 +10,19 @@
 
 ## 开始开发
 
-- [开发指南](development.md)：工具链、桌面/WebGL2 构建、CLI、跨端与研究 Harness 命令。
-- [五维领域设计总纲（历史文件名 5M1E）](design-philosophy-5m1e.md)：人·机·料·法·环正交领域模型、`Def`–`State` 分离、叙事性功能美术与路线 A（`S13 → UI2 → S14 → S15 → S16`）总览。
-- [架构契约与单向边界](architecture.md)：四层依赖铁律、单一写入者登记表与体量守卫门禁。
-- [当前进度与范围](status.md)：S1–S17、UI1–UI3、已知限制与分支状态。
+- [开发指南](development.md)：工具链、桌面/WebGL2 构建、CLI、跨端、压测与研究 Harness 命令。
+- [五维领域设计总纲（历史文件名 5M1E）](design-philosophy-5m1e.md)：人·机·料·法·环正交领域模型、`Def`–`State` 分离、叙事性功能美术与演进原则。
+- [架构契约与单向边界](architecture.md)：四层依赖铁律、V7 单一写入者登记表与体量/静态守卫门禁。
+- [当前进度与范围](status.md)：`S1–S20.8`、`UI1–UI4`、已知限制与基线范围。
 - 阶段设计卡（五步研究闭环）：
-  - **S17.9–S20 的实现与验收**：[完整路线与原提案验收矩阵](stages/S17.9-S20-roadmap.md) · [本地 RimWorld 及其他游戏的设计依据](research/S17.9-S20-design-evidence.md)。[验收记录与运行方法](stages/S20-implementation-review.md)。
   - `S1–S6` 基础闭环：[S1](stages/S1-single-manual-work.md) · [S2](stages/S2-walk-to-station.md) · [S3](stages/S3-sequential-task-queue.md) · [S4](stages/S4-cancel-and-cleanup.md) · [S5](stages/S5-two-workers-reservation.md) · [S6](stages/S6-autonomous-station.md)
   - `S7–S10.3` 物料、流水线与架构重置：[S7](stages/S7-save-load-replay.md) · [S8](stages/S8-physical-sample-lifecycle.md) · [S9](stages/S9-reagent-consumables.md) · [S10](stages/S10-two-station-pipeline.md) · [S10.1](stages/S10.1-foundation-consolidation.md) · [S10.2](stages/S10.2-navigation-grid-and-detour-bench.md) · [S10.3](stages/S10.3-architecture-reset.md)
   - `S11–S12` 图排程、批工艺、策略、班次与协同：[S11.1](stages/S11.1-task-graph-and-gpr.md) · [S11.2](stages/S11.2-batch-and-machine-state-cip.md) · [S11.3](stages/S11.3-game-ai-job-engine-and-bioprocess.md) · [S11.4](stages/S11.4-semantics-and-lease-consolidation.md) · [S11.5](stages/S11.5-policy-and-readyset.md) · [S12](stages/S12-cooperative-work-and-shifts.md)
-  - `UI1` 空间布局与 60-FPS 矢量表现：[UI1](stages/UI1-visual-animation-and-hud.md)
-  - `S13`（5M1E 原型目录与多格/多操作位设备）：[S13](stages/S13-catalog-and-multicell-stations.md)
-  - `UI2`（五维原型功能美术与空间 `TaskGraph` DAG）：[UI2](stages/UI2-diegetic-art-and-dag-view.md)
-  - `S14`（多房间隔离、气闸通行与洁净度闭环）：[S14](stages/S14-multiroom-airlocks-and-cleanroom.md)
-  - `S15`（冷链温敏样本暴露与 `SopDef` 标准工艺模板）：[S15](stages/S15-cold-chain-and-sop.md)
-  - `S16`（洁净更衣分段驻留与人员疲劳/休整滞回闭环）：[S16](stages/S16-cleanroom-gowning-and-fatigue.md)
-
-  - `S17` 独立物理世界与可选工作流 · [总计划](stages/S17-physical-world-core-plan.md) · [过程和持有](stages/S17.1-process-and-custody.md) · [适配器](stages/S17.2-workflow-adapter.md) · [准入](stages/S17.3-action-gates.md) · [协同](stages/S17.4-cooperation-and-recovery.md) · [批处理](stages/S17.5-equipment-batches.md) · [人员与气闸](stages/S17.6-personnel-and-airlocks.md) · [装配](stages/S17.7-physical-assembly.md) · [评审](stages/S17-review.md)
-  - `UI3`（车间地图编辑与共享画布）：[UI3](stages/UI3-facility-map-editor.md)
+  - `UI1–UI3` 画布、5M1E 功能美术与车间地图编辑：[UI1](stages/UI1-visual-animation-and-hud.md) · [UI2](stages/UI2-diegetic-art-and-dag-view.md) · [UI3](stages/UI3-facility-map-editor.md)
+  - `S13–S16` 5M1E 实体深化：[S13](stages/S13-catalog-and-multicell-stations.md) · [S14](stages/S14-multiroom-airlocks-and-cleanroom.md) · [S15](stages/S15-cold-chain-and-sop.md) · [S16](stages/S16-cleanroom-gowning-and-fatigue.md)
+  - `S17.0–S17.8` 独立物理世界与可选工作流：[总计划](stages/S17-physical-world-core-plan.md) · [S17.1](stages/S17.1-process-and-custody.md) · [S17.2](stages/S17.2-workflow-adapter.md) · [S17.3](stages/S17.3-action-gates.md) · [S17.4](stages/S17.4-cooperation-and-recovery.md) · [S17.5](stages/S17.5-equipment-batches.md) · [S17.6](stages/S17.6-personnel-and-airlocks.md) · [S17.7](stages/S17.7-physical-assembly.md) · [S17.8](stages/S17.8-physical-release.md) · [S17 评审](stages/S17-review.md)
+  - `S17.9–S20.4` 物理能力体系升级：[总路线图](stages/S17.9-S20-roadmap.md) · [S17.9a](stages/S17.9a-process-identity.md) · [S17.9b](stages/S17.9b-action-authority.md) · [S18.1](stages/S18.1-skill-practice.md) · [S18.2](stages/S18.2-training-credentials.md) · [S19.1](stages/S19.1-operation-definitions.md) · [S19.2](stages/S19.2-equipment-maintenance.md) · [S20.1](stages/S20.1-room-function.md) · [S20.2](stages/S20.2-interlocked-airlock.md) · [S20.3](stages/S20.3-autonomous-environment.md) · [S20.4](stages/S20.4-physical-core-acceptance.md) · [十卡验收](stages/S20-implementation-review.md) · [设计依据](research/S17.9-S20-design-evidence.md)
+  - `S20.5–S20.8 + UI4` 物理世界巩固与功能美术闭环（**Physical World Core v1**）：[S20.5](stages/S20.5-invert-workflow-deps.md) · [S20.6](stages/S20.6-rules-and-observation.md) · [UI4](stages/UI4-diegetic-art-and-controls.md) · [S20.7](stages/S20.7-nibrt-stress-and-fuzz.md) · [S20.8](stages/S20.8-ci-and-docs-freeze.md)
 
 ## 长期研究知识库（Reference Research Harness）
 
@@ -39,7 +34,7 @@
 
 ## 验证与历史归档
 
-- [验收矩阵与实测记录](verification.md)：分阶段验证记录与历史基线；最新覆盖范围、实测出处及未复核说明。
+- [验收矩阵与实测记录](verification.md)：`S1–S20.8 + UI1–UI4` 分阶段验证记录、压测实测数据与自动化 CI 范围。
 - [历史工程归档](archive/README.md)：`legacy-v0.4` 标签（`ed6a30a`）之前的历史 ADR、规格与早期计划文档（仅追溯用）。
 
 ## 许可与贡献

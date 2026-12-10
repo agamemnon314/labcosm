@@ -109,12 +109,23 @@ impl World {
     }
 
     pub(in crate::world) fn submit_batch_order(&mut self, order: BatchOrderDef) -> CommandOutcome {
-        if self.batch_orders.iter().any(|o| o.id == order.id) {
+        if self
+            .expect_wf()
+            .batch_orders
+            .iter()
+            .any(|o| o.id == order.id)
+        {
             return CommandOutcome::Rejected {
                 reason: RejectReason::DuplicateBatchOrder { order_id: order.id },
             };
         }
-        let Some(sop) = self.sops.iter().find(|s| s.id == order.sop_id).cloned() else {
+        let Some(sop) = self
+            .expect_wf()
+            .sops
+            .iter()
+            .find(|s| s.id == order.sop_id)
+            .cloned()
+        else {
             return CommandOutcome::Rejected {
                 reason: RejectReason::UnknownSop {
                     sop_id: order.sop_id,
@@ -141,13 +152,14 @@ impl World {
         let outcome = self.enqueue_task_graph(graph_def);
         if let CommandOutcome::TaskGraphEnqueued { ref task_ids, .. } = outcome {
             let root_task_id = task_ids.first().copied().unwrap_or(TaskId(0));
-            self.batch_orders.push(BatchOrderRecord {
+            let submitted_tick = self.clock.ticks_game;
+            self.expect_wf_mut().batch_orders.push(BatchOrderRecord {
                 id: order.id,
                 name: order.name,
                 sop_id: order.sop_id,
                 root_task_id,
                 samples: order.samples,
-                submitted_tick: self.clock.ticks_game,
+                submitted_tick,
                 release_tick: order.release_tick,
                 due_tick: order.due_tick,
             });

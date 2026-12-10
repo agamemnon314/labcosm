@@ -1,6 +1,6 @@
 # 开发指南
 
-适用于从零重建架构的四 crate Rust workspace（当前原型 S1–S16 + UI1–UI3）。Windows 便携工具链环境下命令前加 `.\scripts\dev-run.cmd`。
+适用于四 crate Rust workspace（**Physical World Core v1**：`S1–S20.8 + UI1–UI4`，`SNAPSHOT_SCHEMA_V7`）。Windows 便携工具链环境下命令前加 `.\scripts\dev-run.cmd`。
 
 ## 工具链
 
@@ -34,9 +34,12 @@ python scripts/research/verify-rimworld-1.7-local.py
 cargo run --release --locked -p sim-app --bin pd-world
 cargo build --release --locked -p sim-app --bin pd-world
 
-# 无头 CLI
+# 无头 CLI（完整工作流 / 纯物理世界）
 cargo run --release --locked -p sim-cli -- validate scenarios/s1_manual_check.json
-cargo run --release --locked -p sim-cli -- run scenarios/s1_manual_check.json --start --until-tick 5
+cargo run --release --locked -p sim-cli -- run scenarios/s17_physical.json --physical-only --until-tick 12
+
+# NIBRT 多套件 5,000 拍单世界基准
+cargo run --release --locked -p sim-core --example facility_stress_bench
 
 # 浏览器 WebGL2 客户端
 npm --prefix web ci
@@ -45,14 +48,16 @@ npm --prefix web run build
 python3 -m http.server 8000 --bind 127.0.0.1 --directory web/dist
 ```
 
-## 全量自动化验证（命令清单，非最新通过声明）
+## 全量自动化验证（与 `.github/workflows/ci.yml` 对齐）
 
 ```sh
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo clippy -p sim-core -p sim-wasm -p sim-app --lib --target wasm32-unknown-unknown --locked -- -D warnings
+cargo clippy -p sim-wasm --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
 cargo test --workspace --locked
-python scripts/check-architecture.py --enforce
+python3 scripts/check-architecture.py --enforce
+python3 scripts/research/test-physical-architecture.py
 cargo build --release --locked -p sim-cli -p sim-app
 npm --prefix web ci
 npm --prefix web run build:wasm
@@ -65,7 +70,7 @@ npm --prefix web run test:e2e
 仅在本地专有研究资料齐备时运行：
 
 ```sh
-python scripts/research/verify-rimworld-1.7-local.py
+python3 scripts/research/verify-rimworld-1.7-local.py
 ```
 
 ## 分发前检查

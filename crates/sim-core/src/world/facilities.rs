@@ -1,6 +1,10 @@
 use super::World;
 use crate::{DoorId, GridPos, RoomId, StationId, StationState, StorageCondition, StorageSlotId};
 use serde::{Deserialize, Serialize};
+fn is_zero_u16(v: &u16) -> bool {
+    *v == 0
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoomCapability {
     pub room: RoomId,
@@ -12,6 +16,8 @@ pub struct RoomCapability {
     pub fault: bool,
     pub under_repair: bool,
     pub reserve_left: u16,
+    #[serde(default, skip_serializing_if = "is_zero_u16")]
+    pub reserve_max: u16,
     pub effective: StorageCondition,
 }
 fn supplied(st: &StationState) -> bool {
@@ -62,6 +68,7 @@ impl World {
                 fault: st.service_state.fault,
                 under_repair: st.service_state.job.is_some(),
                 reserve_left: st.reserve_left,
+                reserve_max: d.reserve_ticks,
             });
         }
         out.sort_by_key(|c| (c.room, c.station));

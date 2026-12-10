@@ -31,7 +31,7 @@ impl World {
             sample_id: s.id,
             slot_id: s.home_slot,
         };
-        super::jobs::physical_sample::launch(self, action, None);
+        super::jobs::physical_sample::launch(self, action);
     }
 
     fn return_target(&self, w: usize) -> Option<(usize, SampleId, StorageSlotId)> {
@@ -96,7 +96,13 @@ impl World {
         self.return_target(w)
             .is_some_and(|(_, _, slot)| self.return_block(w, slot).is_err())
     }
-    pub(super) fn resume_recovery(&mut self, w: usize, now: SimTick) -> bool {
+    pub(super) fn resume_recovery(
+        &mut self,
+        w: usize,
+        now: SimTick,
+        out: &mut super::physical_step::PhysicalStepOutcome,
+        defer_job_end: bool,
+    ) -> bool {
         if self.should_hold_return(w) {
             return false;
         }
@@ -105,8 +111,12 @@ impl World {
             .as_mut()
             .expect("return driver")
             .holding_for_recovery = false;
-        if let Some(cond) = self.settle_instant_and_zero_walk_toils(w, now) {
-            self.finish_or_hold_worker_job(w, cond, now);
+        if let Some(cond) = self.settle_instant_and_zero_walk_toils_with(w, now, out) {
+            if defer_job_end {
+                out.finished_workers.push((w, cond));
+            } else {
+                self.cleanup_current_job(w, cond, now);
+            }
             return true;
         }
         false
@@ -148,7 +158,8 @@ impl World {
         d.toils[i].target_pos = Some(p);
         d.toils[i - 1].target_pos = Some(p);
         d.cur_toil_index = Some(i - 1);
-        self.resume_recovery(w, now);
+        let mut out = super::physical_step::PhysicalStepOutcome::default();
+        self.resume_recovery(w, now, &mut out, false);
         CommandOutcome::Accepted {
             job_id,
             start_tick: now,

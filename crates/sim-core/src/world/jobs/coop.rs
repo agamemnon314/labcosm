@@ -9,31 +9,28 @@ use crate::time::SimTick;
 
 impl World {
     #[allow(clippy::too_many_arguments)]
-    pub(in crate::world) fn launch_coop_station_worker_job(
+    pub(in crate::world) fn launch_physical_coop_station_worker_job(
         &mut self,
         w_idx: usize,
         station_id: StationId,
-        task_id: Option<TaskId>,
         group: crate::CoopGroupId,
         worker_count: u8,
         slot_idx: usize,
         work_ticks: u64,
         auto_ticks: u64,
+        environment_impact: crate::EnvironmentImpact,
+        equipment_mode: Option<crate::EquipmentModeSpec>,
+        consumes: &[ReagentAmount],
+        attention_permille: u16,
+        label: Option<&str>,
         now: SimTick,
     ) -> Option<JobId> {
-        let is_lead = slot_idx == 0;
         let st_idx = self.station_idx(station_id)?;
-        let st_name = self.stations[st_idx].name.clone();
         let st_inter = self.stations[st_idx].interaction_spot_for_slot(slot_idx);
         let (kind, work_toil_name) = if auto_ticks > 0 {
             (JobKind::AutonomousSetup, TOIL_AUTONOMOUS_SETUP)
         } else {
             (JobKind::ManualCheck, TOIL_MANUAL_CHECK)
-        };
-        let consumes = if is_lead {
-            self.task_consumes_and_produces(task_id).0
-        } else {
-            Vec::new()
         };
         let steps = if consumes.is_empty() {
             self.nav
@@ -43,7 +40,6 @@ impl World {
         };
         let walk_ticks = self.nav.path_ticks(&steps);
         let worker_id = self.workers[w_idx].id;
-        let worker_name = self.workers[w_idx].name.clone();
         let job_id = self.ids.alloc_job_id();
         let reserved = self.reservations.reserve_multi(
             station_id,
@@ -55,39 +51,29 @@ impl World {
         );
         debug_assert!(
             reserved,
-            "launch_coop_station_worker_job reservation failed"
+            "launch_physical_coop_station_worker_job reservation failed"
         );
 
-        let reserved_reagents = self.reserve_job_reagents(&consumes);
-        let attention_permille = self.task_attention_permille(task_id);
+        let reserved_reagents = self.reserve_job_reagents(consumes);
         let toils = self.build_coop_station_toils(
             station_id,
             st_inter,
             walk_ticks,
             work_ticks,
             work_toil_name,
-            &consumes,
+            consumes,
         );
         let job = Job {
-            environment_impact: self.admitted_impact(task_id, Some(station_id)),
-            equipment_mode: (auto_ticks > 0).then(|| {
-                self.admitted_mode(
-                    task_id.expect("automatic workflow"),
-                    work_ticks,
-                    auto_ticks,
-                    0,
-                )
-            }),
+            environment_impact,
+            equipment_mode,
             id: job_id,
             kind,
-            task_id,
             target_station: Some(station_id),
             walk_ticks,
             duration_ticks: work_ticks,
             start_tick: now,
             lease: JobLease {
                 batch_members: Vec::new(),
-                tasks: task_id.into_iter().collect(),
                 station: Some(station_id),
                 samples: Vec::new(),
                 reserved_reagents,
@@ -106,20 +92,91 @@ impl World {
         }
         self.workers[w_idx].cur_job = Some(job);
         self.workers[w_idx].cur_driver = Some(driver);
-        if !consumes.is_empty()
-            && let Some(cond) = self.settle_instant_and_zero_walk_toils(w_idx, now)
-        {
-            self.cleanup_current_job(w_idx, cond, now);
-            return None;
+        if consumes.is_empty() {
+            self.record_coop_job_start(w_idx, station_id, group, job_id, label, now);
         }
+        Some(job_id)
+    }
+
+    fn record_coop_job_start(
+        &mut self,
+        w_idx: usize,
+        station_id: StationId,
+        group: crate::CoopGroupId,
+        job_id: JobId,
+        label: Option<&str>,
+        now: SimTick,
+    ) {
+        let Some(st_idx) = self.station_idx(station_id) else {
+            return;
+        };
+        let st_name = &self.stations[st_idx].name;
+        let worker_id = self.workers[w_idx].id;
+        let worker_name = &self.workers[w_idx].name;
+        let tag = label.map_or_else(|| format!("[G{}]", group.0), str::to_owned);
         self.logs.record(
             now,
             "coop_job_start",
-            format!(
-                "{} {worker_name}({worker_id}) 加入协同 {st_name}（{job_id}）",
-                task_id.map_or_else(|| format!("[G{}]", group.0), |id| format!("[{id}]"))
-            ),
+            format!("{tag} {worker_name}({worker_id}) 加入协同 {st_name}（{job_id}）"),
         );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::world) fn launch_coop_station_worker_job(
+        &mut self,
+        w_idx: usize,
+        station_id: StationId,
+        task_id: Option<TaskId>,
+        group: crate::CoopGroupId,
+        worker_count: u8,
+        slot_idx: usize,
+        work_ticks: u64,
+        auto_ticks: u64,
+        now: SimTick,
+    ) -> Option<JobId> {
+        let is_lead = slot_idx == 0;
+        let consumes = if is_lead {
+            self.task_consumes_and_produces(task_id).0
+        } else {
+            Vec::new()
+        };
+        let environment_impact = self.admitted_impact(task_id, Some(station_id));
+        let equipment_mode = (auto_ticks > 0).then(|| {
+            self.admitted_mode(
+                task_id.expect("automatic workflow"),
+                work_ticks,
+                auto_ticks,
+                0,
+            )
+        });
+        let attention_permille = self.task_attention_permille(task_id);
+        let label = task_id.map(|id| format!("[{id}]"));
+        let job_id = self.launch_physical_coop_station_worker_job(
+            w_idx,
+            station_id,
+            group,
+            worker_count,
+            slot_idx,
+            work_ticks,
+            auto_ticks,
+            environment_impact,
+            equipment_mode,
+            &consumes,
+            attention_permille,
+            label.as_deref(),
+            now,
+        )?;
+        if let Some(tid) = task_id {
+            self.wf_bind_job_tasks(job_id, vec![tid]);
+        }
+        if !consumes.is_empty() {
+            if let Some(cond) = self.settle_workflow_launch_toils(w_idx, now) {
+                self.cleanup_current_job(w_idx, cond, now);
+                self.wf_unbind_job(job_id);
+                return None;
+            }
+            self.record_coop_job_start(w_idx, station_id, group, job_id, label.as_deref(), now);
+        }
         Some(job_id)
     }
 
@@ -155,17 +212,26 @@ impl World {
     }
 
     pub(in crate::world) fn record_coop_station_cycle(&mut self, st_idx: usize, task_id: TaskId) {
-        if let Some(TaskNode::Atomic { spec, .. }) = self.tasks.find_node(task_id) {
-            if spec.facility.role == FacilityRole::CleanInPlace {
+        let info = self
+            .wf()
+            .and_then(|wf| wf.tasks.find_node(task_id))
+            .and_then(|node| match node {
+                TaskNode::Atomic { spec, .. } => {
+                    Some((spec.facility.role, spec.facility.family_id))
+                }
+                TaskNode::Composite { .. } => None,
+            });
+        if let Some((role, family_id)) = info {
+            if role == FacilityRole::CleanInPlace {
                 BatchController::complete_cip(&mut self.stations[st_idx].machine_state);
-            } else if spec.facility.family_id.is_some()
+            } else if family_id.is_some()
                 || self.stations[st_idx].batch_spec.max_cycles_before_cip > 0
             {
                 let max_c = self.stations[st_idx].batch_spec.max_cycles_before_cip;
                 BatchController::record_cycles_completed(
                     max_c,
                     &mut self.stations[st_idx].machine_state,
-                    spec.facility.family_id,
+                    family_id,
                     1,
                 );
             }

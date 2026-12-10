@@ -21,6 +21,7 @@ pub struct PdLabApp {
     map_editor: Option<maps::MapEditor>,
     showing_map: bool,
     preset: ScenarioPreset,
+    demo_script_enabled: bool,
     scenario: sim_core::ScenarioDef,
     world: World,
     speed_multiplier: u32,
@@ -70,6 +71,7 @@ impl PdLabApp {
             map_editor: None,
             showing_map: false,
             preset,
+            demo_script_enabled: true,
             scenario,
             world,
             speed_multiplier: 1,
@@ -207,6 +209,10 @@ impl PdLabApp {
                 let next = !self.world.is_paused();
                 self.world.set_paused(next);
             }
+            HudAction::ToggleDemoScript
+            | HudAction::SubmitPhysicalAction(_)
+            | HudAction::ApplyIntervention(_)
+            | HudAction::LoadSelection { .. } => self.dispatch_physical_hud_action(act, now_secs),
             HudAction::SetSpeed(mult) => {
                 self.speed_multiplier = mult;
                 self.world.set_paused(false);
@@ -228,37 +234,83 @@ impl PdLabApp {
             }
         }
     }
+
+    fn dispatch_physical_hud_action(&mut self, act: HudAction, now_secs: f64) {
+        match act {
+            HudAction::ToggleDemoScript => {
+                self.demo_script_enabled = !self.demo_script_enabled;
+                self.visuals.push_toast(
+                    if self.demo_script_enabled {
+                        "已开启自动演示脚本".to_owned()
+                    } else {
+                        "已切换至手动物理操作模式".to_owned()
+                    },
+                    false,
+                    now_secs,
+                    false,
+                );
+            }
+            HudAction::SubmitPhysicalAction(action) => {
+                self.run_command(Command::SubmitAction { action }, false, now_secs);
+            }
+            HudAction::ApplyIntervention(intervention) => {
+                self.run_command(Command::ApplyIntervention { intervention }, false, now_secs);
+            }
+            HudAction::LoadSelection {
+                station_id,
+                worker_id,
+                version,
+                samples,
+            } => {
+                self.run_command(
+                    Command::LoadSelection {
+                        station_id,
+                        worker_id,
+                        version,
+                        samples,
+                    },
+                    false,
+                    now_secs,
+                );
+            }
+            _ => {}
+        }
+    }
+
+    fn tick_map_editor(&mut self, ctx: &egui::Context, now_secs: f64) {
+        self.last_time_secs = Some(now_secs);
+        #[cfg(not(target_arch = "wasm32"))]
+        smoke::tick_smoke_capture(self, ctx);
+        let editor = self.map_editor.as_mut().expect("open map editor");
+        match editor.show(ctx, &self.scenario) {
+            maps::MapAction::Back => self.showing_map = false,
+            maps::MapAction::Run => {
+                let scenario = editor.scenario().clone();
+                match World::new(scenario.clone()) {
+                    Ok(world) => {
+                        self.install_scenario(
+                            ScenarioPreset::FacilityMap,
+                            scenario,
+                            world,
+                            now_secs,
+                        );
+                        self.saved_snapshot_json = None;
+                        self.open_drawer = None;
+                        self.showing_map = false;
+                    }
+                    Err(e) => editor.run_error(e.to_string()),
+                }
+            }
+            maps::MapAction::Stay => {}
+        }
+    }
 }
 
 impl eframe::App for PdLabApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let now_secs = ctx.input(|i| i.time);
         if self.showing_map {
-            self.last_time_secs = Some(now_secs);
-            #[cfg(not(target_arch = "wasm32"))]
-            smoke::tick_smoke_capture(self, ctx);
-            let editor = self.map_editor.as_mut().expect("open map editor");
-            match editor.show(ctx, &self.scenario) {
-                maps::MapAction::Back => self.showing_map = false,
-                maps::MapAction::Run => {
-                    let scenario = editor.scenario().clone();
-                    match World::new(scenario.clone()) {
-                        Ok(world) => {
-                            self.install_scenario(
-                                ScenarioPreset::FacilityMap,
-                                scenario,
-                                world,
-                                now_secs,
-                            );
-                            self.saved_snapshot_json = None;
-                            self.open_drawer = None;
-                            self.showing_map = false;
-                        }
-                        Err(e) => editor.run_error(e.to_string()),
-                    }
-                }
-                maps::MapAction::Stay => {}
-            }
+            self.tick_map_editor(ctx, now_secs);
             return;
         }
         let dt_secs = match self.last_time_secs {
@@ -273,9 +325,12 @@ impl eframe::App for PdLabApp {
         }
         if !self.world.is_paused() {
             let preset = self.preset;
+            let run_script = self.demo_script_enabled;
             self.world
                 .advance_real_time_with(dt_secs, self.speed_multiplier, |w| {
-                    physical_demo::before_tick(preset, w)
+                    if run_script {
+                        physical_demo::before_tick(preset, w);
+                    }
                 });
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -300,6 +355,7 @@ impl eframe::App for PdLabApp {
             &view,
             &self.visuals,
             self.preset,
+            self.demo_script_enabled,
             self.selected,
             &mut self.open_drawer,
             &mut self.tasks_ui,

@@ -50,10 +50,6 @@ pub enum PhysicalAction {
         station_id: StationId,
         setup_job_id: crate::JobId,
     },
-    SetSupply {
-        station_id: StationId,
-        available: bool,
-    },
     JointCheck {
         station_id: StationId,
         operator: WorkerId,
@@ -122,6 +118,9 @@ pub enum ActionBlock {
     UnknownSlot,
     WorkerBusy,
     WorkerUnavailable,
+    InAirlockPassage,
+    OffShiftPolicy,
+    FatigueRestPolicy,
     AttentionExceeded,
     WrongPosition,
     Unreachable,
@@ -160,7 +159,9 @@ impl ActionBlock {
             | Self::MachineUnavailable
             | Self::RoomContaminated
             | Self::Compromised => ActionCategory::Process,
-            Self::WorkflowBlocked => ActionCategory::Workflow,
+            Self::WorkflowBlocked | Self::OffShiftPolicy | Self::FatigueRestPolicy => {
+                ActionCategory::Workflow
+            }
             _ => ActionCategory::Physical,
         }
     }

@@ -29,35 +29,44 @@ pub enum ExecutionRef {
 }
 
 impl World {
-    /// Both directions of the index are derived from execution owners, never a second mutable truth.
+    /// Both directions of the index are derived from workflow-owned bindings.
     pub fn workflow_bindings(&self) -> BTreeMap<TaskId, Vec<ExecutionRef>> {
         let mut index: BTreeMap<TaskId, Vec<ExecutionRef>> = BTreeMap::new();
+        let Some(wf) = self.wf() else {
+            return index;
+        };
         for job in self.workers.iter().filter_map(|w| w.cur_job.as_ref()) {
-            for task in &job.lease.tasks {
+            for &task in self.wf_job_leased_tasks(job.id) {
                 index
-                    .entry(*task)
+                    .entry(task)
                     .or_default()
                     .push(ExecutionRef::Job(job.id));
             }
         }
-        for p in self
-            .stations
-            .iter()
-            .filter_map(|s| s.autonomous_process.as_ref())
-        {
-            if let Some(task) = p.task_ref {
+        for (&pid, binding) in &wf.process_bindings {
+            if self
+                .stations
+                .iter()
+                .any(|s| s.autonomous_process.as_ref().is_some_and(|p| p.id == pid))
+            {
                 index
-                    .entry(task)
+                    .entry(binding.task_id)
                     .or_default()
-                    .push(ExecutionRef::Process(p.id));
+                    .push(ExecutionRef::Process(pid));
             }
         }
-        for b in self.stations.iter().filter_map(|s| s.active_batch.as_ref()) {
-            for task in b.members.iter().filter_map(|m| m.task_ref) {
-                index
-                    .entry(task)
-                    .or_default()
-                    .push(ExecutionRef::Process(b.id));
+        for (&bid, binding) in &wf.batch_bindings {
+            if self
+                .stations
+                .iter()
+                .any(|s| s.active_batch.as_ref().is_some_and(|b| b.id == bid))
+            {
+                for m in binding.members.values() {
+                    index
+                        .entry(m.task_id)
+                        .or_default()
+                        .push(ExecutionRef::Process(bid));
+                }
             }
         }
         index
@@ -78,7 +87,7 @@ impl World {
         unload: u64,
     ) -> EquipmentModeSpec {
         let mut mode = EquipmentModeSpec::immediate(load, auto, unload);
-        if let Some(TaskNode::Atomic { spec, .. }) = self.tasks.find_node(task) {
+        if let Some(TaskNode::Atomic { spec, .. }) = self.expect_wf().tasks.find_node(task) {
             mode.family_id = spec.facility.family_id;
             mode.role = spec.facility.role;
         }
@@ -86,7 +95,7 @@ impl World {
     }
 
     pub(super) fn workflow_followup(&self, task: TaskId) -> Option<crate::FollowupStep> {
-        let TaskNode::Atomic { spec, .. } = self.tasks.find_node(task)? else {
+        let TaskNode::Atomic { spec, .. } = self.expect_wf().tasks.find_node(task)? else {
             return None;
         };
         match &spec.material.sample_flow {
@@ -96,7 +105,7 @@ impl World {
     }
     pub(in crate::world) fn cancellation_requested(&self, task: TaskId) -> bool {
         matches!(
-            self.tasks.find_node(task),
+            self.expect_wf().tasks.find_node(task),
             Some(TaskNode::Atomic {
                 cancel_requested: true,
                 ..
