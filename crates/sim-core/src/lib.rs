@@ -90,6 +90,6 @@ pub use world::{
     InterlockView, ObservedBatchSummary, ObservedDoorView, ObservedReagentView, ObservedSampleView,
     ObservedSlotView, ObservedStationPanel, ObservedWorkerPresence, PhysicalAction,
     PhysicalProjection, ProcessRunView, RecordedCommand, RejectReason, ReplayError, RoomCapability,
-    SampleView, SimError, StationReservationView, StationView, WorkerObservation, WorkerView,
-    World, WorldIntervention, WorldSnapshot, WorldView,
+    SampleView, SimError, StationReservationView, StationView, WorkerAction, WorkerObservation,
+    WorkerPort, WorkerView, World, WorldIntervention, WorldSnapshot, WorldView,
 };

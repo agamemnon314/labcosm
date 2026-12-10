@@ -13,7 +13,9 @@ mod cancel;
 pub mod command;
 mod coop;
 mod coop_shift;
+mod personnel;
 mod physical_step;
+pub use personnel::{WorkerAction, WorkerPort};
 mod recovery;
 pub use coop::{CoopExecutionSession, CoopMember, CoopRole};
 pub use recovery::HoldingForRecovery;
@@ -262,112 +264,13 @@ impl World {
         }
     }
 
-    /// Pure physical tick without mounting or touching any workflow runtime (`S20.5`).
-    pub fn step_physical_tick(&mut self) -> SimTick {
-        let mut blocked = self.airlock_blocked_workers();
-        self.route_to_passing_bays(&mut blocked);
-        let activity = self.sample_interval(&blocked, &[]);
-        let now = self.clock.increment_tick();
-        self.step_thermal_exposure_tick(now);
-        self.step_room_reserves();
-        let serviced = self.service_interval_owners();
-        let _ = self.tick_autonomous_stations(now);
-        let (_, batch_logs) = self.tick_batch_stations(now);
-        self.record_batch_completion_logs(&batch_logs, now);
-        self.finish_service_intervals(serviced, now);
-        let empty = BTreeSet::new();
-        for i in 0..self.workers.len() {
-            if self.detect_expired_authorization(i, now).is_some()
-                && !self.finish_direct_group(i, JobCondition::InterruptForced, now, &empty)
-            {
-                self.cleanup_current_job(i, JobCondition::InterruptForced, now);
-            }
-        }
-        let frozen_coop_jobs = self.compute_frozen_coop_jobs(now, &empty);
-        let mut out = physical_step::PhysicalStepOutcome::default();
-        for w_idx in 0..self.workers.len() {
-            if blocked.contains(&self.workers[w_idx].id) {
-                continue;
-            }
-            let _ = self.step_worker_tick(
-                w_idx,
-                now,
-                &frozen_coop_jobs,
-                &empty,
-                &empty,
-                false,
-                &mut out,
-            );
-        }
-        self.step_environment_tick(&activity, now);
-        let _ = self.step_worker_ergonomics_tick(&activity, now);
-        self.handoff_off_duty(now);
-        self.refresh_groups(&empty);
-        self.refresh_airlocks();
-        debug_assert_eq!(self.validate_invariants(), Ok(()));
-        now
-    }
-
+    /// Advances one interval and consumes its observations on the mounted client, if any.
     pub fn step_tick(&mut self) -> SimTick {
-        if !self.has_workflow() {
-            return self.step_physical_tick();
+        if self.has_workflow() {
+            self.advance_interval::<workflow::tick::Mounted>()
+        } else {
+            self.advance_interval::<physical_step::Unmanaged>()
         }
-        let pre = self.step_workflow_pre_tick();
-        let mut blocked = self.airlock_blocked_workers();
-        self.route_to_passing_bays(&mut blocked);
-        let activity = self.sample_interval(&blocked, &pre.extra_shedding);
-        let now = self.clock.increment_tick();
-        self.accrue_step_tick_costs();
-        self.step_thermal_exposure_tick(now);
-        self.step_room_reserves();
-
-        let mut state_freed = self.tick_unattended_unbound(now);
-        let serviced = self.service_interval_owners();
-        state_freed |= self.tick_autonomous_stations(now);
-        let (batch_freed, batch_logs) = self.tick_batch_stations(now);
-        state_freed |= batch_freed;
-        self.finish_service_intervals(serviced, now);
-        let mut out = physical_step::PhysicalStepOutcome::default();
-        self.sync_workflow_events(&out, now);
-        self.record_batch_completion_logs(&batch_logs, now);
-        for i in 0..self.workers.len() {
-            if let Some(jid) = self.detect_expired_authorization(i, now) {
-                self.interrupt_workflow_job(i, jid, now);
-                state_freed = true;
-            }
-        }
-        let (paused_jobs, managed_jobs) = self.workflow_tick_sets();
-        let frozen_coop_jobs = self.compute_frozen_coop_jobs(now, &managed_jobs);
-        for w_idx in 0..self.workers.len() {
-            if blocked.contains(&self.workers[w_idx].id) {
-                continue;
-            }
-            let before = self.workers[w_idx].pos;
-            state_freed |= self.step_worker_tick(
-                w_idx,
-                now,
-                &frozen_coop_jobs,
-                &paused_jobs,
-                &managed_jobs,
-                true,
-                &mut out,
-            );
-            state_freed |= self.apply_worker_physical_outcome(&mut out, now);
-            let after = self.workers[w_idx].pos;
-            state_freed |= before != after
-                && self.in_airlock(before)
-                && self.preemptible_job(w_idx, now).is_some();
-        }
-        self.step_environment_tick(&activity, now);
-        let (ergo_changed, started_rest) = self.step_worker_ergonomics_tick(&activity, now);
-        state_freed |= ergo_changed;
-        out.started_rest = started_rest;
-        self.step_workflow_post_tick(now, state_freed, out);
-        let (paused_after, _) = self.workflow_tick_sets();
-        self.refresh_groups(&paused_after);
-        self.refresh_airlocks();
-        debug_assert_eq!(self.validate_invariants(), Ok(()));
-        now
     }
 
     #[allow(clippy::too_many_arguments)]

@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "verified_on": "2026-12-09",
+  "verified_on": "2026-12-10",
   "purpose": "Cryptographic E1 evidence lock for local RimWorld 1.7.5028 rev893 files actually audited by PD World stages. No upstream DLLs, C#, or XML files are copied into git.",
   "game_version": "1.7.5028 rev893",
   "assemblies": [
@@ -211,7 +211,8 @@
     {
       "path": "RimWorld/CompBreakdownable.cs",
       "stages": [
-        "S19-plan"
+        "S19-plan",
+        "S20.9"
       ],
       "symbols_reviewed": [
         "CheckForBreakdown",
@@ -851,9 +852,12 @@
       "stages": [
         "S14",
         "S17.6",
-        "S2"
+        "S2",
+        "S20.9"
       ],
       "symbols_reviewed": [
+        "PatherArrived",
+        "PatherFailed",
         "SetupMoveIntoNextCell",
         "TryEnterNextPathCell",
         "Verse.AI.Pawn_PathFollower.PatherArrived",
@@ -1526,9 +1530,11 @@
       "path": "Verse/TickManager.cs",
       "stages": [
         "S1",
+        "S20.9",
         "S7"
       ],
       "symbols_reviewed": [
+        "DoSingleTick",
         "ExposeData",
         "TickManager",
         "TickManager.DoSingleTick",
@@ -2544,6 +2550,66 @@
       "caller": "RebuildAllRegionsAndRooms 标脏后调用。",
       "failure_path": "正在工作、未启用或没有脏区域时有返回路径。",
       "pd_design_decision": "布局连通性与门占用分层；以全量重算作缓存对照。"
+    },
+    {
+      "stage": "S20.9",
+      "kind": "decompiled",
+      "file": "RimWorld/CompBreakdownable.cs",
+      "method": "Notify_Repaired",
+      "lines": [
+        73,
+        82
+      ],
+      "sha256": "7e4ce020548d3bfa6a37b8fadc4fb587b2f6592aae343e93959693fcec5c5f25",
+      "observed_behavior": "Notification clears the breakdown state.",
+      "caller": "CompBreakdownable",
+      "failure_path": "A request without a completed repair does not establish recovery.",
+      "pd_design_decision": "Assert resumed processing and compare consumed parts with repair generations."
+    },
+    {
+      "stage": "S20.9",
+      "kind": "decompiled",
+      "file": "Verse.AI/Pawn_PathFollower.cs",
+      "method": "PatherArrived",
+      "lines": [
+        560,
+        571
+      ],
+      "sha256": "8d4b5cb0ad2503c0c37cc4d731f7f865bbfc9a9016513eab2493769b129e20a1",
+      "observed_behavior": "Arrival stops pathing and notifies the current job driver if present.",
+      "caller": "Pawn_PathFollower",
+      "failure_path": "A stopped walker alone does not establish arrival.",
+      "pd_design_decision": "Assert destination and job clearance."
+    },
+    {
+      "stage": "S20.9",
+      "kind": "decompiled",
+      "file": "Verse.AI/Pawn_PathFollower.cs",
+      "method": "PatherFailed",
+      "lines": [
+        573,
+        584
+      ],
+      "sha256": "8d4b5cb0ad2503c0c37cc4d731f7f865bbfc9a9016513eab2493769b129e20a1",
+      "observed_behavior": "Failed pathing can stop motion too and issues a different notification.",
+      "caller": "Pawn_PathFollower",
+      "failure_path": "Empty queues cannot distinguish failure from arrival.",
+      "pd_design_decision": "Measure all requested arrivals and queue wait."
+    },
+    {
+      "stage": "S20.9",
+      "kind": "decompiled",
+      "file": "Verse/TickManager.cs",
+      "method": "DoSingleTick",
+      "lines": [
+        361,
+        379
+      ],
+      "sha256": "2ef5c0e7c3b994d1f261ed665734f52ee44cd42d299b9f02dd1057d66237439f",
+      "observed_behavior": "One tick manager orders normal, rare and long lists.",
+      "caller": "TickManager",
+      "failure_path": "An independently duplicated caller could diverge; this is our counterexample, not a claim about the game.",
+      "pd_design_decision": "Use one interval owner in PD."
     },
     {
       "stage": "S3",

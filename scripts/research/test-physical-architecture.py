@@ -70,6 +70,10 @@ class PhysicalBoundaries(unittest.TestCase):
         self.check_violation("world/stations.rs", "check_r2_single_writer", "self.physical_events.clear();")
         self.check_violation("station/process.rs", "check_r2_single_writer", "self.physical_events.push(t, k);")
 
+    def test_only_interval_advances_world_clock(self):
+        self.check_violation("world/mod.rs", "check_r2_single_writer", "self.clock.increment_tick();")
+        self.check_clean("world/physical_step.rs", "check_r2_single_writer", "self.clock.increment_tick();")
+
     def test_raw_string_and_char_literal_stripping(self):
         self.check_clean("world/stations.rs", "check_r2_single_writer", 'let doc = r#"reag.in_stock = 0;"#;')
         self.check_violation("world/stations.rs", "check_r2_single_writer", 'let q = \'"\'; reag.in_stock = 0;')

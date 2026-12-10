@@ -2,6 +2,8 @@
 
 > 更新时间：2026-12-10（基线：**Physical World Core v1 · `S20.8` · `SNAPSHOT_SCHEMA_V7`**）。
 
+S20.9 冻结验收见[阶段卡](stages/S20.9-acceptance.md)，发布仍以最终提交的远端 CI 和标签为准。
+
 截至 `S20.8`，PD World 已完成从 `S1` 到 `S20.8` 及 `UI1–UI4` 的阶段闭环。客观物理世界内核（空间、人、机、料、环、具身动作 `PhysicalAction`、环境扰动 `WorldIntervention`、三层准入规则与局部感官投影 `WorkerObservation`）已彻底剥离工作流反向依赖；`WorkflowRuntime`（`TaskGraph`、SOP 订单与中央派工策略）收拢为可选上层客户端，通过只读事件游标与受检物理动作接口驱动同一物理内核。
 
 - 重建基线：已在历史提交 `ed6a30a584cae9122838b302d582bd2acc7258a1` 创建归档标签 **`legacy-v0.4`**，主干从零渐进构建。
@@ -42,7 +44,7 @@
 11. **S20.5 物理与工作流彻底反转与两阶段 `step_tick`**（[S20.5](stages/S20.5-invert-workflow-deps.md)）：
     - `Option<Box<WorkflowRuntime>>` 统一收拢工作流与派工状态，彻底移除 `Mount::Deref` 与物理实体上的 `task_ref`/`SopId`/`holding_end_gate` 字段；
     - `CredentialScope::Operation(OperationScopeId)` 与 SOP 编译期单向映射；
-    - `step_tick()` 拆分为 `step_physical_tick()` + `step_workflow_tick()`，工作流通过游标订阅 `PhysicalEventLog` 结算；全物理模块纳入 `R3` 零工作流符号编译前静态守卫。
+    - `step_tick()` 统一调用私有 `advance_interval`，工作流通过游标订阅 `PhysicalEventLog` 结算；全物理模块纳入 `R3` 零工作流符号编译前静态守卫。
 12. **S20.6 三层准入分离、扰动隔离与局部感官投影**（[S20.6](stages/S20.6-rules-and-observation.md)）：
     - 分离 `WorldIntervention`（`SetStationSupply`、`RestockTypedReagent`、管理员级取消）与具身操作 `PhysicalAction`；
     - 拆分自然物理规律 / 制度安全（`InstitutionProfile`）/ 管理排班策略（`SchedulePolicy`）三层准入语义并细化 `ActionBlock` 拒因；

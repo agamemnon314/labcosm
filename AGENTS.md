@@ -17,7 +17,7 @@ follows the same repeatable five-step loop in [docs/research/workflow.md](docs/r
 - Keep unauthorized DLLs, decompiled `.cs` files, XML `Defs`, runtime experiment mods, and third-party assets strictly outside tracked repository paths (and local search caches under gitignored `artifacts/research/`).
 - Preserve separation of simulation kernel (`core`), management rules, and client UI (`app`), deterministic integer progression, read-only views, and native/WebGL2 parity.
 - Preserve the five existing domain boundaries (Man · Machine · Material · Method · Environment; the historical `5M1E` filename does not imply Measurement is implemented) and `Def`–`State` separation as codified in [docs/design-philosophy-5m1e.md](docs/design-philosophy-5m1e.md): `catalog` defines pure semantic/physical archetypes without UI colors or pixels, while `sim-app` drives procedural 2.5D diegetic art from read-only `WorldView`.
-- Keep physical entities and `step_physical_tick()` strictly independent of `WorkflowRuntime`, `TaskId`, and `SopId`: `WorkflowRuntime` is an optional upper-layer client subscribing to `PhysicalEventLog` by cursor and emitting checked `PhysicalAction` commands; `WorldIntervention` stays separated from embodied `PhysicalAction`.
+- Keep physical entities and the private `advance_interval` strictly independent of `WorkflowRuntime`, `TaskId`, and `SopId`: `WorkflowRuntime` is an optional upper-layer client subscribing to `PhysicalEventLog` by cursor and emitting checked `PhysicalAction` commands; `WorldIntervention` stays separated from embodied `PhysicalAction`.
 - Enforce architecture guardrails continuously: pass `python3 scripts/check-architecture.py --enforce` (`<= 600` lines/file, single-writer `R2`, domain & physical-vs-workflow layering `R3`, root API `R4`, zero allowlists) and `python3 scripts/research/test-physical-architecture.py`, keep `#![warn(clippy::too_many_lines)]` (`<= 100` lines/fn under `-D warnings`), and register any new persistent state field's single writer in [docs/architecture.md](docs/architecture.md).
 - Do not call `cargo test` green or claim reality calibration from game source code alone; distinguish static code audit, runtime game experiments, and hand-calculated/unit verification.
 
@@ -25,7 +25,7 @@ Read [docs/status.md](docs/status.md) for current scope and baseline (`Physical 
 
 ## Current baseline & future extension boundary
 
-**Physical World Core v1** (`S20.8` / `SNAPSHOT_SCHEMA_V7`) is frozen as the objective physical simulation baseline with optional `WorkflowRuntime` decoupling, 3-layer admissibility (`Natural Laws`, `InstitutionProfile`, `SchedulePolicy`), localized `WorkerObservation`, 2.5D diagnostic art (`UI1–UI4`), and cross-platform CI (`.github/workflows/ci.yml`). Any future upper-layer work (e.g. external planners, BO, scientific measurement models, general mod loaders, or organization-management layers) requires a separately approved stage card before implementation.
+**Physical World Core v1** (`S20.8` / `SNAPSHOT_SCHEMA_V7`) is the candidate for the objective physical simulation baseline with optional `WorkflowRuntime` decoupling, 3-layer admissibility (`Natural Laws`, `InstitutionProfile`, `SchedulePolicy`), localized `WorkerObservation`, 2.5D diagnostic art (`UI1–UI4`), and cross-platform CI (`.github/workflows/ci.yml`). Any future upper-layer work (e.g. external planners, BO, scientific measurement models, general mod loaders, or organization-management layers) requires a separately approved stage card before implementation.
 
 ## Licensing and contributions
 

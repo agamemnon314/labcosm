@@ -7,6 +7,7 @@ mod return_quality;
 mod routes;
 pub(in crate::world) mod runtime;
 mod settlement;
+pub(super) mod tick;
 mod unbound;
 pub use adapter::ExecutionRef;
 pub(in crate::world) use adapter::WorkflowAdapter;
