@@ -16,7 +16,7 @@ S20.9 冻结验收见[阶段卡](stages/S20.9-acceptance.md)，发布仍以最�
 1. **ILSpy + Reference Research Harness 基建（`schema_version: 2` 方法级证据锁）**：
    - 仓库外部署 `ILSpy GUI` 与 `ilspycmd`（`.NET 8`），离线全量反编译本地 `RimWorld 1.7.5028 rev893`（`9,256` 个 `.cs` 文件）；
    - [rw_harness.py](../scripts/research/rw_harness.py) 索引全量 C# 类型/方法与 `14,084` 个 XML `Def`（支持 `ParentName` 继承展开），禁止跨文件广播 `--symbols` 并支持逐方法/行区间 `add-claim`；
-   - [verify-rimworld-1.7-local.py](../scripts/research/verify-rimworld-1.7-local.py) 校验证据锁 [rimworld-1.7.5028.lock.json](../research/rimworld-1.7.5028.lock.json)（覆盖 `1` 个程序集、本地反编译 `.cs`、官方 `Source`、XML `Defs` 与 `66` 条方法级证据）。
+   - [verify-rimworld-1.7-local.py](../scripts/research/verify-rimworld-1.7-local.py) 校验证据锁 [rimworld-1.7.5028.lock.json](../research/rimworld-1.7.5028.lock.json)（覆盖 `1` 个程序集、本地反编译 `.cs`、官方 `Source`、XML `Defs` 与 `70` 条方法级证据）。
 2. **S1–S6 核心闭环**：确定性整数 Tick 时钟、4 邻域空间与操作位分离、Pending/Job 分离、靶向取消与防过期误伤、双人预约与 FIFO 仲裁、人机时间线分离（`AutonomousProcess`）。
 3. **S7–S10 快照协议、物料守恒与双机流水线**：[`snapshot.rs`](../crates/sim-core/src/snapshot.rs) 与 [`world/persistence.rs`](../crates/sim-core/src/world/persistence.rs) 现行版本已升级至 **`SNAPSHOT_SCHEMA_V7`**（拒绝历史 `V6`/`V5`/`V3` 快照；支持命令重放与 `replay_physical`）；[`material/`](../crates/sim-core/src/material/) 建模 `SampleLocation` 唯一物理所有权、`Inventory` 单一写入者与多品类 `ReagentLedger` 产耗守恒；支持多设备泛化与下游背压阻塞级联疏通。
 4. **S10.1–S10.3 基础巩固、零分配寻路与架构重构**：消除巨型单文件，`python3 scripts/check-architecture.py --enforce`（`0` 违规、`0` 白名单，`≤ 600` 行/文件）与 `#![warn(clippy::too_many_lines)]`（`≤ 100` 行/函数）全量强制执行；[`spatial/`](../crates/sim-core/src/spatial/) 引入 $O(1)$ 连通分量查询与零分配确定性 Manhattan A*。
@@ -55,6 +55,8 @@ S20.9 冻结验收见[阶段卡](stages/S20.9-acceptance.md)，发布仍以最�
 14. **S20.7–S20.8 NIBRT 动态压测、架构守卫补全、CI 与基线冻结**（[S20.7](stages/S20.7-nibrt-stress-and-fuzz.md) · [S20.8](stages/S20.8-ci-and-docs-freeze.md)）：
     - 基于 `scenarios/maps/five_suite_lab.json` 激活动态五套件车间，落地多种子 `PhysicalAction` + `WorldIntervention` 不变量模糊测试（捕获并修复两处互锁气闸多排队者让行死锁）及 `40` 人 × `30` 台设备 × `210` 样件 × `5,000` 拍单世界基准；
     - 剥离 `snapshot.rs` 对 `crate::world` 依赖，补全 `check-architecture.py` 7 项 `R2` 单写者与原始字符串剥离，建立 `.github/workflows/ci.yml` 并冻结 **Physical World Core v1** 基线。
+
+15. **S20.9 冻结验收。** 唯一物理 tick、绑定人员身份的动作入口、持续周转门槛和停摆反例见[阶段卡](stages/S20.9-acceptance.md)。
 
 ## 已知边界与非目标
 

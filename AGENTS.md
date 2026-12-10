@@ -25,7 +25,7 @@ Read [docs/status.md](docs/status.md) for current scope and baseline (`Physical 
 
 ## Current baseline & future extension boundary
 
-**Physical World Core v1** (`S20.8` / `SNAPSHOT_SCHEMA_V7`) is the candidate for the objective physical simulation baseline with optional `WorkflowRuntime` decoupling, 3-layer admissibility (`Natural Laws`, `InstitutionProfile`, `SchedulePolicy`), localized `WorkerObservation`, 2.5D diagnostic art (`UI1–UI4`), and cross-platform CI (`.github/workflows/ci.yml`). Any future upper-layer work (e.g. external planners, BO, scientific measurement models, general mod loaders, or organization-management layers) requires a separately approved stage card before implementation.
+**Physical World Core v1** (`S20.8` / `SNAPSHOT_SCHEMA_V7`) defines the objective physical simulation baseline with optional `WorkflowRuntime` decoupling, 3-layer admissibility (`Natural Laws`, `InstitutionProfile`, `SchedulePolicy`), localized `WorkerObservation`, 2.5D diagnostic art (`UI1–UI4`), and cross-platform CI (`.github/workflows/ci.yml`). S20.9 adds sustained throughput gates and a worker-scoped port. The release is identified by the verified tag. Any future upper-layer work (e.g. external planners, BO, scientific measurement models, general mod loaders, or organization-management layers) requires a separately approved stage card before implementation.
 
 ## Licensing and contributions
 
