@@ -24,9 +24,14 @@ jobs:
             libxcb-xfixes0-dev \
             libxkbcommon-dev
 
+      - name: Read pinned Rust channel
+        id: rust
+        run: python3 -c 'import os,tomllib; v=tomllib.load(open("rust-toolchain.toml","rb"))["toolchain"]["channel"]; print("channel="+v,file=open(os.environ["GITHUB_OUTPUT"],"a"))'
+
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ steps.rust.outputs.channel }}
           components: rustfmt, clippy
           targets: wasm32-unknown-unknown
 
@@ -52,13 +57,8 @@ jobs:
               f"claims={len(data['evidence_claims'])}"
           )
           PY
-          git ls-files | python3 - <<'PY'
-          import sys
-          tracked = [line.strip() for line in sys.stdin if line.strip()]
-          forbidden = [p for p in tracked if p.startswith("artifacts/") or p.endswith(".dll") or p.endswith(".exe")]
-          assert not forbidden, f"forbidden tracked files: {forbidden}"
-          print(f"tracked_clean: count={len(tracked)}")
-          PY
+          python3 scripts/check-tracked-assets.py
+          python3 scripts/test-tracked-assets.py
 
       - name: Check formatting
         run: cargo fmt --all -- --check
@@ -74,6 +74,9 @@ jobs:
       - name: Test workspace
         run: cargo test --workspace --locked
 
+      - name: Seven-station release workload and stalled-driver control
+        run: python3 scripts/check-facility-load.py
+
       - name: Build sim-cli
         run: cargo build -p sim-cli --locked
 
@@ -83,9 +86,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Read pinned Rust channel
+        id: rust
+        run: python3 -c 'import os,tomllib; v=tomllib.load(open("rust-toolchain.toml","rb"))["toolchain"]["channel"]; print("channel="+v,file=open(os.environ["GITHUB_OUTPUT"],"a"))'
+
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ steps.rust.outputs.channel }}
           targets: wasm32-unknown-unknown
 
       - name: Cache Cargo registry & target
@@ -108,6 +116,9 @@ jobs:
         working-directory: web
         run: npm ci
 
+      - name: Build native parity reference on this runner
+        run: cargo build --locked -p sim-cli
+
       - name: Build WASM, bundle Web, typecheck & run parity tests
         working-directory: web
         run: |
@@ -115,3 +126,4 @@ jobs:
           npm run build
           npm run check
           npm test
+          npm run test:e2e
