@@ -12,7 +12,7 @@ set "GH_CONFIG_DIR=%PD_TOOLS%\gh-config"
 set "npm_config_cache=%PD_TOOLS%\npm-cache"
 set "PATH=%CARGO_HOME%\bin;%PD_TOOLS%\bin;%PD_TOOLS%\node;%PD_TOOLS%\ts\node_modules\.bin;%PD_TOOLS%\git\cmd;%PATH%"
 if /i "%~1"=="check" goto check
-echo PD Lab World ^| %CD%
+echo Labcosm ^| %CD%
 echo Type exit to leave this environment.
 "%ComSpec%" /d /k
 exit /b %errorlevel%

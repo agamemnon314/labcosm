@@ -190,6 +190,7 @@ fn main() -> eframe::Result<()> {
 
     let viewport = egui::ViewportBuilder::default()
         .with_title("Labcosm — Laboratory World Engine")
+        // Preserve the historical application ID for existing local settings.
         .with_app_id("pd-world")
         .with_icon(Arc::new(build_app_icon(128)))
         .with_inner_size([1440.0, 900.0])
@@ -215,6 +216,7 @@ fn main() -> eframe::Result<()> {
     };
 
     eframe::run_native(
+        // Keep the fallback persistence name; the viewport title is Labcosm.
         "PD Lab World",
         options,
         Box::new(move |cc| Ok(Box::new(PdLabApp::new(cc, smoke_dir, smoke_preset, None)))),

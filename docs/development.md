@@ -31,8 +31,11 @@ python scripts/research/verify-rimworld-1.7-local.py
 
 ```sh
 # 原生桌面端（Windows / macOS / Linux）
-cargo run --release --locked -p sim-app --bin pd-world
-cargo build --release --locked -p sim-app --bin pd-world
+cargo run --release --locked -p sim-app --bin labcosm
+cargo build --release --locked -p sim-app --bin labcosm
+
+# macOS 应用包：target/release/bundle/Labcosm.app
+# bash scripts/package-macos-app.sh
 
 # 无头 CLI（完整工作流 / 纯物理世界）
 cargo run --release --locked -p sim-cli -- validate scenarios/s1_manual_check.json

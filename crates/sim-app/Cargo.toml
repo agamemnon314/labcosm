@@ -12,7 +12,7 @@ path = "src/lib.rs"
 crate-type = ["rlib"]
 
 [[bin]]
-name = "pd-world"
+name = "labcosm"
 path = "src/main.rs"
 
 [dependencies]

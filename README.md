@@ -74,15 +74,17 @@ flowchart TD
 
 ## 快速开始
 
-项目原名 PD World。当前仓库路径、可执行文件名和持久化标识仍沿用历史名称 `pd-world`；这不影响 Labcosm 的物理世界核心及 V7 快照兼容性。
+项目原名 PD World。桌面可执行文件已更名为 `labcosm`；旧仓库链接、本地数据目录及持久化标识暂保留历史名称，不改变 V7 快照协议。
 
 在仓库根目录运行。Rust 版本与目标由 [rust-toolchain.toml](rust-toolchain.toml) 固定；Web 工具链及 Windows 环境说明见[开发指南](docs/development.md)。
 
 ### 1. 桌面交互
 
 ```sh
-cargo run --release --locked -p sim-app --bin pd-world
+cargo run --release --locked -p sim-app --bin labcosm
 ```
+
+构建产物为 `target/release/labcosm`（Windows：`labcosm.exe`，默认 Cargo target 目录）。macOS 可运行 `bash scripts/package-macos-app.sh` 生成 `Labcosm.app`。
 
 建议从预设列表依次体验：
 

@@ -13,17 +13,17 @@ cd "$REPO_ROOT"
 VERSION="$(sed -nE 's/^version = "([^"]+)"/\1/p' Cargo.toml | head -n 1)"
 VERSION="${VERSION:-0.2.0}"
 
-echo "[package-macos] Building pd-world (release, locked)..."
-cargo build --release --locked -p sim-app --bin pd-world
+echo "[package-macos] Building labcosm (release, locked)..."
+cargo build --release --locked -p sim-app --bin labcosm
 
 CARGO_OUT_DIR="${CARGO_TARGET_DIR:-$REPO_ROOT/target}"
-BIN_SRC="$CARGO_OUT_DIR/release/pd-world"
+BIN_SRC="$CARGO_OUT_DIR/release/labcosm"
 if [[ ! -x "$BIN_SRC" ]]; then
   echo "Error: compiled binary not found at $BIN_SRC" >&2
   exit 1
 fi
 
-APP_NAME="PD Lab World.app"
+APP_NAME="Labcosm.app"
 BUNDLE_ROOT="$REPO_ROOT/target/release/bundle"
 APP_DIR="$BUNDLE_ROOT/$APP_NAME"
 CONTENTS_DIR="$APP_DIR/Contents"
@@ -39,8 +39,8 @@ trap cleanup EXIT
 rm -rf "$APP_DIR"
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 
-cp "$BIN_SRC" "$MACOS_DIR/pd-world"
-chmod +x "$MACOS_DIR/pd-world"
+cp "$BIN_SRC" "$MACOS_DIR/labcosm"
+chmod +x "$MACOS_DIR/labcosm"
 
 BASE_PNG="$TMP_DIR/icon_1024.png"
 ICONSET_DIR="$TMP_DIR/AppIcon.iconset"
@@ -71,9 +71,9 @@ cat > "$PLIST_PATH" <<EOF
   <key>CFBundleDevelopmentRegion</key>
   <string>zh_CN</string>
   <key>CFBundleDisplayName</key>
-  <string>PD Lab World</string>
+  <string>Labcosm</string>
   <key>CFBundleExecutable</key>
-  <string>pd-world</string>
+  <string>labcosm</string>
   <key>CFBundleIconFile</key>
   <string>AppIcon</string>
   <key>CFBundleIdentifier</key>
@@ -81,7 +81,7 @@ cat > "$PLIST_PATH" <<EOF
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>
-  <string>PD Lab World</string>
+  <string>Labcosm</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
