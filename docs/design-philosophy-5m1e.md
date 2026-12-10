@@ -1,4 +1,4 @@
-# PD World 游戏化架构总纲：人·机·料·法·环（5M1E）与叙事性功能美术
+# Labcosm 游戏化架构总纲：人·机·料·法·环（5M1E）与叙事性功能美术
 
 > 更新说明（2026-12-10）：下文保留 `S13–S16` 路线形成时的核心设计哲学。截至 **`S20.8`（Physical World Core v1，`SNAPSHOT_SCHEMA_V7`）**，**Entities First, Interactions Second, Tasks Optional** 已在代码内核落成：客观物理实体彻底剥离 `TaskId`/`SopId`/`Mount::Deref`，`WorkflowRuntime` 收拢为可选上层事件订阅与下发客户端，`WorldIntervention` 与三层准入（自然规律 / 制度安全 / 排班策略）及局部 `WorkerObservation` 全部就位，`UI1–UI4` 2.5D 诊断美术闭环完成。标题中的 `5M1E` 是历史命名，文中实际覆盖人、机、料、法、环五域；仍未实现 Measurement（科学结果测量）、BO、或通用 Mod 加载器。最新范围与缺口见 [status.md](status.md)。
 
@@ -17,7 +17,7 @@
 
 ## 二、5M1E 正交本体论与上游 E1 映射
 
-| 5M1E 维度 | PD World 领域职责与内核归属 | 代表性已锁定上游锚点（`RimWorld 1.7.5028` [证据锁](../research/rimworld-1.7.5028.lock.json)） | 现行实现载体 |
+| 5M1E 维度 | Labcosm 领域职责与内核归属 | 代表性已锁定上游锚点（`RimWorld 1.7.5028` [证据锁](../research/rimworld-1.7.5028.lock.json)） | 现行实现载体 |
 | --- | --- | --- | --- |
 | **人（Man）** | `worker.rs` + `worker/training.rs`：岗位角色（`WorkerRole`）、技能掩码、熟练度、师徒培训与独立考核授权、班次、更衣与疲劳滞回 | `Pawn_JobTracker`（`44168aa0`）、`Pawn_TimetableTracker`（`6e19a5eb`）、`Pawn_WorkSettings`（`a22fee2a`）、`Pawn_CarryTracker`（`ee4797ce`）、`Pawn_NeedsTracker` | `S12` + `S16` + `S18.1–S18.2` + `S20.6` |
 | **机（Machine）** | `station/`：设备原型（`EquipmentArchetype`）、多格占地、主/副协同操作位、过程/批腔体、`MachineState / CIP`、操作版本、`ServiceState` 故障维修与断供保护 | `Building_WorkTableAutonomous`（`9245efe2`）、`Bill_Autonomous`（`28d9cc78`）、`ThingDef`（`93d5cbde`）、`CompBreakdownable`、`CompPowerTrader` | `S13` + `S17.5` + `S19.1–S19.2` + `S20.1` |

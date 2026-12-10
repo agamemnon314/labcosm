@@ -1,4 +1,4 @@
-# PD World development guidance
+# Labcosm development guidance
 
 ## Core development loop: 5-step Reference Research Harness
 

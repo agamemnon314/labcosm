@@ -1,4 +1,4 @@
-# PD World 架构契约与边界规范（Architecture Contract）
+# Labcosm 架构契约与边界规范（Architecture Contract）
 
 > 2026-12-10（基线：**Physical World Core v1 · `S20.8` · `SNAPSHOT_SCHEMA_V7`**）。纯物理入口只装配空间、人员、设备、库存、物理事件与三层准入控制；`WorkflowRuntime`（`TaskGraph`、SOP 订单、调度策略与任务关联账本）收拢为可选上层客户端，通过事件游标订阅与受检物理动作接口交互。原型边界见 [状态页](status.md)，阶段验收见 [S17 评审](stages/S17-review.md)、[S17.9–S20.4 验收](stages/S20-implementation-review.md) 与 [S20.5–S20.8 阶段卡](README.md)。
 

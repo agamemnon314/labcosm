@@ -4,7 +4,7 @@
 
 S20.9 冻结验收见[阶段卡](stages/S20.9-acceptance.md)，发布仍以最终提交的远端 CI 和标签为准。
 
-截至 `S20.8`，PD World 已完成从 `S1` 到 `S20.8` 及 `UI1–UI4` 的阶段闭环。客观物理世界内核（空间、人、机、料、环、具身动作 `PhysicalAction`、环境扰动 `WorldIntervention`、三层准入规则与局部感官投影 `WorkerObservation`）已彻底剥离工作流反向依赖；`WorkflowRuntime`（`TaskGraph`、SOP 订单与中央派工策略）收拢为可选上层客户端，通过只读事件游标与受检物理动作接口驱动同一物理内核。
+截至 `S20.8`，Labcosm 已完成从 `S1` 到 `S20.8` 及 `UI1–UI4` 的阶段闭环。客观物理世界内核（空间、人、机、料、环、具身动作 `PhysicalAction`、环境扰动 `WorldIntervention`、三层准入规则与局部感官投影 `WorkerObservation`）已彻底剥离工作流反向依赖；`WorkflowRuntime`（`TaskGraph`、SOP 订单与中央派工策略）收拢为可选上层客户端，通过只读事件游标与受检物理动作接口驱动同一物理内核。
 
 - 重建基线：已在历史提交 `ed6a30a584cae9122838b302d582bd2acc7258a1` 创建归档标签 **`legacy-v0.4`**，主干从零渐进构建。
 - `S17.0–S17.7` 参见 [总计划](stages/S17-physical-world-core-plan.md) 与 [评审记录](stages/S17-review.md)；`S17.8` 参见 [物理释放阶段卡](stages/S17.8-physical-release.md)；`S17.9a–S20.4` 参见 [十张卡验收记录](stages/S20-implementation-review.md) 与 [设计依据](research/S17.9-S20-design-evidence.md)；`S20.5–S20.8 + UI4` 参见对应阶段卡。

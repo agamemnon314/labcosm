@@ -189,7 +189,7 @@ fn main() -> eframe::Result<()> {
     }
 
     let viewport = egui::ViewportBuilder::default()
-        .with_title("PD Lab World — S1..S10 渐进微世界实验室")
+        .with_title("Labcosm — Laboratory World Engine")
         .with_app_id("pd-world")
         .with_icon(Arc::new(build_app_icon(128)))
         .with_inner_size([1440.0, 900.0])
