@@ -1,38 +1,98 @@
 # PD World
 
-**A deterministic, spatial laboratory simulation world for AI4Lab.**
+**A deterministic, spatial laboratory simulator for autonomous science.**
 
-面向 AI4Lab 的 Rust 实验室仿真世界：在同一时空中表达人员、设备、物料、房间、资源竞争和工艺执行，使人、智能体与优化算法能够在可观察、可重放的环境中研究实验室运作。
+**先有世界，再有任务；先有物理规律，再有智能决策。**
 
-**Physical World Core v1** 覆盖 S1–S20.9 和 UI1–UI4，使用 `SNAPSHOT_SCHEMA_V7`。[S20.9 验收](docs/stages/S20.9-acceptance.md)给出七台设备持续周转的实测结果，正式版本以 `physical-core-v1.0.0` 标签为准。
+PD World 是 AI4Lab 的实验室世界引擎。它将人员、设备、物料、房间与时间建模为持续演化、相互作用的实体，让人类、优化算法和未来的自主科研智能体能够在同一个可观察、可操作、可重放的世界中开展实验。
 
-客观物理世界内核（空间、人、机、料、环、具身动作 `PhysicalAction`、环境扰动 `WorldIntervention`、三层准入规则与局部感官投影 `WorkerObservation`）已与可选上层 `WorkflowRuntime`（`TaskGraph`、SOP 与中央派工）彻底解耦。`World::new_physical_only`、`sim-cli --physical-only` 与 `WasmWorld.physical_only` 可完全不挂载工作流独立运行。PD、CRO、NPP、生产等特定组织方式是上层客户端策略，而非物理内核的必选假设。本原型仍不是经验证的真实实验室数字孪生、GMP 生产控制软件或已完成的自主科研平台。
+当前的目标不是做一个更复杂的排程系统，而是构建一个足够可信的虚拟实验室：管理策略可以被替换，物理事实不能被随意改写。
 
-## 当前能力
+[Physical World Core v1.0.0](https://github.com/agamemnon314/pd-world/tree/physical-core-v1.0.0) · [快速开始](#快速开始) · [架构契约](docs/architecture.md) · [验收记录](docs/stages/S20.9-acceptance.md) · [开发指南](docs/development.md)
 
-| 领域 | 已实现的原型机制 |
+## 为什么需要一个实验室世界？
+
+一个实验方案在纸面上可行，不意味着它在现实实验室中能够顺利执行。
+
+样品需要被取出、搬运、装载、处理和归位；人员必须到达正确的位置并具备相应能力；设备可以自行运行，也可能故障、断供或者因输出堵塞而无法释放物料。房间条件、冷链暴露、气闸拥堵与人员疲劳都会改变实际结果。
+
+传统 APS 往往从任务、资源、工时和约束出发。PD World 从另一个方向出发：先定义实体、状态和交互规则，再让不同的决策策略进入世界，观察其执行后果。
+
+例如，一次气闸出口阻塞可以使人员无法离开、样品无法及时入库，进而增加冷链暴露。这个结果来自空间、通行与物料保护机制的共同作用，而不是任务图预先指定的结果。
+
+这种环境将成为实验设计（BO）、实验室运营（APS）与自主科研 Agent 研究的共同基础。上述决策系统不是当前核心的必选组成部分。
+
+## 设计原则
+
+- **Entities first, interactions second, tasks optional.** 人、机、料、环是世界事实的承载者；TaskGraph、SOP 与订单只是可选的管理工具。
+- **Def ≠ State.** 静态原型定义实体的能力和规则；运行实例记录实际位置、状态、工时及历史。
+- **Actions, not state edits.** 控制器提出动作请求，内核检查是否合法并执行相应状态转移；权限、环境扰动与调度策略有不同的边界。
+- **One physical clock, one source of truth.** 纯物理模式与工作流模式共享同一套物理推进顺序；状态具有明确的写入者，业务结算不能替代真实物料交接。
+- **Observable and reproducible.** 提供局部人员观察、全局诊断投影、物理事件、确定性快照和重放，以便检查因果关系、比较策略并复现问题。
+
+## 世界如何运转
+
+| 领域 | 当前模拟机制 |
 | --- | --- |
-| 时间与空间 | 整数 tick、格网、多格设备及操作位、确定性 A*、多房间洁净分区、互锁气闸与让行位 |
-| 人员与资质 | 技能位掩码、岗位角色、班次、多人协同、师徒培训与独立考核授权、熟练度、更衣与疲劳滞回 |
-| 设备与物料 | 人机时间线分离、自动运行、并行/串行批、CIP 清洗、故障维修与断供、主动房间冷链/洁净保护、样品与多品试剂守恒 |
-| 三层规则与局部观察 | 自然规律（恒定强制）/ 制度安全（`InstitutionProfile`）/ 排班策略（`SchedulePolicy`）分层、`WorldIntervention` 隔离与局部 `WorkerObservation` |
-| 可选工作流客户端 | 可选 `Option<Box<WorkflowRuntime>>`：层次 `TaskGraph`、四类 GPR 与时间窗、SOP/批次订单、`Utility/FIFO/FixedOrder`、事件游标结算 |
-| 验证与 CI | `SNAPSHOT_SCHEMA_V7`、命令重放、NIBRT 多套件模糊/压测、Golden 回归、架构静态守卫（`R1–R4`）、GitHub Actions 跨端 CI |
-| 界面 | 原生与 WebGL2 共用 Rust 2.5D 诊断功能美术、物理事件流、手动物理操作面板、交互式任务 DAG、车间地图编辑器 |
+| **空间与时间** | 整数 tick、多房间拓扑、多格设备、操作位、确定性寻路、互锁气闸、容量竞争与让行 |
+| **人员** | 移动、人工操作、预约、多人协作、注意力、技能与熟练度、培训与独立考核、资质期限、更衣、疲劳 |
+| **设备** | 独立过程身份、操作版本、显式启动与自动运行、并行/串行批、持续监护、输出背压、CIP、故障与维修 |
+| **物料** | 样品位置与持有责任、装载和归位、过程溯源、容器与储位、试剂库存守恒、冷链暴露与阈值降级 |
+| **环境** | 房间洁净度与保护能力、设施供给、断供储备、环境对物料的累积影响 |
+| **规则与执行** | 自然规律、可配置制度安全规则、排班策略分层；受检动作、局部观察、物理事件、状态不变量 |
 
-详细实现范围、已知限制与基线详情：[当前进度](docs/status.md) · [架构契约](docs/architecture.md) · [验证记录](docs/verification.md)。真实科学实验结果/测量模型、连续流体/压差 CFD、BO/外部 Agent 训练闭环及通用 Mod 插件 ABI 不在 **Physical World Core v1** 范围内。
+实体之间的相互作用比功能列表更重要。设备故障暂停原有过程，维修后继续剩余工时；培训和考核改变人员的操作权限；房间断供使保护储备逐步耗尽，静置样品也会随时间发生变化。所有这些机制都可以在没有订单和 TaskGraph 的情况下运行。
 
-## 快速启动
+当前核心模拟的是实验室运行所需的离散状态与因果机制，而非分子尺度的科学模型或连续物理求解器。
 
-在仓库根目录执行。安装 Rust/rustup（版本及目标由 `rust-toolchain.toml` 固定）；浏览器构建还需 Node.js、npm 和与 manifest 匹配的 `wasm-bindgen-cli`。完整环境与 Windows 便携工具链说明见 [开发指南](docs/development.md)。
+## 架构
 
-### 桌面
+```mermaid
+flowchart TD
+    H["Human / GUI"]
+    A["Agent / BO / APS · future integrations"]
+    W["Optional WorkflowRuntime<br/>TaskGraph · SOP · dispatch"]
+    P["WorkerPort<br/>local observation · identity-bound actions"]
+    I["Trusted host<br/>commands · interventions · global diagnostics"]
+    C["Physical World Core<br/>action admission · deterministic tick · physical events"]
+    H --> I
+    A -.-> P
+    W <-->|checked actions / events| C
+    P <-->|actions / observations| C
+    I <-->|commands / views| C
+    C --- E["People · Equipment · Materials · Space · Environment"]
+```
+
+- **Physical Core** — Rust 实现的世界状态、动作准入、物理执行和事件记录。通过 `World::new_physical_only` 可独立装配，不依赖业务工作流。
+- **Control boundary** — `PhysicalAction` 表达受检的具身动作；`WorkerPort` 绑定人员身份，仅暴露该人员的 `WorkerObservation` 和受限动作；`WorldIntervention` 由受信任宿主用于环境扰动。当前多人组队仍由宿主发起。
+- **Optional workflow** — `WorkflowRuntime` 在物理核心之上维护 TaskGraph、SOP、订单和派工逻辑，通过动作与事件交互，不要求每个物理过程绑定一个业务任务。两种运行模式共享 `advance_interval` 推进逻辑。
+- **Presentation** — 桌面与浏览器共用 Rust/egui 程序化 2.5D 客户端。界面通过只读投影表现设备工况、人员动作、气闸相位和物料流转，也支持手动物理操作及布局编辑。
+
+这里的 Agent、BO、APS 指未来接入方向，不表示已提供完整智能体、优化器或通用 Mod 加载器。详细依赖方向与状态归属见[架构契约](docs/architecture.md)。
+
+## 快速开始
+
+在仓库根目录运行。Rust 版本与目标由 [rust-toolchain.toml](rust-toolchain.toml) 固定；Web 工具链及 Windows 环境说明见[开发指南](docs/development.md)。
+
+### 1. 桌面交互
 
 ```sh
 cargo run --release --locked -p sim-app --bin pd-world
 ```
 
-### 浏览器
+建议从预设列表依次体验：
+
+| 场景 | 观察重点 |
+| --- | --- |
+| S17 无订单样品链 · 12 tick | 不借助 TaskGraph 完成样品操作链 |
+| S20 断供、维修与互锁气闸 | 同一时钟下的培训、故障、维修、通行阻塞与冷链暴露 |
+| 车间地图 | 多房间布局、设备操作位、墙门、家具及路径关系；支持 JSON 导入、导出和布局编辑 |
+
+S20 的[场景定义](scenarios/demos/s20_facilities.json)与[动作脚本](scenarios/demos/s20_commands.json)也用于自动化测试。建议使用单步推进查看状态与事件。
+
+### 2. 浏览器
+
+安装 Node.js、npm 与匹配项目版本的 `wasm-bindgen-cli` 后：
 
 ```sh
 npm --prefix web ci
@@ -41,36 +101,66 @@ npm --prefix web run build
 python3 -m http.server 8000 --bind 127.0.0.1 --directory web/dist
 ```
 
-打开 [http://127.0.0.1:8000/](http://127.0.0.1:8000/)。不要用 `file://` 直接打开。Web 构建可能复制宿主机字体；本地预览不代表可公开再分发，见 [第三方说明](THIRD_PARTY.md)。
+访问 [http://127.0.0.1:8000/](http://127.0.0.1:8000/)。需要 HTTP 服务及 WebGL2，不要直接用 `file://` 打开。
 
-### 无头 CLI
+### 3. 无头模拟与复现
 
 ```sh
-cargo run --release --locked -p sim-cli -- validate scenarios/s16_gowning_and_fatigue_lab.json
+cargo run --release --locked -p sim-cli -- validate scenarios/s17_physical.json
 cargo run --release --locked -p sim-cli -- run scenarios/s17_physical.json --physical-only --until-tick 12
-cargo run --release --locked -p sim-cli -- run scenarios/s7_save_restore.json --until-tick 4 --save-snapshot tmp_snap.json
-cargo run --release --locked -p sim-cli -- run --load-snapshot tmp_snap.json --until-tick 20
 ```
 
-### 车间地图
+上述纯物理命令推进世界时钟，不会凭空生成业务任务。要执行具体操作，可以使用命令脚本。例如在 Bash 中重放 S20 的组合场景：
 
-在桌面或 Web 界面打开“车间地图”，查看、移动与新增工位、调整墙门、保存/导入/导出布局，或从编辑后的场景重新启动模拟。内置 NIBRT 参考布局包含整厂版本（`58×50`）和带独立 G032 展厅的游戏合图（`80×50`）；二者是示意性模拟场景，不是测绘图或正式设施数字孪生。参见 [UI3 阶段卡](docs/stages/UI3-facility-map-editor.md) 与 [来源及许可边界](THIRD_PARTY.md)。
+```sh
+cargo run --release --locked -p sim-cli -- run \
+  scenarios/demos/s20_facilities.json --physical-only \
+  --commands-json "$(cat scenarios/demos/s20_commands.json)" \
+  --until-tick 10
+```
 
-## 工程结构
+CLI 支持 `--save-snapshot`、`--load-snapshot` 和 `--commands-json`；WASM 也提供纯物理构造入口。普通运行无需安装 RimWorld。
+
+## 当前基线与验证
+
+**Physical World Core v1.0.0** 已在 S20.9 冻结，采用 V7 快照协议。冻结提交通过了 [GitHub Actions CI](https://github.com/agamemnon314/pd-world/actions/runs/48561483929)。
+
+| 验证项目 | S20.9 记录 |
+| --- | --- |
+| Rust / Web | 243 项 Rust 测试、12 项 Web 测试通过（本地验收记录）；远端 CI 通过 |
+| 确定性与兼容 | 96 条历史行为轨迹归一化对照、纯物理与工作流挂载对照、V7 存读与原生/WASM 对拍 |
+| 架构边界 | 257 个文件的静态守卫检查、19 项守卫反例 |
+| 通行竞争 | 36 人气闸争用，断供与恢复后全部到达 |
+| 持续运行 | 5,000 tick 内完成 896 次取样、加工、取件并归位的完整周转；40 人曾执行命令，七台加工设备同时有效运行峰值为 4–6 台 |
+
+持续运行场景保留 30 台设备和 210 件样品，但实际加工负载为七台设备、14 件轮转样品。它验证的是持续周转及阶段性并发，不是全厂满载或真实生产能力。
+
+复现压测及停摆反例：
+
+```sh
+python3 scripts/check-facility-load.py
+```
+
+数据、计量口径及实验限制见 [S20.9 验收](docs/stages/S20.9-acceptance.md) 和[验证记录](docs/verification.md)。当前不支持旧 V3/V5/V6 快照迁移。
+
+## 研究与贡献
+
+PD World 借鉴优秀模拟经营游戏的世界机制，但不将其游戏规则直接等同于实验室物理规律。RimWorld 是目前最深入的源码机制研究参考；Factorio 与 Oxygen Not Included 提供补充设计思路。
+
+每个新机制按照[研究驱动开发流程](docs/research/workflow.md)演进：定义最小问题、核实参考证据、必要时做实机实验、设计独立机制与手算反例、实施并验证。参考来源、方法级证据与指纹见[研究索引](docs/research/README.md)。专有游戏本体、反编译源码与素材不属于本项目。
+
+工程采用四个 Rust crate：
 
 | 路径 | 职责 |
 | --- | --- |
-| [`crates/sim-core`](crates/sim-core/) | 确定性物理世界内核、5M1E 实体状态、三层准入与可选 `WorkflowRuntime` 客户端 |
-| [`crates/sim-app`](crates/sim-app/) | 原生/浏览器共用 eframe/egui 客户端、2.5D 诊断美术、HUD、物理操作面板、地图编辑器 |
-| [`crates/sim-cli`](crates/sim-cli/) | 场景校验、纯物理/工作流无头推进、命令与快照 |
-| [`crates/sim-wasm`](crates/sim-wasm/) | WASM 世界接口（含 `physical_only` / `default_s17` / `default_s20`）与跨端验证 |
-| [`web`](web/) | Web 宿主、构建与跨端测试 |
-| [`scenarios`](scenarios/) | 渐进小世界、组合场景和参考布局 JSON |
-| [`docs`](docs/README.md) | 当前状态、架构、开发/验证指南、阶段规格与历史档案 |
-| [`scripts/research`](scripts/research/) / [`research`](research/) | 本地机制研究工具、物理边界单测与证据指纹锁 |
-| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Rust / WASM / Web / `R1–R4` 静态守卫自动化 CI |
+| [`sim-core`](crates/sim-core/) | 世界状态、物理执行、规则、事件与可选工作流 |
+| [`sim-app`](crates/sim-app/) | 桌面及 WebGL2 交互、诊断美术、布局编辑 |
+| [`sim-cli`](crates/sim-cli/) | 无头运行、场景校验、命令与快照 |
+| [`sim-wasm`](crates/sim-wasm/) | 浏览器世界接口及跨端一致性 |
+| [`scenarios/`](scenarios/) | 最小机制、组合测试与演示场景 |
+| [`docs/`](docs/README.md) | 设计、架构、开发指南、验证及阶段历史 |
 
-## 开发与研究
+贡献前阅读 [AGENTS.md](AGENTS.md) 与[架构契约](docs/architecture.md)。基础验证命令：
 
 ```sh
 cargo fmt --all -- --check
@@ -78,12 +168,20 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 python3 scripts/check-architecture.py --enforce
 python3 scripts/research/test-physical-architecture.py
-npm --prefix web run check
-npm --prefix web test
 ```
 
-遵循 [AGENTS.md](AGENTS.md) 与 [五步研究工作流](docs/research/workflow.md)：先明确一个最小机制问题，核实参考证据，写出独立设计与手算反例，再实现、验证并停步 review。RimWorld 的本地版本证据锁只记录指纹和机制研究；运行 PD World 不需要安装 RimWorld。Factorio、Oxygen Not Included 等参考尚未建立同等深度的源码证据链。历史重建基线保留于 `legacy-v0.4` 标签（`ed6a30a`）。
+完整跨端构建与测试见[开发指南](docs/development.md)及 [CI 工作流](.github/workflows/ci.yml)。
+
+## 后续方向与边界
+
+Physical World Core v1 是一个研究原型的冻结基线，不是已经完成的 Autonomous Lab。
+
+后续探索将建立在同一世界上：完善科学实验结果与测量模型，研究智能体的观察、操作和实验能力，引入 BO 与 APS 等决策系统，并探索 PD、CRO、NPP 与生产场景的独立组织规则。具体策略应作为上层扩展，而非物理世界的固有假设。
+
+现阶段不宣称真实实验室数字孪生精度、GMP 生产控制适用性、连续流体/压差仿真、全厂产能验证或自主科研闭环已经完成。更多范围说明见[当前进度](docs/status.md)。
 
 ## License
 
-本项目可授权的原创软件与文档采用 [Apache License 2.0](LICENSE)（SPDX: `Apache-2.0`）。允许商业使用、修改、再分发及独立扩展，须遵守原协议的通知、修改标注等条件。第三方代码、字体、游戏或设施参考内容仍受各自权利约束；本项目不授予未持有的第三方权利。参见 [NOTICE](NOTICE) 和 [THIRD_PARTY.md](THIRD_PARTY.md)。
+原创且可授权的代码与文档采用 [Apache License 2.0](LICENSE)，参见 [NOTICE](NOTICE)。第三方代码、字体、专有游戏与参考设施布局的权利不因该许可证而改变。
+
+NIBRT 参考布局为示意性研究场景，不是正式测绘或官方数字孪生。公开分发包含参考布局或宿主字体的二进制、WASM 与 Web 成品前，须核对相应授权及通知；详情见 [THIRD_PARTY.md](THIRD_PARTY.md)。
