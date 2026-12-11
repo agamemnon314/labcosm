@@ -371,7 +371,8 @@
     {
       "path": "RimWorld/JobGiver_GetRest.cs",
       "stages": [
-        "S16"
+        "S16",
+        "S21.2"
       ],
       "symbols_reviewed": [
         "GetPriority",
@@ -2654,6 +2655,21 @@
       "caller": "Recipe product iterator",
       "failure_path": "No declared product implies no item from that product loop.",
       "pd_design_decision": "Capture declared yields on admission and apply them at the work or machine boundary."
+    },
+    {
+      "stage": "S21.2",
+      "kind": "decompiled",
+      "file": "RimWorld/JobGiver_GetRest.cs",
+      "method": "TryGiveJob",
+      "lines": [
+        96,
+        130
+      ],
+      "sha256": "7ea0555ec9aecc20b5d9463cd7758569429765ca3a88fddf7e2ca6774e02624e",
+      "observed_behavior": "Need level gates the decision to issue a rest job.",
+      "caller": "Local ILSpy method inspection",
+      "failure_path": "Only the audited method and its guards are evidence.",
+      "pd_design_decision": "Keep fatigue in the body and allow the host controller to select a reachable rest destination."
     },
     {
       "stage": "S3",

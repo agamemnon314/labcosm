@@ -15,6 +15,9 @@ use std::fmt;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum WorldIntervention {
+    FaultStation {
+        station_id: StationId,
+    },
     SetStationSupply {
         station_id: StationId,
         available: bool,
@@ -35,6 +38,10 @@ pub enum WorldIntervention {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Command {
+    WorkerControl {
+        worker_id: WorkerId,
+        request: super::WorkerControl,
+    },
     LoadSelection {
         station_id: StationId,
         worker_id: WorkerId,
@@ -332,6 +339,12 @@ impl fmt::Display for RejectReason {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum CommandOutcome {
+    StopAtSafePoint {
+        job_id: JobId,
+    },
+    RestDestinationSet {
+        worker_id: WorkerId,
+    },
     EquipmentUpdated {
         station_id: StationId,
     },
@@ -455,6 +468,9 @@ impl World {
 
     fn dispatch_command(&mut self, cmd: Command) -> CommandOutcome {
         match cmd {
+            Command::WorkerControl { worker_id, request } => {
+                self.control_worker(worker_id, request)
+            }
             Command::LoadSelection {
                 station_id,
                 worker_id,
@@ -546,7 +562,8 @@ impl Command {
     fn physical_only_allowed(&self) -> bool {
         matches!(
             self,
-            Command::LoadSelection { .. }
+            Command::WorkerControl { .. }
+                | Command::LoadSelection { .. }
                 | Command::SubmitAction { .. }
                 | Command::ApplyIntervention { .. }
                 | Command::StartManualCheck { .. }

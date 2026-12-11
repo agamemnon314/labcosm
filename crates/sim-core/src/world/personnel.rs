@@ -4,6 +4,7 @@ use crate::{GridPos, ProcessId, RoomId, SampleId, StationId, StorageSlotId, Work
 /// Local requests with the acting person supplied by the trusted host.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WorkerAction {
+    Control(super::WorkerControl),
     MoveWorker {
         destination: GridPos,
     },
@@ -70,6 +71,11 @@ impl WorkerPort<'_> {
     pub fn submit(&mut self, request: WorkerAction) -> CommandOutcome {
         let worker_id = self.person;
         let action = match request {
+            WorkerAction::Control(request) => {
+                return self
+                    .world
+                    .apply_command(Command::WorkerControl { worker_id, request });
+            }
             WorkerAction::MoveWorker { destination } => PhysicalAction::MoveWorker {
                 worker_id,
                 destination,

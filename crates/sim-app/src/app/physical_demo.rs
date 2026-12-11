@@ -7,7 +7,7 @@ pub(super) fn assemble(
 ) -> Result<World, sim_core::ScenarioError> {
     if matches!(
         preset,
-        ScenarioPreset::S17Physical | ScenarioPreset::S20Facilities
+        ScenarioPreset::S17Physical | ScenarioPreset::S20Facilities | ScenarioPreset::S21Recovery
     ) {
         World::new_physical_only(scenario.split().0)
     } else {
@@ -30,6 +30,26 @@ impl PdLabApp {
 /// chamber by itself. A user intervention may invalidate a later request, which is skipped.
 pub(super) fn before_tick(preset: ScenarioPreset, world: &mut World) {
     use PhysicalAction::*;
+    if preset == ScenarioPreset::S21Recovery {
+        if world.now_tick().0 == 1 {
+            world.apply_intervention(sim_core::WorldIntervention::FaultStation {
+                station_id: sim_core::StationId(1),
+            });
+        }
+        let mut port = world
+            .worker_port(sim_core::WorkerId(1))
+            .expect("fixture operator");
+        if let Some(a) = sim_core::CourierPolicy::ExposureFirst.next(
+            &port.observe(),
+            &[
+                (sim_core::SampleId(1), sim_core::StorageSlotId(3)),
+                (sim_core::SampleId(2), sim_core::StorageSlotId(4)),
+            ],
+        ) {
+            port.submit(a);
+        }
+        return;
+    }
     if preset == ScenarioPreset::S20Facilities {
         #[derive(serde::Deserialize)]
         struct Input {

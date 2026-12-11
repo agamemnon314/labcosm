@@ -14,6 +14,8 @@ pub mod command;
 mod coop;
 mod coop_shift;
 mod personnel;
+mod worker_control;
+pub use worker_control::WorkerControl;
 mod physical_step;
 pub use personnel::{WorkerAction, WorkerPort};
 mod recovery;
@@ -124,6 +126,10 @@ pub struct World {
     pub(super) reservations: ReservationManager,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     coop_sessions: Vec<CoopExecutionSession>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    rest_destinations: BTreeMap<WorkerId, GridPos>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    stop_requests: BTreeMap<WorkerId, JobId>,
     pub(super) completions: Vec<CompletionRecord>,
     pub(super) cancellations: Vec<CancellationRecord>,
     pub(super) logs: EventLog,

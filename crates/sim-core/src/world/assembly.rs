@@ -204,6 +204,8 @@ impl World {
             reagents,
             reservations: ReservationManager::default(),
             coop_sessions: Vec::new(),
+            rest_destinations: Default::default(),
+            stop_requests: Default::default(),
             completions: Vec::new(),
             cancellations: Vec::new(),
             physical_events: Default::default(),

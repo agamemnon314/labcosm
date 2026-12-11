@@ -36,6 +36,8 @@ pub struct ObservedStationPanel {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub output_samples: Vec<SampleId>,
     pub machine_state: MachineState,
+    pub interaction_spots: Vec<crate::GridPos>,
+    pub service_generation: Option<u64>,
     pub fault: bool,
     pub under_repair: bool,
     pub supply_interrupted: bool,

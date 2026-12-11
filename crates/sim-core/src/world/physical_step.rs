@@ -103,6 +103,7 @@ impl World {
         let (paused_after, _) = H::jobs(self);
         self.refresh_groups(&paused_after);
         self.refresh_airlocks();
+        self.finish_safe_stops();
         debug_assert_eq!(self.validate_invariants(), Ok(()));
         now
     }

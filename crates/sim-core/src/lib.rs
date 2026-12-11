@@ -84,6 +84,9 @@ pub use worker::{
     CredentialScope, GownTransition, Practice, Proficiency, ShiftSchedule, ShiftWindow,
     TrainingProfile, WorkerErgonomics, WorkerState, WorkerTickActivity,
 };
+mod courier;
+pub use courier::CourierPolicy;
+pub use world::WorkerControl;
 pub use world::{
     ActionBlock, ActionCategory, ActionCheck, ActionDiagnostic, ActionPhase, ActiveBatchView,
     AirlockPassage, AirlockView, AutonomousProcess, BatchMemberView, Command, CommandOutcome,

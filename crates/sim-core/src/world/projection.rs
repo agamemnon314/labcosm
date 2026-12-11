@@ -114,6 +114,8 @@ impl World {
             batch,
             output_samples: Inventory::output_samples_of(&self.samples, st.id),
             machine_state: st.machine_state.clone(),
+            interaction_spots: st.all_interaction_spots(),
+            service_generation: st.equipment.service.map(|_| st.service_state.generation),
             fault: st.service_state.fault,
             under_repair: st.service_state.job.is_some(),
             supply_interrupted: st.supply_interrupted,

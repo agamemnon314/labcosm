@@ -24,6 +24,12 @@ impl PdLabApp {
 
     fn command_toast(outcome: CommandOutcome) -> (String, bool) {
         match outcome {
+            CommandOutcome::StopAtSafePoint { job_id } => {
+                (format!("{job_id} 正在等待安全停止位置"), false)
+            }
+            CommandOutcome::RestDestinationSet { worker_id } => {
+                (format!("{worker_id} 休息目的地已更新"), false)
+            }
             CommandOutcome::EquipmentUpdated { station_id } => {
                 (format!("{station_id} 设备状态已更新"), false)
             }
