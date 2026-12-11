@@ -1,0 +1,13 @@
+{
+  "candidate": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+  "os": "Windows 11 Pro build 26300",
+  "cpu": "AMD Ryzen 7 5800X3D",
+  "logical_processors": 16,
+  "ram_gib": 32,
+  "gpu_hardware": "AMD Radeon RX 9070",
+  "artifacts": {
+    "labcosm.exe": "d7ac10ea67744203f44448bcfb21fc0a2991c33a8b88fc6697905f9ec75e9e1a",
+    "sim_wasm_bg.wasm": "a76bc00b23dd714f2b49df6e102edb866a18b0da77606a100636c7e815cf1d97",
+    "sim_app_bg.wasm": "0a09642c08c5b718c21bff4ee85ba24af1e6d2feb95a8bc16e1008704e89bb12"
+  }
+}

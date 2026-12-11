@@ -1,0 +1,385 @@
+{
+  "candidate": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+  "app_wasm_sha256": "0a09642c08c5b718c21bff4ee85ba24af1e6d2feb95a8bc16e1008704e89bb12",
+  "browser_and_host": {
+    "version": "158.0.8127.108",
+    "os": "win32 10.0.26300",
+    "cpu": "AMD Ryzen 7 5800X3D 8-Core Processor",
+    "renderer": "Chrome ANGLE/SwiftShader WebGL2"
+  },
+  "headless_replays": {
+    "shell-1-1": {
+      "origin": "http://127.0.0.1:53895",
+      "scale": 1,
+      "physical_boot_pixels": [
+        1280,
+        720
+      ],
+      "actions_and_frames": 46,
+      "beforeunload": [],
+      "fatal": false,
+      "page_errors": []
+    },
+    "shell-1.5-1": {
+      "origin": "http://127.0.0.1:57283",
+      "scale": 1.5,
+      "physical_boot_pixels": [
+        1920,
+        1080
+      ],
+      "actions_and_frames": 46,
+      "beforeunload": [],
+      "fatal": false,
+      "page_errors": []
+    },
+    "sample-1-1": {
+      "origin": "http://127.0.0.1:62835",
+      "scale": 1,
+      "physical_boot_pixels": [
+        1280,
+        720
+      ],
+      "actions_and_frames": 94,
+      "beforeunload": [],
+      "fatal": false,
+      "page_errors": []
+    },
+    "sample-1.5-1": {
+      "origin": "http://127.0.0.1:59092",
+      "scale": 1.5,
+      "physical_boot_pixels": [
+        1920,
+        1080
+      ],
+      "actions_and_frames": 94,
+      "beforeunload": [],
+      "fatal": false,
+      "page_errors": []
+    },
+    "storage-1-3": {
+      "origin": "http://127.0.0.1:62836",
+      "scale": 1,
+      "physical_boot_pixels": [
+        1280,
+        720
+      ],
+      "actions_and_frames": 115,
+      "beforeunload": [
+        false
+      ],
+      "fatal": false,
+      "page_errors": []
+    },
+    "storage-1.5-1": {
+      "origin": "http://127.0.0.1:59796",
+      "scale": 1.5,
+      "physical_boot_pixels": [
+        1920,
+        1080
+      ],
+      "actions_and_frames": 118,
+      "beforeunload": [
+        false
+      ],
+      "fatal": false,
+      "page_errors": []
+    },
+    "repair-1-2": {
+      "origin": "http://127.0.0.1:62834",
+      "scale": 1,
+      "physical_boot_pixels": [
+        1280,
+        720
+      ],
+      "actions_and_frames": 78,
+      "beforeunload": [],
+      "fatal": false,
+      "page_errors": []
+    },
+    "repair-1.5-1-retry1": {
+      "origin": "http://127.0.0.1:60351",
+      "scale": 1.5,
+      "physical_boot_pixels": [
+        1920,
+        1080
+      ],
+      "actions_and_frames": 78,
+      "beforeunload": [],
+      "fatal": false,
+      "page_errors": []
+    },
+    "editor-1-1": {
+      "origin": "http://127.0.0.1:61049",
+      "scale": 1,
+      "physical_boot_pixels": [
+        1280,
+        720
+      ],
+      "actions_and_frames": 128,
+      "beforeunload": [
+        false
+      ],
+      "fatal": false,
+      "page_errors": []
+    },
+    "editor-1.5-2": {
+      "origin": "http://127.0.0.1:58245",
+      "scale": 1.5,
+      "physical_boot_pixels": [
+        1920,
+        1080
+      ],
+      "actions_and_frames": 131,
+      "beforeunload": [
+        false
+      ],
+      "fatal": false,
+      "page_errors": []
+    },
+    "edit-input-1.5-1": {
+      "origin": "http://127.0.0.1:57625",
+      "scale": 1.5,
+      "physical_boot_pixels": [
+        1920,
+        1080
+      ],
+      "actions_and_frames": 53,
+      "beforeunload": [
+        false
+      ],
+      "fatal": false,
+      "page_errors": []
+    },
+    "management-1-1": {
+      "origin": "http://127.0.0.1:57975",
+      "scale": 1,
+      "physical_boot_pixels": [
+        1280,
+        720
+      ],
+      "actions_and_frames": 173,
+      "beforeunload": [],
+      "fatal": false,
+      "page_errors": []
+    },
+    "management-1.5-1": {
+      "origin": "http://127.0.0.1:51044",
+      "scale": 1.5,
+      "physical_boot_pixels": [
+        1920,
+        1080
+      ],
+      "actions_and_frames": 173,
+      "beforeunload": [],
+      "fatal": false,
+      "page_errors": []
+    },
+    "management-extra-1-1": {
+      "origin": "http://127.0.0.1:61012",
+      "scale": 1,
+      "physical_boot_pixels": [
+        1280,
+        720
+      ],
+      "actions_and_frames": 21,
+      "beforeunload": [],
+      "fatal": false,
+      "page_errors": []
+    },
+    "management-extra-1.5-1": {
+      "origin": "http://127.0.0.1:55945",
+      "scale": 1.5,
+      "physical_boot_pixels": [
+        1920,
+        1080
+      ],
+      "actions_and_frames": 21,
+      "beforeunload": [],
+      "fatal": false,
+      "page_errors": []
+    },
+    "cross-input-1-1": {
+      "origin": "http://127.0.0.1:64107",
+      "scale": 1,
+      "physical_boot_pixels": [
+        1280,
+        720
+      ],
+      "actions_and_frames": 49,
+      "beforeunload": [],
+      "fatal": false,
+      "page_errors": []
+    },
+    "cross-input-1.5-1": {
+      "origin": "http://127.0.0.1:50446",
+      "scale": 1.5,
+      "physical_boot_pixels": [
+        1920,
+        1080
+      ],
+      "actions_and_frames": 49,
+      "beforeunload": [],
+      "fatal": false,
+      "page_errors": []
+    }
+  },
+  "headless_actions_frames": 1467,
+  "headed_visibility": "visibility-real-running",
+  "verified_data": {
+    "storage-1-3": {
+      "saved_tick": 2,
+      "latest_tick": 3,
+      "worker": "研究员陈澄",
+      "worker_position": {
+        "x": 3,
+        "y": 3
+      },
+      "steps_left": 6,
+      "saved_database_sha256": "b94daf52c0c90bcb6804f6849ca66e0cad9b6cc85921499129997c0377b3f870",
+      "aborted_overwrite_database_sha256": "b94daf52c0c90bcb6804f6849ca66e0cad9b6cc85921499129997c0377b3f870",
+      "job": 1,
+      "sample": {
+        "kind": "storage_slot",
+        "slot_id": 1
+      },
+      "late_load_and_new_catalog_pixel_checks": true
+    },
+    "storage-1.5-1": {
+      "saved_tick": 3,
+      "latest_tick": 5,
+      "worker": "研究员陈澄",
+      "worker_position": {
+        "x": 4,
+        "y": 3
+      },
+      "steps_left": 5,
+      "saved_database_sha256": "00752252875164e246ce6d73ce430afe9e8526a26f6b7a543e1ac6eda0142d69",
+      "aborted_overwrite_database_sha256": "00752252875164e246ce6d73ce430afe9e8526a26f6b7a543e1ac6eda0142d69",
+      "job": 1,
+      "sample": {
+        "kind": "storage_slot",
+        "slot_id": 1
+      },
+      "late_load_and_new_catalog_pixel_checks": true
+    },
+    "repair-1-2": {
+      "tick": 4,
+      "kind": {
+        "EquipmentServiced": {
+          "station": 1,
+          "job": 2
+        }
+      }
+    },
+    "repair-1.5-1-retry1": {
+      "tick": 4,
+      "kind": {
+        "EquipmentServiced": {
+          "station": 1,
+          "job": 2
+        }
+      }
+    },
+    "editor-1-1": {
+      "old_baseline_tick": 2,
+      "restored_tick": 4,
+      "control": "manual",
+      "layout_count": 27,
+      "export_and_storage_equal": true,
+      "world_documents_except_slot_equal": true
+    },
+    "editor-1.5-2": {
+      "old_baseline_tick": 2,
+      "restored_tick": 4,
+      "control": "manual",
+      "layout_count": 27,
+      "export_and_storage_equal": true,
+      "world_documents_except_slot_equal": true
+    },
+    "edit-input-1.5-1": {
+      "name": "WASD H R",
+      "pos": {
+        "x": 42,
+        "y": 34
+      },
+      "layout_equal_after_refresh": true
+    },
+    "management-1-1": {
+      "requestAnimationFrame": [
+        {
+          "n": 45,
+          "median_ms": 87.5,
+          "max_ms": 118.8
+        },
+        {
+          "n": 45,
+          "median_ms": 156.3,
+          "max_ms": 306.3
+        }
+      ]
+    },
+    "management-1.5-1": {
+      "requestAnimationFrame": [
+        {
+          "n": 45,
+          "median_ms": 206.2,
+          "max_ms": 356.2
+        },
+        {
+          "n": 45,
+          "median_ms": 287.4,
+          "max_ms": 325
+        }
+      ]
+    },
+    "management-extra-1-1": {
+      "requestAnimationFrame": [
+        {
+          "n": 45,
+          "median_ms": 6.3,
+          "max_ms": 6.4
+        }
+      ]
+    },
+    "management-extra-1.5-1": {
+      "requestAnimationFrame": [
+        {
+          "n": 45,
+          "median_ms": 6.3,
+          "max_ms": 6.3
+        }
+      ]
+    },
+    "visibility-real-running": {
+      "origin": "http://127.0.0.1:60508",
+      "browser": "Chrome/158.0.8127.108",
+      "events": [
+        "visibility=hidden",
+        "visibility=visible",
+        "visibility=hidden",
+        "visibility=visible"
+      ],
+      "cycles": [
+        {
+          "away": "hidden",
+          "duration": 1900
+        },
+        {
+          "returned": "visible"
+        },
+        {
+          "away": "hidden",
+          "duration": 2800
+        },
+        {
+          "returned": "visible"
+        }
+      ]
+    }
+  },
+  "coverage_limits": [
+    "Chrome on Windows. No other browser or OS claimed.",
+    "requestAnimationFrame intervals include browser scheduling and shared-machine load. They are not a simulation cost or production GPU benchmark.",
+    "Creation failure, async save double submit, controller updates during an in-flight save and identity generation races have state tests; not every timing race was injected into the GUI."
+  ]
+}

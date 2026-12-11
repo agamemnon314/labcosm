@@ -1,0 +1,191 @@
+{
+  "candidate": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+  "old_save": "f3ed8ffc64b59ea75108e6f93216e433d9c43a8b9f70f2bee9eb0e50d25b6d09",
+  "slot": {
+    "id": "000001a263db5370f2c7721665ccff94",
+    "name": "样品处理室",
+    "millis": 1796971913774,
+    "tick": 14
+  },
+  "controller": "manual",
+  "sample": [
+    {
+      "id": 1,
+      "name": "细胞样本-01",
+      "location": {
+        "kind": "storage_slot",
+        "slot_id": 1
+      },
+      "claim": null,
+      "last_process": 1
+    }
+  ],
+  "workers": [
+    {
+      "name": "研究员陈澄",
+      "pos": {
+        "x": 1,
+        "y": 3
+      },
+      "cur_job": null
+    }
+  ],
+  "commands": [
+    {
+      "tick": 0,
+      "submitted": {
+        "kind": "submit_action",
+        "action": {
+          "kind": "pickup_sample",
+          "worker_id": 1,
+          "sample_id": 1,
+          "slot_id": 1
+        }
+      }
+    },
+    {
+      "tick": 1,
+      "submitted": {
+        "kind": "submit_action",
+        "action": {
+          "kind": "move_worker",
+          "worker_id": 1,
+          "destination": {
+            "x": 3,
+            "y": 3
+          }
+        }
+      }
+    },
+    {
+      "tick": 5,
+      "submitted": {
+        "kind": "submit_action",
+        "action": {
+          "kind": "load_chamber",
+          "worker_id": 1,
+          "sample_id": 1,
+          "station_id": 1
+        }
+      }
+    },
+    {
+      "tick": 7,
+      "submitted": {
+        "kind": "submit_action",
+        "action": {
+          "kind": "start_process",
+          "station_id": 1,
+          "process_id": 1
+        }
+      }
+    },
+    {
+      "tick": 10,
+      "submitted": {
+        "kind": "submit_action",
+        "action": {
+          "kind": "take_from_run",
+          "worker_id": 1,
+          "station_id": 1,
+          "sample_id": 1,
+          "process_id": 1
+        }
+      }
+    },
+    {
+      "tick": 11,
+      "submitted": {
+        "kind": "submit_action",
+        "action": {
+          "kind": "move_worker",
+          "worker_id": 1,
+          "destination": {
+            "x": 1,
+            "y": 3
+          }
+        }
+      }
+    },
+    {
+      "tick": 13,
+      "submitted": {
+        "kind": "submit_action",
+        "action": {
+          "kind": "place_sample",
+          "worker_id": 1,
+          "sample_id": 1,
+          "slot_id": 1
+        }
+      }
+    }
+  ],
+  "events": [
+    {
+      "tick": 1,
+      "kind": {
+        "SamplePickedUp": {
+          "job": 1,
+          "worker": 1,
+          "sample": 1
+        }
+      }
+    },
+    {
+      "tick": 7,
+      "kind": {
+        "SampleLoaded": {
+          "station": 1,
+          "sample": 1,
+          "process": 1
+        }
+      }
+    },
+    {
+      "tick": 7,
+      "kind": {
+        "ProcessStarted": {
+          "station": 1,
+          "process": 1
+        }
+      }
+    },
+    {
+      "tick": 10,
+      "kind": {
+        "ProcessPhysicallyCompleted": {
+          "station": 1,
+          "process": 1
+        }
+      }
+    },
+    {
+      "tick": 10,
+      "kind": {
+        "OutputAvailable": {
+          "station": 1,
+          "sample": 1
+        }
+      }
+    },
+    {
+      "tick": 11,
+      "kind": {
+        "SampleUnloaded": {
+          "job": 4,
+          "worker": 1,
+          "sample": 1
+        }
+      }
+    },
+    {
+      "tick": 14,
+      "kind": {
+        "SamplePlaced": {
+          "sample": 1,
+          "slot": 1
+        }
+      }
+    }
+  ]
+}

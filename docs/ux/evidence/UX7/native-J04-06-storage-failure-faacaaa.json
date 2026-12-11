@@ -1,0 +1,8 @@
+{
+  "slot": "000001a263db5370f2c7721665ccff94.labcosm",
+  "sha256_before": "F3ED8FFC64B59EA75108E6F93216E433D9C43A8B9F70F2BEE9EB0E50D25B6D09",
+  "read_only": true,
+  "invalid_slot": "ffff0000000000000000000000000004.labcosm",
+  "sha256_after_failed_save": "F3ED8FFC64B59EA75108E6F93216E433D9C43A8B9F70F2BEE9EB0E50D25B6D09",
+  "read_only_restored_to": false
+}

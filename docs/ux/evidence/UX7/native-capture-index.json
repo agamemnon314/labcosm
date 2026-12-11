@@ -1,0 +1,1465 @@
+{
+  "candidate": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+  "frames": [
+    {
+      "title": "J01 主菜单：新候选与新用户数据",
+      "time": "2026-12-11T06:44:03.941Z",
+      "path": "ux7-native-faacaaa/p1/frame-001.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "d7c98f0209c8c5cc87d53ea1625889a3f6a915577e5b7c00e046c865a5281f32"
+    },
+    {
+      "title": "J01 新建世界",
+      "time": "2026-12-11T06:44:13.697Z",
+      "path": "ux7-native-faacaaa/p1/frame-002.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "2c52acb134bd2a2f1e1935acc1090b12b7c899ecb0a693343fc31fef84ac6401"
+    },
+    {
+      "title": "J01 手动样品处理室",
+      "time": "2026-12-11T06:44:25.339Z",
+      "path": "ux7-native-faacaaa/p1/frame-003.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "2944127e7e75f2156966cfb585c5bd9f5d4b0a594fd4ea5df935247a784cac28"
+    },
+    {
+      "title": "J08 名称文本框聚焦",
+      "time": "2026-12-11T06:44:27.794Z",
+      "path": "ux7-native-faacaaa/p1/frame-004.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "0d8aad0d5357fb8ce9b5f92c5818e09ef718b021d7e73a49dec31702f1916489"
+    },
+    {
+      "title": "J08 名称尾部",
+      "time": "2026-12-11T06:44:30.116Z",
+      "path": "ux7-native-faacaaa/p1/frame-005.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "0d8aad0d5357fb8ce9b5f92c5818e09ef718b021d7e73a49dec31702f1916489"
+    },
+    {
+      "title": "J08 键入包括 WASD、R 和空格的名称",
+      "time": "2026-12-11T06:44:32.159Z",
+      "path": "ux7-native-faacaaa/p1/frame-006.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "b7798e116e8937fb284eb136f745550fedd5e26c4aa1178a69f265e7e74674e3"
+    },
+    {
+      "title": "J01 新候选首次进入，世界 t0 暂停",
+      "time": "2026-12-11T06:44:35.025Z",
+      "path": "ux7-native-faacaaa/p1/frame-007.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "78c41ca0cb85036cd8b9c8a15e21e898c317446029fb2137de8cd6f970217c81"
+    },
+    {
+      "title": "J08 定向复验：t0 Alt+Space 真实系统菜单，Esc 取消，空白地图归还焦点后等待",
+      "time": "2026-12-11T06:44:45.341Z",
+      "path": "ux7-native-faacaaa/p1/frame-008.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "bce79543b9fc34ad6849d035247ddc76be1b714e123e69a1cc3aaa861da9b161"
+    },
+    {
+      "title": "J08 定向复验：再次等待仍同拍同暂停状态",
+      "time": "2026-12-11T06:44:48.653Z",
+      "path": "ux7-native-faacaaa/p1/frame-009.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "1606b24bd8b2fff3172dbb4005f3af6f021235d04ac36b65cc59ba65a70338ed"
+    },
+    {
+      "title": "J01 单独 Space 启动与再次暂停，仅推进一拍",
+      "time": "2026-12-11T06:45:11.385Z",
+      "path": "ux7-native-faacaaa/p1/frame-010.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "408b6367d945ecd10093da26b8534a89a9afa68fa7ebd1617e64660270df94d8"
+    },
+    {
+      "title": "J08 打开暂停菜单",
+      "time": "2026-12-11T06:45:13.681Z",
+      "path": "ux7-native-faacaaa/p1/frame-011.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "b33e4780c76651670779783b2a369ab46ffb1435059948737cc22b68ac6b2fd6"
+    },
+    {
+      "title": "J01 开始第二个普通会话",
+      "time": "2026-12-11T06:45:15.205Z",
+      "path": "ux7-native-faacaaa/p1/frame-012.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "9aa1af8a350fc23e13a8766c0eb9d0f03704ad997ee0669a54c8b49c9fc63a0e"
+    },
+    {
+      "title": "J01 第二次选择样品处理室",
+      "time": "2026-12-11T06:45:16.971Z",
+      "path": "ux7-native-faacaaa/p1/frame-013.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "3c799669f0691d116211961117078eefd8f4e01d809505f3562db4afff848cc1"
+    },
+    {
+      "title": "J08 请求替换有未保存进展的会话",
+      "time": "2026-12-11T06:45:19.258Z",
+      "path": "ux7-native-faacaaa/p1/frame-014.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "ab908b5912d1208c07da1e7084abf84adc55c9e8ce30ec5bf3f1e740f9058ea7"
+    },
+    {
+      "title": "J01 保存旧运行并继续",
+      "time": "2026-12-11T06:45:25.569Z",
+      "path": "ux7-native-faacaaa/p1/frame-015.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "96e54484c0d683da83d002e698832dd8d261b8c470b743ef598c90441cc2d4ad"
+    },
+    {
+      "title": "J08 新会话安装，默认 t0、无原会话选择",
+      "time": "2026-12-11T06:45:31.945Z",
+      "path": "ux7-native-faacaaa/p1/frame-016.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "26fd39d86349f09b0d2da80c73a499bebe3f2f3a0b4d12f21b9c0132b848b265"
+    },
+    {
+      "title": "J02 独立新世界框选陈澄",
+      "time": "2026-12-11T06:45:33.410Z",
+      "path": "ux7-native-faacaaa/p1/frame-017.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "f3156cf8fa4f1d23fc9a4ce61545d837359573e1674f19c0855e80e0202a3f5f"
+    },
+    {
+      "title": "J02 右键架上对象候选",
+      "time": "2026-12-11T06:45:34.989Z",
+      "path": "ux7-native-faacaaa/p1/frame-018.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "3c7880c04e1ea41ea01c2b650b304d3d2c5fb612c1e53901b234b4af4e3fdc92"
+    },
+    {
+      "title": "J02 具名细胞样本动作",
+      "time": "2026-12-11T06:45:39.378Z",
+      "path": "ux7-native-faacaaa/p1/frame-019.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "78e22ba5d3d906bc23320b53f3fcdafbcb36fe70d4261835d5c036fe406d1629"
+    },
+    {
+      "title": "J02 t0 拾取受理",
+      "time": "2026-12-11T06:45:49.420Z",
+      "path": "ux7-native-faacaaa/p1/frame-020.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "8101dc9b51f99ebf1662a3b9b01dade13eec5860af153468647427064e01ceab"
+    },
+    {
+      "title": "J02 t1 样品随陈澄",
+      "time": "2026-12-11T06:45:57.350Z",
+      "path": "ux7-native-faacaaa/p1/frame-021.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "64a97596b3083aa68be0628ef3710c80760e46a907b1f0096a53e04b99ce756e"
+    },
+    {
+      "title": "J02 未到设备操作位，装载禁用",
+      "time": "2026-12-11T06:46:01.188Z",
+      "path": "ux7-native-faacaaa/p1/frame-022.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "cfba114600d87c4e576a48d1a095c3ada21b496ba0b29bd72515fa32cdca0eb4"
+    },
+    {
+      "title": "J02 t1 前往操作位",
+      "time": "2026-12-11T06:46:15.217Z",
+      "path": "ux7-native-faacaaa/p1/frame-023.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "1d953fa033ee591df023cdf43e23bca1d6a7812c6e5cc74f220ab798b62e6f6b"
+    },
+    {
+      "title": "J02 t3 到达 (3,3)",
+      "time": "2026-12-11T06:46:27.184Z",
+      "path": "ux7-native-faacaaa/p1/frame-024.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "72db029af4f930df2459367b2bcdb52af27518d45afa6ac409f8e419b248af8f"
+    },
+    {
+      "title": "J02 到位后设备上下文",
+      "time": "2026-12-11T06:46:33.026Z",
+      "path": "ux7-native-faacaaa/p1/frame-025.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "d4404da56c719cd316344657ac991454f6fd548cc581d8813d55b4a2082fc541"
+    },
+    {
+      "title": "J02 t3 装载入分析仪",
+      "time": "2026-12-11T06:46:40.416Z",
+      "path": "ux7-native-faacaaa/p1/frame-026.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "0d779de19bb577666b3704d61c9ee5511fafce7f0663b10b19538852412e8d4c"
+    },
+    {
+      "title": "J02 t5 装载完成",
+      "time": "2026-12-11T06:46:47.347Z",
+      "path": "ux7-native-faacaaa/p1/frame-027.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "633f35aac5b8e176f2d7631886d256371efacfa006f8a89afef5cf9ce376126e"
+    },
+    {
+      "title": "J02 具名启动 P1",
+      "time": "2026-12-11T06:46:49.194Z",
+      "path": "ux7-native-faacaaa/p1/frame-028.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "54ccd711c32ad0a2f8ba6b37304c8234b60c55e583842a86ccf0cf582395fbf6"
+    },
+    {
+      "title": "J02 t5 显式启动设备 P1",
+      "time": "2026-12-11T06:47:01.755Z",
+      "path": "ux7-native-faacaaa/p1/frame-029.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "4a3975383b9aa24a08c2cefe7496711f8965df918ffebbfe3ed6ab36cd3a635f"
+    },
+    {
+      "title": "J03 设备跑到第六拍",
+      "time": "2026-12-11T06:47:05.654Z",
+      "path": "ux7-native-faacaaa/p1/frame-030.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "1ab15944cc89060607ca246e545a490e4e41393276eebaf5d55859af21751437"
+    },
+    {
+      "title": "J03 t6 保存前余两拍及具名样本",
+      "time": "2026-12-11T06:47:09.423Z",
+      "path": "ux7-native-faacaaa/p1/frame-031.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "adbbc26768247a5951b427a52364828c9f8150b1d88ec0de22985a8ed9f1e3bf"
+    },
+    {
+      "title": "J03 打开会话菜单",
+      "time": "2026-12-11T06:47:19.025Z",
+      "path": "ux7-native-faacaaa/p1/frame-032.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "6cc86ec80c3c4197b4fd287e504941c1831598115e050c652678af78ed20b8f7"
+    },
+    {
+      "title": "J03 另存为",
+      "time": "2026-12-11T06:47:23.421Z",
+      "path": "ux7-native-faacaaa/p1/frame-033.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "041ceaba3ca7d7fb830191cb5a1a8f6fc7a0c5bf8929899e28766f286df0ff6f"
+    },
+    {
+      "title": "J03 t6 命名持久保存，列出成功",
+      "time": "2026-12-11T06:47:28.550Z",
+      "path": "ux7-native-faacaaa/p1/frame-034.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "12b3ef75406bad209f5b0ed2320ccf7cfc00f488c97c32d3d94caa7f614f439c"
+    },
+    {
+      "title": "J03 新 PID 30488 主菜单继续",
+      "time": "2026-12-11T06:50:00.955Z",
+      "path": "ux7-native-faacaaa/p2/frame-001.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "8064f8dce0e0612b5509dcbaa3dd0ebe96b9f3f77369b0ae6cd45c4b39dbc12e"
+    },
+    {
+      "title": "J03 继续恢复默认暂停",
+      "time": "2026-12-11T06:50:03.461Z",
+      "path": "ux7-native-faacaaa/p2/frame-002.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "5529da27c7ba4cb1863d7963e9d8af38d0678a034cd9da4fc4e36019067d0bee"
+    },
+    {
+      "title": "J03 分析仪具名样本及剩余两拍",
+      "time": "2026-12-11T06:50:06.125Z",
+      "path": "ux7-native-faacaaa/p2/frame-003.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "65be842d4c8b7c9a02b3cea5ed1c68b510e9688adfab48817718f199221881ee"
+    },
+    {
+      "title": "J02 冷启动后重新选陈澄",
+      "time": "2026-12-11T06:50:08.135Z",
+      "path": "ux7-native-faacaaa/p2/frame-004.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "55b19d633deea46fc2e725f021f10f09fa9e70601ad0a5c21adea6e038e5c495"
+    },
+    {
+      "title": "J02 等待设备处理完成",
+      "time": "2026-12-11T06:50:15.034Z",
+      "path": "ux7-native-faacaaa/p2/frame-005.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "b12cd252e1144869b883f78d706cce5efa6be35a3164e95c0dcd5b4da6195a56"
+    },
+    {
+      "title": "J02 设备完成后可取回",
+      "time": "2026-12-11T06:50:17.402Z",
+      "path": "ux7-native-faacaaa/p2/frame-006.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "56d1a00ed549ccef60b57566ca2f152c1849295e156601fdacebc00f2c5d8cf0"
+    },
+    {
+      "title": "J02 取回 P1 物品受理",
+      "time": "2026-12-11T06:50:26.355Z",
+      "path": "ux7-native-faacaaa/p2/frame-007.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "4daf4d2378580180ed51dc6d9351ede95fbf6adf479eda60809e9c39b3113c2e"
+    },
+    {
+      "title": "J02 取回完成",
+      "time": "2026-12-11T06:50:34.030Z",
+      "path": "ux7-native-faacaaa/p2/frame-008.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "d63fb4c564cee3490da808868fc36d734588908755e7278f5e639a4cb0bf2164"
+    },
+    {
+      "title": "J02 原架未到位，放回禁用",
+      "time": "2026-12-11T06:50:36.372Z",
+      "path": "ux7-native-faacaaa/p2/frame-009.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "035af1a09702672cca43f9c830ff7c3fbb6322af990771e634c0a4f405d5d3df"
+    },
+    {
+      "title": "J02 向原架操作位移动",
+      "time": "2026-12-11T06:50:40.552Z",
+      "path": "ux7-native-faacaaa/p2/frame-010.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "d1678500d9bee11cb8c4e9136c36456e50542bd9aa57c8d714f1ce1c53b70551"
+    },
+    {
+      "title": "J02 已达原架",
+      "time": "2026-12-11T06:50:48.484Z",
+      "path": "ux7-native-faacaaa/p2/frame-011.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "53098e097b1d36c4b7a97792824e727b62b12254254fc4f4fd15bd8aae8826a1"
+    },
+    {
+      "title": "J02 架边菜单允许放回",
+      "time": "2026-12-11T06:50:50.211Z",
+      "path": "ux7-native-faacaaa/p2/frame-012.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "d76bb350877fefb71faf0d3efbe0f92554c9e9dff2bf901b38c677ca01b11066"
+    },
+    {
+      "title": "J02 提交放回原架",
+      "time": "2026-12-11T06:50:57.331Z",
+      "path": "ux7-native-faacaaa/p2/frame-013.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "9b83ed4a7d0e913fc7db8ef27895d85067a542ba52f2a193689deee08b475ec7"
+    },
+    {
+      "title": "J02 样品归位完成",
+      "time": "2026-12-11T06:51:04.174Z",
+      "path": "ux7-native-faacaaa/p2/frame-014.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "9666a358cd877ff03d1bd501f049d60776dd17895e1a6f3feceb6898daf5c927"
+    },
+    {
+      "title": "J02 查看堆叠物件",
+      "time": "2026-12-11T06:51:06.966Z",
+      "path": "ux7-native-faacaaa/p2/frame-015.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "f6e061e518e0b4c36e289a61234936b02ae42de0c1802a8eb38581048b6f2a3e"
+    },
+    {
+      "title": "J02 查看已归位物料所在原架",
+      "time": "2026-12-11T06:51:10.240Z",
+      "path": "ux7-native-faacaaa/p2/frame-016.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "080215116fb59edc37cd5c0b4429d933c0ebb380388514f9d8783b6a66dda1fb"
+    },
+    {
+      "title": "J04 旧档尚未保存新进展",
+      "time": "2026-12-11T06:51:20.115Z",
+      "path": "ux7-native-faacaaa/p2/frame-017.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "6964c780fbe7e03611d55a441148a5f91d4933f2d7dfea6de21f5358b0edd4e8"
+    },
+    {
+      "title": "J04 尝试保存覆盖只读原档",
+      "time": "2026-12-11T06:51:22.996Z",
+      "path": "ux7-native-faacaaa/p2/frame-018.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "ff8511a6161e8483b6f9075674ef433278df1359561954ff93877515ce60f52a"
+    },
+    {
+      "title": "J04 确认并读实际 Windows 拒绝访问错误",
+      "time": "2026-12-11T06:51:24.684Z",
+      "path": "ux7-native-faacaaa/p2/frame-019.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "8ab6439a11949877285704340a50088d3744e9063da4ae81d61eaf8f8846fd4f"
+    },
+    {
+      "title": "J04 点击截断槽载入，显示明确 EOF",
+      "time": "2026-12-11T06:51:38.515Z",
+      "path": "ux7-native-faacaaa/p2/frame-020.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "741275fff9844542f9d7ed62b0bbb97ebbd25deb8c3c7567a8b28a671f2c795b"
+    },
+    {
+      "title": "J04 退出错误页面",
+      "time": "2026-12-11T06:51:39.634Z",
+      "path": "ux7-native-faacaaa/p2/frame-021.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "5daf4c6a592f845e41822bcf0ac9b86f24ad21a0ae5693a2032cdced76e86355"
+    },
+    {
+      "title": "J04 返回原会话",
+      "time": "2026-12-11T06:51:40.803Z",
+      "path": "ux7-native-faacaaa/p2/frame-022.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "8a22f898d8bf9e59ec740ed7d9ca18c8cd1cb9b5951982256f9e49e12eaf6e72"
+    },
+    {
+      "title": "J04 正常关闭尚未持久化的现场触发保护",
+      "time": "2026-12-11T06:51:41.694Z",
+      "path": "ux7-native-faacaaa/p2/frame-023.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "e63a6e5568b73ea9b064884e5a8e968906a69288c247271c1b8d0433fc3dc9c2"
+    },
+    {
+      "title": "J04 取消关闭、当前拍数和原世界仍在",
+      "time": "2026-12-11T06:51:42.843Z",
+      "path": "ux7-native-faacaaa/p2/frame-024.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "ceb1766c67ebdfdb3849de0153cb1bb21d9ab644368982c07720c62628092a35"
+    },
+    {
+      "title": "J05 打开会话菜单",
+      "time": "2026-12-11T06:51:49.777Z",
+      "path": "ux7-native-faacaaa/p2/frame-025.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "8666bb349ddd806115b16553f88f47b61dba253fe2e65a48821be226fa4ba05b"
+    },
+    {
+      "title": "J05 选择维修演练的既有运行槽",
+      "time": "2026-12-11T06:51:50.929Z",
+      "path": "ux7-native-faacaaa/p2/frame-026.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "f037dac28ba3cdc7ad4734379e7b2f7818eb789dcd00dac0d85a71c9f0c7b795"
+    },
+    {
+      "title": "J05 载入已核实故障初态",
+      "time": "2026-12-11T06:51:52.064Z",
+      "path": "ux7-native-faacaaa/p2/frame-027.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "6a3413a01fe040ebe23d08fe82d70081e01b4d11ed2f411a2d7e13d01d80877d"
+    },
+    {
+      "title": "J05 保存已归位的第14拍并继续",
+      "time": "2026-12-11T06:51:53.140Z",
+      "path": "ux7-native-faacaaa/p2/frame-028.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "6f6590dabd52581676e56919ef46b432220dcac87bb80085ea416e7a50819440"
+    },
+    {
+      "title": "J05 确认上次运行保存覆盖，进入一条故障现场",
+      "time": "2026-12-11T06:51:54.232Z",
+      "path": "ux7-native-faacaaa/p2/frame-029.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "9eaa3bbcc7d0dfec35c9a38d692935ec6c587bb0b98262ac1229974da07c7a7b"
+    },
+    {
+      "title": "J05 第零拍一条严重故障",
+      "time": "2026-12-11T06:51:55.125Z",
+      "path": "ux7-native-faacaaa/p2/frame-030.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "1371d00e18fe111ae110dce2fca9b87c0c09f22e1adab64078c83011b78e83d1"
+    },
+    {
+      "title": "J05 确认后告警仍在持续",
+      "time": "2026-12-11T06:52:04.196Z",
+      "path": "ux7-native-faacaaa/p2/frame-031.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "d7cdef65c6f8ddfe35dfd7906483ab44c4cd265dd34184979f9cbcbfa921e06a"
+    },
+    {
+      "title": "J05 从告警定位该分析仪",
+      "time": "2026-12-11T06:52:05.071Z",
+      "path": "ux7-native-faacaaa/p2/frame-032.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "c7f0bdcba6d33eb23aea670cc9babe9fd7318d68093500a1871e40c3512baeca"
+    },
+    {
+      "title": "J05 关闭管理保留定位",
+      "time": "2026-12-11T06:52:06.006Z",
+      "path": "ux7-native-faacaaa/p2/frame-033.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "6ca32c95d40983105b22c4cb05386edb63e234777db9538ba4c2bb2f8e3c2c53"
+    },
+    {
+      "title": "J05 手动选择执行者",
+      "time": "2026-12-11T06:52:06.880Z",
+      "path": "ux7-native-faacaaa/p2/frame-034.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "c821c5dddd202a4285faa41a5b67f9f1568bdc6023a51d0676149f32ad7117a9"
+    },
+    {
+      "title": "J05 陈澄未到位，维修禁用说明",
+      "time": "2026-12-11T06:52:07.755Z",
+      "path": "ux7-native-faacaaa/p2/frame-035.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "c001488a68ad2655790228d14f774d5c67a7ed1c863312681276e4d8afc0a1ac"
+    },
+    {
+      "title": "J05 提交前往操作位",
+      "time": "2026-12-11T06:52:08.614Z",
+      "path": "ux7-native-faacaaa/p2/frame-036.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "6d8ccfdeac0a86d9ffe417ac7c3fe843f447e2631912b281c3b25bbb1e9ed45e"
+    },
+    {
+      "title": "J05 第2拍就位",
+      "time": "2026-12-11T06:52:14.486Z",
+      "path": "ux7-native-faacaaa/p2/frame-037.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "54ced0c57252044c0ef2efc0ed5e4fe631dd5dbe6ad4ef464f18defb6a8b72a9"
+    },
+    {
+      "title": "J05 维修已受理，设备尚未修好",
+      "time": "2026-12-11T06:52:19.009Z",
+      "path": "ux7-native-faacaaa/p2/frame-038.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "cdd483151b948f4817f2bdb8955712089eedecf353868ff55057fd82f351fb1a"
+    },
+    {
+      "title": "J05 受理后仍仅一条故障告警",
+      "time": "2026-12-11T06:52:22.731Z",
+      "path": "ux7-native-faacaaa/p2/frame-039.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "237ade564768163cd1726907d977b7a3c14189e17a835c6624a949a8c552baf4"
+    },
+    {
+      "title": "J05 时钟推进后告警消失",
+      "time": "2026-12-11T06:52:28.155Z",
+      "path": "ux7-native-faacaaa/p2/frame-040.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "aa37e3311a94f43e1110d0a207882bd14c032caeba1c0c68794d318f6ee2e85f"
+    },
+    {
+      "title": "J05 历史列出维修完成与解除",
+      "time": "2026-12-11T06:52:29.110Z",
+      "path": "ux7-native-faacaaa/p2/frame-041.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "5bd34e882657a4ab34f7ac178c43d92bc667908331e27f314b5c752f12d33129"
+    },
+    {
+      "title": "J05 关闭历史保留原现场",
+      "time": "2026-12-11T06:52:47.722Z",
+      "path": "ux7-native-faacaaa/p2/frame-042.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "621102e2dbc017da6ca36f7d15d1f83abdd8183da9c49e5f85c9fe0a0bae3252"
+    },
+    {
+      "title": "J06 从第4拍运行打开会话菜单",
+      "time": "2026-12-11T06:52:48.628Z",
+      "path": "ux7-native-faacaaa/p2/frame-043.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "716ec853c0221bdf288284f13742accd988e3b8c6c57a67db73832b7805f0606"
+    },
+    {
+      "title": "J06 进入独立整厂布局",
+      "time": "2026-12-11T06:52:49.640Z",
+      "path": "ux7-native-faacaaa/p2/frame-044.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "88ab23239f4e576fd1d88cdeafb9813aaeb878dbcafeba74593f50e0ae0cc798"
+    },
+    {
+      "title": "J06 开门工具",
+      "time": "2026-12-11T06:52:50.636Z",
+      "path": "ux7-native-faacaaa/p2/frame-045.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "57d9a75bcfb48bc27fd972b2e98e772efba512bfbb0b68d2d87044d503ec46b5"
+    },
+    {
+      "title": "J06 地板非法放门并显示墙体原因",
+      "time": "2026-12-11T06:52:51.602Z",
+      "path": "ux7-native-faacaaa/p2/frame-046.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "4f17e725035f7dd0ee6bed2a7d840336eb96196a0844ca9ddc10f4bd054e5bbe"
+    },
+    {
+      "title": "J06 Esc 取消工具",
+      "time": "2026-12-11T06:52:52.538Z",
+      "path": "ux7-native-faacaaa/p2/frame-047.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "7a4da9257f29e5e45515b01d6131ba385e5022454936648bfa3f475355d56348"
+    },
+    {
+      "title": "J06 选择靠背转椅",
+      "time": "2026-12-11T06:52:53.521Z",
+      "path": "ux7-native-faacaaa/p2/frame-048.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "c23c86f484269865e19594d01693d7ca9d28ffd73280c51585679d81581654eb"
+    },
+    {
+      "title": "J06 首次合法放置，83→84",
+      "time": "2026-12-11T06:52:58.377Z",
+      "path": "ux7-native-faacaaa/p2/frame-049.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "1356c25fdf1f3360fb4e6fe702ee287a216a0ee985159ed004e649f5f82865ff"
+    },
+    {
+      "title": "J06 撤销，84→83",
+      "time": "2026-12-11T06:52:59.357Z",
+      "path": "ux7-native-faacaaa/p2/frame-050.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "94f592c9c26bf21c0463d4ad0d5453defea2a46aa3a3402dcd28829b56b1353d"
+    },
+    {
+      "title": "J06 再次添加作为当前草稿",
+      "time": "2026-12-11T06:53:00.353Z",
+      "path": "ux7-native-faacaaa/p2/frame-051.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "05f3766495412160e38ec4ba8e803dc54db95077b6815ef61af8ac364f7c0a5c"
+    },
+    {
+      "title": "J06 请求返回未保存草稿",
+      "time": "2026-12-11T06:53:01.333Z",
+      "path": "ux7-native-faacaaa/p2/frame-052.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "1c3d8e55c941bbd2fa02f5cfecc3f0888b1dc8840f1e12ccb24b9a1a9d0dfbae"
+    },
+    {
+      "title": "J06 取消返回，草稿保留",
+      "time": "2026-12-11T06:53:02.405Z",
+      "path": "ux7-native-faacaaa/p2/frame-053.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "8d621b9b395cb6d0af89032572951a7287ea8ee466436aabe9dfbf1eb74f2bcd"
+    },
+    {
+      "title": "J06 请求打开其他布局",
+      "time": "2026-12-11T06:53:03.383Z",
+      "path": "ux7-native-faacaaa/p2/frame-054.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "04bfeb7d2989cb9ba4a0579d4a11447efe34ad34da3e6263b34f4d1ef32cdf85"
+    },
+    {
+      "title": "J06 未保存草稿下试开五区合图",
+      "time": "2026-12-11T06:53:07.789Z",
+      "path": "ux7-native-faacaaa/p2/frame-055.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "c959a9c054d3575e63c75806ecc2ded67eaa1b0b66edacb32f6772a85f7381ff"
+    },
+    {
+      "title": "J06 取消替换草稿",
+      "time": "2026-12-11T06:53:08.834Z",
+      "path": "ux7-native-faacaaa/p2/frame-056.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "f78734c44298bb5db71a7129fc0fe7e2845347547a981ad0ee8c519d3f796827"
+    },
+    {
+      "title": "J06 给布局保存终点制造隔离写入失败",
+      "time": "2026-12-11T06:53:29.220Z",
+      "path": "ux7-native-faacaaa/p2/frame-057.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "1c3d8e55c941bbd2fa02f5cfecc3f0888b1dc8840f1e12ccb24b9a1a9d0dfbae"
+    },
+    {
+      "title": "J06 保存布局失败时停留，替换没有继续",
+      "time": "2026-12-11T06:53:30.247Z",
+      "path": "ux7-native-faacaaa/p2/frame-058.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "041683cccd47ba2bfb44124e8c1b7f5b19841236e33283f8c10ee5190194bf41"
+    },
+    {
+      "title": "J06 取消写失败之后仍有84件家具且草稿 dirty",
+      "time": "2026-12-11T06:53:37.895Z",
+      "path": "ux7-native-faacaaa/p2/frame-059.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "2a0809fde1d3f314fbb88046ae01a529ac3ecc99af11be73347dacb426cd564b"
+    },
+    {
+      "title": "J06 重试返回原世界",
+      "time": "2026-12-11T06:53:38.890Z",
+      "path": "ux7-native-faacaaa/p2/frame-060.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "1c3d8e55c941bbd2fa02f5cfecc3f0888b1dc8840f1e12ccb24b9a1a9d0dfbae"
+    },
+    {
+      "title": "J06 恢复写入条件，保存布局并返回原运行第4拍",
+      "time": "2026-12-11T06:53:39.947Z",
+      "path": "ux7-native-faacaaa/p2/frame-061.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "b6cb6a1160590f0e10ce038c977b04cd9d147ffe355c7d8bc0e74c78cfb58593"
+    },
+    {
+      "title": "J06 布局保存后原运行仍提示未保存进展",
+      "time": "2026-12-11T06:53:40.820Z",
+      "path": "ux7-native-faacaaa/p2/frame-062.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "5935988e2d8ed711cf3956a95bacd063ce64a65874751982b1acd2e49cacca8d"
+    },
+    {
+      "title": "J06 再次打开已保存布局",
+      "time": "2026-12-11T06:53:41.818Z",
+      "path": "ux7-native-faacaaa/p2/frame-063.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "f68337f1a6443eeef35ca7ecf3585f0601e960fd52d9ec3e357abed20f539df8"
+    },
+    {
+      "title": "J06 用布局新建需要先处理旧运行",
+      "time": "2026-12-11T06:53:49.562Z",
+      "path": "ux7-native-faacaaa/p2/frame-064.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "bc436ad67aca48ea83c10dd09dcc55077348a55fcd56628aff0decda9ac2fa1b"
+    },
+    {
+      "title": "J06 存旧运行，现注入隔离只读槽",
+      "time": "2026-12-11T06:53:50.606Z",
+      "path": "ux7-native-faacaaa/p2/frame-065.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "6e3785806e75f4faea247f4c4339ea0aadac12ab1839f171fbb5e275c63c10a0"
+    },
+    {
+      "title": "J06 旧运行覆盖失败时不安装新世界",
+      "time": "2026-12-11T06:53:51.695Z",
+      "path": "ux7-native-faacaaa/p2/frame-066.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "c9f55b9e761ff1fabf615ddceb539d268c55f05f4934ec8d01f1e97b51843824"
+    },
+    {
+      "title": "J06 恢复旧运行存档写入条件，重试指定故障旧槽",
+      "time": "2026-12-11T06:53:59.171Z",
+      "path": "ux7-native-faacaaa/p2/frame-067.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "8923c95ebc183298a65ebdada4184c05b8ad21e8e146ae5e5b0796b1c1aab732"
+    },
+    {
+      "title": "J06 保存旧运行后安装新布局世界",
+      "time": "2026-12-11T06:54:00.231Z",
+      "path": "ux7-native-faacaaa/p2/frame-068.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "d62c3a0e2610ee4379164908c4230a340b1aecdd80b8057bb7841e5f9832130a"
+    },
+    {
+      "title": "J07 从 58×50、26 工位、84件家具布局进入第0拍",
+      "time": "2026-12-11T06:54:00.907Z",
+      "path": "ux7-native-faacaaa/p2/frame-069.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "169083a07609f20ba634fa24438a3b2936498075b145766c79ba68f134e8d3f9"
+    },
+    {
+      "title": "J07 打开普通现场管理",
+      "time": "2026-12-11T06:54:01.841Z",
+      "path": "ux7-native-faacaaa/p2/frame-070.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "1db70a41b2c0d52996ba0121e4d7b178a572f24cfad14b2b0c437a6c42aae19e"
+    },
+    {
+      "title": "J07 普通设备表 26/26",
+      "time": "2026-12-11T06:54:02.790Z",
+      "path": "ux7-native-faacaaa/p2/frame-071.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "85df324386d698e8379e18acfb2714bc56e1987860d6d8211fdf2cdebb50db75"
+    },
+    {
+      "title": "J07/J08 滚动26行设备表",
+      "time": "2026-12-11T06:54:10.348Z",
+      "path": "ux7-native-faacaaa/p2/frame-072.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "ff311735280f28d22455efa95831388d966b8e98ad5de2e867c8e00e32dc894a"
+    },
+    {
+      "title": "J07 设备搜索框获焦",
+      "time": "2026-12-11T06:54:11.438Z",
+      "path": "ux7-native-faacaaa/p2/frame-073.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "c4860bdd95398050b8488ba85f0336151844e38691dbf70234a380eff060b0ce"
+    },
+    {
+      "title": "J07 名称筛至1行",
+      "time": "2026-12-11T06:54:12.466Z",
+      "path": "ux7-native-faacaaa/p2/frame-074.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "91e342660a17c10beb3faf7f8905cf08d11b596f425516ab8a23098c7171c0da"
+    },
+    {
+      "title": "J07 打开状态列表",
+      "time": "2026-12-11T06:54:13.433Z",
+      "path": "ux7-native-faacaaa/p2/frame-075.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "f7d8ae9d45682065bceaabc3632a88b19e685ea702c8f5fe21d01bd544391198"
+    },
+    {
+      "title": "J07 空闲状态及名称联合筛选",
+      "time": "2026-12-11T06:54:14.431Z",
+      "path": "ux7-native-faacaaa/p2/frame-076.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "2baf38c4c23145059ceadab77cb7301dbcbfa4003e90a49bcbc748242a946255"
+    },
+    {
+      "title": "J07 深层过滤撬 (37,44) 的真实定位",
+      "time": "2026-12-11T06:54:15.397Z",
+      "path": "ux7-native-faacaaa/p2/frame-077.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "fa95fb7b8ecf7ec41c7fc27fe61a7a1b5d28aa938914c95e3d0286036099a391"
+    },
+    {
+      "title": "J07 从设备进入其所在下游车间",
+      "time": "2026-12-11T06:54:16.361Z",
+      "path": "ux7-native-faacaaa/p2/frame-078.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "b580559dfbafff8f8be78c6dfc9d5f602168b2e3691c41f39699af6c85cecf9a"
+    },
+    {
+      "title": "J07 人员清单",
+      "time": "2026-12-11T06:54:22.345Z",
+      "path": "ux7-native-faacaaa/p2/frame-079.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "680443fc6d94abf4942558d64f72b88b0f80db12ad3fcb379b7fb9ac1d577f10"
+    },
+    {
+      "title": "J07 定位设备工程师",
+      "time": "2026-12-11T06:54:23.283Z",
+      "path": "ux7-native-faacaaa/p2/frame-080.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "517a9a15bf10d5ebe2ced239f61ba828b9ba985fb81ec0a7933f477e6d6ff2ed"
+    },
+    {
+      "title": "J07 整厂场景实际无可列样品",
+      "time": "2026-12-11T06:54:24.311Z",
+      "path": "ux7-native-faacaaa/p2/frame-081.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "b82c46358b302596864d4a2a51a863715731f89451f52eb14257bf9361a1758b"
+    },
+    {
+      "title": "J07 空工作页可创建",
+      "time": "2026-12-11T06:54:25.292Z",
+      "path": "ux7-native-faacaaa/p2/frame-082.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "125c0d86e85bd3d709ff543b898537dc53c9ff5ca552ed70b93135392d49bfe8"
+    },
+    {
+      "title": "J07 打开可用目标清单",
+      "time": "2026-12-11T06:54:26.291Z",
+      "path": "ux7-native-faacaaa/p2/frame-083.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "8f0891680d53225547febec4067e5df872e27a4635373f95a092f5eb1aa9c228"
+    },
+    {
+      "title": "J07 选择深层过滤撬",
+      "time": "2026-12-11T06:54:27.334Z",
+      "path": "ux7-native-faacaaa/p2/frame-084.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "8a149981e7fb23fd808648189939e80203338d8618ed4daa99543060d82c701d"
+    },
+    {
+      "title": "J07 对该目标创建现有人工检查",
+      "time": "2026-12-11T06:54:28.317Z",
+      "path": "ux7-native-faacaaa/p2/frame-085.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "bbbe15cb762675fee9e7836e053ece04275aaebb6a5741e578eab68b84be1e2d"
+    },
+    {
+      "title": "J08 管理窗关闭按钮位于地图上方，无穿透",
+      "time": "2026-12-11T06:54:47.556Z",
+      "path": "ux7-native-faacaaa/p2/frame-086.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "451da4cb93375c8ad1b3fd860546669fc94275d5bfc8231e040b61b770a76a78"
+    },
+    {
+      "title": "J08 切换 H 平移工具",
+      "time": "2026-12-11T06:54:50.394Z",
+      "path": "ux7-native-faacaaa/p2/frame-087.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "81b3a722af00730aae527eafd69987862a669e4cbc1f312b97cee1e4d1db9e2f"
+    },
+    {
+      "title": "J08 H 左拖平移，无需按中键",
+      "time": "2026-12-11T06:54:53.643Z",
+      "path": "ux7-native-faacaaa/p2/frame-088.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "622b6c698d2eb00d9478a1aacc7743df3dcb9eb711142f9440f9b4789a0535b6"
+    },
+    {
+      "title": "J08 Esc 先退出平移工具",
+      "time": "2026-12-11T06:54:57.014Z",
+      "path": "ux7-native-faacaaa/p2/frame-089.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "a033b46d18abf3872afbeb8ff4bd3a2b266be313aabf476284d796f70cd63850"
+    },
+    {
+      "title": "J08 从地图左拖至系统标题栏释放，离开游戏客户区",
+      "time": "2026-12-11T06:55:00.358Z",
+      "path": "ux7-native-faacaaa/p2/frame-090.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "69c657b59785abfc3e25f6dc9fbb65d811c09e490202936f63a1059c0943e283"
+    },
+    {
+      "title": "J08 从大厂转到同号其他对象所在的样品室",
+      "time": "2026-12-11T06:55:09.541Z",
+      "path": "ux7-native-faacaaa/p2/frame-091.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "3adba826f52281d13907ed697b323d81951cfbf4f7e491bef04306babf762a90"
+    },
+    {
+      "title": "J08 打开运行槽",
+      "time": "2026-12-11T06:55:10.649Z",
+      "path": "ux7-native-faacaaa/p2/frame-092.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "5153fe315cd810308d065127ece3bb27c6e8a688f99a9bc6ce5020c636ec2521"
+    },
+    {
+      "title": "J08 指定第14拍样品处理室",
+      "time": "2026-12-11T06:55:11.784Z",
+      "path": "ux7-native-faacaaa/p2/frame-093.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "2ddcb53e70d6ec6b3d1461c1b69f9d0c38383fc1ba688510ad1f26074e011a6e"
+    },
+    {
+      "title": "J08 先保存整厂进展",
+      "time": "2026-12-11T06:55:12.903Z",
+      "path": "ux7-native-faacaaa/p2/frame-094.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "9b34cf5efe0f3ec76e1c16a361d2e5222a01addbfb27d71715f5552568406ce1"
+    },
+    {
+      "title": "J08 保存后进入第14拍别的世界，无旧执行者",
+      "time": "2026-12-11T06:55:14.008Z",
+      "path": "ux7-native-faacaaa/p2/frame-095.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "5e200fd8038dbdaffc7523d7e8ec6f4f2863358124df584b6de3d7789da42929"
+    },
+    {
+      "title": "J08 单选陈澄以启用明确的目标选取",
+      "time": "2026-12-11T06:55:14.864Z",
+      "path": "ux7-native-faacaaa/p2/frame-096.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "ff76698e666b8b34fd621473abe67b8ece7530f5a56dfcbf4364d243735bf006"
+    },
+    {
+      "title": "J08 进入选择移动目的地",
+      "time": "2026-12-11T06:55:21.211Z",
+      "path": "ux7-native-faacaaa/p2/frame-097.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "41e8dfed81daf9c73093f7b711bfa62b60cb0f3e88e13ab14bb9557d57ba600e"
+    },
+    {
+      "title": "J08 有目标时打开会话菜单",
+      "time": "2026-12-11T06:55:22.098Z",
+      "path": "ux7-native-faacaaa/p2/frame-098.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "1167fb087c261b3f1f59c0c238d4105cd6d9150f2a4bb7a5b2469b1a034fd124"
+    },
+    {
+      "title": "J08 有过目标草稿的会话打开载入页面",
+      "time": "2026-12-11T06:55:23.142Z",
+      "path": "ux7-native-faacaaa/p2/frame-099.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "02b4db15613d9ef1fe7a3f80ae4ae9b076453cef8294c753084572d8f9aaa4b9"
+    },
+    {
+      "title": "J08 取消载入保留现场",
+      "time": "2026-12-11T06:55:24.185Z",
+      "path": "ux7-native-faacaaa/p2/frame-100.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "637e7ec489af3e7de8eb3d4c8084f23180e6e9fe6801d710234920f1ea420970"
+    },
+    {
+      "title": "J08 返回原现场，目标草稿已取消",
+      "time": "2026-12-11T06:55:25.183Z",
+      "path": "ux7-native-faacaaa/p2/frame-101.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "6206134d92d7b3b396785ff59a205d7810b707cf6d7315c5caf0bd743b1cdba8"
+    },
+    {
+      "title": "J08 再次进入移动目的地",
+      "time": "2026-12-11T06:55:31.610Z",
+      "path": "ux7-native-faacaaa/p2/frame-102.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "b0aee84ca85241f782a9499b35172a10efc999cffb7ca577f4f2584c69927684"
+    },
+    {
+      "title": "J08 右键仅取消目的地，无地图菜单、无新命令",
+      "time": "2026-12-11T06:55:32.467Z",
+      "path": "ux7-native-faacaaa/p2/frame-103.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "c2616491fa2fc8f1fee998348fb8e99d2771c8f76bde4a28a4eff4ec33f68d61"
+    },
+    {
+      "title": "J08 Esc 退到无选择",
+      "time": "2026-12-11T06:55:33.309Z",
+      "path": "ux7-native-faacaaa/p2/frame-104.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "968b695e3e77d1cd2371383fccda496327842601b7d5fb4e41b147735c6c7e72"
+    },
+    {
+      "title": "J08 第二次 Esc 开单一会话菜单，仍为已保存",
+      "time": "2026-12-11T06:55:34.137Z",
+      "path": "ux7-native-faacaaa/p2/frame-105.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "f9ea942f43fc9e535bb5af972b948cce099ac47be618005385a495b710f4cba1"
+    },
+    {
+      "title": "J08 回到地图保持第14拍暂停",
+      "time": "2026-12-11T06:55:35.166Z",
+      "path": "ux7-native-faacaaa/p2/frame-106.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "70268df8ea0db69b9db77479dee14727f311b0c6f6dcb6f3a4fccca12e74aa20"
+    },
+    {
+      "title": "J08 真实系统交互将右边界移动到1280逻辑像素附近",
+      "time": "2026-12-11T06:55:49.519Z",
+      "path": "ux7-native-faacaaa/p2/frame-107.png",
+      "size": [
+        1909,
+        1350
+      ],
+      "sha256": "081b0abc956ba35482e12bb69381ab1ac2cd0f9518c293e27c2c55b341875885"
+    },
+    {
+      "title": "J08 真实系统交互缩短客户区高度，保持世界暂停",
+      "time": "2026-12-11T06:55:59.867Z",
+      "path": "ux7-native-faacaaa/p2/frame-108.png",
+      "size": [
+        1909,
+        1079
+      ],
+      "sha256": "c6a7b0dccc5ee0fe9146f0531e15d16cf135d188249a32a64b2d20612030f2ea"
+    },
+    {
+      "title": "J08 系统键盘微调高度",
+      "time": "2026-12-11T06:56:08.144Z",
+      "path": "ux7-native-faacaaa/p2/frame-109.png",
+      "size": [
+        1909,
+        1080
+      ],
+      "sha256": "72910a3ba4658c02621652505c2a27af0a0d57ed4eb4401c255f7cf500af72bf"
+    },
+    {
+      "title": "J08 精确 1920×1080 framebuffer，Windows 150%",
+      "time": "2026-12-11T06:56:12.951Z",
+      "path": "ux7-native-faacaaa/p2/frame-110.png",
+      "size": [
+        1915,
+        1080
+      ],
+      "sha256": "00fea5b47513e9466d374f1673b297e993f26fb02e5aee2e20a1262d34862902"
+    },
+    {
+      "title": "J08 微调到目标物理宽度",
+      "time": "2026-12-11T06:56:17.283Z",
+      "path": "ux7-native-faacaaa/p2/frame-111.png",
+      "size": [
+        1920,
+        1080
+      ],
+      "sha256": "a83b1064c7395fdc0ddcd90aa89d9386a655787c33bb90434338498dad2f7bda"
+    },
+    {
+      "title": "J08 1920×1080/150% 实点会话菜单",
+      "time": "2026-12-11T06:56:26.751Z",
+      "path": "ux7-native-faacaaa/p2/frame-112.png",
+      "size": [
+        1920,
+        1080
+      ],
+      "sha256": "4f05952887e0af9ebc42cdf91f2b810a27832d61c0a4840186588238c277da75"
+    }
+  ]
+}

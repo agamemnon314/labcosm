@@ -1,0 +1,103 @@
+{
+  "candidate": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+  "file_sha256": "f3ed8ffc64b59ea75108e6f93216e433d9c43a8b9f70f2bee9eb0e50d25b6d09",
+  "slot": {
+    "id": "000001a263db5370f2c7721665ccff94",
+    "name": "样品处理室",
+    "millis": 1796971647856,
+    "tick": 8
+  },
+  "controller": "manual",
+  "core_schema": "pd-world-snapshot-v8",
+  "clock": {
+    "ticks_game": 8,
+    "paused": true,
+    "real_time_accum_secs": 0,
+    "seconds_per_tick": 1
+  },
+  "samples": [
+    {
+      "id": 1,
+      "name": "细胞样本-01",
+      "location": {
+        "kind": "inside_station",
+        "station_id": 1
+      },
+      "claim": {
+        "Process": 1
+      },
+      "last_process": 1
+    }
+  ],
+  "workers": [
+    {
+      "id": 1,
+      "name": "研究员陈澄",
+      "pos": {
+        "x": 3,
+        "y": 3
+      },
+      "cur_job": null
+    }
+  ],
+  "stations": [
+    {
+      "id": 1,
+      "name": "样本分析仪-01",
+      "machine_state": {
+        "state": "clean_ready"
+      },
+      "autonomous_process": {
+        "id": 1,
+        "mode": {
+          "load_ticks": 2,
+          "auto_ticks": 3,
+          "unload_ticks": 1,
+          "start_trigger": "ExplicitStart",
+          "completion_disposition": "HoldInChamber",
+          "family_id": null,
+          "role": "process"
+        },
+        "environment_impact": "ShedsParticles",
+        "stage": "Running",
+        "started_by": 1,
+        "setup_job_id": 3,
+        "auto_start_tick": 7,
+        "walk_ticks": 0,
+        "ticks_remaining": 2,
+        "sample_id": 1
+      }
+    }
+  ],
+  "events": [
+    {
+      "tick": 1,
+      "kind": {
+        "SamplePickedUp": {
+          "job": 1,
+          "worker": 1,
+          "sample": 1
+        }
+      }
+    },
+    {
+      "tick": 7,
+      "kind": {
+        "SampleLoaded": {
+          "station": 1,
+          "sample": 1,
+          "process": 1
+        }
+      }
+    },
+    {
+      "tick": 7,
+      "kind": {
+        "ProcessStarted": {
+          "station": 1,
+          "process": 1
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,90 @@
+{
+  "J01": {
+    "summary": "Windows 11 专业版 build 26300。第一次启动进入主菜单，可选手动样品处理室，录入含 WASD/R/空格的名称，进入 t0 暂停，无初始选择或任务图。用户单独切换运行后停在 t2，打开菜单保持暂停。保存这次进展后新建另一普通世界，t0 无上次选择。",
+    "files": [
+      "ux7-native-faacaaa/p1/frame-001.png",
+      "ux7-native-faacaaa/p1/frame-003.png",
+      "ux7-native-faacaaa/p1/frame-006.png",
+      "ux7-native-faacaaa/p1/frame-007.png",
+      "ux7-native-faacaaa/p1/frame-010.png",
+      "ux7-native-faacaaa/p1/frame-016.png"
+    ]
+  },
+  "J02": {
+    "summary": "普通场景框选陈澄，右键具名细胞样本。拾取 t0 受理、t1 完成；从 (1,3) 装载禁用，t1 前往，t5 观察到已在 (3,3) 并装载。t7 装载完成，明确启动 P1。t10 设备完成并受理取回，t11 卸出、向原架移动，t13 提交放回，t14 有且仅有该样品在原样本架；详情显示已完成一道设备处理。收尾已验证的节拍依据只读的已提交运行槽和 F12 原图。",
+    "files": [
+      "ux7-native-faacaaa/p1/frame-019.png",
+      "ux7-native-faacaaa/p1/frame-022.png",
+      "ux7-native-faacaaa/p1/frame-029.png",
+      "ux7-native-faacaaa/p2/frame-006.png",
+      "ux7-native-faacaaa/p2/frame-016.png",
+      "sample-timeline-faacaaa.json"
+    ]
+  },
+  "J03": {
+    "summary": "PID 29156 第8拍命名保存「样品处理室」、正常退出，PID 30488 重新启动并点击继续；恢复为第8拍暂停。分析仪内是唯一的细胞样本-01，P1 Running 且剩2拍，陈澄在 (3,3)，控制为 manual。重选执行者并恢复运行，第10拍设备完成。原始逐帧日志中的预设采集标签 t6 与本轮实际不同，此处采用原图与磁盘槽实值。",
+    "files": [
+      "ux7-native-faacaaa/p1/frame-031.png",
+      "ux7-native-faacaaa/p1/frame-034.png",
+      "ux7-native-faacaaa/p2/frame-001.png",
+      "ux7-native-faacaaa/p2/frame-003.png",
+      "ux7-native-faacaaa/p2/frame-006.png",
+      "cold-save-inspection-faacaaa.json"
+    ]
+  },
+  "J04": {
+    "summary": "第14拍覆盖隔离的只读 t8 槽，Windows 拒绝访问（错误5），旧槽 SHA-256 完全相等。点击截断坏槽载入，界面显示 JSON EOF；退出错误页面、Alt+F4 后取消，仍是原世界第14拍。恢复可写后成功持久保存第14拍并再切换到故障场景。异步回调交错的时序由状态测试覆盖。",
+    "files": [
+      "ux7-native-faacaaa/p2/frame-019.png",
+      "ux7-native-faacaaa/p2/frame-020.png",
+      "ux7-native-faacaaa/p2/frame-023.png",
+      "ux7-native-faacaaa/p2/frame-024.png",
+      "ux7-native-faacaaa/p2/frame-029.png",
+      "storage-failure-faacaaa.json"
+    ]
+  },
+  "J05": {
+    "summary": "从运行槽读入独立的设备故障初态，t0 仅一条严重告警。确认后仍持续，定位故障分析仪并显式选研究员陈澄；人员离操作位时维修禁用并说明原因。t0–2 到位，t2 维修被受理且原故障仍在；第4拍维修完成、当前告警消失，两条独立的维修完成及故障解除事件留在历史。处理过程中使用普通玩家入口。",
+    "files": [
+      "ux7-native-faacaaa/p2/frame-030.png",
+      "ux7-native-faacaaa/p2/frame-031.png",
+      "ux7-native-faacaaa/p2/frame-035.png",
+      "ux7-native-faacaaa/p2/frame-038.png",
+      "ux7-native-faacaaa/p2/frame-040.png",
+      "ux7-native-faacaaa/p2/frame-041.png"
+    ]
+  },
+  "J06": {
+    "summary": "在维修演练第4拍的未保存现场打开独立布局，原83件家具。地板试开门出现红框及须点墙体的原因；Esc，加入转椅为84，撤销回83，重放为84。取消返回及切换布局均保留草稿。布局路径造成本机拒绝访问后，草稿可取消并保留；恢复条件、保存后返回同一t4世界且运行仍未保存。另在从编辑布局新建时强制旧世界保存失败，旧槽摘要未变，恢复条件后可保存旧世界、用84件家具布局建立t0新世界。",
+    "files": [
+      "ux7-native-faacaaa/p2/frame-046.png",
+      "ux7-native-faacaaa/p2/frame-050.png",
+      "ux7-native-faacaaa/p2/frame-058.png",
+      "ux7-native-faacaaa/p2/frame-061.png",
+      "ux7-native-faacaaa/p2/frame-063.png",
+      "ux7-native-faacaaa/p2/frame-066.png"
+    ]
+  },
+  "J07": {
+    "summary": "整厂58×50格、26工位、84件家具。设备表26行可滚动，按名称「深层过滤」及空闲状态限制至1行，定位深层过滤撬 (37,44)，可进入下游车间详情。人员表定位设备工程师，现有布局没有样品，另在样品室定位已处理物。空工作表指定该设备创建人工检查，表中即见工作。Ryzen 7 5800X3D、Radeon RX 9070、32GiB；上述交互和绘制均完成，未单独测量帧率。",
+    "files": [
+      "ux7-native-faacaaa/p2/frame-063.png",
+      "ux7-native-faacaaa/p2/frame-072.png",
+      "ux7-native-faacaaa/p2/frame-076.png",
+      "ux7-native-faacaaa/p2/frame-077.png",
+      "ux7-native-faacaaa/p2/frame-081.png",
+      "ux7-native-faacaaa/p2/frame-085.png"
+    ]
+  },
+  "J08": {
+    "summary": "输入名称、滚动表格、面板关闭、H工具左拖、从地图拖到系统标题栏释放、带目标打开载入、右键取消及连续Esc均走真实输入；同号对象换场后无旧草稿，取消目标后运行仍显示已保存。回归：新建t0暂停→Alt+Space 打开已核实的 Windows 系统菜单→Esc→点空白处归还焦点，两次等待仍t0暂停。相同测试在之前候选会意外启动。运行中真实调整 2160×1350→1909×1079→精确1920×1080，Windows 150%（逻辑1280×720），t14保持暂停；会话菜单可见且可点。本机使用鼠标、键盘及等价无中键操作，未使用物理触控板。",
+    "files": [
+      "ux7-native-faacaaa/p1/frame-006.png",
+      "ux7-native-faacaaa/p1/frame-009.png",
+      "ux7-native-faacaaa/p2/frame-090.png",
+      "ux7-native-faacaaa/p2/frame-103.png",
+      "ux7-native-faacaaa/p2/frame-105.png",
+      "ux7-native-faacaaa/p2/frame-112.png"
+    ]
+  }
+}

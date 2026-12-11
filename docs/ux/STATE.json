@@ -58,26 +58,166 @@
       "accepted_code_commit": "de6b14ec47507d19ae031865187be30be8ad4d2b"
     },
     "UX7": {
-      "status": "active",
+      "status": "ready_for_review",
       "review_receipt": null,
       "accepted_code_commit": null
     }
   },
   "stage_base_commit": "dc68b7a5a4a4457ed4f60ef6b28b070dd5f24952",
-  "candidate_code_commit": null,
-  "verified_code_commit": null,
-  "evidence": [],
+  "candidate_code_commit": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+  "verified_code_commit": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+  "evidence": [
+    {
+      "check": "state-tests",
+      "code_commit": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX7/state-tests.md",
+      "sha256": "51695f34dbb4001b3e53d3a2f271a10e9cf8763bfb306d990016866bba5aa051"
+    },
+    {
+      "check": "architecture",
+      "code_commit": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX7/architecture.md",
+      "sha256": "bd9fb4a9b25c780c2d18a471586877e5ae7d411a290bbffebcccc2f5a3b1df05"
+    },
+    {
+      "check": "candidate-ci",
+      "code_commit": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX7/candidate-ci.md",
+      "sha256": "4568c79eb3c0bf27bf4869ac74a3714bb241741672487512f5e19cef2c25ff80"
+    },
+    {
+      "check": "cleanup",
+      "code_commit": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX7/cleanup.md",
+      "sha256": "3d1654ddc4f0d8355cec9090aace586a913d94f60741bdf6dfcc4e3087d72bc9"
+    },
+    {
+      "check": "native-J01",
+      "code_commit": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX7/native-J01.md",
+      "sha256": "93fa45acc4d99f84595184b23ad3346e582e5791f849cf44b2d5efca6b9632c9"
+    },
+    {
+      "check": "native-J02",
+      "code_commit": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX7/native-J02.md",
+      "sha256": "d9a203eacf4f65d13fcf5edc08f472f520ecfb755c1663af3ba475da3c325b7a"
+    },
+    {
+      "check": "native-J03",
+      "code_commit": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX7/native-J03.md",
+      "sha256": "b1271579d6504885b39884076c6f6fb5a0bfbe130aa2bdb724f0e1df4d7a86d9"
+    },
+    {
+      "check": "native-J04",
+      "code_commit": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX7/native-J04.md",
+      "sha256": "7dc4213ace2a96d6f0f125ee4ab7f39b6e32edfaee1d615ebe0bf2c5ecaec090"
+    },
+    {
+      "check": "native-J05",
+      "code_commit": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX7/native-J05.md",
+      "sha256": "828ff225189ce2332e174902bc68822cb4fd01b9bad68428f15c208575bea8af"
+    },
+    {
+      "check": "native-J06",
+      "code_commit": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX7/native-J06.md",
+      "sha256": "69007322724cf8960fa5cd92b084c33bc4961378c6ffa6bf5bb74d0cee5c70e2"
+    },
+    {
+      "check": "native-J07",
+      "code_commit": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX7/native-J07.md",
+      "sha256": "6c2833f5ee20ad6ccf2a1cbf89fd395208c581a99252c569d5eb828bea2544d7"
+    },
+    {
+      "check": "native-J08",
+      "code_commit": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX7/native-J08.md",
+      "sha256": "b1e64453b61a4ea69d72534491bf4b5bb48d07c4c0cba1465e30fccdd349a39e"
+    },
+    {
+      "check": "web-J01",
+      "code_commit": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX7/web-J01.md",
+      "sha256": "292893be6a045e1a5a53b4e433af95922624c49b7fe1c45ffeac2be7d45380a1"
+    },
+    {
+      "check": "web-J02",
+      "code_commit": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX7/web-J02.md",
+      "sha256": "59608271bb2f50dab0b955e4091ded1fe699afcf052d3fd723a3a925984c4513"
+    },
+    {
+      "check": "web-J03",
+      "code_commit": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX7/web-J03.md",
+      "sha256": "563ffd083ff6d4c6020acd8bc4d3081994613aa817d13139be367c7ca5baa28d"
+    },
+    {
+      "check": "web-J04",
+      "code_commit": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX7/web-J04.md",
+      "sha256": "634645b0cd6e74606cd06c1e8538c9903c6d8a8fc88ca2b44104dce2d2426940"
+    },
+    {
+      "check": "web-J05",
+      "code_commit": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX7/web-J05.md",
+      "sha256": "2e61ea25137a73dfbca383fae488a746d1ed22910ccf94589a8567b4e1cd6eb9"
+    },
+    {
+      "check": "web-J06",
+      "code_commit": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX7/web-J06.md",
+      "sha256": "a6820fef50d02344ac13834186832bbc34949b3ad18368b2388774e0d1219900"
+    },
+    {
+      "check": "web-J07",
+      "code_commit": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX7/web-J07.md",
+      "sha256": "6321a868871761c5f63c2606e5d9dbe9945fd90ebe330eb909514985406ec5cc"
+    },
+    {
+      "check": "web-J08",
+      "code_commit": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX7/web-J08.md",
+      "sha256": "a4e2dcf9b33d21d706a83128a963ae21c4e7707b44b8b087ffc2e1b8d58e9fb8"
+    }
+  ],
   "blockers": [],
   "temporary_adapters": [],
   "remaining": [
-    "独立用户任务走查、旧界面退役与双端全旅程核验",
-    "双端实测及独立评审"
+    "UX7 独立评审"
   ],
-  "next_action": "独立用户任务走查、旧界面退役与双端全旅程核验",
+  "next_action": "独立核对候选与实际双端证据。",
   "review": {
     "status": "pending",
     "reviewer": null,
     "receipt": null,
-    "evidence_code_commit": null
+    "evidence_code_commit": "faacaaa9033752f60af2dfc07019be746e32e6a0"
   }
 }

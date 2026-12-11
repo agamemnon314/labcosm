@@ -1,0 +1,142 @@
+{
+  "candidate": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+  "baseline": "dc68b7a5a4a4457ed4f60ef6b28b070dd5f24952",
+  "scope": "crates/sim-app/src/",
+  "old_symbol_hits": {
+    "render_rimworld_hud": 0,
+    "HudOutput": 0,
+    "QuickSaveSnapshot": 0,
+    "QuickLoadSnapshot": 0,
+    "saved_snapshot_json": 0,
+    "selected_operator": 0,
+    "CancelMostRelevant": 0,
+    "push_toast": 0,
+    "ToastNotice": 0,
+    "CanvasViewport::Editor": 0,
+    "render_dispatch_drawer": 0,
+    "render_dock_bar": 0,
+    "render_pause_outline": 0,
+    "fn portrait(": 0
+  },
+  "deleted_files": [
+    "crates/sim-app/src/art/gizmo_icons.rs",
+    "crates/sim-app/src/art/portrait.rs",
+    "crates/sim-app/src/hud/colonist_bar.rs",
+    "crates/sim-app/src/hud/dock_bar.rs",
+    "crates/sim-app/src/hud/inspect_pane.rs",
+    "crates/sim-app/src/hud/physical_status.rs",
+    "crates/sim-app/src/hud/time_controls.rs",
+    "crates/sim-app/src/hud/top_bar.rs"
+  ],
+  "diff": "40 files changed, 360 insertions(+), 3462 deletions(-)",
+  "source_owners": [
+    {
+      "file": "crates/sim-app/src/main.rs",
+      "line": 222,
+      "symbol": "PdLabApp::new(cc",
+      "git_blob": "6545c504122304de9815291966f2a1b61f1d6f3b"
+    },
+    {
+      "file": "crates/sim-app/src/lib.rs",
+      "line": 42,
+      "symbol": "PdLabApp::new_web(cc",
+      "git_blob": "86d13d47067fe09e24020898c8b1816a1550aae3"
+    },
+    {
+      "file": "crates/sim-app/src/app/mod.rs",
+      "line": 194,
+      "symbol": "impl eframe::App for PdLabApp",
+      "git_blob": "50c3d8353004b1a820f102c20b3ccfeb9fe86657"
+    },
+    {
+      "file": "crates/sim-app/src/app/mod.rs",
+      "line": 169,
+      "symbol": "fn replace_session",
+      "git_blob": "50c3d8353004b1a820f102c20b3ccfeb9fe86657"
+    },
+    {
+      "file": "crates/sim-app/src/app/selection.rs",
+      "line": 7,
+      "symbol": "enum SelectedTarget",
+      "git_blob": "fe588d8db27a3ed2ee29c512653578e38875bacb"
+    },
+    {
+      "file": "crates/sim-app/src/app/targeting.rs",
+      "line": 103,
+      "symbol": "fn select(",
+      "git_blob": "fad5a8077819441f11df1f24f594e7395a0543a0"
+    },
+    {
+      "file": "crates/sim-app/src/app/targeting.rs",
+      "line": 155,
+      "symbol": "fn submit_draft",
+      "git_blob": "fad5a8077819441f11df1f24f594e7395a0543a0"
+    },
+    {
+      "file": "crates/sim-app/src/app/command_provider.rs",
+      "line": 16,
+      "symbol": "pub fn check(",
+      "git_blob": "f2d04c99150c4d6dc648956814b5aade51de01a7"
+    },
+    {
+      "file": "crates/sim-app/src/app/session.rs",
+      "line": 36,
+      "symbol": "fn advance(",
+      "git_blob": "1d00b996cb877448fbe4c752bda2d5f3ff72299f"
+    },
+    {
+      "file": "crates/sim-app/src/app/save.rs",
+      "line": 105,
+      "symbol": "fn capture(",
+      "git_blob": "89ea6ff7eee48e88e2cd353d6f75d52e7c093f6b"
+    },
+    {
+      "file": "crates/sim-app/src/app/save.rs",
+      "line": 131,
+      "symbol": "fn from_save(",
+      "git_blob": "89ea6ff7eee48e88e2cd353d6f75d52e7c093f6b"
+    },
+    {
+      "file": "crates/sim-app/src/app/save_transaction.rs",
+      "line": 116,
+      "symbol": "fn finish_save(",
+      "git_blob": "a477e2cef92bd626ef752ae10f4dbc6683ea2020"
+    },
+    {
+      "file": "crates/sim-app/src/app/input.rs",
+      "line": 14,
+      "symbol": "fn blocks_map(",
+      "git_blob": "ac7b232e6b0d87785a4ef61e2926c482c124bb20"
+    },
+    {
+      "file": "crates/sim-app/src/camera.rs",
+      "line": 188,
+      "symbol": "fn update_in(",
+      "git_blob": "af19591dd6439016941b1aa88e8ace28bb4961da"
+    },
+    {
+      "file": "crates/sim-app/src/app/maps/mod.rs",
+      "line": 141,
+      "symbol": "fn replace(",
+      "git_blob": "0439c0bb4a32aa4655b09c88be84986dd980e006"
+    },
+    {
+      "file": "crates/sim-app/src/app/maps/mod.rs",
+      "line": 162,
+      "symbol": "fn undo(",
+      "git_blob": "0439c0bb4a32aa4655b09c88be84986dd980e006"
+    },
+    {
+      "file": "crates/sim-app/src/app/shell_devtools.rs",
+      "line": 4,
+      "symbol": "fn devtools(",
+      "git_blob": "39f0a7034f74c617b5c1ead3a0d2e2b05e27c5d4"
+    },
+    {
+      "file": "crates/sim-app/src/app/shell_records.rs",
+      "line": 207,
+      "symbol": "fn harvest_feedback",
+      "git_blob": "f091cdf567b6867e094212ed6d2038b7cecc2a56"
+    }
+  ]
+}
