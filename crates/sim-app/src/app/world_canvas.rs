@@ -22,6 +22,9 @@ pub(super) struct WorldCanvas<'a> {
 
 pub(super) enum MapGesture {
     Click(MapClick),
+    Background {
+        secondary: bool,
+    },
     SelectWorkers {
         ids: Vec<sim_core::WorkerId>,
         shift: bool,
@@ -46,7 +49,7 @@ impl WorldCanvas<'_> {
     ) -> Option<MapClick> {
         match self.show_with_input(ctx, camera, space, None, false, overlay)? {
             MapGesture::Click(click) => Some(click),
-            MapGesture::SelectWorkers { .. } => None,
+            MapGesture::SelectWorkers { .. } | MapGesture::Background { .. } => None,
         }
     }
 
@@ -133,7 +136,9 @@ impl WorldCanvas<'_> {
                     return None;
                 }
                 let pos = response.interact_pointer_pos()?;
-                let cell = proj.screen_to_grid(pos)?;
+                let Some(cell) = proj.screen_to_grid(pos) else {
+                    return Some(MapGesture::Background { secondary });
+                };
                 Some(MapGesture::Click(MapClick {
                     cell,
                     pos,

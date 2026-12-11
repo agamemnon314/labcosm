@@ -178,6 +178,16 @@ impl Session {
         use super::world_canvas::MapGesture;
         let hit = match gesture {
             MapGesture::Click(click) => click,
+            MapGesture::Background { secondary } => {
+                if secondary {
+                    self.interaction.moving = None;
+                    self.camera.pan_tool = false;
+                    self.camera.cancel_drag();
+                } else if self.interaction.moving.is_none() && !self.camera.pan_tool {
+                    self.select(None, false, now);
+                }
+                return;
+            }
             MapGesture::SelectWorkers { mut ids, shift } => {
                 if shift && let Some(target) = &self.selected {
                     ids.extend(target.worker_ids());

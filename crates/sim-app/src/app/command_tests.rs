@@ -244,3 +244,29 @@ fn releasing_a_single_frame_box_uses_the_original_press_and_no_click_follows() {
         )
     });
 }
+
+#[test]
+fn secondary_click_outside_the_room_cancels_target_before_the_next_map_click() {
+    use super::world_canvas::{MapClick, MapGesture};
+    let mut s = manual();
+    s.select(Some(Target::Worker(W)), false, 0.);
+    s.interaction.moving = Some((1, W));
+    let v = s.world.view();
+    let before = s.world.save_snapshot_json().unwrap();
+    s.map_input(MapGesture::Background { secondary: true }, &v, 1, 0.);
+    assert!(s.interaction.moving.is_none());
+    s.map_input(
+        MapGesture::Click(MapClick {
+            cell: GridPos { x: 5, y: 4 },
+            pos: Default::default(),
+            targets: vec![],
+            secondary: false,
+            shift: false,
+        }),
+        &v,
+        1,
+        0.,
+    );
+    assert!(s.selected.is_none());
+    assert_eq!(s.world.save_snapshot_json().unwrap(), before);
+}
