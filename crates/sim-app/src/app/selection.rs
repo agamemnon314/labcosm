@@ -4,7 +4,7 @@ use sim_core::{
     WorldView,
 };
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum SelectedTarget {
     Worker(WorkerId),
     Station(StationId),

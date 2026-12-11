@@ -179,15 +179,15 @@ pub(crate) fn compute_dag_layout(graph: &TaskGraphView) -> DagLayout {
 pub(super) fn render_task_dag(
     ui: &mut egui::Ui,
     view: &WorldView,
-    selected: SelectedTarget,
+    selected: Option<SelectedTarget>,
     tasks_ui: &mut TasksUiState,
     actions: &mut Vec<HudAction>,
 ) {
     render_composite_strip(ui, view);
     let layout = compute_dag_layout(&view.task_graph);
     let sel_sid = match selected {
-        SelectedTarget::Station(sid) => Some(sid),
-        SelectedTarget::Worker(_) => None,
+        Some(SelectedTarget::Station(sid)) => Some(sid),
+        _ => None,
     };
 
     egui::ScrollArea::both()

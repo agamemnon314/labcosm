@@ -23,7 +23,7 @@ impl PdLabApp {
             s.interaction.moving = None;
             s.camera.pan_tool = !s.camera.pan_tool;
         }
-        let (actions, over, menu) = Self::controls(
+        let (mut actions, mut over, menu) = Self::controls(
             s,
             ctx,
             &view,
@@ -32,6 +32,11 @@ impl PdLabApp {
             self.developer,
             self.generation,
         );
+        if !self.developer {
+            over |= self.observation.tools(ctx, s);
+            over |= self.observation.window(ctx, s, &view, now, &mut actions);
+            over |= self.observation.legend(ctx, s, &view, viewport);
+        }
         if menu {
             s.interaction.clear();
             s.last_time_secs = None;
@@ -41,8 +46,36 @@ impl PdLabApp {
         let blocked = self
             .input
             .blocks_map(ctx, over || ctx.memory(|m| m.any_popup_open()));
+        Self::map_frame(
+            s,
+            ctx,
+            &view,
+            viewport,
+            blocked,
+            self.generation,
+            self.observation.cleanliness && !self.developer,
+        );
+        for action in actions {
+            self.dispatch(ctx, &view, action, now);
+            if self.page != Page::World {
+                break;
+            }
+        }
+    }
+
+    fn map_frame(
+        s: &mut Session,
+        ctx: &egui::Context,
+        view: &WorldView,
+        viewport: egui::Rect,
+        blocked: bool,
+        generation: u64,
+        cleanliness: bool,
+    ) {
+        let now = ctx.input(|i| i.time);
+        let popup = s.interaction.panel.is_some();
         let canvas = WorldCanvas {
-            view: &view,
+            view,
             visuals: &s.visuals,
             selected: s.selected.as_ref().and_then(SelectedTarget::portrait),
             tasks: &s.tasks_ui,
@@ -63,8 +96,8 @@ impl PdLabApp {
         );
         let hit =
             canvas.show_with_input(ctx, &mut s.camera, space, drag, popup, |p, proj, cell| {
-                if let Some((generation, id)) = moving
-                    && generation == self.generation
+                if let Some((issued, id)) = moving
+                    && issued == generation
                 {
                     let action = sim_core::PhysicalAction::MoveWorker {
                         worker_id: id,
@@ -86,24 +119,24 @@ impl PdLabApp {
                 }
             });
         let proj = s.camera.projection_in(viewport, view.room);
+        if cleanliness {
+            let p = ctx
+                .layer_painter(egui::LayerId::background())
+                .with_clip_rect(viewport);
+            crate::art::cleanliness::draw(&p, &proj, view);
+        }
         if let Some(sel) = selection
             && sel.portrait().is_none()
         {
             sel.draw_map_selection(
                 &ctx.layer_painter(egui::LayerId::background()),
-                &view,
+                view,
                 &s.visuals,
                 &proj,
             );
         }
         if let Some(hit) = hit {
-            s.map_input(hit, &view, self.generation, now);
-        }
-        for action in actions {
-            self.dispatch(ctx, &view, action, now);
-            if self.page != Page::World {
-                break;
-            }
+            s.map_input(hit, view, generation, now);
         }
     }
 

@@ -475,7 +475,7 @@ fn task_is_cancellable(view: &WorldView, tid: sim_core::TaskId) -> bool {
     })
 }
 
-fn format_skills_cn(mask: SkillMask) -> String {
+pub(crate) fn format_skills_cn(mask: SkillMask) -> String {
     if mask == SkillMask::ALL {
         return "全能".to_owned();
     }

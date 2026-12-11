@@ -377,13 +377,30 @@
       "git_blob_sha1": "bc2f43661c9e8956a5883db8a248d196ea211f19"
     },
     {
+      "path": "RimWorld/InspectPaneFiller.cs",
+      "stages": [
+        "UX4"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.InspectPaneFiller.DoPaneContentsFor",
+        "RimWorld.InspectPaneFiller.DrawInspectStringFor"
+      ],
+      "bytes": 6482,
+      "lines": 219,
+      "sha256": "ece3a2ea2aeba2b56570954cb459eb317a740a4e7deae7f7af17623a34fa8b50",
+      "git_blob_sha1": "b876f6e692941369ffc2c1185ddeadab7454faba"
+    },
+    {
       "path": "RimWorld/InspectPaneUtility.cs",
       "stages": [
-        "UI1"
+        "UI1",
+        "UX4"
       ],
       "symbols_reviewed": [
         "InspectPaneUtility",
-        "MainTabWindow_Inspect"
+        "MainTabWindow_Inspect",
+        "RimWorld.InspectPaneUtility.InspectPaneOnGUI",
+        "RimWorld.InspectPaneUtility.UpdateTabs"
       ],
       "bytes": 9324,
       "lines": 408,
@@ -470,16 +487,50 @@
     {
       "path": "RimWorld/MainTabWindow_Inspect.cs",
       "stages": [
-        "UI1"
+        "UI1",
+        "UX4"
       ],
       "symbols_reviewed": [
         "InspectPaneUtility",
-        "MainTabWindow_Inspect"
+        "MainTabWindow_Inspect",
+        "RimWorld.MainTabWindow_Inspect.CurTabs",
+        "RimWorld.MainTabWindow_Inspect.DoPaneContents",
+        "RimWorld.MainTabWindow_Inspect.ShouldShowPaneContents",
+        "RimWorld.MainTabWindow_Inspect.WindowUpdate"
       ],
       "bytes": 9006,
       "lines": 358,
       "sha256": "f59a26a82778f990b0eb69dcd3cf93ae97bdc96f740f6fe84047da9fadbc9b26",
       "git_blob_sha1": "9715da1db76fbe6ee4164aa19f2b72142ee9d970"
+    },
+    {
+      "path": "RimWorld/MainTabWindow_PawnTable.cs",
+      "stages": [
+        "UX4"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.MainTabWindow_PawnTable.DoWindowContents"
+      ],
+      "bytes": 1581,
+      "lines": 70,
+      "sha256": "80de03407a66f1c449ba7370602553842854bf6594f7788a3ce662025fd38cf2",
+      "git_blob_sha1": "718958d6f3c2d234c75ab10371c48be17ef3a251"
+    },
+    {
+      "path": "RimWorld/MainTabWindow_Quests.cs",
+      "stages": [
+        "UX4"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.MainTabWindow_Quests.DoQuestsList",
+        "RimWorld.MainTabWindow_Quests.DoRow",
+        "RimWorld.MainTabWindow_Quests.Select",
+        "RimWorld.MainTabWindow_Quests.SortQuestsByTab"
+      ],
+      "bytes": 44938,
+      "lines": 1448,
+      "sha256": "0a609a848d8abca2add931fc17ef72c561e0bbe69ed63a285b2d20d4f97c483a",
+      "git_blob_sha1": "e327788153972048c2aec5236a49c293e6bca467"
     },
     {
       "path": "RimWorld/MainTabWindow_Research.cs",
@@ -499,7 +550,8 @@
       "stages": [
         "UI1",
         "UX1",
-        "UX2"
+        "UX2",
+        "UX4"
       ],
       "symbols_reviewed": [
         "CameraDriver",
@@ -544,6 +596,34 @@
       "lines": 380,
       "sha256": "48b91b80c49162eb9c035160be3c634aad85db7dad37c2188b995e20b96c1ab6",
       "git_blob_sha1": "80da970d3c8f6f313e22995964ca4c7c230b66dc"
+    },
+    {
+      "path": "RimWorld/PawnColumnWorker_Label.cs",
+      "stages": [
+        "UX4"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.PawnColumnWorker_Label.DoCell"
+      ],
+      "bytes": 3596,
+      "lines": 121,
+      "sha256": "e0e784f1efb606a9382412438d713456a95ab1b517b9c37e0db6b00e7c6df324",
+      "git_blob_sha1": "1cf49cabaf86d2be15747faa9ae6b5a53dad0034"
+    },
+    {
+      "path": "RimWorld/PawnTable.cs",
+      "stages": [
+        "UX4"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.PawnTable.PawnTableOnGUI",
+        "RimWorld.PawnTable.RecachePawns",
+        "RimWorld.PawnTable.SortBy"
+      ],
+      "bytes": 13745,
+      "lines": 578,
+      "sha256": "567e9518f62528a7862c3069d665620b7a820c64e444de84aced2c3d3866ccab",
+      "git_blob_sha1": "09fcea805950ed4620848ab30ece1dd548452e55"
     },
     {
       "path": "RimWorld/Pawn_ApparelTracker.cs",
@@ -1185,6 +1265,22 @@
       "lines": 128,
       "sha256": "e84730befa1f2a93d160ed96418231c7e4898761524c48961550ca857def84ff",
       "git_blob_sha1": "b77b9bacf18cf7fb17686c35b5230386c490a123"
+    },
+    {
+      "path": "Verse/EnvironmentStatsDrawer.cs",
+      "stages": [
+        "UX4"
+      ],
+      "symbols_reviewed": [
+        "Verse.EnvironmentStatsDrawer.DoRoomInfo",
+        "Verse.EnvironmentStatsDrawer.DrawRoomOverlays",
+        "Verse.EnvironmentStatsDrawer.ShouldShowRoomStats",
+        "Verse.EnvironmentStatsDrawer.ShouldShowWindowNow"
+      ],
+      "bytes": 6651,
+      "lines": 252,
+      "sha256": "a15b8a8484ed6fb4e05a31ecf1308b5eb68cde77eb586268c56d30933fcd1948",
+      "git_blob_sha1": "89ed3a06803fc3182863d44605fc5bd065e30355"
     },
     {
       "path": "Verse/Game.cs",
@@ -3619,6 +3715,171 @@
       "caller": "Verse.SafeSaver.DoSave at 91",
       "failure_path": "Wrong mode logs and returns. A closing exception forces a stop and is rethrown.",
       "pd_design_decision": "UX-C08: the adapter must distinguish write completion from durable slot publication. These flush calls alone establish no power-loss guarantee."
+    },
+    {
+      "stage": "UX4",
+      "kind": "decompiled",
+      "file": "RimWorld/InspectPaneFiller.cs",
+      "method": "RimWorld.InspectPaneFiller.DrawInspectStringFor",
+      "lines": [
+        179,
+        212
+      ],
+      "sha256": "ece3a2ea2aeba2b56570954cb459eb317a740a4e7deae7f7af17623a34fa8b50",
+      "observed_behavior": "Reads the supplied selectable's inspect text and appends nonempty lower-priority text for a Thing before drawing it.",
+      "caller": "RimWorld.InspectPaneFiller.DoPaneContentsFor at 66",
+      "failure_path": "A getter exception is caught and presented as diagnostic text. Empty optional text contributes nothing.",
+      "pd_design_decision": "UX-C09: show selected-object facts first, put available technical fields in details, and distinguish missing values from zero."
+    },
+    {
+      "stage": "UX4",
+      "kind": "decompiled",
+      "file": "RimWorld/InspectPaneUtility.cs",
+      "method": "RimWorld.InspectPaneUtility.UpdateTabs",
+      "lines": [
+        183,
+        215
+      ],
+      "sha256": "d2a018314e2ad0a9bc569f7acb60c903422ae0b3b478ed4f399fe0b5cbd3394c",
+      "observed_behavior": "Only a currently visible tab whose type matches the open tab is updated.",
+      "caller": "RimWorld.MainTabWindow_Inspect.WindowUpdate at 346",
+      "failure_path": "If no visible tab matches, the open tab is closed.",
+      "pd_design_decision": "UX-C09: show details supported by the current entity or session capability. A changed selection cannot retain an inapplicable detail."
+    },
+    {
+      "stage": "UX4",
+      "kind": "decompiled",
+      "file": "RimWorld/MainTabWindow_Inspect.cs",
+      "method": "RimWorld.MainTabWindow_Inspect.DoPaneContents",
+      "lines": [
+        162,
+        172
+      ],
+      "sha256": "f59a26a82778f990b0eb69dcd3cf93ae97bdc96f740f6fe84047da9fadbc9b26",
+      "observed_behavior": "The visible pane sends an eligible storage group to its own renderer, otherwise it sends the selector's object to the object renderer.",
+      "caller": "RimWorld.InspectPaneUtility.InspectPaneOnGUI at 257-261",
+      "failure_path": "The pane visibility property at 80-94 excludes hidden inspect data and ordinarily requires a single selection. Selected storage groups are an exception.",
+      "pd_design_decision": "UX-C02/C09: render facts for the selected identity. Use a read-only comparison summary for several workers."
+    },
+    {
+      "stage": "UX4",
+      "kind": "decompiled",
+      "file": "RimWorld/MainTabWindow_Quests.cs",
+      "method": "RimWorld.MainTabWindow_Quests.SortQuestsByTab",
+      "lines": [
+        288,
+        311
+      ],
+      "sha256": "0a609a848d8abca2add931fc17ef72c561e0bbe69ed63a285b2d20d4f97c483a",
+      "observed_behavior": "Builds a temporary list from actual quest objects passing both the state predicate and name search, then orders that list by a tab-specific time value.",
+      "caller": "RimWorld.MainTabWindow_Quests.DoQuestsList at 222",
+      "failure_path": "Unmatched entries stay out of the temporary list and an empty result renders a none label at 258-261 of the caller.",
+      "pd_design_decision": "UX-C09: combine search and state filtering before sorting rows. Empty matches must not invent an object or remove the capability to create work."
+    },
+    {
+      "stage": "UX4",
+      "kind": "decompiled",
+      "file": "RimWorld/MainTabWindow_Quests.cs",
+      "method": "RimWorld.MainTabWindow_Quests.DoRow",
+      "lines": [
+        313,
+        402
+      ],
+      "sha256": "0a609a848d8abca2add931fc17ef72c561e0bbe69ed63a285b2d20d4f97c483a",
+      "observed_behavior": "Highlights the row by comparing its quest object against the selected quest and passes that quest directly on click.",
+      "caller": "RimWorld.MainTabWindow_Quests.DoQuestsList at 273",
+      "failure_path": "Rows outside the caller's visible height skip drawing. The row handler never resolves a command target from its visual index.",
+      "pd_design_decision": "UX-C02/C09: select by typed object identity after filtering and sorting. Replacing the session invalidates IDs from the prior generation."
+    },
+    {
+      "stage": "UX4",
+      "kind": "decompiled",
+      "file": "RimWorld/PawnColumnWorker_Label.cs",
+      "method": "RimWorld.PawnColumnWorker_Label.DoCell",
+      "lines": [
+        27,
+        87
+      ],
+      "sha256": "e0e784f1efb606a9382412438d713456a95ab1b517b9c37e0db6b00e7c6df324",
+      "observed_behavior": "The label cell uses its Pawn argument for the selection overlay and passes it to the camera jump-and-select action on click.",
+      "caller": "RimWorld.PawnTable.PawnTableOnGUI at 179",
+      "failure_path": "Without a row click the jump path is skipped. The method does not pick the current occupant of a remembered row number.",
+      "pd_design_decision": "UX-C02/C04/C09: keep select and locate explicitly distinguishable. Sorting or opening a window alone must not move the camera."
+    },
+    {
+      "stage": "UX4",
+      "kind": "decompiled",
+      "file": "RimWorld/PawnTable.cs",
+      "method": "RimWorld.PawnTable.PawnTableOnGUI",
+      "lines": [
+        131,
+        215
+      ],
+      "sha256": "567e9518f62528a7862c3069d665620b7a820c64e444de84aced2c3d3866ccab",
+      "observed_behavior": "After a dirty check the table passes the cached Pawn to each visible cell worker. Selected row highlighting consults the selector using that Pawn.",
+      "caller": "RimWorld.MainTabWindow_PawnTable.DoWindowContents at 46",
+      "failure_path": "Offscreen cells skip the DoCell call. Other iterations still visit the list, so this is not a guarantee of constant total frame work.",
+      "pd_design_decision": "UX-C02/C09: dispatch row actions by ID, compare against the one session selection and measure large-scene rendering separately."
+    },
+    {
+      "stage": "UX4",
+      "kind": "decompiled",
+      "file": "RimWorld/PawnTable.cs",
+      "method": "RimWorld.PawnTable.RecachePawns",
+      "lines": [
+        270,
+        287
+      ],
+      "sha256": "567e9518f62528a7862c3069d665620b7a820c64e444de84aced2c3d3866ccab",
+      "observed_behavior": "Rebuilds from supplied pawns, performs label sort then optional stable column comparison and the configured primary ordering, retaining Pawn objects.",
+      "caller": "RimWorld.PawnTable.RecacheIfDirty at 252",
+      "failure_path": "No active sort column skips the column comparison. SortBy marks the table dirty.",
+      "pd_design_decision": "UX-C09: reordering a table changes presentation without changing object identity. Define deterministic tie-breaking for equal labels."
+    },
+    {
+      "stage": "UX4",
+      "kind": "decompiled",
+      "file": "Verse/EnvironmentStatsDrawer.cs",
+      "method": "Verse.EnvironmentStatsDrawer.ShouldShowRoomStats",
+      "lines": [
+        65,
+        85
+      ],
+      "sha256": "a15b8a8484ed6fb4e05a31ecf1308b5eb68cde77eb586268c56d30933fcd1948",
+      "observed_behavior": "Requires the display setting, a current map and a visible in-bounds hovered cell resolving to a room with a non-None role.",
+      "caller": "Verse.EnvironmentStatsDrawer.DrawRoomOverlays at 187",
+      "failure_path": "Setting off, missing map, out-of-bounds or fogged cell, unresolved room or role None suppresses room statistics.",
+      "pd_design_decision": "UX-C11: require a real projected room for a reading. Mark cells without room data separately from an observed zero."
+    },
+    {
+      "stage": "UX4",
+      "kind": "decompiled",
+      "file": "Verse/EnvironmentStatsDrawer.cs",
+      "method": "Verse.EnvironmentStatsDrawer.DrawRoomOverlays",
+      "lines": [
+        181,
+        195
+      ],
+      "sha256": "a15b8a8484ed6fb4e05a31ecf1308b5eb68cde77eb586268c56d30933fcd1948",
+      "observed_behavior": "The room branch checks visibility and the room-stat gate, obtains the room under the pointer, then draws that room's field edges.",
+      "caller": "RimWorld.MapInterface.MapInterfaceUpdate at 119-120",
+      "failure_path": "No eligible room means no room edges. The beauty marker belongs to a separate branch.",
+      "pd_design_decision": "UX-C02/C11: draw a projection of real room cells while preserving independent selection and input."
+    },
+    {
+      "stage": "UX4",
+      "kind": "decompiled",
+      "file": "Verse/EnvironmentStatsDrawer.cs",
+      "method": "Verse.EnvironmentStatsDrawer.DoRoomInfo",
+      "lines": [
+        197,
+        251
+      ],
+      "sha256": "a15b8a8484ed6fb4e05a31ecf1308b5eb68cde77eb586268c56d30933fcd1948",
+      "observed_behavior": "For visible room stat definitions the pane asks the actual Room for its value and the definition for a score stage and display format.",
+      "caller": "Verse.EnvironmentStatsDrawer.FillWindow at 164",
+      "failure_path": "Hidden stats are skipped unless the debug override is enabled. A missing score stage produces an empty stage label.",
+      "pd_design_decision": "UX-C11: use RoomView's per-room cleanliness and threshold, with units, and derive no environment values from equipment stages."
     }
   ]
 }

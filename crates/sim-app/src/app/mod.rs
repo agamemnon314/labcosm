@@ -20,6 +20,9 @@ mod session;
 mod session_tests;
 mod shell;
 mod shell_inspect;
+mod shell_management;
+#[cfg(test)]
+mod shell_observation_tests;
 mod shell_saves;
 mod shell_world;
 #[cfg(not(target_arch = "wasm32"))]
@@ -84,6 +87,7 @@ pub struct PdLabApp {
     error: Option<String>,
     developer: bool,
     hidden: bool,
+    observation: shell_management::Observation,
     saves: save_transaction::Saves,
     input: input::InputRouter,
     #[cfg(not(target_arch = "wasm32"))]
@@ -106,6 +110,7 @@ impl Default for PdLabApp {
             error: None,
             developer: false,
             hidden: false,
+            observation: Default::default(),
             saves: Default::default(),
             input: input::InputRouter::default(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -155,6 +160,7 @@ impl PdLabApp {
     fn replace_session(&mut self, session: Session) {
         self.saves.previous = None;
         self.saves.before_confirm = None;
+        self.observation = Default::default();
         self.saves.notice.clear();
         self.saves.choice = None;
         self.active = Some(session);
@@ -220,6 +226,19 @@ impl eframe::App for PdLabApp {
         }
         let original = self.page;
         let generation = self.generation;
+        if self.page == Page::World
+            && !self.developer
+            && self.observation.open
+            && self
+                .active
+                .as_ref()
+                .is_some_and(|s| s.interaction.panel.is_none() && s.interaction.moving.is_none())
+            && input::InputRouter::key(ctx, egui::Key::Escape)
+        {
+            self.observation.open = false;
+            ctx.request_repaint();
+            return;
+        }
         if self.consume_escape(ctx) {
             ctx.request_repaint();
             return;

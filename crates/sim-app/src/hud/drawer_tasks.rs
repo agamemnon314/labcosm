@@ -55,18 +55,11 @@ pub(super) fn render_tasks_drawer(
     ui.add_space(3.0_f32);
 
     if tasks_ui.mode == TasksViewMode::Dag && view.task_graph.nodes.len() >= 2 {
-        render_task_dag(ui, view, selected, tasks_ui, actions);
+        render_task_dag(ui, view, Some(selected), tasks_ui, actions);
         return;
     }
 
-    let mut name_map: HashMap<TaskId, &str> = HashMap::new();
-    for node in &view.task_graph.nodes {
-        match node {
-            TaskNodeView::Atomic { id, name, .. } | TaskNodeView::Composite { id, name, .. } => {
-                name_map.insert(*id, name.as_str());
-            }
-        }
-    }
+    let name_map = task_names(view);
 
     egui::ScrollArea::vertical()
         .id_salt("drawer_tasks_scroll")
@@ -75,6 +68,18 @@ pub(super) fn render_tasks_drawer(
             render_atomic_tasks_section(ui, view, &name_map, actions);
             render_blocks_and_wait_section(ui, view, &name_map, actions);
         });
+}
+
+pub(super) fn task_names(view: &WorldView) -> HashMap<TaskId, &str> {
+    let mut name_map: HashMap<TaskId, &str> = HashMap::new();
+    for node in &view.task_graph.nodes {
+        match node {
+            TaskNodeView::Atomic { id, name, .. } | TaskNodeView::Composite { id, name, .. } => {
+                name_map.insert(*id, name.as_str());
+            }
+        }
+    }
+    name_map
 }
 
 fn render_composites_section(ui: &mut egui::Ui, view: &WorldView) {
@@ -224,7 +229,7 @@ fn render_blocks_and_wait_section(
     }
 }
 
-fn format_task_kind(t: &TaskRecord) -> String {
+pub(super) fn format_task_kind(t: &TaskRecord) -> String {
     match t.kind {
         TaskKind::ManualCheck { duration_ticks } => format!("人工检查 {duration_ticks}t"),
         TaskKind::AutonomousSelfCheck {
@@ -252,7 +257,7 @@ fn format_task_kind(t: &TaskRecord) -> String {
     }
 }
 
-fn task_status_style(t: &TaskRecord) -> (&'static str, egui::Color32, bool) {
+pub(super) fn task_status_style(t: &TaskRecord) -> (&'static str, egui::Color32, bool) {
     match t.status {
         TaskStatus::Pending => ("待办排队", TEXT_MUTED, true),
         TaskStatus::Suspended { .. } => ("已挂起", WARN_YELLOW, !t.cancel_requested),

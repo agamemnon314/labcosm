@@ -1,9 +1,7 @@
 use super::HudAction;
 use super::physical_controls::format_physical_event_cn;
 use super::presets::ScenarioPreset;
-use crate::theme::{
-    self, AMBER, AMBER_BRIGHT, AUTO_CYAN, OK_GREEN, TEXT_MUTED, TEXT_PRIMARY, WARN_YELLOW,
-};
+use crate::theme::{self, AMBER, AMBER_BRIGHT, AUTO_CYAN, OK_GREEN, TEXT_PRIMARY, WARN_YELLOW};
 use crate::tween::SelectedTarget;
 use eframe::egui;
 use sim_core::WorldView;
@@ -172,22 +170,17 @@ pub(super) fn render_dispatch_drawer(
     let Some(target_st) = view.stations.iter().find(|s| s.id == id) else {
         return;
     };
-    ui.label(
-        egui::RichText::new(format!(
-            "当前目标设备：{} ({})",
-            target_st.name, target_st.id
-        ))
-        .strong()
-        .size(11.0)
-        .color(AMBER_BRIGHT),
-    );
-    ui.label(
-        egui::RichText::new("用于手工压测：向选中设备直接插入传统单机/流水线工单")
-            .size(10.0)
-            .color(TEXT_MUTED),
-    );
-    ui.add_space(6.0_f32);
+    ui.strong(&target_st.name);
+    station_orders(ui, view, target_st, actions);
+    render_sop_batch_orders(ui, view, actions);
+}
 
+pub(super) fn station_orders(
+    ui: &mut egui::Ui,
+    view: &WorldView,
+    target_st: &sim_core::StationView,
+    actions: &mut Vec<HudAction>,
+) {
     ui.horizontal_wrapped(|ui| {
         if ui
             .button(format!(
@@ -244,71 +237,62 @@ pub(super) fn render_dispatch_drawer(
             }
         });
     }
-    render_sop_batch_orders(ui, view, actions);
 }
 
-fn render_sop_batch_orders(ui: &mut egui::Ui, view: &WorldView, actions: &mut Vec<HudAction>) {
+pub(super) fn render_sop_batch_orders(
+    ui: &mut egui::Ui,
+    view: &WorldView,
+    actions: &mut Vec<HudAction>,
+) {
     if view.sops.is_empty() {
         return;
     }
     ui.separator();
-    ui.label(
-        egui::RichText::new("标准工艺配方库 (SOP) 与批次投产")
-            .strong()
-            .size(11.0)
-            .color(AUTO_CYAN),
-    );
+    ui.strong("标准工艺与批次投产");
     for sop in &view.sops {
-        ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new(format!(
-                    "{} {}（{}步 · {}样本槽）",
-                    sop.id, sop.name, sop.step_count, sop.sample_slots
-                ))
-                .size(10.5)
-                .color(TEXT_PRIMARY),
-            );
-            ui.menu_button("选择批次样品", |ui| {
-                // The displayed checkboxes are the draft for this open popup.
-                let key = ui.id().with(("batch-members", sop.id));
-                let mut members = ui
-                    .data_mut(|d| d.get_temp::<Vec<sim_core::SampleId>>(key))
-                    .unwrap_or_default();
-                for s in &view.samples {
-                    let mut checked = members.contains(&s.id);
-                    if ui.checkbox(&mut checked, &s.name).changed() {
-                        if checked {
-                            members.push(s.id);
-                        } else {
-                            members.retain(|id| *id != s.id);
+        ui.push_id(sop.id, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(format!(
+                    "{}（{} 步 · {} 个样品）",
+                    sop.name, sop.step_count, sop.sample_slots
+                ));
+                let key = ui.id().with("batch-members");
+                let pass = ui.ctx().cumulative_pass_nr();
+                ui.menu_button("选择批次样品", |ui| {
+                    let mut members = ui
+                        .data_mut(|d| d.get_temp::<(u64, Vec<sim_core::SampleId>)>(key))
+                        .filter(|(seen, _)| seen.saturating_add(1) >= pass)
+                        .map(|(_, members)| members)
+                        .unwrap_or_default();
+                    for s in &view.samples {
+                        let mut checked = members.contains(&s.id);
+                        if ui.checkbox(&mut checked, &s.name).changed() {
+                            if checked {
+                                members.push(s.id);
+                            } else {
+                                members.retain(|id| *id != s.id);
+                            }
                         }
                     }
-                }
-                if ui
-                    .add_enabled(
-                        members.len() == sop.sample_slots,
-                        egui::Button::new("投产所选样品"),
-                    )
-                    .clicked()
-                {
-                    actions.push(HudAction::SubmitNextBatchOrder(
-                        sop.id,
-                        std::mem::take(&mut members),
-                    ));
-                    ui.close_menu();
-                }
-                ui.data_mut(|d| d.insert_temp(key, members));
-            });
+                    if ui
+                        .add_enabled(
+                            members.len() == sop.sample_slots,
+                            egui::Button::new("投产所选样品"),
+                        )
+                        .clicked()
+                    {
+                        actions.push(HudAction::SubmitNextBatchOrder(
+                            sop.id,
+                            std::mem::take(&mut members),
+                        ));
+                        ui.close_menu();
+                    }
+                    ui.data_mut(|d| d.insert_temp(key, (pass, members)));
+                });
+            })
         });
     }
     for ord in &view.batch_orders {
-        ui.label(
-            egui::RichText::new(format!(
-                "· {} {} ({}) -> 复合节点 {}",
-                ord.id, ord.name, ord.sop_id, ord.root_task_id
-            ))
-            .size(10.0)
-            .color(TEXT_MUTED),
-        );
+        ui.label(format!("已建批次 · {}", ord.name));
     }
 }

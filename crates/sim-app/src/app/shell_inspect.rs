@@ -1,3 +1,4 @@
+use super::hud;
 use super::{
     SelectedTarget as Target, Session,
     command_provider::{Draft, options},
@@ -131,37 +132,7 @@ impl Session {
         match target {
             Target::Worker(id) => {
                 if let Some(w) = v.workers.iter().find(|w| w.id == *id) {
-                    ui.label(format!(
-                        "位置 ({}, {}) · {}",
-                        w.pos.x,
-                        w.pos.y,
-                        if w.moving {
-                            "移动中"
-                        } else if w.busy {
-                            "作业中"
-                        } else {
-                            "空闲"
-                        }
-                    ));
-                    if let Some(job) = w.active_job_id {
-                        if w.moving {
-                            ui.label(format!(
-                                "作业 {job} · 路径剩余 {} 格",
-                                w.path_remaining.len()
-                            ));
-                        } else {
-                            ui.label(format!(
-                                "作业 {job} · 本步操作剩余 {} 拍",
-                                w.ticks_remaining
-                            ));
-                        }
-                    }
-                    if !w.carried_samples.is_empty() {
-                        ui.label("随身样品");
-                    }
-                    for id in &w.carried_samples {
-                        self.related(ui, v, Target::Sample(*id), now);
-                    }
+                    self.worker_details(ui, v, w, now);
                 }
             }
             Target::Station(id) => {
@@ -191,6 +162,32 @@ impl Session {
                     if s.thermally_compromised {
                         ui.label("样品已失活");
                     }
+                    ui.collapsing("数量、暴露与读数", |ui| {
+                        if let Some(c) = v.quantities.containers.iter().find(|c| c.carrier == *id) {
+                            ui.label(format!("数量 {} / {} 单位", c.units, c.capacity));
+                        } else {
+                            ui.label("数量模型不适用");
+                        }
+                        if let Some(limit) = s.max_ambient_exposure_ticks {
+                            ui.label(format!(
+                                "环境暴露 {} 拍 / 容许 {} 拍",
+                                s.ambient_exposure_ticks, limit
+                            ));
+                        } else {
+                            ui.label("未设置暴露上限");
+                        }
+                        if let Some(r) = v
+                            .quantities
+                            .readings
+                            .iter()
+                            .rev()
+                            .find(|r| r.input.carrier == *id)
+                        {
+                            ui.label(format!("最近读数 {} · 第 {} 拍", r.value, r.tick.0));
+                        } else {
+                            ui.label("暂无读数");
+                        }
+                    });
                 }
             }
             Target::Workers(ids) => {
@@ -206,7 +203,19 @@ impl Session {
             }
             Target::Room(id) => {
                 if let Some(r) = v.rooms.iter().find(|r| r.id == *id) {
-                    ui.label(format!("洁净度 {}‰", r.cleanliness_permille));
+                    if let Some((value, min, meets)) = crate::art::cleanliness::reading(Some(r)) {
+                        ui.label(format!("洁净度 {value}‰ · 阈值 {min}‰"));
+                        ui.label(if !meets {
+                            "当前低于阈值"
+                        } else {
+                            "当前已达标"
+                        });
+                        ui.collapsing("空间详情", |ui| {
+                            ui.label(format!("房间面积 {} 格", r.cell_count));
+                        });
+                    } else {
+                        ui.label("未测绘，洁净度未知");
+                    }
                 }
             }
             Target::Door(id) => {
@@ -216,6 +225,49 @@ impl Session {
             }
             Target::Cell(_) => {}
         }
+    }
+
+    fn worker_details(
+        &mut self,
+        ui: &mut egui::Ui,
+        v: &WorldView,
+        w: &sim_core::WorkerView,
+        now: f64,
+    ) {
+        ui.label(format!(
+            "位置 ({}, {}) · {}",
+            w.pos.x,
+            w.pos.y,
+            super::shell_management::worker_status(w)
+        ));
+        if w.has_ergonomics {
+            ui.label(format!("疲劳 {}‰", w.fatigue_permille));
+        }
+        if w.active_job_id.is_some() {
+            if w.moving {
+                ui.label(format!("路径剩余 {} 格", w.path_remaining.len()));
+            } else {
+                ui.label(format!("本步操作剩余 {} 拍", w.ticks_remaining));
+            }
+        }
+        ui.collapsing("能力与随身物料", |ui| {
+            if let Some(job) = w.active_job_id {
+                ui.label(format!("作业标识 {job}"));
+            }
+            ui.label(format!("技能：{}", hud::format_skills_cn(w.skills)));
+            ui.label(format!(
+                "装载熟练度 {}‰ · 凭证 {} 项",
+                w.training.proficiency.rate_permille,
+                w.training.credentials.len()
+            ));
+            if !w.has_ergonomics {
+                ui.label("疲劳模型不适用");
+            }
+            ui.label(format!("携带样品 {} 份", w.carried_samples.len()));
+            for id in &w.carried_samples {
+                self.related(ui, v, Target::Sample(*id), now);
+            }
+        });
     }
 
     fn station_details(
@@ -235,19 +287,28 @@ impl Session {
                 ProcessStage::Running => "运行中",
                 ProcessStage::CompletedInChamber => "完成，等待取回",
             };
-            ui.label(format!("{} · {status} · 余 {} 拍", p.id, p.ticks_remaining));
+            ui.label(format!("{status} · 余 {} 拍", p.ticks_remaining));
             if let Some(id) = p.sample_id {
                 self.related(ui, v, Target::Sample(id), now);
             }
-        } else {
-            ui.label(if s.service.fault {
-                "设备故障"
-            } else if s.is_busy {
-                "设备占用中"
-            } else {
-                "设备空闲"
-            });
+        } else if !s.supply_interrupted && !s.service.fault {
+            ui.label(super::shell_management::machine_status(s));
         }
+        if s.supply_interrupted {
+            ui.colored_label(crate::theme::WARN_YELLOW, "供给中断");
+        }
+        if s.service.fault {
+            ui.colored_label(crate::theme::WARN_YELLOW, "故障待维修");
+        }
+        ui.collapsing("设备与操作条件", |ui| {
+            ui.label(format!(
+                "占地 {} × {} 格",
+                s.footprint_size.width, s.footprint_size.height
+            ));
+            if let Some(p) = &s.process {
+                ui.label(format!("过程标识 {}", p.id));
+            }
+        });
         if let Some(id) = s.output_sample {
             self.related(ui, v, Target::Sample(id), now);
         }

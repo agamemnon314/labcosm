@@ -129,3 +129,11 @@ UX1 没有新增 Core 持久字段。外层会话存储在 UX3 接入。
 | 当前保存点 | Session 的 SavePoint 在持久提交成功后记录捕获时的 tick、命令序号和控制修订；三者都与现场一致时显示已保存。导出和取消不会清除 dirty。 |
 | 槽列表和当前事务 | PdLabApp 的 Saves 持有唯一操作号、代次、选择的槽与是否在成功后离开。候选载入先完整校验，再调用 replace_session。桌面以同目录单次发布为提交点；网页的 slots 与 index 位于同一个 IndexedDB 事务。 |
 | 重开时的客户端状态 | 载入恢复显式登记的手动或场景演示控制器。初始速度为 1×、暂停；相机、命令草稿、选择和真实时间基准由新的 Session 初始化。浏览器在有未保存进展时登记离页提醒。 |
+
+## 现场管理与洁净度图层（UX4）
+
+| 状态 | 所有者与边界 |
+| --- | --- |
+| 主要窗口、分页条件、排序及图层开关 | PdLabApp 的 Observation 在当前代次内保存；replace_session 一次清除。表格行引用 WorldView 稳定实体 ID，地图、行与 Inspector 都由 Session.selected 选择。定位是显式相机操作。 |
+| 房间图层 | 渲染器直接读取 RoomView.current/min（cleanliness_permille / min_cleanliness_permille）。无房间或未测绘为未知；已测绘房间按本房间阈值比较。无新增世界字段或模拟写入。 |
+| 工作入口 | WorldView.has_workflow 决定可见性。普通工作创建复用现有命令与明示的设备、样品、标准工艺；依赖图按需打开，无新队列。 |
