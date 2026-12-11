@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{Key, Modifiers};
+use eframe::egui::{Event, Key};
 
 #[derive(Default)]
 pub(crate) struct InputRouter {
@@ -30,9 +30,19 @@ impl InputRouter {
     }
 
     pub(crate) fn key(ctx: &egui::Context, key: Key) -> bool {
-        !ctx.wants_keyboard_input()
-            && !ctx.memory(|m| m.any_popup_open())
-            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, key))
+        if ctx.wants_keyboard_input() || ctx.memory(|m| m.any_popup_open()) {
+            return false;
+        }
+        ctx.input_mut(|input| {
+            // egui's consume_key accepts extra Alt and Shift modifiers.
+            // A system shortcut such as Alt+Space must keep its own key event.
+            let before = input.events.len();
+            input.events.retain(|event| {
+                !matches!(event, Event::Key { key: pressed, pressed: true, modifiers, .. }
+                    if *pressed == key && modifiers.is_none())
+            });
+            input.events.len() != before
+        })
     }
 }
 

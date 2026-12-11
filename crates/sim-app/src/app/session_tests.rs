@@ -123,6 +123,31 @@ fn resize_and_drawer_changes_preserve_actual_zoom_and_world_anchor_until_fit() {
 }
 
 #[test]
+fn system_key_chords_are_left_for_the_host_and_plain_space_is_consumed_once() {
+    for modifiers in [Modifiers::ALT, Modifiers::SHIFT, Modifiers::CTRL] {
+        let ctx = egui::Context::default();
+        let press = |mods| egui::Event::Key {
+            key: Key::Space,
+            physical_key: Some(Key::Space),
+            pressed: true,
+            repeat: false,
+            modifiers: mods,
+        };
+        let input = egui::RawInput {
+            events: vec![press(modifiers), press(Modifiers::NONE)],
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| {
+            assert!(input::InputRouter::key(ctx, Key::Space));
+            assert!(!input::InputRouter::key(ctx, Key::Space));
+            assert!(ctx.input(|i| i.events.iter().any(|event| {
+                matches!(event, egui::Event::Key { modifiers: held, .. } if *held == modifiers)
+            })));
+        });
+    }
+}
+
+#[test]
 fn one_key_event_has_one_consumer() {
     let ctx = egui::Context::default();
     let input = egui::RawInput {
