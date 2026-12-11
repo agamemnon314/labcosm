@@ -8,6 +8,14 @@
 
 ---
 
+## S22–S23 物料与设备
+
+| 状态 | 唯一写入方 | 读接口与生命周期 |
+| --- | --- | --- |
+| 容器中现有数量、份额 ID、根数量、转移、逐份暴露、消耗及读数 | `material::quantities::QuantityInventory` | 容器复用原 SampleState 的唯一位置。分样完工产生子份额，取样开始消耗一单位，仪器完工发布值。局部观察只投影可见容器和仪器 |
+| 在途台面操作的执行身份和待发布值 | 具身作业持有 `BenchExecution` | 复用人员和工位预约，取消作业释放两者，已经消耗的单位保留在回执中 |
+| 温控阶段、当前刻度与已连续保温拍数 | `ProcessRun` 持有 `ThermalCycle`，工位每个区间推进一次 | 设备定义提供目标、保温时长和安全刻度。装卸、排程、输出缓冲只依赖既有 `ProcessStage` |
+
 ## S21.2 现场控制
 `world/worker_control.rs` 保存指定的休息位置以及以人员和 JobId 标识的安全停止请求，原有安全归还和气闸通过优先完成。默认休息选择由 ergo_exec 驱动。设备故障状态仍由 ServiceState 写入，WorkerPort 只投影可见设备的代次与操作位。CourierPolicy 从局部观察与分配的目标位生成普通受检指令。
 
@@ -93,7 +101,3 @@ flowchart TD
 - **单文件行数上限**：`crates/**/*.rs` 任意文件 **`≤ 600` 行**（包括测试、示例与二进制入口）。
 - **单函数行数上限**：所有 crate 启用 `#![warn(clippy::too_many_lines)]` 配合 `-D warnings`，**`≤ 100` 行**。
 - **静态架构脚本与自测**：`python3 scripts/check-architecture.py --enforce`（必须 **0 违规、0 白名单**）与 `python3 scripts/research/test-physical-architecture.py`。
-
-S22 的容器沿用 SampleState 和 Inventory 的唯一位置。QuantityInventory 持有各容器的整数内容、份额分配器、根数量和转移记录。作业保存 BenchExecution，工位预约和人员仍复用既有驱动。
-
-S22.2 的 QuantityInventory 按实际保护条件累计份额的隐藏暴露，持有消耗回执和已发布读数。取样后 BenchExecution 保存待发布值，停止时丢弃。局部面板只投影可见仪器的结果。

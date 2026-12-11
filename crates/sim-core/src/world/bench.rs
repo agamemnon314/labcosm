@@ -23,10 +23,7 @@ impl World {
             None,
             ActionPhase::Start,
         )?;
-        if self.reservations.is_reserved(station)
-            || st.autonomous_process.is_some()
-            || st.active_batch.is_some()
-        {
+        if self.reservations.is_reserved(station) || st.autonomous_process.is_some() {
             return Err(ActionBlock::StationBusy);
         }
         if !st.has_interaction_spot(self.workers[wi].pos) {
@@ -96,13 +93,19 @@ impl World {
         }
     }
     pub(super) fn validate_bench_state(&self) -> Result<(), String> {
-        self.quantities
-            .validate(|id| self.sample_idx(id).is_some())?;
+        self.quantities.validate(
+            |id| self.sample_idx(id).is_some(),
+            self.now_tick(),
+            self.ids.next_process_id,
+        )?;
         for w in &self.workers {
             let Some((j, e)) = w.cur_job.as_ref().and_then(|j| Some((j, j.bench?))) else {
                 continue;
             };
-            if j.target_station != Some(e.station) || e.process.0 >= self.ids.next_process_id {
+            if j.target_station != Some(e.station)
+                || e.process.0 == 0
+                || e.process.0 >= self.ids.next_process_id
+            {
                 return Err("invalid bench identity".into());
             }
             let kind = self

@@ -1,8 +1,13 @@
+const LOCAL_RECOVERY: &str = include_str!("../../../../scenarios/demos/s21_2_local_recovery.json");
+const QUANTITIES: &str = include_str!("../../../../scenarios/demos/s22_quantities.json");
+const THERMAL: &str = include_str!("../../../../scenarios/demos/s23_thermal.json");
 use sim_core::ScenarioDef;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ScenarioPreset {
     FacilityMap,
+    S21Fifo,
+    S23Thermal,
     S22Outage,
     S22Quantities,
     S21Recovery,
@@ -32,8 +37,10 @@ pub enum ScenarioPreset {
 }
 
 impl ScenarioPreset {
-    pub const FLAGSHIP: [Self; 16] = [
+    pub const FLAGSHIP: [Self; 18] = [
         Self::FacilityMap,
+        Self::S21Fifo,
+        Self::S23Thermal,
         Self::S22Outage,
         Self::S22Quantities,
         Self::S21Recovery,
@@ -71,6 +78,8 @@ impl ScenarioPreset {
             Self::S21Recovery => "S21.2 暴露优先与现场维修",
             Self::S22Quantities => "S22 分样与测量",
             Self::S22Outage => "S22 分样与测量 · 保护中断",
+            Self::S23Thermal => "S23 温控循环 · 中途断供",
+            Self::S21Fifo => "S21.2 先进先出 · 故障恢复",
             Self::FacilityMap => "NIBRT 中试厂 · 整厂平面图",
             Self::S21EffectBoundary => "S21.1 清洗完工与订单确认",
             Self::S20Facilities => "S20 断供、维修与互锁气闸",
@@ -101,18 +110,13 @@ impl ScenarioPreset {
     #[must_use]
     pub fn load_scenario(self) -> ScenarioDef {
         match self {
-            Self::S21Recovery => serde_json::from_str(include_str!(
-                "../../../../scenarios/demos/s21_2_local_recovery.json"
-            ))
-            .expect("checked scenario"),
-            Self::S22Quantities => serde_json::from_str(include_str!(
-                "../../../../scenarios/demos/s22_quantities.json"
-            ))
-            .expect("checked scenario"),
-            Self::S22Outage => serde_json::from_str(include_str!(
-                "../../../../scenarios/demos/s22_quantities.json"
-            ))
-            .expect("checked scenario"),
+            Self::S21Recovery | Self::S21Fifo => {
+                serde_json::from_str(LOCAL_RECOVERY).expect("checked courier fixture")
+            }
+            Self::S22Quantities | Self::S22Outage => {
+                serde_json::from_str(QUANTITIES).expect("checked measurement fixture")
+            }
+            Self::S23Thermal => serde_json::from_str(THERMAL).expect("checked thermal fixture"),
             Self::FacilityMap => crate::app::maps::pilot_plant(),
             Self::S21EffectBoundary => serde_json::from_str(include_str!(
                 "../../../../scenarios/demos/s21_1_effect_boundary.json"

@@ -53,6 +53,8 @@ pub enum ProcessStage {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProcessRun {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thermal: Option<crate::ThermalCycle>,
     #[serde(
         default,
         skip_serializing_if = "crate::material::DeclaredYield::is_empty"
@@ -80,11 +82,23 @@ impl ProcessRun {
     }
 
     /// Returns true exactly on the transition to physical completion.
-    pub(crate) fn tick_run(&mut self, now: SimTick) -> bool {
+    pub(crate) fn tick_run(
+        &mut self,
+        now: SimTick,
+        thermal_def: Option<crate::ThermalDef>,
+        powered: bool,
+    ) -> bool {
         if self.stage != ProcessStage::Running || now <= self.auto_start_tick {
             return false;
         }
-        self.ticks_remaining = self.ticks_remaining.saturating_sub(1);
+        if let (Some(state), Some(def)) = (&mut self.thermal, thermal_def) {
+            state.step(def, powered);
+            self.ticks_remaining = state.remaining(def);
+        } else if powered {
+            self.ticks_remaining = self.ticks_remaining.saturating_sub(1);
+        } else {
+            return false;
+        }
         if self.ticks_remaining != 0 {
             return false;
         }
@@ -103,6 +117,12 @@ impl StationState {
     pub(crate) fn stage_load(&mut self, mut process: ProcessRun, now: SimTick) {
         assert!(self.autonomous_process.is_none() && self.active_batch.is_none());
         process.operation = self.equipment.operation;
+        if let Some(def) = self.equipment.thermal_cycle {
+            let state = crate::ThermalCycle::new();
+            process.ticks_remaining = state.remaining(def);
+            process.mode.auto_ticks = process.ticks_remaining;
+            process.thermal = Some(state);
+        }
         if process.mode.start_trigger == StartTrigger::ImmediateOnLoad {
             process.start_run(now);
         }

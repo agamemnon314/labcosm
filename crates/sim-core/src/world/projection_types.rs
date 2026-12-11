@@ -24,6 +24,8 @@ pub struct ObservedBatchSummary {
 /// Local station control-panel state observable in the same room or at a connected remote console.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ObservedStationPanel {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thermal: Option<crate::ThermalCycle>,
     pub station_id: StationId,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

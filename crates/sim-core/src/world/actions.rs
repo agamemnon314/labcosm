@@ -128,7 +128,11 @@ impl World {
                     _ => return Err(ActionBlock::ModeUnavailable),
                 }
             }
-            if self.station_is_busy(station_id) {
+            // A declared output buffer has a separate physical location from its chamber.
+            if station.autonomous_process.is_some()
+                || station.active_batch.is_some()
+                || (station.equipment.output_capacity.is_none() && self.station_is_busy(station_id))
+            {
                 return Err(ActionBlock::StationBusy);
             }
             let mode = station.physical_mode.ok_or(ActionBlock::ModeUnavailable)?;

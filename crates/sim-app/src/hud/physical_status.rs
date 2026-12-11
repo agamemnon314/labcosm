@@ -63,7 +63,22 @@ pub(super) fn format_credential_scope_cn(scope: CredentialScope) -> String {
     }
 }
 
+fn thermal_status(ui: &mut Ui, station: &StationView) {
+    if let Some(t) = station.process.as_ref().and_then(|p| p.thermal) {
+        let phase = match t.phase {
+            sim_core::ThermalPhase::Heating => "升温",
+            sim_core::ThermalPhase::Holding => "保温",
+            sim_core::ThermalPhase::Cooling => "冷却",
+        };
+        ui.label(format!(
+            "{phase} · 当前刻度 {} · 连续保温 {} 拍",
+            t.level, t.held
+        ));
+    }
+}
+
 pub(super) fn station(ui: &mut Ui, world: &WorldView, station: &StationView) {
+    thermal_status(ui, station);
     if let Some(op) = station.operation {
         ui.label(format!(
             "操作版本 v{} · 已运行 {} 拍 · 维修代数 {}",

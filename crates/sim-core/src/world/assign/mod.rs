@@ -224,6 +224,7 @@ impl World {
         );
         self.stations[st_idx].stage_load(
             ProcessRun {
+                thermal: None,
                 products,
                 operation: None,
                 environment_impact: impact,

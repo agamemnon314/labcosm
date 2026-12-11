@@ -1,3 +1,5 @@
+mod thermal;
+pub use thermal::{ThermalCycle, ThermalDef, ThermalPhase};
 mod process;
 mod service;
 pub use process::{

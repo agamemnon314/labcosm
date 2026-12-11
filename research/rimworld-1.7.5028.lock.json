@@ -119,7 +119,8 @@
         "S17.1",
         "S17.2",
         "S17.8",
-        "S17.9-plan"
+        "S17.9-plan",
+        "S23.1"
       ],
       "symbols_reviewed": [
         "AddWort",
@@ -2703,6 +2704,21 @@
       "caller": "Local ILSpy method inspection",
       "failure_path": "Only the audited method and its guards are evidence.",
       "pd_design_decision": "Separate withdrawal of material from publication of a completed instrument record."
+    },
+    {
+      "stage": "S23.1",
+      "kind": "decompiled",
+      "file": "RimWorld/Building_FermentingBarrel.cs",
+      "method": "TickRare",
+      "lines": [
+        114,
+        121
+      ],
+      "sha256": "4b12d0d321e0f514fe409635c75723ba1c37bc573ea229b484483aafcda1f311",
+      "observed_behavior": "Nonempty contents advance using the current temperature-dependent rate.",
+      "caller": "Local ILSpy method inspection",
+      "failure_path": "Only the audited method and its guards are evidence.",
+      "pd_design_decision": "Advance an independent chamber law per interval behind the ordinary ProcessRun interface."
     },
     {
       "stage": "S3",

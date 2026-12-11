@@ -64,3 +64,46 @@ fn cancelled_measurement_keeps_the_sink_and_never_publishes() {
     assert!(w.view().quantities.readings.is_empty());
     assert_eq!(w.view().quantities.containers[1].units, 3);
 }
+
+#[test]
+fn instrument_outage_holds_drawn_sample_until_power_returns() {
+    let mut d = def();
+    d.extra_stations[0].equipment.supply_loss = SupplyLossPolicy::Pause;
+    let mut w = World::new_physical_only(d.split().0).unwrap();
+    run_to(&mut w, 11, false);
+    let power = |available| WorldIntervention::SetStationSupply {
+        station_id: StationId(2),
+        available,
+    };
+    w.apply_intervention(power(false));
+    run_to(&mut w, 14, false);
+    let q = w.view().quantities;
+    assert_eq!(q.withdrawals.len(), 1);
+    assert!(q.readings.is_empty());
+    let mut w = World::load_snapshot_json(&w.save_snapshot_json().unwrap()).unwrap();
+    w.apply_intervention(power(true));
+    run_to(&mut w, 15, false);
+    let q = w.view().quantities;
+    assert_eq!(q.withdrawals.len(), 1);
+    assert_eq!(q.readings[0].tick, SimTick(15));
+}
+
+#[test]
+fn off_room_worker_cannot_read_the_instrument_or_carried_quantities() {
+    let mut d = def();
+    d.obstacles = (0..6).map(|y| GridPos { x: 6, y }).collect();
+    let mut room = d.room_zones[0].clone();
+    room.id = RoomId(2);
+    room.seed_pos = GridPos { x: 7, y: 0 };
+    d.room_zones.push(room);
+    let mut observer = d.worker.clone();
+    observer.id = WorkerId(2);
+    observer.pos = GridPos { x: 7, y: 1 };
+    d.extra_workers.push(observer);
+    let mut w = World::new_physical_only(d.split().0).unwrap();
+    run_to(&mut w, 14, true);
+    assert_eq!(w.view().quantities.readings.len(), 2);
+    let remote = w.worker_port(WorkerId(2)).unwrap().observe();
+    assert!(remote.stations.is_empty());
+    assert!(remote.quantities.is_empty());
+}

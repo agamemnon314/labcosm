@@ -18,6 +18,7 @@ pub mod scenario;
 pub mod snapshot;
 pub mod spatial;
 pub mod station;
+pub use station::{ThermalCycle, ThermalDef, ThermalPhase};
 pub mod task;
 pub mod time;
 pub mod worker;

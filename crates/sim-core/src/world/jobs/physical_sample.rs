@@ -19,6 +19,38 @@ fn basic_action_toil() -> Toil {
         action: ToilAction::None,
     }
 }
+fn build_load_toil(world: &World, toil: &mut Toil, station_id: StationId, sample_id: SampleId) {
+    let st = &world.stations[world.station_idx(station_id).expect("checked")];
+    toil.default_duration = st.physical_mode.expect("checked").load_ticks;
+    toil.debug_name = crate::TOIL_LOAD_SAMPLE.into();
+    toil.action = ToilAction::LoadSampleAndStart {
+        sample_id,
+        station_id,
+        reagent_id: crate::ReagentId(1),
+        consume_reagent: 0,
+    };
+}
+fn build_unload_toil(
+    world: &World,
+    toil: &mut Toil,
+    action: PhysicalAction,
+    station_id: StationId,
+    sample_id: SampleId,
+) {
+    use PhysicalAction::TakeFromRun;
+    let st = &world.stations[world.station_idx(station_id).expect("checked")];
+    toil.debug_name = crate::TOIL_UNLOAD_SAMPLE.into();
+    toil.default_duration = st.physical_mode.map_or(1, |mode| mode.unload_ticks);
+    toil.action = ToilAction::UnloadChamber {
+        process: if let TakeFromRun { process_id, .. } = action {
+            Some(process_id)
+        } else {
+            None
+        },
+        sample_id,
+        station_id,
+    };
+}
 fn build_toil(
     world: &World,
     action: PhysicalAction,
@@ -32,12 +64,11 @@ fn build_toil(
             ..
         } => {
             toil.debug_name = "BenchOperation".into();
-            toil.default_duration = world.stations[world.station_idx(station_id).unwrap()]
-                .equipment
-                .bench
-                .unwrap()
-                .duration
-                .get();
+            let def = world
+                .equipment(station_id)
+                .and_then(|c| c.bench)
+                .expect("admitted bench");
+            toil.default_duration = def.duration.get();
             (worker_id, None, Some(station_id))
         }
         Maintain {
@@ -86,15 +117,7 @@ fn build_toil(
             sample_id,
             station_id,
         } => {
-            let st = &world.stations[world.station_idx(station_id).expect("checked")];
-            toil.default_duration = st.physical_mode.expect("checked").load_ticks;
-            toil.debug_name = crate::TOIL_LOAD_SAMPLE.into();
-            toil.action = ToilAction::LoadSampleAndStart {
-                sample_id,
-                station_id,
-                reagent_id: crate::ReagentId(1),
-                consume_reagent: 0,
-            };
+            build_load_toil(world, &mut toil, station_id, sample_id);
             (worker_id, Some(sample_id), Some(station_id))
         }
         TakeFromRun {
@@ -108,18 +131,7 @@ fn build_toil(
             sample_id,
             station_id,
         } => {
-            let st = &world.stations[world.station_idx(station_id).expect("checked")];
-            toil.debug_name = crate::TOIL_UNLOAD_SAMPLE.into();
-            toil.default_duration = st.physical_mode.map_or(1, |mode| mode.unload_ticks);
-            toil.action = ToilAction::UnloadChamber {
-                process: if let TakeFromRun { process_id, .. } = action {
-                    Some(process_id)
-                } else {
-                    None
-                },
-                sample_id,
-                station_id,
-            };
+            build_unload_toil(world, &mut toil, action, station_id, sample_id);
             (worker_id, None, Some(station_id))
         }
         PlaceSample {
@@ -136,6 +148,22 @@ fn build_toil(
         _ => unreachable!("only admitted worker jobs reach the toil builder"),
     };
     (toil, worker_id, sample, station)
+}
+
+fn begin_maintenance(world: &mut World, station_id: StationId, job_id: crate::JobId) {
+    let i = world.station_idx(station_id).expect("checked");
+    if !world.stations[i].service_state.spare_committed
+        && let Some(part) = world.stations[i].equipment.service.and_then(|d| d.spare)
+    {
+        world
+            .reagents
+            .get_mut(&part)
+            .expect("validated stock")
+            .try_consume_direct(1)
+            .expect("admitted spare");
+        world.stations[i].service_state.commit_spare();
+    }
+    world.stations[i].service_state.begin(job_id);
 }
 
 pub(in crate::world) fn launch(world: &mut World, action: PhysicalAction) -> CommandOutcome {
@@ -159,19 +187,7 @@ pub(in crate::world) fn launch_with_effect(
         Inventory::claim_for_job(&mut world.samples, id, job_id);
     }
     if let PhysicalAction::Maintain { station_id, .. } = action {
-        let i = world.station_idx(station_id).expect("checked");
-        if !world.stations[i].service_state.spare_committed
-            && let Some(part) = world.stations[i].equipment.service.and_then(|d| d.spare)
-        {
-            world
-                .reagents
-                .get_mut(&part)
-                .expect("validated stock")
-                .try_consume_direct(1)
-                .expect("admitted spare");
-            world.stations[i].service_state.commit_spare();
-        }
-        world.stations[i].service_state.begin(job_id);
+        begin_maintenance(world, station_id, job_id);
     }
     let duration_ticks = toil.default_duration;
     let walk_ticks = toil.target_pos.map_or(0, |dest| {
@@ -328,6 +344,7 @@ impl World {
         let station = self.stations[index].id;
         self.stations[index].stage_load(
             ProcessRun {
+                thermal: None,
                 products: job.finish.products.clone(),
                 operation: None,
                 environment_impact: job.environment_impact,

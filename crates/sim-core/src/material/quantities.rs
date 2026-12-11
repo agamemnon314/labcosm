@@ -309,14 +309,24 @@ impl QuantityInventory {
             self.transfer(exec, now);
         }
     }
-    pub(crate) fn validate(&self, known: impl Fn(SampleId) -> bool) -> Result<(), String> {
+    pub(crate) fn validate(
+        &self,
+        known: impl Fn(SampleId) -> bool,
+        now: SimTick,
+        next_process: u64,
+    ) -> Result<(), String> {
         let mut balance = self.roots.clone();
         let mut processes = BTreeSet::new();
+        let mut created: BTreeMap<_, _> = self.roots.keys().map(|&id| (id, SimTick(0))).collect();
+        let valid_process = |id: ProcessId| id.0 > 0 && id.0 < next_process;
         for event in &self.transfers {
             let Some((carrier, left)) = balance.get_mut(&event.parent) else {
                 return Err("missing parent portion".into());
             };
-            if *carrier != event.from
+            if event.tick > now
+                || !valid_process(event.process)
+                || created.get(&event.parent).is_none_or(|t| *t > event.tick)
+                || *carrier != event.from
                 || event.units == 0
                 || *left < event.units
                 || event.child <= event.parent
@@ -324,6 +334,7 @@ impl QuantityInventory {
             {
                 return Err("invalid aliquot receipt".into());
             }
+            created.insert(event.child, event.tick);
             *left -= event.units;
             if balance
                 .insert(event.child, (event.to, event.units))
@@ -336,14 +347,21 @@ impl QuantityInventory {
             let Some((carrier, left)) = balance.get_mut(&w.portion) else {
                 return Err("unknown measured portion".into());
             };
-            if *carrier != w.carrier || *left == 0 || !processes.insert(w.process) {
+            if w.tick > now
+                || !valid_process(w.process)
+                || created.get(&w.portion).is_none_or(|t| *t > w.tick)
+                || *carrier != w.carrier
+                || *left == 0
+                || !processes.insert(w.process)
+            {
                 return Err("invalid withdrawal".into());
             }
             *left -= 1;
         }
         let mut published = BTreeSet::new();
         for r in &self.readings {
-            if !self.withdrawals.contains(&r.input)
+            if r.tick > now
+                || !self.withdrawals.contains(&r.input)
                 || r.tick <= r.input.tick
                 || r.value > 100
                 || !published.insert(r.input.process)

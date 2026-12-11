@@ -7,10 +7,12 @@ pub(super) fn assemble(
 ) -> Result<World, sim_core::ScenarioError> {
     if matches!(
         preset,
-        ScenarioPreset::S22Outage
+        ScenarioPreset::S23Thermal
+            | ScenarioPreset::S22Outage
             | ScenarioPreset::S22Quantities
             | ScenarioPreset::S17Physical
             | ScenarioPreset::S20Facilities
+            | ScenarioPreset::S21Fifo
             | ScenarioPreset::S21Recovery
     ) {
         World::new_physical_only(scenario.split().0)
@@ -34,42 +36,22 @@ impl PdLabApp {
 /// chamber by itself. A user intervention may invalidate a later request, which is skipped.
 pub(super) fn before_tick(preset: ScenarioPreset, world: &mut World) {
     use PhysicalAction::*;
-    if matches!(
-        preset,
-        ScenarioPreset::S22Quantities | ScenarioPreset::S22Outage
-    ) {
-        if preset == ScenarioPreset::S22Outage && world.now_tick().0 == 7 {
-            world.apply_intervention(sim_core::WorldIntervention::SetStationSupply {
-                station_id: sim_core::StationId(1),
-                available: false,
-            });
-        }
-        let mut port = world
-            .worker_port(sim_core::WorkerId(1))
-            .expect("fixture operator");
-        if let Some(action) = sim_core::aliquot_demo_action(&port.observe()) {
-            port.submit(action);
-        }
+    if preset == ScenarioPreset::S23Thermal {
+        thermal_demo(world);
         return;
     }
-    if preset == ScenarioPreset::S21Recovery {
-        if world.now_tick().0 == 1 {
-            world.apply_intervention(sim_core::WorldIntervention::FaultStation {
-                station_id: sim_core::StationId(1),
-            });
-        }
-        let mut port = world
-            .worker_port(sim_core::WorkerId(1))
-            .expect("fixture operator");
-        if let Some(a) = sim_core::CourierPolicy::ExposureFirst.next(
-            &port.observe(),
-            &[
-                (sim_core::SampleId(1), sim_core::StorageSlotId(3)),
-                (sim_core::SampleId(2), sim_core::StorageSlotId(4)),
-            ],
-        ) {
-            port.submit(a);
-        }
+    if matches!(
+        preset,
+        ScenarioPreset::S22Outage | ScenarioPreset::S22Quantities
+    ) {
+        run_measurement_demo(preset, world);
+        return;
+    }
+    if matches!(
+        preset,
+        ScenarioPreset::S21Recovery | ScenarioPreset::S21Fifo
+    ) {
+        run_courier_demo(preset, world);
         return;
     }
     if preset == ScenarioPreset::S20Facilities {
@@ -159,4 +141,92 @@ fn preset_reaches_storage_without_orders() {
     assert_eq!(world.command_log().len(), 7);
     assert_eq!(v.samples[0].ambient_exposure_ticks, 7);
     assert_eq!(v.samples[0].claim, None);
+}
+
+fn thermal_demo(world: &mut World) {
+    use sim_core::{
+        PhysicalAction::*, SampleId, StationId, StorageSlotId, WorkerId, WorldIntervention,
+    };
+    let station_id = StationId(1);
+    let worker_id = WorkerId(1);
+    let sample_id = SampleId(1);
+    let slot_id = StorageSlotId(1);
+    let tick = world.now_tick().0;
+    if tick == 6 || tick == 7 {
+        world.apply_intervention(WorldIntervention::SetStationSupply {
+            station_id,
+            available: tick == 7,
+        });
+    }
+    let action = match tick {
+        0 => PickupSample {
+            worker_id,
+            sample_id,
+            slot_id,
+        },
+        1 => LoadChamber {
+            worker_id,
+            sample_id,
+            station_id,
+        },
+        2 => StartProcess {
+            station_id,
+            process_id: match world.process(station_id) {
+                Some(p) => p.id,
+                None => return,
+            },
+        },
+        12 => UnloadChamber {
+            worker_id,
+            sample_id,
+            station_id,
+        },
+        13 => PlaceSample {
+            worker_id,
+            sample_id,
+            slot_id,
+        },
+        _ => return,
+    };
+    world.apply_command(Command::SubmitAction { action });
+}
+
+fn run_measurement_demo(preset: ScenarioPreset, world: &mut World) {
+    if preset == ScenarioPreset::S22Outage && world.now_tick().0 == 7 {
+        world.apply_intervention(sim_core::WorldIntervention::SetStationSupply {
+            station_id: sim_core::StationId(1),
+            available: false,
+        });
+    }
+    let mut port = world
+        .worker_port(sim_core::WorkerId(1))
+        .expect("fixture operator");
+    if let Some(action) = sim_core::aliquot_demo_action(&port.observe()) {
+        port.submit(action);
+    }
+}
+
+fn run_courier_demo(preset: ScenarioPreset, world: &mut World) {
+    if world.now_tick().0 == 1 {
+        world.apply_intervention(sim_core::WorldIntervention::FaultStation {
+            station_id: sim_core::StationId(1),
+        });
+    }
+    let mut port = world
+        .worker_port(sim_core::WorkerId(1))
+        .expect("fixture operator");
+    let policy = if preset == ScenarioPreset::S21Fifo {
+        sim_core::CourierPolicy::Fifo
+    } else {
+        sim_core::CourierPolicy::ExposureFirst
+    };
+    if let Some(a) = policy.next(
+        &port.observe(),
+        &[
+            (sim_core::SampleId(1), sim_core::StorageSlotId(3)),
+            (sim_core::SampleId(2), sim_core::StorageSlotId(4)),
+        ],
+    ) {
+        port.submit(a);
+    }
 }

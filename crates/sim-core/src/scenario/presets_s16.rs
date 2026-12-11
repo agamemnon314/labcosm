@@ -418,24 +418,22 @@ impl ScenarioDef {
         ];
         let samples = vec![
             SampleDef {
-                quantity: None,
                 id: SampleId(1),
                 name: "冷藏原液 S1".to_owned(),
                 home_slot: StorageSlotId(1),
                 container: ContainerKind::CryoVial,
                 storage_condition: StorageCondition::Cold4C,
                 max_ambient_exposure_ticks: Some(70),
-                container_protection: None,
+                ..Default::default()
             },
             SampleDef {
-                quantity: None,
                 id: SampleId(2),
                 name: "冷藏原液 S2".to_owned(),
                 home_slot: StorageSlotId(2),
                 container: ContainerKind::CryoVial,
                 storage_condition: StorageCondition::Cold4C,
                 max_ambient_exposure_ticks: Some(70),
-                container_protection: None,
+                ..Default::default()
             },
         ];
         let reagents = vec![TypedReagentSupplyDef {

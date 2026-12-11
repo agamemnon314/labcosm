@@ -161,6 +161,8 @@ pub enum SupplyLossPolicy {
 pub struct EquipmentCapabilities {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bench: Option<crate::BenchDef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thermal_cycle: Option<crate::ThermalDef>,
     /// Opt-in interpretation of S17 device-level commands on unregulated legacy rigs.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub legacy_device_commands: bool,

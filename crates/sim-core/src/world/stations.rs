@@ -15,15 +15,15 @@ impl World {
         order.sort_by_key(|(id, _)| *id);
         let mut changed = false;
         for (station, i) in order {
-            if self.stations[i].running_id().is_some()
-                && (!self.stations[i].can_run() || !self.monitoring_admits(i))
-            {
+            if self.stations[i].autonomous_process.is_none() {
                 continue;
             }
+            let powered = self.stations[i].can_run() && self.monitoring_admits(i);
+            let thermal_def = self.stations[i].equipment.thermal_cycle;
             let Some(run) = self.stations[i].autonomous_process.as_mut() else {
                 continue;
             };
-            let completed = run.tick_run(now);
+            let completed = run.tick_run(now, thermal_def, powered);
             if run.stage != crate::ProcessStage::CompletedInChamber {
                 continue;
             }

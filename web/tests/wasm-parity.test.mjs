@@ -557,3 +557,53 @@ test("S21.1 physical production and administrative confirmation match the native
     }
   } finally { w.free(); }
 });
+
+// The CLI replays exactly the inputs given to WASM, including same-tick operations.
+function comparePhysicalReplay(file, script, checkpoints) {
+  let world = WasmWorld.physical_only(fs.readFileSync(path.join(repoDir, file), "utf8"));
+  try {
+    for (let tick = 0; tick <= checkpoints.at(-1); tick++) {
+      for (const entry of script.filter(e => e.at_tick === tick)) {
+        const outcome = JSON.parse(world.apply_command_json(JSON.stringify(entry.cmd)));
+        assert.notEqual(outcome.status, "rejected", JSON.stringify(outcome));
+      }
+      if (checkpoints.includes(tick)) {
+        const applied = script.filter(e => e.at_tick <= tick);
+        const cli = runCli(["run", file, "--physical-only", "--commands-json",
+          JSON.stringify(applied), "--until-tick", String(tick)]);
+        assert.deepEqual(JSON.parse(world.view_json()), cli.view);
+        assert.equal(world.state_digest(), cli.state_digest);
+        const restored = WasmWorld.load_snapshot_json(world.save_snapshot_json());
+        world.free();
+        world = restored;
+      }
+      if (tick < checkpoints.at(-1)) world.step_tick();
+    }
+    return JSON.parse(world.view_json());
+  } finally { world.free(); }
+}
+const submit = (at_tick, action) => ({at_tick, cmd: {kind: "submit_action", action}});
+const disturb = (at_tick, intervention) => ({at_tick, cmd: {kind: "apply_intervention", intervention}});
+const pickup = (tick, id) => submit(tick, {kind: "pickup_sample", worker_id: 1, sample_id: id, slot_id: id});
+const supply = (tick, available) => disturb(tick, {kind: "set_station_supply", station_id: 1, available});
+test("S21.2 local movement, interruption and equipment fault survive cross-runtime restore", () => {
+  const script = [pickup(0,1), disturb(1,{kind:"fault_station",station_id:1}),
+    submit(1,{kind:"move_worker",worker_id:1,destination:{x:4,y:3}}),
+    {at_tick:2,cmd:{kind:"worker_control",worker_id:1,request:{kind:"stop",job_id:2}}}];
+  comparePhysicalReplay("scenarios/demos/s21_2_local_recovery.json",script,[0,1,2,3]);
+});
+test("S22 destructive readings agree through withdrawal, interrupted protection and publication", () => {
+  const bench = (tick, station_id, operation) => submit(tick,{kind:"bench",worker_id:1,station_id,operation});
+  const split = (tick,destination) => bench(tick,1,{kind:"aliquot",source:1,portion:1,destination,units:4});
+  const measure = (tick,carrier) => bench(tick,2,{kind:"measure",carrier,portion:carrier});
+  const script = [pickup(0,1),pickup(1,2),pickup(2,3),split(3,2),split(5,3),
+    supply(7,false),measure(10,2),measure(12,3)];
+  const v = comparePhysicalReplay("scenarios/demos/s22_quantities.json",script,[4,7,11,12,14]);
+  assert.deepEqual(v.quantities.readings.map(r => r.value),[97,100]);
+});
+test("S23 thermal progress and restored chamber custody agree across runtimes", () => {
+  const script = [pickup(0,1),submit(1,{kind:"load_chamber",worker_id:1,sample_id:1,station_id:1}),
+    submit(2,{kind:"start_process",station_id:1,process_id:1}),supply(6,false),supply(7,true),
+    submit(12,{kind:"unload_chamber",worker_id:1,sample_id:1,station_id:1})];
+  comparePhysicalReplay("scenarios/demos/s23_thermal.json",script,[2,6,7,10,12,13]);
+});

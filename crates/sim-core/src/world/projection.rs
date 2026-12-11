@@ -111,6 +111,7 @@ impl World {
         ObservedStationPanel {
             station_id: st.id,
             name: st.name.clone(),
+            thermal: st.autonomous_process.as_ref().and_then(|p| p.thermal),
             process_stage,
             process_id,
             ticks_remaining,
