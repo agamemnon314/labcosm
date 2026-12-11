@@ -23,7 +23,7 @@
   },
   "stages": {
     "UX0": {
-      "status": "verifying",
+      "status": "ready_for_review",
       "review_receipt": null,
       "accepted_code_commit": null
     },
@@ -64,19 +64,62 @@
     }
   },
   "stage_base_commit": "279f59a014f12568fc02a58451bb8e8398f8e71d",
-  "candidate_code_commit": null,
-  "verified_code_commit": null,
-  "evidence": [],
+  "candidate_code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e",
+  "verified_code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e",
+  "evidence": [
+    {
+      "check": "inventory",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX0/inventory.md",
+      "sha256": "15647da522a14cb887f3dd1c75b81f905bfadb9180ef490304b5396b2051a4b7",
+      "code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e"
+    },
+    {
+      "check": "capabilities",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX0/capabilities.md",
+      "sha256": "298ab142d526f1df88781e4beb8a9e7248e1eece11998b1296a509cb2e3eaadb",
+      "code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e"
+    },
+    {
+      "check": "reference",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX0/reference.md",
+      "sha256": "71d5bd6de3befdb26ac6dd0cbd287558f464713cf4cff3a34316137462613d5c",
+      "code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e"
+    },
+    {
+      "check": "gui-baseline",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX0/gui-baseline.md",
+      "sha256": "2061024923ce91ed16a0178044000b31d01c710dc3ff0f378efc6244ef2816f9",
+      "code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e"
+    },
+    {
+      "check": "guard-tests",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX0/guard-tests.md",
+      "sha256": "13f98522b44269f1902b9aac467fdf86705d7ab2965652bdb191e962e57d9778",
+      "code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e"
+    },
+    {
+      "check": "existing-gates",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX0/existing-gates.md",
+      "sha256": "9c0a73cfe489d6d39186d05a573e122d58dac0823a1fa07525f2efd7d7775a9d",
+      "code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e"
+    }
+  ],
   "blockers": [],
   "temporary_adapters": [],
   "remaining": [
-    "提交 UX0 证据，完成政策独立审查"
+    "独立采纳规则、候选与证据"
   ],
-  "next_action": "固定 UX0 候选并运行原有门禁、执行守卫与浏览器基线。",
+  "next_action": "等待 UX0 独立审查结论及可信政策版本",
   "review": {
     "status": "pending",
     "reviewer": null,
     "receipt": null,
-    "evidence_code_commit": null
+    "evidence_code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e"
   }
 }
