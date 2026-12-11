@@ -13,10 +13,10 @@ use sim_core::{
 };
 use std::collections::HashMap;
 
-pub(super) fn render_tasks_drawer(
+pub(crate) fn render_tasks_drawer(
     ui: &mut egui::Ui,
     view: &WorldView,
-    selected: SelectedTarget,
+    selected: Option<SelectedTarget>,
     tasks_ui: &mut TasksUiState,
     actions: &mut Vec<HudAction>,
 ) {
@@ -26,11 +26,9 @@ pub(super) fn render_tasks_drawer(
             "当前为纯物理世界（未挂载 WorkflowRuntime 工作流引擎）。",
         );
         ui.label(
-            egui::RichText::new(
-                "请直接在下方检视面板或 [F6] 下发 PhysicalAction（移动/取放样/选装/启动/维修/培训/考核）或注入断供干预。",
-            )
-            .size(10.5)
-            .color(TEXT_MUTED),
+            egui::RichText::new("选择现场对象后，可在详情中查看当前可用操作。")
+                .size(10.5)
+                .color(TEXT_MUTED),
         );
         return;
     }
@@ -55,7 +53,7 @@ pub(super) fn render_tasks_drawer(
     ui.add_space(3.0_f32);
 
     if tasks_ui.mode == TasksViewMode::Dag && view.task_graph.nodes.len() >= 2 {
-        render_task_dag(ui, view, Some(selected), tasks_ui, actions);
+        render_task_dag(ui, view, selected, tasks_ui, actions);
         return;
     }
 

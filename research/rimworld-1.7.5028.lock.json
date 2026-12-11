@@ -20,6 +20,45 @@
   },
   "audited_decompiled_files": [
     {
+      "path": "LudeonTK/DebugActionNode.cs",
+      "stages": [
+        "UX6"
+      ],
+      "symbols_reviewed": [
+        "LudeonTK.DebugActionNode.Enter"
+      ],
+      "bytes": 5683,
+      "lines": 307,
+      "sha256": "a439806d56d98cb90b235c673d8f5b6c35924f3a9995959c32bb582c0edfe3cc",
+      "git_blob_sha1": "b947b1dc87581d994ec87bb557750b8cbdff7891"
+    },
+    {
+      "path": "LudeonTK/DebugTool.cs",
+      "stages": [
+        "UX6"
+      ],
+      "symbols_reviewed": [
+        "LudeonTK.DebugTool.DebugToolOnGUI"
+      ],
+      "bytes": 1648,
+      "lines": 80,
+      "sha256": "435e6982e2eced1535a78ee171274c97db6e4933dff95655021fa48932a9dbcf",
+      "git_blob_sha1": "4e686a55a8d8c5cc98a80a76f8e1e4bc72410217"
+    },
+    {
+      "path": "LudeonTK/DebugTools.cs",
+      "stages": [
+        "UX6"
+      ],
+      "symbols_reviewed": [
+        "LudeonTK.DebugTools.DebugToolsOnGUI"
+      ],
+      "bytes": 333,
+      "lines": 20,
+      "sha256": "76bf77d82b040658550e7f23a73177334c17df0da3b62377c9e059ae186eeaf2",
+      "git_blob_sha1": "fc9764634bdb06066e8fbd1b8ec1e652f8b0ad4a"
+    },
+    {
       "path": "RimWorld/Alert.cs",
       "stages": [
         "UX5"
@@ -345,17 +384,33 @@
     {
       "path": "RimWorld/Designator_Build.cs",
       "stages": [
-        "UI3"
+        "UI3",
+        "UX6"
       ],
       "symbols_reviewed": [
         "CanDesignateCell",
         "RenderHighlight",
+        "RimWorld.Designator_Build.CanDesignateCell",
+        "RimWorld.Designator_Build.DesignateSingleCell",
         "SelectedUpdate"
       ],
       "bytes": 20940,
       "lines": 689,
       "sha256": "7e2b47ca141872697b6439be6616ecb229c733e23e733325864ea58c649e7b0d",
       "git_blob_sha1": "4c1cbdd1a258734b7aea32874e49dd924a2a1180"
+    },
+    {
+      "path": "RimWorld/Designator_Place.cs",
+      "stages": [
+        "UX6"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.Designator_Place.SelectedUpdate"
+      ],
+      "bytes": 8111,
+      "lines": 260,
+      "sha256": "c3c1a6b90272fc7b2167b417f79b1725d30de26792c123d5dbaae44ecbbec649",
+      "git_blob_sha1": "3417ebceb6454f728251aee79e2dae2f9f54b86f"
     },
     {
       "path": "RimWorld/Dialog_SaveFileList_Load.cs",
@@ -625,7 +680,8 @@
         "UI1",
         "UX1",
         "UX2",
-        "UX4"
+        "UX4",
+        "UX6"
       ],
       "symbols_reviewed": [
         "CameraDriver",
@@ -873,11 +929,13 @@
     {
       "path": "RimWorld/UIRoot_Play.cs",
       "stages": [
-        "UI1"
+        "UI1",
+        "UX6"
       ],
       "symbols_reviewed": [
         "MapInterface",
         "Messages",
+        "RimWorld.UIRoot_Play.UIRootOnGUI",
         "UIRoot_Play"
       ],
       "bytes": 2303,
@@ -1353,6 +1411,63 @@
       "lines": 128,
       "sha256": "e84730befa1f2a93d160ed96418231c7e4898761524c48961550ca857def84ff",
       "git_blob_sha1": "b77b9bacf18cf7fb17686c35b5230386c490a123"
+    },
+    {
+      "path": "Verse/DebugWindowsOpener.cs",
+      "stages": [
+        "UX6"
+      ],
+      "symbols_reviewed": [
+        "Verse.DebugWindowsOpener.DevToolStarterOnGUI",
+        "Verse.DebugWindowsOpener.ToggleDebugActionsMenu"
+      ],
+      "bytes": 5466,
+      "lines": 199,
+      "sha256": "a0b9d7c1473c83ae80d198f911bf44c03a9ca818d0a621b0032077e58fb52a38",
+      "git_blob_sha1": "62e23c9327df163b0c5840aef5558468716ae18b"
+    },
+    {
+      "path": "Verse/DesignationDragger.cs",
+      "stages": [
+        "UX6"
+      ],
+      "symbols_reviewed": [
+        "Verse.DesignationDragger.EndDrag",
+        "Verse.DesignationDragger.TryAddDragCell"
+      ],
+      "bytes": 7101,
+      "lines": 265,
+      "sha256": "203b01a0236a1166924a8dd9c31f4fdecb07abd3e93316fa95dea68153836e43",
+      "git_blob_sha1": "e58b5cbf981d5708a8373aee21dffb72d916cdaa"
+    },
+    {
+      "path": "Verse/Designator.cs",
+      "stages": [
+        "UX6"
+      ],
+      "symbols_reviewed": [
+        "Verse.Designator.DesignateMultiCell"
+      ],
+      "bytes": 11720,
+      "lines": 463,
+      "sha256": "a0a93024666ff4d0b501eefc6e52f5ddbb423719b7e715cab4166dec8e8b2fb7",
+      "git_blob_sha1": "2e7b1797e354deec6e8803f08ffbadd450e8846f"
+    },
+    {
+      "path": "Verse/DesignatorManager.cs",
+      "stages": [
+        "UX6"
+      ],
+      "symbols_reviewed": [
+        "Verse.DesignatorManager.Deselect",
+        "Verse.DesignatorManager.DesignatorManagerUpdate",
+        "Verse.DesignatorManager.ProcessInputEvents",
+        "Verse.DesignatorManager.Select"
+      ],
+      "bytes": 4197,
+      "lines": 170,
+      "sha256": "4aed8dea6c7de6ff94cf3deebd23d016aa3c4a88be627397d5634748e8f195fd",
+      "git_blob_sha1": "7a679d3ec2b635c51c221dde75bbec91788d85cc"
     },
     {
       "path": "Verse/EnvironmentStatsDrawer.cs",
@@ -2046,6 +2161,19 @@
       "lines": 8,
       "sha256": "ecae49009b454851f4741e83649d183a0ef2fea3bf40f28cd8c2d51ed3254e3f",
       "git_blob_sha1": "886403772a28a7eb1e523fc64e031f6bf23e3b2a"
+    },
+    {
+      "path": "Verse/UIRoot.cs",
+      "stages": [
+        "UX6"
+      ],
+      "symbols_reviewed": [
+        "Verse.UIRoot.UIRootOnGUI"
+      ],
+      "bytes": 2222,
+      "lines": 92,
+      "sha256": "83d0714ea835c2e6197b54b47705b58976c94274d03417f53c01adc352902df3",
+      "git_blob_sha1": "9bd4ef8cdfc1d942667da96aba73d1734c74df5a"
     },
     {
       "path": "Verse/WindowStack.cs",
@@ -4178,6 +4306,141 @@
       "caller": "Verse.Messages.Message overloads at 33, 41, 49 and 57",
       "failure_path": "Empty text or a same-frame duplicate is rejected. A later matching live entry resets its timer and flashes before being rejected as a new item.",
       "pd_design_decision": "UX-C10: one-shot messages may coalesce. Never use message text or frame equality as the identity of a persistent fault."
+    },
+    {
+      "stage": "UX6",
+      "kind": "decompiled",
+      "file": "LudeonTK/DebugActionNode.cs",
+      "method": "LudeonTK.DebugActionNode.Enter",
+      "lines": [
+        265,
+        306
+      ],
+      "sha256": "a439806d56d98cb90b235c673d8f5b6c35924f3a9995959c32bb582c0edfe3cc",
+      "observed_behavior": "A menu branch opens or navigates the debug dialog. A leaf action runs immediately or installs a labeled map/world tool depending on its type.",
+      "caller": "LudeonTK.DebugTabMenu at 50 (root) and 123 (selected visible action)",
+      "failure_path": "The pawn-specific map tool checks the hovered cell is inside the current map before finding its pawns. The reference entry is not a session or authorization boundary.",
+      "pd_design_decision": "UX-C12: debug commands address the active session through its existing entry points and cannot create a second simulation or time driver."
+    },
+    {
+      "stage": "UX6",
+      "kind": "decompiled",
+      "file": "LudeonTK/DebugTool.cs",
+      "method": "LudeonTK.DebugTool.DebugToolOnGUI",
+      "lines": [
+        57,
+        79
+      ],
+      "sha256": "435e6982e2eced1535a78ee171274c97db6e4933dff95655021fa48932a9dbcf",
+      "observed_behavior": "On mouse-down the active debug tool calls its action for left click, clears the current tool for right click, and consumes mouse-down. It paints the active tool's label near the pointer.",
+      "caller": "LudeonTK.DebugTools.DebugToolsOnGUI at 13 and 17",
+      "failure_path": "Right-click skips clickAction. This method itself contains no developer-mode gate and consumes other mouse-down buttons too.",
+      "pd_design_decision": "UX-C03/C12: closing developer mode must clear armed tools. Hiding its toolbar alone does not establish the absence of leftover input handling."
+    },
+    {
+      "stage": "UX6",
+      "kind": "decompiled",
+      "file": "RimWorld/Designator_Build.cs",
+      "method": "RimWorld.Designator_Build.CanDesignateCell",
+      "lines": [
+        446,
+        453
+      ],
+      "sha256": "7e2b47ca141872697b6439be6616ecb229c733e23e733325864ea58c649e7b0d",
+      "observed_behavior": "Ordinary construction delegates validation to the blueprint-placement check using the selected definition, actual cell, rotation and map. Eyedropper uses a separate delegate.",
+      "caller": "RimWorld.Designator_Place.SelectedUpdate at 152; Verse.DesignatorManager.ProcessInputEvents at 98 for a single cell",
+      "failure_path": "A rejection is reflected by the chosen ghost color and a confirmed invalid single cell does not enter designation. Actual construction writes the map in DesignateSingleCell.",
+      "pd_design_decision": "UX-C06/C12: evaluate the exact candidate against the layout draft; confirming never constructs in the running simulation."
+    },
+    {
+      "stage": "UX6",
+      "kind": "decompiled",
+      "file": "RimWorld/Designator_Place.cs",
+      "method": "RimWorld.Designator_Place.SelectedUpdate",
+      "lines": [
+        134,
+        163
+      ],
+      "sha256": "c3c1a6b90272fc7b2167b417f79b1725d30de26792c123d5dbaae44ecbbec649",
+      "observed_behavior": "Placement preview reads the current map cell. For a non-terrain placement it uses CanDesignateCell to choose the ghost color and draws the footprint-related overlays.",
+      "caller": "Verse.DesignatorManager.DesignatorManagerUpdate at 147",
+      "failure_path": "A cell outside the map or behind the architect info area skips the ghost. Terrain uses another branch. A wall attachment can change the tool's preview rotation.",
+      "pd_design_decision": "UX-C06/C12: preview may update tool-local orientation but cannot mutate the layout document or active World. Show the actual validator's reason."
+    },
+    {
+      "stage": "UX6",
+      "kind": "decompiled",
+      "file": "RimWorld/UIRoot_Play.cs",
+      "method": "RimWorld.UIRoot_Play.UIRootOnGUI",
+      "lines": [
+        24,
+        58
+      ],
+      "sha256": "da94564aa70192e6a527b8cc4d7d0d7024cb975a67972dbb7c1033ff67d8ac7a",
+      "observed_behavior": "The running UI visits its window stack before map-click routing, then invokes remaining selected-tool input, debug tooling and low-priority shortcuts in sequence.",
+      "caller": "Verse.Root.OnGUI at 168 dispatches to the active UIRoot",
+      "failure_path": "MapInterface.HandleMapClicks skips designation and targeting when there is no displayable current map. The ordering itself does not establish native or Web pointer-capture behavior.",
+      "pd_design_decision": "UX-C03: explicit input capture in the client decides whether a gesture belongs to a window, editor tool or camera. Cover focus loss and modal overlap separately."
+    },
+    {
+      "stage": "UX6",
+      "kind": "decompiled",
+      "file": "Verse/DebugWindowsOpener.cs",
+      "method": "Verse.DebugWindowsOpener.DevToolStarterOnGUI",
+      "lines": [
+        22,
+        66
+      ],
+      "sha256": "a0b9d7c1473c83ae80d198f911bf44c03a9ca818d0a621b0032077e58fb52a38",
+      "observed_behavior": "The developer toolbar is added under the developer-mode preference. The log, actions, inspector and related keyboard shortcuts are handled and consumed inside that check.",
+      "caller": "Verse.UIRoot.UIRootOnGUI at 50",
+      "failure_path": "When the preference is off, this launcher does not draw its toolbar or handle its shortcuts. Some developer shortcuts additionally require playing state.",
+      "pd_design_decision": "UX-C12: mark developer mode visibly and gate ordinary access to intervention and diagnostics. Ordinary work must remain available through its own controls."
+    },
+    {
+      "stage": "UX6",
+      "kind": "decompiled",
+      "file": "Verse/Designator.cs",
+      "method": "Verse.Designator.DesignateMultiCell",
+      "lines": [
+        261,
+        286
+      ],
+      "sha256": "a0a93024666ff4d0b501eefc6e52f5ddbb423719b7e715cab4166dec8e8b2fb7",
+      "observed_behavior": "On multi-cell confirmation each candidate cell is checked again. Accepted cells are designated individually before one final success notification.",
+      "caller": "Verse.DesignatorManager.ProcessInputEvents at 126",
+      "failure_path": "The tutorial may reject the operation entirely. Within the ordinary loop a rejected cell is skipped, so mixed input can partially succeed.",
+      "pd_design_decision": "UX-C06/C12: validate the complete intended edit before publishing one draft revision and one undo entry. A rejected edit leaves the prior document intact."
+    },
+    {
+      "stage": "UX6",
+      "kind": "decompiled",
+      "file": "Verse/DesignatorManager.cs",
+      "method": "Verse.DesignatorManager.Deselect",
+      "lines": [
+        63,
+        71
+      ],
+      "sha256": "4aed8dea6c7de6ff94cf3deebd23d016aa3c4a88be627397d5634748e8f195fd",
+      "observed_behavior": "The old tool is notified, its selected reference is cleared, and the active drag ends.",
+      "caller": "Verse.DesignatorManager.Select at 42 and ProcessInputEvents at 119",
+      "failure_path": "If there is no selected tool, the Deselect body is skipped. The explicit cancel event path also calls EndDrag.",
+      "pd_design_decision": "UX-C03/C06: switching tool or leaving the editor clears preview and pointer capture. A later release cannot complete the previous gesture."
+    },
+    {
+      "stage": "UX6",
+      "kind": "decompiled",
+      "file": "Verse/DesignatorManager.cs",
+      "method": "Verse.DesignatorManager.ProcessInputEvents",
+      "lines": [
+        87,
+        130
+      ],
+      "sha256": "4aed8dea6c7de6ff94cf3deebd23d016aa3c4a88be627397d5634748e8f195fd",
+      "observed_behavior": "An active tool obtains the left-down event. Single-cell mode validates then designates or reports refusal. Drag mode starts capture and finalizes the cells at left release. The handling branches consume the event.",
+      "caller": "RimWorld.MapInterface.HandleMapClicks at 98",
+      "failure_path": "Right-click or Cancel deselects, ends the drag and consumes the event. A rejected single cell reports the reason and finalizes as unsuccessful.",
+      "pd_design_decision": "UX-C03/C06/C12: one owner consumes each gesture. Reject or cancel without mutating the draft, and do not also select, pan or open a context menu."
     }
   ]
 }

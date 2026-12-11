@@ -6,7 +6,7 @@ use crate::tween::SelectedTarget;
 use eframe::egui;
 use sim_core::WorldView;
 
-pub(super) fn render_logs_drawer(ui: &mut egui::Ui, view: &WorldView) {
+pub(crate) fn render_logs_drawer(ui: &mut egui::Ui, view: &WorldView) {
     egui::ScrollArea::vertical()
         .id_salt("drawer_logs_scroll")
         .show(ui, |ui| {

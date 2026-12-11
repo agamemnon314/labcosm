@@ -6,7 +6,7 @@ use crate::theme::{
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, Rounding, Sense, Stroke, Vec2};
 use sim_core::{DispatchPolicy, ShiftSchedule, WorkerView, WorldView};
 
-pub(super) fn render_schedule_drawer(
+pub(crate) fn render_schedule_drawer(
     ui: &mut egui::Ui,
     view: &WorldView,
     actions: &mut Vec<HudAction>,

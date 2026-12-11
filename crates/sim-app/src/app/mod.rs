@@ -19,6 +19,7 @@ mod session;
 #[cfg(test)]
 mod session_tests;
 mod shell;
+mod shell_devtools;
 mod shell_event_text;
 mod shell_inspect;
 mod shell_management;
@@ -53,6 +54,7 @@ struct Session {
     selected: Option<SelectedTarget>,
     interaction: targeting::Interaction,
     open_drawer: Option<MainDrawer>,
+    dev_filter: String,
     tasks_ui: TasksUiState,
     camera: MapCamera,
     visuals: VisualStateTracker,
@@ -212,12 +214,20 @@ impl eframe::App for PdLabApp {
             }
             smoke::tick_smoke_capture(self, ctx);
             if ctx.input(|i| i.viewport().close_requested())
-                && self.active.is_some()
+                && (self.active.is_some()
+                    || self.editor.as_ref().is_some_and(maps::MapEditor::is_dirty))
                 && self.smoke.is_none()
             {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 if self.pending.is_none() {
-                    self.request(Destination::Quit);
+                    if let Some(editor) = &mut self.editor
+                        && editor.is_dirty()
+                    {
+                        editor.request_quit();
+                        self.page = Page::Editor;
+                    } else {
+                        self.request(Destination::Quit);
+                    }
                     ctx.request_repaint();
                 }
             }
@@ -234,7 +244,6 @@ impl eframe::App for PdLabApp {
         let original = self.page;
         let generation = self.generation;
         if self.page == Page::World
-            && !self.developer
             && self.observation.open
             && self
                 .active

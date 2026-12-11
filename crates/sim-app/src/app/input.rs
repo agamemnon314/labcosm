@@ -38,14 +38,6 @@ impl InputRouter {
 
 impl PdLabApp {
     pub(super) fn consume_escape(&mut self, ctx: &egui::Context) -> bool {
-        if self.page == Page::Editor
-            && !self
-                .editor
-                .as_ref()
-                .is_some_and(maps::MapEditor::has_overlay)
-        {
-            return false;
-        }
         if !InputRouter::key(ctx, Key::Escape) {
             return false;
         }
@@ -69,12 +61,14 @@ impl PdLabApp {
                 }
             }
             Page::Editor => {
-                if !self
-                    .editor
-                    .as_mut()
-                    .is_some_and(maps::MapEditor::cancel_overlay)
-                {
+                let Some(editor) = &mut self.editor else {
                     return false;
+                };
+                if !editor.cancel_overlay()
+                    && !editor.cancel_tool()
+                    && editor.request_back() == maps::MapAction::Back
+                {
+                    self.cancel();
                 }
             }
             Page::Main => return false,

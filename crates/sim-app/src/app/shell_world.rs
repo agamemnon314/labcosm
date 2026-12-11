@@ -25,20 +25,11 @@ impl PdLabApp {
             s.interaction.moving = None;
             s.camera.pan_tool = !s.camera.pan_tool;
         }
-        let (mut actions, mut over, menu) = Self::controls(
-            s,
-            ctx,
-            &view,
-            viewport,
-            now,
-            self.developer,
-            self.generation,
-        );
-        if !self.developer {
-            over |= self.observation.tools(ctx, s);
-            over |= self.observation.window(ctx, s, &view, now, &mut actions);
-            over |= self.observation.legend(ctx, s, &view, viewport, over);
-        }
+        let (mut actions, mut over, menu) =
+            Self::controls(s, ctx, &view, now, self.developer, self.generation);
+        over |= self.observation.tools(ctx, s);
+        over |= self.observation.window(ctx, s, &view, now, &mut actions);
+        over |= self.observation.legend(ctx, s, &view, viewport, over);
         if menu {
             s.interaction.clear();
             s.last_time_secs = None;
@@ -54,7 +45,7 @@ impl PdLabApp {
             viewport,
             blocked,
             self.generation,
-            self.observation.cleanliness && !self.developer,
+            self.observation.cleanliness,
         );
         for action in actions {
             let subject = match &action {
@@ -162,50 +153,14 @@ impl PdLabApp {
         s: &mut Session,
         ctx: &egui::Context,
         view: &WorldView,
-        viewport: egui::Rect,
         now: f64,
         developer: bool,
         generation: u64,
     ) -> (Vec<HudAction>, bool, bool) {
         let mut actions = Vec::new();
-        let mut over;
-        let menu;
-        if developer && let Some(selected) = s.selected.as_ref().and_then(SelectedTarget::portrait)
-        {
-            let mouse_cell = ctx.pointer_hover_pos().and_then(|p| {
-                s.camera
-                    .projection_in(viewport, view.room)
-                    .screen_to_grid(p)
-            });
-            let out = hud::render_rimworld_hud(
-                ctx,
-                view,
-                &s.visuals,
-                s.preset,
-                s.demo_script_enabled,
-                selected,
-                &mut s.open_drawer,
-                &mut s.tasks_ui,
-                s.speed_multiplier,
-                mouse_cell,
-                now,
-                s.world.subtick_progress(),
-                s.camera.zoom,
-                true,
-            );
-            actions = out.actions;
-            let badge = egui::Area::new("dev_badge".into())
-                .anchor(egui::Align2::RIGHT_TOP, [-12.0, 61.0])
-                .show(ctx, |ui| ui.button("开发模式 · 会话菜单").clicked());
-            menu = badge.inner;
-            over = out.pointer_over_hud
-                || ctx
-                    .pointer_hover_pos()
-                    .is_some_and(|p| badge.response.rect.contains(p));
-        } else {
-            let (bar_over, clicked) = Self::toolbar(s, ctx, view, developer, &mut actions);
-            menu = clicked;
-            over = bar_over;
+        let (mut over, menu) = Self::toolbar(s, ctx, view, developer, &mut actions);
+        if developer {
+            over |= s.devtools(ctx, view, &mut actions);
         }
         let inspector = s.inspector(ctx, view, generation, now);
         let feedback = s.message_bar(ctx, view);
@@ -229,17 +184,15 @@ impl PdLabApp {
                 ui.label(RichText::new(&s.name).strong().size(18.0));
                 if developer {
                     ui.colored_label(theme::AMBER_BRIGHT, "开发模式");
-                    hud::developer_presets(ui, view, s.preset, actions);
-                    if s.preset.supports_demo()
-                        && ui
-                            .button(if s.demo_script_enabled {
-                                "关闭演示脚本"
-                            } else {
-                                "开启演示脚本"
-                            })
-                            .clicked()
+                    if ui
+                        .selectable_label(s.open_drawer.is_some(), "开发工具")
+                        .clicked()
                     {
-                        actions.push(HudAction::ToggleDemoScript);
+                        s.open_drawer = if s.open_drawer.is_some() {
+                            None
+                        } else {
+                            Some(MainDrawer::Dispatch)
+                        };
                     }
                 }
                 if s.demo_script_enabled {
@@ -301,6 +254,9 @@ impl PdLabApp {
                     });
                 self.stage_candidate(candidate, true);
             }
+            HudAction::MaintenanceFixture => {
+                self.stage_candidate(Self::maintenance_fixture(now), false);
+            }
             HudAction::ResetWorld => {
                 let candidate = Session::build(s.preset, s.scenario.clone(), s.name.clone(), now)
                     .map(|mut next| {
@@ -312,8 +268,7 @@ impl PdLabApp {
             HudAction::QuickSaveSnapshot => self.quick_save(ctx),
             HudAction::QuickLoadSnapshot => self.open_saves(false, ctx),
             HudAction::OpenFacilityMap => {
-                self.editor.get_or_insert_with(maps::MapEditor::open);
-                self.page = Page::Editor;
+                self.open_editor();
             }
             HudAction::QuitApp => self.request(Destination::Quit),
             action => s.dispatch_world_action(view, action, now),

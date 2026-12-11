@@ -23,6 +23,7 @@ impl Session {
             selected: None,
             interaction: Default::default(),
             open_drawer: None,
+            dev_filter: String::new(),
             tasks_ui: TasksUiState::default(),
             camera: MapCamera::default(),
             visuals,
@@ -138,6 +139,7 @@ impl Session {
             | HudAction::QuickLoadSnapshot
             | HudAction::SelectPreset(_)
             | HudAction::OpenFacilityMap
+            | HudAction::MaintenanceFixture
             | HudAction::ResetWorld
             | HudAction::QuitApp => unreachable!("session navigation belongs to the shell"),
         }

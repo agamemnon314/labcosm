@@ -25,25 +25,8 @@ mod platform {
         let target = path()?;
         let dir = target.parent().ok_or("无布局目录")?;
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        let nonce = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_err(|e| e.to_string())?
-            .as_nanos();
-        let tmp = dir.join(format!(".facility-{}-{nonce}.tmp", std::process::id()));
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&tmp)
-            .map_err(|e| e.to_string())?;
-        let flushed = file
-            .write_all(json.as_bytes())
-            .and_then(|()| file.sync_all());
-        drop(file);
-        let result = flushed.and_then(|()| fs::rename(&tmp, target));
-        if result.is_err() {
-            let _ = fs::remove_file(&tmp);
-        }
-        result.map_err(|e| e.to_string())
+        crate::app::save_native::publish(&target, false, |f| f.write_all(json.as_bytes()))
+            .map_err(|e| e.to_string())
     }
 }
 

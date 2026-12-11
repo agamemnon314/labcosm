@@ -86,6 +86,7 @@ impl PdLabApp {
                 self.input.clear();
             }
             Some(Destination::Quit) => {
+                self.editor = None;
                 self.active = None;
                 self.page = Page::Main;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -203,6 +204,9 @@ impl PdLabApp {
                                     self.open_catalog();
                                 }
                                 self.main_saves(ui);
+                                if menu_button(ui, "布局编辑器") {
+                                    self.open_editor();
+                                }
                                 if crate::platform::can_quit_app() && menu_button(ui, "退出应用")
                                 {
                                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -306,8 +310,7 @@ impl PdLabApp {
             self.open_catalog();
         }
         if menu_button(ui, "布局编辑器") {
-            self.editor.get_or_insert_with(maps::MapEditor::open);
-            self.page = Page::Editor;
+            self.open_editor();
         }
         if menu_button(
             ui,
@@ -319,43 +322,43 @@ impl PdLabApp {
         ) {
             self.developer = !self.developer;
             if let Some(s) = &mut self.active {
-                s.open_drawer = None;
+                s.interaction.clear();
+                s.camera.cancel_drag();
+                s.camera.pan_tool = false;
+                s.open_drawer = self.developer.then_some(MainDrawer::Dispatch);
             }
             self.cancel();
-        }
-        if self.developer
-            && let Some(s) = &mut self.active
-            && let Some(SelectedTarget::Station(id)) = s.selected
-            && let Some(def) = std::iter::once(&s.scenario.station)
-                .chain(&s.scenario.extra_stations)
-                .find(|def| def.id == id)
-            && def.equipment.service.is_some()
-            && menu_button(ui, &format!("向{}注入故障", def.name))
-        {
-            s.run_command(
-                sim_core::Command::ApplyIntervention {
-                    intervention: sim_core::WorldIntervention::FaultStation { station_id: id },
-                },
-                ui.input(|i| i.time),
-            );
-            self.cancel();
-        }
-        if self.developer && menu_button(ui, "新建维修演练") {
-            self.stage_candidate(Self::maintenance_fixture(ui.input(|i| i.time)), false);
         }
         if menu_button(ui, "返回主菜单") {
             self.request(Destination::Main);
         }
     }
 
+    pub(super) fn open_editor(&mut self) {
+        let editor = self.editor.get_or_insert_with(maps::MapEditor::open);
+        editor.cancel_tool();
+        self.input.clear();
+        if let Some(s) = &mut self.active {
+            s.camera.cancel_drag();
+            s.interaction.clear();
+            s.last_time_secs = None;
+        }
+        self.page = Page::Editor;
+    }
+
     pub(super) fn show_editor(&mut self, ctx: &egui::Context, now: f64) {
-        let Some(active) = &self.active else {
-            self.page = Page::Main;
-            return;
-        };
+        let active = self.active.as_ref().map(|s| &s.scenario);
         let editor = self.editor.as_mut().expect("editor route owns a draft");
-        match editor.show(ctx, &active.scenario) {
+        match editor.show(ctx, active) {
             maps::MapAction::Back => self.cancel(),
+            maps::MapAction::Quit => {
+                if self.active.is_some() {
+                    self.request(Destination::Quit);
+                } else {
+                    self.editor = None;
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            }
             maps::MapAction::Run => {
                 let scene = editor.scenario().clone();
                 let name = scene.title.clone();

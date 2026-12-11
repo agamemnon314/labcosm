@@ -21,10 +21,11 @@ pub(crate) use top_bar::developer_presets;
 
 use self::colonist_bar::render_colonist_bar;
 use self::dock_bar::render_dock_bar;
-use self::drawer_materials::render_materials_drawer;
-use self::drawer_misc::{render_dispatch_drawer, render_logs_drawer};
-use self::drawer_schedule::render_schedule_drawer;
-use self::drawer_tasks::render_tasks_drawer;
+pub(crate) use self::drawer_materials::render_materials_drawer;
+use self::drawer_misc::render_dispatch_drawer;
+pub(crate) use self::drawer_misc::render_logs_drawer;
+pub(crate) use self::drawer_schedule::render_schedule_drawer;
+pub(crate) use self::drawer_tasks::render_tasks_drawer;
 use self::inspect_pane::render_inspect_pane_body;
 use self::time_controls::render_time_controls;
 use self::top_bar::{render_pause_outline, render_top_bars};
@@ -100,6 +101,7 @@ pub enum HudAction {
     SetSpeed(u32),
     StepOne,
     StepFive,
+    MaintenanceFixture,
     ResetWorld,
     ResetCamera,
     QuitApp,
@@ -319,7 +321,9 @@ fn render_drawer_panel(
                 });
             ui.add_space(4.0_f32);
             match drawer {
-                MainDrawer::Tasks => render_tasks_drawer(ui, view, selected, tasks_ui, actions),
+                MainDrawer::Tasks => {
+                    render_tasks_drawer(ui, view, Some(selected), tasks_ui, actions)
+                }
                 MainDrawer::Schedule => render_schedule_drawer(ui, view, actions),
                 MainDrawer::Materials => render_materials_drawer(ui, view, actions),
                 MainDrawer::Logs => render_logs_drawer(ui, view),
