@@ -4,8 +4,8 @@
   "contract_version": "1.0.0-proposed",
   "reference_base_commit": "cba10eccd77aa522d1568504ee6f8f56f1e6b8ea",
   "adopted_policy_commit": "7069af5f69f27dff43ae0cdaf8a52205045b71db",
-  "active_stage": "UX7",
-  "next_stage": "UX7",
+  "active_stage": null,
+  "next_stage": null,
   "authorization": {
     "mode": "bounded_batch",
     "stages": [
@@ -58,9 +58,9 @@
       "accepted_code_commit": "de6b14ec47507d19ae031865187be30be8ad4d2b"
     },
     "UX7": {
-      "status": "ready_for_review",
-      "review_receipt": null,
-      "accepted_code_commit": null
+      "status": "accepted",
+      "review_receipt": "docs/ux/reviews/UX7.json",
+      "accepted_code_commit": "faacaaa9033752f60af2dfc07019be746e32e6a0"
     }
   },
   "stage_base_commit": "dc68b7a5a4a4457ed4f60ef6b28b070dd5f24952",
@@ -210,14 +210,12 @@
   ],
   "blockers": [],
   "temporary_adapters": [],
-  "remaining": [
-    "UX7 独立评审"
-  ],
-  "next_action": "独立核对候选与实际双端证据。",
+  "remaining": [],
+  "next_action": "UX0–UX7 均已独立验收。",
   "review": {
-    "status": "pending",
-    "reviewer": null,
-    "receipt": null,
+    "status": "accepted",
+    "reviewer": "Codex independent reviewer (ux1_review)",
+    "receipt": "docs/ux/reviews/UX7.json",
     "evidence_code_commit": "faacaaa9033752f60af2dfc07019be746e32e6a0"
   }
 }
