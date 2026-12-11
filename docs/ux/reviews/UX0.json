@@ -1,0 +1,52 @@
+{
+  "stage": "UX0",
+  "verdict": "accepted",
+  "reviewer": "Codex independent reviewer (ux0_review)",
+  "code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e",
+  "policy_commit": "7069af5f69f27dff43ae0cdaf8a52205045b71db",
+  "evidence_examined": [
+    {
+      "check": "inventory",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX0/inventory.md",
+      "sha256": "15647da522a14cb887f3dd1c75b81f905bfadb9180ef490304b5396b2051a4b7",
+      "code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e"
+    },
+    {
+      "check": "capabilities",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX0/capabilities.md",
+      "sha256": "298ab142d526f1df88781e4beb8a9e7248e1eece11998b1296a509cb2e3eaadb",
+      "code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e"
+    },
+    {
+      "check": "reference",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX0/reference.md",
+      "sha256": "71d5bd6de3befdb26ac6dd0cbd287558f464713cf4cff3a34316137462613d5c",
+      "code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e"
+    },
+    {
+      "check": "gui-baseline",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX0/gui-baseline.md",
+      "sha256": "2061024923ce91ed16a0178044000b31d01c710dc3ff0f378efc6244ef2816f9",
+      "code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e"
+    },
+    {
+      "check": "guard-tests",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX0/guard-tests.md",
+      "sha256": "13f98522b44269f1902b9aac467fdf86705d7ab2965652bdb191e962e57d9778",
+      "code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e"
+    },
+    {
+      "check": "existing-gates",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX0/existing-gates.md",
+      "sha256": "9c0a73cfe489d6d39186d05a573e122d58dac0823a1fa07525f2efd7d7775a9d",
+      "code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e"
+    }
+  ],
+  "review_sha256": "1015d9c03f9e70ce6c907cf2cb3bcb20b8b60987bfe5e331b64e9facf368a1ad"
+}

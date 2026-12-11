@@ -3,9 +3,9 @@
   "plan_version": "1.0.0-proposed",
   "contract_version": "1.0.0-proposed",
   "reference_base_commit": "cba10eccd77aa522d1568504ee6f8f56f1e6b8ea",
-  "adopted_policy_commit": null,
-  "active_stage": "UX0",
-  "next_stage": "UX0",
+  "adopted_policy_commit": "7069af5f69f27dff43ae0cdaf8a52205045b71db",
+  "active_stage": null,
+  "next_stage": "UX1",
   "authorization": {
     "mode": "bounded_batch",
     "stages": [
@@ -23,9 +23,9 @@
   },
   "stages": {
     "UX0": {
-      "status": "ready_for_review",
-      "review_receipt": null,
-      "accepted_code_commit": null
+      "status": "accepted",
+      "review_receipt": "docs/ux/reviews/UX0.json",
+      "accepted_code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e"
     },
     "UX1": {
       "status": "planned",
@@ -113,13 +113,13 @@
   "blockers": [],
   "temporary_adapters": [],
   "remaining": [
-    "独立采纳规则、候选与证据"
+    "UX1–UX7 按阶段卡逐项实施与独立验收"
   ],
-  "next_action": "等待 UX0 独立审查结论及可信政策版本",
+  "next_action": "核对可信回执并激活 UX1",
   "review": {
-    "status": "pending",
-    "reviewer": null,
-    "receipt": null,
+    "status": "accepted",
+    "reviewer": "Codex independent reviewer (ux0_review)",
+    "receipt": "docs/ux/reviews/UX0.json",
     "evidence_code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e"
   }
 }
