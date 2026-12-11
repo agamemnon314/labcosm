@@ -65,6 +65,7 @@ impl MapEditor {
     #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn request_quit(&mut self) {
         self.transfer = None;
+        self.message(Ok(""));
         self.intent = Some(DraftIntent::Leave(MapAction::Quit));
     }
 
@@ -84,6 +85,7 @@ impl MapEditor {
 
     fn request_draft(&mut self, destination: DraftIntent) -> MapAction {
         self.cancel_tool();
+        self.message(Ok(""));
         self.intent = Some(destination);
         if self.dirty {
             MapAction::Stay
@@ -136,17 +138,18 @@ impl MapEditor {
             .collapsible(false)
             .resizable(false)
             .show(ctx, |ui| {
-                ui.label("是否保存当前布局的编辑？");
+                ui.set_width((ctx.screen_rect().width() - 64.).clamp(180., 350.));
+                ui.label(format!("是否保存「{}」的布局编辑？", self.plan.title));
                 if self.error {
                     ui.colored_label(crate::theme::DANGER_RED, &self.status);
                 }
-                if ui.button("保存布局并继续").clicked() {
+                if crate::app::shell::menu_button(ui, "保存布局并继续") {
                     action = self.save_and_continue(storage::save);
                 }
-                if ui.button("取消，保留草稿").clicked() {
+                if crate::app::shell::menu_button(ui, "取消，保留草稿") {
                     self.intent = None;
                 }
-                if ui.button("放弃布局编辑并继续").clicked() {
+                if crate::app::shell::menu_button(ui, "放弃布局编辑并继续") {
                     action = self.finish_draft(true);
                 }
             });

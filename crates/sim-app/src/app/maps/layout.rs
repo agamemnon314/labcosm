@@ -29,7 +29,7 @@ pub(super) fn preview(plan: &ScenarioDef) -> Result<WorldView, String> {
     {
         return Err("设备锚点或分区编号超出范围".into());
     }
-    let world = World::new(plan.clone()).map_err(|e| e.to_string())?;
+    let world = World::new(plan.clone()).map_err(placement_error)?;
     let view = world.view();
     let start = plan.worker.pos;
     let mut used = HashSet::new();
@@ -75,6 +75,22 @@ pub(super) fn preview(plan: &ScenarioDef) -> Result<WorldView, String> {
         }
     }
     Ok(view)
+}
+
+fn placement_error(error: sim_core::ScenarioError) -> String {
+    use sim_core::ScenarioError::*;
+    let (reason, pos) = match error {
+        StationFootprintOverlap { pos, .. } => ("与已有设备占地重叠", pos),
+        DuplicateInteractionSpot { pos, .. } => ("操作位已被占用", pos),
+        OutOfBounds { pos, .. } => ("超出布局边界", pos),
+        StationAndInteractionOverlap { pos } => ("设备占地与操作位重叠", pos),
+        WorkerOnStationFootprint { pos } => ("设备占地与人员位置重叠", pos),
+        EntityOnObstacle { pos, .. } => ("此格的对象与障碍物重叠", pos),
+        DoorOverlap { pos, .. } => ("门的位置与其他对象重叠", pos),
+        InvalidRoomSeed { pos, .. } => ("分区起点需要可通行的地格", pos),
+        other => return other.to_string(),
+    };
+    format!("{reason}（{}, {}）", pos.x, pos.y)
 }
 
 pub(super) fn place(

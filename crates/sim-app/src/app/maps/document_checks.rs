@@ -177,3 +177,35 @@ fn candidate_cancel_and_failed_world_save_keep_the_running_world_and_layout_edit
     assert_eq!(app.generation, generation + 1);
     assert_eq!(app.active.as_ref().unwrap().scenario, draft);
 }
+
+#[test]
+fn escape_dismisses_only_the_layout_picker_and_document_replacement_refits_the_camera() {
+    let mut app = PdLabApp::default();
+    let mut e = MapEditor::builtin();
+    let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900., 640.));
+    e.camera.fit_if_needed(viewport, e.plan.room);
+    let original = e.camera.projection_in(viewport, e.plan.room).cell_px;
+    e.choosing_layout = true;
+    app.editor = Some(e);
+    app.page = Page::Editor;
+    let ctx = egui::Context::default();
+    let input = egui::RawInput {
+        events: vec![egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }],
+        ..Default::default()
+    };
+    let _ = ctx.run(input, |ctx| {
+        assert!(app.consume_escape(ctx));
+    });
+    assert_eq!(app.page, Page::Editor);
+    let e = app.editor.as_mut().unwrap();
+    assert!(!e.choosing_layout && !e.dirty);
+    e.request_open(Ok(ScenarioPreset::S17Physical.load_scenario()), false);
+    e.camera.fit_if_needed(viewport, e.plan.room);
+    assert!(e.camera.projection_in(viewport, e.plan.room).cell_px > original * 2.);
+}

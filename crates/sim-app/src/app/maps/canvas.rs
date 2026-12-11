@@ -23,6 +23,26 @@ impl MapEditor {
         }
     }
 
+    pub(super) fn draw_backdrop(&self, ctx: &egui::Context) {
+        let screen = ctx.screen_rect();
+        let p = ctx.layer_painter(egui::LayerId::background());
+        p.rect_filled(screen, 0., crate::theme::SLATE_BG);
+        let viewport = self.viewport.unwrap_or(screen);
+        let proj = self.camera.projection_in(viewport, self.view.room);
+        crate::art::draw_world(
+            &p.with_clip_rect(viewport),
+            &self.view,
+            &self.visuals,
+            &proj,
+            None,
+            self.selected.map(SelectedTarget::Station),
+            &TasksUiState::default(),
+            0.,
+            0.,
+        );
+        p.rect_filled(screen, 0., egui::Color32::from_black_alpha(176));
+    }
+
     fn tool_size(&self) -> Option<FootprintSize> {
         match self.tool {
             Tool::Place => Some(self.kind.profile().recommended_footprint),
@@ -41,6 +61,7 @@ impl MapEditor {
 
     pub(super) fn canvas(&mut self, ctx: &egui::Context) {
         let viewport = ctx.available_rect();
+        self.viewport = Some(viewport);
         let blocked = crate::app::shell_world::shield_dropdown(ctx)
             || ctx.input(|i| {
                 i.pointer.hover_pos().is_some_and(|p| !viewport.contains(p))

@@ -51,23 +51,11 @@ impl MapEditor {
                 ) {
                     ui.hyperlink_to("打开整厂 360° 实景", PILOT_TOUR);
                 }
-                ui.menu_button("打开布局", |ui| {
-                    if ui.button("已保存的布局").clicked() {
-                        let plan = storage::load()
-                            .and_then(|raw| raw.ok_or_else(|| "尚无已保存的布局".to_owned()))
-                            .and_then(|raw| document::decode(&raw));
-                        self.request_open(plan, true);
-                        ui.close_menu();
-                    }
-                    if ui.button("NIBRT 整厂平面图").clicked() {
-                        self.request_open(Ok(super::pilot_plant()), false);
-                        ui.close_menu();
-                    }
-                    if ui.button("五区合图（含 G032）").clicked() {
-                        self.request_open(document::decode(FIVE_SUITE), false);
-                        ui.close_menu();
-                    }
-                });
+                if ui.button("打开布局").clicked() {
+                    self.cancel_tool();
+                    self.choosing_layout = true;
+                    self.message(Ok(""));
+                }
                 if self.is_dirty() {
                     ui.colored_label(Color32::LIGHT_YELLOW, "未保存");
                 }
@@ -77,6 +65,7 @@ impl MapEditor {
                     self.message(result.map(|_| "已保存，下次打开地图时载入"));
                 }
                 if ui.button("导入 / 导出").clicked() {
+                    self.message(Ok(""));
                     self.transfer =
                         Some(document::encode(&self.plan).expect("serializable layout"));
                 }
@@ -97,6 +86,44 @@ impl MapEditor {
             ui.add_space(4.0);
         });
         action
+    }
+
+    pub(super) fn layout_picker(&mut self, ctx: &egui::Context) {
+        let mut open = true;
+        egui::Window::new("打开布局")
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.set_width((ctx.screen_rect().width() - 64.).clamp(180., 350.));
+                let mut choice = None;
+                if crate::app::shell::menu_button(ui, "已保存的布局") {
+                    choice = Some((
+                        storage::load()
+                            .and_then(|raw| raw.ok_or_else(|| "尚无已保存的布局".to_owned()))
+                            .and_then(|raw| document::decode(&raw)),
+                        true,
+                    ));
+                }
+                if crate::app::shell::menu_button(ui, "NIBRT 整厂平面图") {
+                    choice = Some((Ok(super::pilot_plant()), false));
+                }
+                if crate::app::shell::menu_button(ui, "五区合图（含 G032）") {
+                    choice = Some((document::decode(FIVE_SUITE), false));
+                }
+                if let Some((plan, saved)) = choice {
+                    self.request_open(plan, saved);
+                    self.choosing_layout = self.error;
+                }
+                if self.error {
+                    ui.colored_label(Color32::LIGHT_RED, &self.status);
+                }
+                if crate::app::shell::menu_button(ui, "取消") {
+                    self.choosing_layout = false;
+                }
+            });
+        self.choosing_layout &= open;
     }
 
     pub(super) fn sidebar(&mut self, ctx: &egui::Context, active: Option<&sim_core::ScenarioDef>) {

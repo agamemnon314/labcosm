@@ -57,7 +57,9 @@ pub(super) struct MapEditor {
     intent: Option<DraftIntent>,
     hint: Option<canvas::PreviewHint>,
     camera: MapCamera,
+    viewport: Option<egui::Rect>,
     transfer: Option<String>,
+    choosing_layout: bool,
 }
 
 impl MapEditor {
@@ -92,7 +94,9 @@ impl MapEditor {
             error: false,
             dirty: false,
             camera: MapCamera::default(),
+            viewport: None,
             transfer: None,
+            choosing_layout: false,
         }
     }
 
@@ -167,7 +171,7 @@ impl MapEditor {
     }
 
     fn reset_view(&mut self) {
-        self.camera.reset_instant();
+        self.camera.fit_next_frame();
         self.select(None);
     }
 
@@ -331,10 +335,15 @@ impl MapEditor {
     }
 
     pub(super) fn cancel_overlay(&mut self) -> bool {
-        self.intent.take().is_some() || self.transfer.take().is_some()
+        self.intent.take().is_some()
+            || self.transfer.take().is_some()
+            || std::mem::take(&mut self.choosing_layout)
     }
 
     pub(super) fn show(&mut self, ctx: &egui::Context, active: Option<&ScenarioDef>) -> MapAction {
+        if self.intent.is_some() || self.transfer.is_some() || self.choosing_layout {
+            self.draw_backdrop(ctx);
+        }
         if self.intent.is_some() {
             return self.confirm_layout(ctx);
         }
@@ -342,9 +351,17 @@ impl MapEditor {
             self.transfer_dialog(ctx);
             return MapAction::Stay;
         }
+        if self.choosing_layout {
+            self.layout_picker(ctx);
+            return MapAction::Stay;
+        }
         let action = self.header(ctx, active.is_some());
         self.sidebar(ctx, active);
-        if self.intent.is_none() && self.transfer.is_none() && action == MapAction::Stay {
+        if self.intent.is_none()
+            && self.transfer.is_none()
+            && !self.choosing_layout
+            && action == MapAction::Stay
+        {
             self.canvas(ctx);
         }
         action
