@@ -1,0 +1,93 @@
+{
+  "candidate": "0183b71af2a6e9d8729bda484bb08c28702b4700",
+  "runtime": {
+    "origin": "http://127.0.0.1:65307",
+    "scale": 1,
+    "wasm": "349a6c0d2ebb56c1f9e4bc118265538c4be610bb4cee45c3238a591a95ea1fc9",
+    "gl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)"
+  },
+  "physical_viewport": [
+    1280,
+    720
+  ],
+  "total_inputs_and_frames": 159,
+  "png_count": 60,
+  "fatal": false,
+  "page_errors": [],
+  "toolbar_tick_transitions": [
+    {
+      "start": 0,
+      "paused": 1
+    },
+    {
+      "start": 1,
+      "paused": 2
+    },
+    {
+      "start": 2,
+      "paused": 3
+    },
+    {
+      "start": 3,
+      "paused": 4
+    },
+    {
+      "start": 3,
+      "paused": 4
+    }
+  ],
+  "readback": "Public clock digits read from screenshot pixel regions; ordinary start/pause button used.",
+  "checks": [
+    {
+      "frames": [
+        "06-one-alert",
+        "07-ack-active",
+        "08-locate",
+        "10-worker-explicit"
+      ],
+      "observed": "t0 one current fault, acknowledgement persists, named analyzer and explicit worker, maintenance initially blocked by distance."
+    },
+    {
+      "frames": [
+        "11-assigned-move",
+        "12-moving-one",
+        "14-at-gate",
+        "15-repair-accepted",
+        "16-same-alert-maintaining",
+        "19-half",
+        "24-serviced",
+        "26-no-current"
+      ],
+      "observed": "Move J1 two cells, arrival t2. Repair J2 starts t2; fault still active t3. Actual service completion and empty alert list t4."
+    },
+    {
+      "frames": [
+        "27-command-and-done",
+        "38-episode-timeline",
+        "39-new-unread",
+        "41-merged-and-host"
+      ],
+      "observed": "t4 release and recurrence separate; new occurrence unacknowledged. Two refused destinations merge with count 2 for Chen. Save result has no subject locator."
+    },
+    {
+      "frames": [
+        "45-restored-fault",
+        "46-no-replay",
+        "47-older-event",
+        "50-persists",
+        "51-quiet-after-ticks",
+        "52-one-after-ticks"
+      ],
+      "observed": "Second fault restored at t4 in paused world with no messages. Earlier real completion remains in physical history. At t18 one active acknowledged occurrence, no additional message."
+    },
+    {
+      "frames": [
+        "54-load-first",
+        "56-loaded-in-progress",
+        "57-midpoint-quiet",
+        "59-one-new-completion"
+      ],
+      "observed": "Reloaded midpoint t3 separately; running repair is still active. Reaching t4 generates exactly one fresh completed event notification."
+    }
+  ]
+}

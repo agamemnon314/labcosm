@@ -48,7 +48,7 @@
       "accepted_code_commit": "bcddf35367178709fb71bb539a25ba56fc7b9c62"
     },
     "UX5": {
-      "status": "active",
+      "status": "ready_for_review",
       "review_receipt": null,
       "accepted_code_commit": null
     },
@@ -64,9 +64,52 @@
     }
   },
   "stage_base_commit": "2042f40553714ec66f34ddeeacf1d428d0e42c25",
-  "candidate_code_commit": null,
-  "verified_code_commit": null,
-  "evidence": [],
+  "candidate_code_commit": "0183b71af2a6e9d8729bda484bb08c28702b4700",
+  "verified_code_commit": "0183b71af2a6e9d8729bda484bb08c28702b4700",
+  "evidence": [
+    {
+      "check": "state-tests",
+      "code_commit": "0183b71af2a6e9d8729bda484bb08c28702b4700",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX5/state-tests.md",
+      "sha256": "151cf5fcf50ecd84da3adb9dd6b8753fc2d5ff9b837a66ce62b06068c66f7f2a"
+    },
+    {
+      "check": "architecture",
+      "code_commit": "0183b71af2a6e9d8729bda484bb08c28702b4700",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX5/architecture.md",
+      "sha256": "c84b78c89ac9361e8973510fcf04464d196979131c0e9361a41ed72dd46d4fa0"
+    },
+    {
+      "check": "candidate-ci",
+      "code_commit": "0183b71af2a6e9d8729bda484bb08c28702b4700",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX5/candidate-ci.md",
+      "sha256": "41fece2e191b86ab69c61886da5811fa705f4a87f24b7cc7ddb1bfb2ffe1785b"
+    },
+    {
+      "check": "cleanup",
+      "code_commit": "0183b71af2a6e9d8729bda484bb08c28702b4700",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX5/cleanup.md",
+      "sha256": "ebe16170f4637c61ee8f36b706293b33c17b22a884e5ee2df70caa804ce4ebfd"
+    },
+    {
+      "check": "native-J05",
+      "code_commit": "0183b71af2a6e9d8729bda484bb08c28702b4700",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX5/native-J05.md",
+      "sha256": "035a8388dfb769e646ca6704147dbb9f1c13c38b4ecad3287917027dfa8b2ac8"
+    },
+    {
+      "check": "web-J05",
+      "code_commit": "0183b71af2a6e9d8729bda484bb08c28702b4700",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX5/web-J05.md",
+      "sha256": "510aadebc407c34b808d0a4a8dc99f924fa2d54d822efb32b376a87d7ff611e0"
+    }
+  ],
   "blockers": [],
   "temporary_adapters": [
     {
@@ -79,14 +122,13 @@
     }
   ],
   "remaining": [
-    "实现设备告警生命周期、操作消息与对象历史。",
-    "双端实测及独立评审"
+    "UX5 独立评审"
   ],
-  "next_action": "实现设备告警生命周期、操作消息与对象历史。",
+  "next_action": "独立核对候选与实际双端证据。",
   "review": {
     "status": "pending",
     "reviewer": null,
     "receipt": null,
-    "evidence_code_commit": null
+    "evidence_code_commit": "0183b71af2a6e9d8729bda484bb08c28702b4700"
   }
 }
