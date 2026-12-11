@@ -25,7 +25,8 @@ async function main() {
     let browser;
     try {
         browser = await chromium.launch({channel:"chrome", headless:true,
-                             args:["--enable-unsafe-swiftshader", "--use-angle=swiftshader"]});
+                             args:["--enable-unsafe-swiftshader", "--use-angle=swiftshader",
+                                   "--force-device-scale-factor=" + sequence.scale]});
         const page = await browser.newPage({viewport:sequence.viewport, deviceScaleFactor:sequence.scale});
         const errors = [];
         page.on("pageerror", e => errors.push(e.message));
@@ -53,6 +54,7 @@ async function main() {
         const info = await page.evaluate(() => {
             const c = document.querySelector("#pd-canvas");
             return {gl:c.getContext("webgl2").getParameter(0x1F02), width:c.width, height:c.height,
+                    dpr:window.devicePixelRatio, cssWidth:c.clientWidth, cssHeight:c.clientHeight,
                     fatal:!document.querySelector("#wasm-fatal-overlay").classList.contains("hidden")};
         });
         if (errors.length || info.fatal) throw new Error(JSON.stringify({errors,info}));

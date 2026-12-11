@@ -28,7 +28,7 @@
       "accepted_code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e"
     },
     "UX1": {
-      "status": "verifying",
+      "status": "ready_for_review",
       "review_receipt": null,
       "accepted_code_commit": null
     },
@@ -64,9 +64,66 @@
     }
   },
   "stage_base_commit": "70f69c843e73acd77a9e63d597693f534f141363",
-  "candidate_code_commit": null,
-  "verified_code_commit": null,
-  "evidence": [],
+  "candidate_code_commit": "825c2ebe8251406c0c03a60b9411ac614a670c6b",
+  "verified_code_commit": "825c2ebe8251406c0c03a60b9411ac614a670c6b",
+  "evidence": [
+    {
+      "check": "state-tests",
+      "code_commit": "825c2ebe8251406c0c03a60b9411ac614a670c6b",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX1/state-tests.md",
+      "sha256": "b2022902613ed01b05b88f2a67317b402731211ae3424bca296365e6f012445d"
+    },
+    {
+      "check": "architecture",
+      "code_commit": "825c2ebe8251406c0c03a60b9411ac614a670c6b",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX1/architecture.md",
+      "sha256": "7ed940759684885de4580a2513c1fc5542d2d4d2b304f1213527986750abf70d"
+    },
+    {
+      "check": "candidate-ci",
+      "code_commit": "825c2ebe8251406c0c03a60b9411ac614a670c6b",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX1/candidate-ci.md",
+      "sha256": "95b61cdb223a4be9d3edf4419dc15cc5502fb44415886bbd0b7f750b85e08239"
+    },
+    {
+      "check": "cleanup",
+      "code_commit": "825c2ebe8251406c0c03a60b9411ac614a670c6b",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX1/cleanup.md",
+      "sha256": "5133fff1167d5582a25f61988af256fc09d25553e0b490717e255c4b307dc6c8"
+    },
+    {
+      "check": "native-J01",
+      "code_commit": "825c2ebe8251406c0c03a60b9411ac614a670c6b",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX1/native-J01.md",
+      "sha256": "ae197d6c051ce0282d6b28f53b9fb357e14f43f82d4df64543360579806668a2"
+    },
+    {
+      "check": "native-J08",
+      "code_commit": "825c2ebe8251406c0c03a60b9411ac614a670c6b",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX1/native-J08.md",
+      "sha256": "963a8265b469d305c6334e17eb9890214583361ad9f0525113864a3105c3b414"
+    },
+    {
+      "check": "web-J01",
+      "code_commit": "825c2ebe8251406c0c03a60b9411ac614a670c6b",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX1/web-J01.md",
+      "sha256": "faf2d506c6e3541fafd36ea7de2a881191decccc90befa638e58f56ae091d1a8"
+    },
+    {
+      "check": "web-J08",
+      "code_commit": "825c2ebe8251406c0c03a60b9411ac614a670c6b",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX1/web-J08.md",
+      "sha256": "ea3e9677752254b132c326b7214f6db729e389632ad6ddafd5ac3ba4696faca9"
+    }
+  ],
   "blockers": [],
   "temporary_adapters": [
     {
@@ -79,14 +136,13 @@
     }
   ],
   "remaining": [
-    "候选全量 CI、原生和 Web 的 J01/J08 证据",
-    "独立审查"
+    "UX1 独立复核与回执"
   ],
-  "next_action": "在 UX1 候选上运行完整 CI 和双端 J01/J08，独立复验交互。",
+  "next_action": "核对双端证据并取得 UX1 独立审查结论。",
   "review": {
     "status": "pending",
     "reviewer": null,
     "receipt": null,
-    "evidence_code_commit": null
+    "evidence_code_commit": "825c2ebe8251406c0c03a60b9411ac614a670c6b"
   }
 }
