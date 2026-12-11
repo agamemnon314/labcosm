@@ -33,7 +33,7 @@ Original project code and documentation are licensed under Apache-2.0; see [LICE
 
 ## UI/UX execution
 
-For UI work read docs/ux/CONTRACT.md, ACCEPTANCE.md, STATE.json, EXECUTION.md and the active card in docs/stages. Keep one active implementation stage and one client. Give the session, selection, input, clock, command draft and session replacement a single owner. Use World::check_action at preview and recheck at commit. Require explicit actors and targets.
+For UI work read docs/ux/CONTRACT.md, ACCEPTANCE.md, STATE.json, EXECUTION.md and the active card in docs/stages. Keep one active implementation stage and one client. Give the session, selection, input, clock, command draft and session replacement a single owner. Use World::check_action at preview and recheck at commit. Require the actors and targets declared by each operation. Never supply hidden defaults.
 
 Use the local, method-level reference harness for every stage. Label public UI observations as supplementary behavioral evidence. Retain the five-step workflow, runtime experiments for ambiguous behavior, and the existing architecture and asset gates.
 
