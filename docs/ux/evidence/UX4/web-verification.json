@@ -1,0 +1,248 @@
+{
+  "candidate": "bcddf35367178709fb71bb539a25ba56fc7b9c62",
+  "runs": {
+    "100": {
+      "origin": "http://127.0.0.1:52753",
+      "scale": 1,
+      "wasm": "ad52e48ff661429e4789c4663cfee7301659f32ec4ab11ffc5d957e220e781b5",
+      "gl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "finished": 171,
+      "fatal": false,
+      "pageErrors": [],
+      "completed_inputs": 171,
+      "primary_png_physical": [
+        1280,
+        720
+      ],
+      "screenshots": 51
+    },
+    "150": {
+      "origin": "http://127.0.0.1:52754",
+      "scale": 1.5,
+      "wasm": "ad52e48ff661429e4789c4663cfee7301659f32ec4ab11ffc5d957e220e781b5",
+      "gl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "finished": 171,
+      "fatal": false,
+      "pageErrors": [],
+      "completed_inputs": 171,
+      "primary_png_physical": [
+        1920,
+        1080
+      ],
+      "screenshots": 51
+    },
+    "supplement150": {
+      "origin": "http://127.0.0.1:62628",
+      "scale": 1.5,
+      "wasm": "ad52e48ff661429e4789c4663cfee7301659f32ec4ab11ffc5d957e220e781b5",
+      "gl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "finished": 63,
+      "fatal": false,
+      "pageErrors": [],
+      "completed_inputs": 63,
+      "primary_png_physical": [
+        1920,
+        1080
+      ],
+      "screenshots": 21
+    }
+  },
+  "pixel_checks": [
+    {
+      "run": "100",
+      "frames": [
+        "01-world",
+        "08-closed"
+      ],
+      "logical_crop": [
+        960,
+        260,
+        1030,
+        500
+      ],
+      "pixels_changed": 0,
+      "pixels_compared": 16800
+    },
+    {
+      "run": "100",
+      "frames": [
+        "01-world",
+        "12-small-locate"
+      ],
+      "logical_crop": [
+        960,
+        260,
+        1030,
+        500
+      ],
+      "pixels_changed": 16800,
+      "pixels_compared": 16800
+    },
+    {
+      "run": "100",
+      "frames": [
+        "01-world",
+        "06-menu-dismiss"
+      ],
+      "logical_crop": [
+        0,
+        0,
+        190,
+        25
+      ],
+      "pixels_changed": 0,
+      "pixels_compared": 4750
+    },
+    {
+      "run": "100",
+      "frames": [
+        "30-open-with-worker",
+        "32-after-map-target"
+      ],
+      "logical_crop": [
+        676,
+        250,
+        900,
+        480
+      ],
+      "pixels_changed": 0,
+      "pixels_compared": 51520
+    },
+    {
+      "run": "150",
+      "frames": [
+        "01-world",
+        "08-closed"
+      ],
+      "logical_crop": [
+        960,
+        260,
+        1030,
+        500
+      ],
+      "pixels_changed": 0,
+      "pixels_compared": 37800
+    },
+    {
+      "run": "150",
+      "frames": [
+        "01-world",
+        "12-small-locate"
+      ],
+      "logical_crop": [
+        960,
+        260,
+        1030,
+        500
+      ],
+      "pixels_changed": 37800,
+      "pixels_compared": 37800
+    },
+    {
+      "run": "150",
+      "frames": [
+        "01-world",
+        "06-menu-dismiss"
+      ],
+      "logical_crop": [
+        0,
+        0,
+        190,
+        25
+      ],
+      "pixels_changed": 0,
+      "pixels_compared": 10830
+    },
+    {
+      "run": "150",
+      "frames": [
+        "30-open-with-worker",
+        "32-after-map-target"
+      ],
+      "logical_crop": [
+        676,
+        250,
+        900,
+        480
+      ],
+      "pixels_changed": 0,
+      "pixels_compared": 115920
+    },
+    {
+      "run": "supplement150",
+      "frames": [
+        "12-26-before",
+        "13-26-after"
+      ],
+      "logical_crop": [
+        685,
+        100,
+        910,
+        330
+      ],
+      "pixels_changed": 0,
+      "pixels_compared": 116265
+    },
+    {
+      "run": "supplement150",
+      "frames": [
+        "12-26-before",
+        "13-26-after"
+      ],
+      "logical_crop": [
+        12,
+        228,
+        399,
+        492
+      ],
+      "pixels_changed": 49943,
+      "pixels_compared": 229680
+    },
+    {
+      "run": "supplement150",
+      "frames": [
+        "14-single-selected",
+        "17-drag-out"
+      ],
+      "logical_crop": [
+        685,
+        100,
+        910,
+        330
+      ],
+      "pixels_changed": 0,
+      "pixels_compared": 116265
+    },
+    {
+      "run": "supplement150",
+      "frames": [
+        "17-drag-out",
+        "19-restore"
+      ],
+      "logical_crop": [
+        470,
+        100,
+        1000,
+        520
+      ],
+      "pixels_changed": 0,
+      "pixels_compared": 500850
+    }
+  ],
+  "attachments_scope": "150/ through 32-after-map-target. supplement150/ covers position-dependent work creation, layout switch and named first order.",
+  "manual_checks": {
+    "100": [
+      "unknown surface; pure physical session has no Work tab",
+      "empty typed personnel search with WASD R, popup plus clock guard, exact target on close and deliberate locate",
+      "workshop named worker and station; valid and refused moves; sample S2 in its true holder; selected filters and sort",
+      "C room 900/600 per mille, staffed workflow real waiting predecessor and release time",
+      "work list queued T13 manual check on selected centrifuge; open window remains after assigning world move",
+      "NIBRT facility empty attached workflow, no samples, explicit named first check T1 begins J1"
+    ],
+    "150": [
+      "small through large room search, sort, selected person, material and move; popup clock guard and intentional locate",
+      "supplemental replay uses actual high-DPI coordinates for the cleanroom waiting details, manual check T13, ordinary editor and full facility",
+      "NIBRT empty work list, real 26-row scroll, named deep-filter target, explicit first order, no-sample reason, drag-out and resize/restore"
+    ]
+  }
+}
