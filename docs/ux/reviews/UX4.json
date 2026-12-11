@@ -1,0 +1,65 @@
+{
+  "stage": "UX4",
+  "verdict": "accepted",
+  "reviewer": "Codex independent reviewer (ux1_review)",
+  "code_commit": "bcddf35367178709fb71bb539a25ba56fc7b9c62",
+  "evidence_examined": [
+    {
+      "check": "state-tests",
+      "code_commit": "bcddf35367178709fb71bb539a25ba56fc7b9c62",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX4/state-tests.md",
+      "sha256": "d6d8f8f0f36ee11b911ec4d5a6f5a80ea1d514ce3dd55b090e586277579f6ad3"
+    },
+    {
+      "check": "architecture",
+      "code_commit": "bcddf35367178709fb71bb539a25ba56fc7b9c62",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX4/architecture.md",
+      "sha256": "089c96fe80c94cdf768eb988ddefdbfd7cac930f9969fc4986a36b9bd25168c8"
+    },
+    {
+      "check": "candidate-ci",
+      "code_commit": "bcddf35367178709fb71bb539a25ba56fc7b9c62",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX4/candidate-ci.md",
+      "sha256": "201b12aa8bfccd47c8343f08bbe096c8cff02ac026b5715603facf93f4f4b3cf"
+    },
+    {
+      "check": "cleanup",
+      "code_commit": "bcddf35367178709fb71bb539a25ba56fc7b9c62",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX4/cleanup.md",
+      "sha256": "55d2d5ebb9fa63f3da0f98b0e0d04d0e6b83bf7e9900b3aa71343b53dd22a4ec"
+    },
+    {
+      "check": "native-J07",
+      "code_commit": "bcddf35367178709fb71bb539a25ba56fc7b9c62",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX4/native-J07.md",
+      "sha256": "a315bd4025fb2ed97e1f9bcd8597f3ab168eacd9655cd678f7a94f9a00a1b868"
+    },
+    {
+      "check": "web-J07",
+      "code_commit": "bcddf35367178709fb71bb539a25ba56fc7b9c62",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX4/web-J07.md",
+      "sha256": "59e8d57376bb7125f784e6f3b6b8b2ca3df3d5c2dcc22ff36079c68078ff84be"
+    },
+    {
+      "check": "native-J08",
+      "code_commit": "bcddf35367178709fb71bb539a25ba56fc7b9c62",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX4/native-J08.md",
+      "sha256": "426c87c52eb2a5023b8516126746c18ecab36e24a6392327e7f647183fd89fb2"
+    },
+    {
+      "check": "web-J08",
+      "code_commit": "bcddf35367178709fb71bb539a25ba56fc7b9c62",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX4/web-J08.md",
+      "sha256": "05e352df523d3bcbbf31f544321c77070ca24d3c88491c573f03ff7c931857ca"
+    }
+  ],
+  "review_sha256": "2ba7d5f9ab083cfc1da52ccf688b65cc2f94674383bda27f5211d8efc19f7fdf"
+}
