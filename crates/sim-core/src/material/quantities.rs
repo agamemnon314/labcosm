@@ -12,6 +12,7 @@ pub struct VesselDef {
 #[serde(rename_all = "snake_case")]
 pub enum BenchKind {
     Aliquot,
+    Measure,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BenchDef {
@@ -23,6 +24,10 @@ pub struct PortionId(pub u64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum BenchAction {
+    Measure {
+        carrier: SampleId,
+        portion: PortionId,
+    },
     Aliquot {
         source: SampleId,
         portion: PortionId,
@@ -35,6 +40,8 @@ pub struct BenchExecution {
     pub process: ProcessId,
     pub station: StationId,
     pub operation: BenchAction,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) signal: Option<u8>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ContainerView {
@@ -53,14 +60,35 @@ pub struct Transfer {
     pub to: SampleId,
     pub units: u32,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Withdrawal {
+    pub tick: SimTick,
+    pub process: ProcessId,
+    pub station: StationId,
+    pub carrier: SampleId,
+    pub portion: PortionId,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reading {
+    pub tick: SimTick,
+    pub input: Withdrawal,
+    pub value: u8,
+}
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct QuantityView {
     pub containers: Vec<ContainerView>,
     pub transfers: Vec<Transfer>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub readings: Vec<Reading>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub withdrawals: Vec<Withdrawal>,
 }
 impl QuantityView {
     pub fn is_empty(&self) -> bool {
-        self.containers.is_empty() && self.transfers.is_empty()
+        self.containers.is_empty()
+            && self.transfers.is_empty()
+            && self.withdrawals.is_empty()
+            && self.readings.is_empty()
     }
 }
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,6 +96,12 @@ pub(crate) struct QuantityInventory {
     containers: BTreeMap<SampleId, ContainerView>,
     roots: BTreeMap<PortionId, (SampleId, u32)>,
     transfers: Vec<Transfer>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    readings: Vec<Reading>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    withdrawals: Vec<Withdrawal>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    warm: BTreeMap<PortionId, u8>,
     allocated: u64,
 }
 impl QuantityInventory {
@@ -103,8 +137,24 @@ impl QuantityInventory {
         }
         Ok(inv)
     }
-    pub(crate) fn view(&self, visible: impl Fn(SampleId) -> bool) -> QuantityView {
+    pub(crate) fn view(
+        &self,
+        visible: impl Fn(SampleId) -> bool,
+        panel: impl Fn(StationId) -> bool,
+    ) -> QuantityView {
         QuantityView {
+            withdrawals: self
+                .withdrawals
+                .iter()
+                .filter(|w| panel(w.station))
+                .copied()
+                .collect(),
+            readings: self
+                .readings
+                .iter()
+                .filter(|r| panel(r.input.station))
+                .copied()
+                .collect(),
             containers: self
                 .containers
                 .values()
@@ -121,6 +171,16 @@ impl QuantityInventory {
     }
     pub(crate) fn check(&self, op: BenchAction) -> Result<(), ActionBlock> {
         match op {
+            BenchAction::Measure { carrier, portion } => {
+                let c = self
+                    .containers
+                    .get(&carrier)
+                    .ok_or(ActionBlock::UnknownSample)?;
+                if c.portion != Some(portion) {
+                    return Err(ActionBlock::WrongProcess);
+                }
+                Ok(())
+            }
             BenchAction::Aliquot {
                 source,
                 portion,
@@ -157,7 +217,10 @@ impl QuantityInventory {
             portion,
             destination,
             units,
-        } = exec.operation;
+        } = exec.operation
+        else {
+            return;
+        };
         let src = self.containers.get_mut(&source).expect("admitted source");
         src.units -= units;
         if src.units == 0 {
@@ -165,6 +228,9 @@ impl QuantityInventory {
         }
         self.allocated += 1;
         let child = PortionId(self.allocated);
+        if let Some(warm) = self.warm.get(&portion).copied() {
+            self.warm.insert(child, warm);
+        }
         let dst = self
             .containers
             .get_mut(&destination)
@@ -180,6 +246,68 @@ impl QuantityInventory {
             to: destination,
             units,
         });
+    }
+    pub(crate) fn expose(&mut self, carrier: SampleId) {
+        if let Some(id) = self.containers.get(&carrier).and_then(|c| c.portion) {
+            let warm = self.warm.entry(id).or_default();
+            *warm = warm.saturating_add(1).min(100);
+        }
+    }
+    pub(crate) fn withdraw(&mut self, exec: BenchExecution, now: SimTick) -> Option<u8> {
+        let BenchAction::Measure { carrier, portion } = exec.operation else {
+            return None;
+        };
+        let c = self.containers.get_mut(&carrier).expect("admitted carrier");
+        c.units -= 1;
+        if c.units == 0 {
+            c.portion = None;
+        }
+        self.withdrawals.push(Withdrawal {
+            tick: now,
+            process: exec.process,
+            station: exec.station,
+            carrier,
+            portion,
+        });
+        Some(100 - self.warm.get(&portion).copied().unwrap_or(0))
+    }
+    fn withdrawal(&self, exec: BenchExecution) -> Option<Withdrawal> {
+        self.withdrawals.iter().copied().find(|w| {
+            w.process == exec.process
+                && w.station == exec.station
+                && exec.operation
+                    == (BenchAction::Measure {
+                        carrier: w.carrier,
+                        portion: w.portion,
+                    })
+        })
+    }
+    pub(crate) fn check_pending(&self, exec: BenchExecution) -> bool {
+        match exec.operation {
+            BenchAction::Measure { .. } => {
+                exec.signal.is_some_and(|x| x <= 100)
+                    && self.withdrawal(exec).is_some()
+                    && !self
+                        .readings
+                        .iter()
+                        .any(|r| r.input.process == exec.process)
+            }
+            BenchAction::Aliquot { .. } => {
+                exec.signal.is_none() && self.check(exec.operation).is_ok()
+            }
+        }
+    }
+    pub(crate) fn finish(&mut self, exec: BenchExecution, now: SimTick) {
+        if let Some(value) = exec.signal {
+            let input = self.withdrawal(exec).expect("accepted measurement");
+            self.readings.push(Reading {
+                input,
+                tick: now,
+                value,
+            });
+        } else {
+            self.transfer(exec, now);
+        }
     }
     pub(crate) fn validate(&self, known: impl Fn(SampleId) -> bool) -> Result<(), String> {
         let mut balance = self.roots.clone();
@@ -203,6 +331,32 @@ impl QuantityInventory {
             {
                 return Err("duplicate child portion".into());
             }
+        }
+        for w in &self.withdrawals {
+            let Some((carrier, left)) = balance.get_mut(&w.portion) else {
+                return Err("unknown measured portion".into());
+            };
+            if *carrier != w.carrier || *left == 0 || !processes.insert(w.process) {
+                return Err("invalid withdrawal".into());
+            }
+            *left -= 1;
+        }
+        let mut published = BTreeSet::new();
+        for r in &self.readings {
+            if !self.withdrawals.contains(&r.input)
+                || r.tick <= r.input.tick
+                || r.value > 100
+                || !published.insert(r.input.process)
+            {
+                return Err("invalid reading".into());
+            }
+        }
+        if self
+            .warm
+            .iter()
+            .any(|(p, v)| !balance.contains_key(p) || *v > 100)
+        {
+            return Err("invalid portion condition".into());
         }
         if balance.keys().map(|id| id.0).max().unwrap_or(0) != self.allocated {
             return Err("invalid portion allocator".into());

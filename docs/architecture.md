@@ -95,3 +95,5 @@ flowchart TD
 - **静态架构脚本与自测**：`python3 scripts/check-architecture.py --enforce`（必须 **0 违规、0 白名单**）与 `python3 scripts/research/test-physical-architecture.py`。
 
 S22 的容器沿用 SampleState 和 Inventory 的唯一位置。QuantityInventory 持有各容器的整数内容、份额分配器、根数量和转移记录。作业保存 BenchExecution，工位预约和人员仍复用既有驱动。
+
+S22.2 的 QuantityInventory 按实际保护条件累计份额的隐藏暴露，持有消耗回执和已发布读数。取样后 BenchExecution 保存待发布值，停止时丢弃。局部面板只投影可见仪器的结果。

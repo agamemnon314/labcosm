@@ -280,7 +280,7 @@ impl World {
         let (sops, batch_orders) = self.project_sops_and_orders();
 
         WorldView {
-            quantities: self.quantities.view(|_| true),
+            quantities: self.quantities.view(|_| true, |_| true),
             has_workflow: self.has_workflow(),
             physical_events: self.physical_events.entries().to_vec(),
             room_capabilities: self.room_capabilities(),

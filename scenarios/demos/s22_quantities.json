@@ -33,6 +33,10 @@
       "bench": {
         "kind": "aliquot",
         "duration": 2
+      },
+      "room_protection": {
+        "condition": "cold4_c",
+        "reserve_ticks": 0
       }
     }
   },
@@ -88,7 +92,9 @@
       "quantity": {
         "capacity": 10,
         "initial": 10
-      }
+      },
+      "storage_condition": "cold4_c",
+      "container_protection": "cold4_c"
     },
     {
       "id": 2,
@@ -97,7 +103,8 @@
       "quantity": {
         "capacity": 4,
         "initial": 0
-      }
+      },
+      "storage_condition": "cold4_c"
     },
     {
       "id": 3,
@@ -106,6 +113,41 @@
       "quantity": {
         "capacity": 4,
         "initial": 0
+      },
+      "storage_condition": "cold4_c",
+      "container_protection": "cold4_c"
+    }
+  ],
+  "room_zones": [
+    {
+      "id": 1,
+      "name": "实验室",
+      "seed_pos": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "extra_stations": [
+    {
+      "id": 2,
+      "name": "读数仪",
+      "footprint_pos": {
+        "x": 4,
+        "y": 2
+      },
+      "interaction_pos": {
+        "x": 3,
+        "y": 3
+      },
+      "default_check_duration_ticks": 4,
+      "default_auto_setup_ticks": 2,
+      "default_auto_run_ticks": 4,
+      "equipment": {
+        "bench": {
+          "kind": "measure",
+          "duration": 2
+        }
       }
     }
   ]

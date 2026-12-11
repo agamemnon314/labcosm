@@ -41,5 +41,36 @@ pub fn aliquot_demo_action(o: &WorkerObservation) -> Option<WorkerAction> {
             });
         }
     }
-    None
+    if o.tick.0 < 10 {
+        return None;
+    }
+    let first = o
+        .quantities
+        .readings
+        .iter()
+        .find(|r| r.input.carrier == SampleId(2));
+    let carrier = match first {
+        None => SampleId(2),
+        Some(r)
+            if r.value < 100
+                && !o
+                    .quantities
+                    .readings
+                    .iter()
+                    .any(|r| r.input.carrier == SampleId(3)) =>
+        {
+            SampleId(3)
+        }
+        _ => return None,
+    };
+    let portion = o
+        .quantities
+        .containers
+        .iter()
+        .find(|c| c.carrier == carrier)?
+        .portion?;
+    Some(WorkerAction::Bench {
+        station_id: StationId(2),
+        operation: BenchAction::Measure { carrier, portion },
+    })
 }

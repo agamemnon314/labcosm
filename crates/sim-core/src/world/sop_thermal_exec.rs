@@ -68,6 +68,13 @@ impl World {
         for idx in 0..self.samples.len() {
             let exposed = self.sample_is_thermally_exposed(idx);
             let smp_id = self.samples[idx].id;
+            if !self.quantities.is_empty()
+                && !self.samples[idx]
+                    .storage_condition
+                    .is_satisfied_by(self.material_protection(&self.samples[idx]).1)
+            {
+                self.quantities.expose(smp_id);
+            }
             let smp_name = self.samples[idx].name.clone();
             if let Some((exposure, limit)) =
                 Inventory::tick_sample_exposure(&mut self.samples[idx], exposed)

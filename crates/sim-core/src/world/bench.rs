@@ -47,6 +47,14 @@ impl World {
             })
         };
         match op {
+            BenchAction::Measure { carrier, .. } => {
+                if kind != BenchKind::Measure {
+                    return Err(ActionBlock::ModeUnavailable);
+                }
+                if !held(carrier) {
+                    return Err(ActionBlock::WrongLocation);
+                }
+            }
             BenchAction::Aliquot {
                 source,
                 destination,
@@ -66,13 +74,16 @@ impl World {
         &mut self,
         operation: BenchAction,
         station: StationId,
-        _now: SimTick,
+        now: SimTick,
     ) -> BenchExecution {
-        BenchExecution {
+        let mut exec = BenchExecution {
+            signal: None,
             process: self.ids.alloc_process_id(),
             station,
             operation,
-        }
+        };
+        exec.signal = self.quantities.withdraw(exec, now);
+        exec
     }
     pub(super) fn end_bench(
         &mut self,
@@ -81,7 +92,7 @@ impl World {
         now: SimTick,
     ) {
         if condition == JobCondition::Succeeded {
-            self.quantities.transfer(exec, now);
+            self.quantities.finish(exec, now);
         }
     }
     pub(super) fn validate_bench_state(&self) -> Result<(), String> {
@@ -101,9 +112,9 @@ impl World {
                 .kind;
             self.check_bench_carriers(w.id, kind, e.operation)
                 .map_err(|_| "invalid bench custody")?;
-            self.quantities
-                .check(e.operation)
-                .map_err(|_| "invalid pending material transfer".to_owned())?;
+            if !self.quantities.check_pending(e) {
+                return Err("invalid pending bench operation".into());
+            }
         }
         Ok(())
     }

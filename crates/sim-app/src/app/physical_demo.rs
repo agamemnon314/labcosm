@@ -7,7 +7,8 @@ pub(super) fn assemble(
 ) -> Result<World, sim_core::ScenarioError> {
     if matches!(
         preset,
-        ScenarioPreset::S22Quantities
+        ScenarioPreset::S22Outage
+            | ScenarioPreset::S22Quantities
             | ScenarioPreset::S17Physical
             | ScenarioPreset::S20Facilities
             | ScenarioPreset::S21Recovery
@@ -33,7 +34,16 @@ impl PdLabApp {
 /// chamber by itself. A user intervention may invalidate a later request, which is skipped.
 pub(super) fn before_tick(preset: ScenarioPreset, world: &mut World) {
     use PhysicalAction::*;
-    if preset == ScenarioPreset::S22Quantities {
+    if matches!(
+        preset,
+        ScenarioPreset::S22Quantities | ScenarioPreset::S22Outage
+    ) {
+        if preset == ScenarioPreset::S22Outage && world.now_tick().0 == 7 {
+            world.apply_intervention(sim_core::WorldIntervention::SetStationSupply {
+                station_id: sim_core::StationId(1),
+                available: false,
+            });
+        }
         let mut port = world
             .worker_port(sim_core::WorkerId(1))
             .expect("fixture operator");

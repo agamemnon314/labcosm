@@ -1144,7 +1144,8 @@
     {
       "path": "Verse/GenRecipe.cs",
       "stages": [
-        "S21.1"
+        "S21.1",
+        "S22.2"
       ],
       "symbols_reviewed": [
         "MakeRecipeProducts"
@@ -2687,6 +2688,21 @@
       "caller": "Local ILSpy method inspection",
       "failure_path": "Only the audited method and its guards are evidence.",
       "pd_design_decision": "Preserve integer quantities and allocate a child identity at physical transfer."
+    },
+    {
+      "stage": "S22.2",
+      "kind": "decompiled",
+      "file": "Verse/GenRecipe.cs",
+      "method": "MakeRecipeProducts",
+      "lines": [
+        9,
+        72
+      ],
+      "sha256": "45979570599bc250190f8fee73b731689bab361e2a00d0d103fbfe86a50932ef",
+      "observed_behavior": "Enumerates physical products and registers ingredient definitions before yielding them.",
+      "caller": "Local ILSpy method inspection",
+      "failure_path": "Only the audited method and its guards are evidence.",
+      "pd_design_decision": "Separate withdrawal of material from publication of a completed instrument record."
     },
     {
       "stage": "S3",
