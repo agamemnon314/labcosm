@@ -1,3 +1,4 @@
+import "./save-store";
 import initSimApp, { WebHandle } from "../pkg_app/sim_app.js";
 
 function showFatalError(title: string, detail: unknown): void {

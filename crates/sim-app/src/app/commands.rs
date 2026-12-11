@@ -170,24 +170,6 @@ impl Session {
         );
     }
 
-    pub(super) fn quick_save_snapshot(&mut self, view: &WorldView, now_secs: f64) {
-        match self.world.save_snapshot_json() {
-            Ok(snap_json) => {
-                self.saved_snapshot_json = Some(snap_json);
-                self.visuals.push_toast(
-                    format!("已保存世界状态快照 (t={})", view.now_tick.0),
-                    false,
-                    now_secs,
-                    false,
-                );
-            }
-            Err(e) => {
-                self.visuals
-                    .push_toast(format!("保存快照失败：{e}"), true, now_secs, false);
-            }
-        }
-    }
-
     pub(super) fn submit_next_batch_order(
         &mut self,
         view: &WorldView,

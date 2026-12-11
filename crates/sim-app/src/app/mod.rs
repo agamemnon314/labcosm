@@ -5,12 +5,22 @@ mod commands;
 pub(crate) mod input;
 pub(crate) mod maps;
 mod physical_demo;
+mod save;
+mod save_io;
+#[cfg(not(target_arch = "wasm32"))]
+mod save_native;
+#[cfg(test)]
+mod save_tests;
+mod save_transaction;
+#[cfg(target_arch = "wasm32")]
+mod save_web;
 pub(crate) mod selection;
 mod session;
 #[cfg(test)]
 mod session_tests;
 mod shell;
 mod shell_inspect;
+mod shell_saves;
 mod shell_world;
 #[cfg(not(target_arch = "wasm32"))]
 mod smoke;
@@ -39,7 +49,7 @@ struct Session {
     camera: MapCamera,
     visuals: VisualStateTracker,
     last_time_secs: Option<f64>,
-    saved_snapshot_json: Option<String>,
+    save: save::SavePoint,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -50,6 +60,7 @@ enum Page {
     Menu,
     Editor,
     Confirm,
+    Saves,
 }
 
 enum Destination {
@@ -73,6 +84,7 @@ pub struct PdLabApp {
     error: Option<String>,
     developer: bool,
     hidden: bool,
+    saves: save_transaction::Saves,
     input: input::InputRouter,
     #[cfg(not(target_arch = "wasm32"))]
     smoke: Option<smoke::SmokeRunner>,
@@ -94,6 +106,7 @@ impl Default for PdLabApp {
             error: None,
             developer: false,
             hidden: false,
+            saves: Default::default(),
             input: input::InputRouter::default(),
             #[cfg(not(target_arch = "wasm32"))]
             smoke: None,
@@ -128,7 +141,22 @@ impl PdLabApp {
         Self::default()
     }
 
+    fn clear_world_input(ctx: &egui::Context) {
+        ctx.stop_dragging();
+        ctx.memory_mut(|memory| {
+            memory.close_popup();
+            if let Some(focus) = memory.focused() {
+                memory.surrender_focus(focus);
+            }
+            memory.data.clear();
+        });
+    }
+
     fn replace_session(&mut self, session: Session) {
+        self.saves.previous = None;
+        self.saves.before_confirm = None;
+        self.saves.notice.clear();
+        self.saves.choice = None;
         self.active = Some(session);
         self.generation += 1;
         self.page = Page::World;
@@ -150,6 +178,16 @@ impl PdLabApp {
 impl eframe::App for PdLabApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let now = ctx.input(|i| i.time);
+        let generation = self.generation;
+        self.poll_saves(ctx, now);
+        if self.page == Page::Confirm && self.active.as_ref().is_some_and(|s| !s.is_dirty()) {
+            self.discard(ctx);
+        }
+        if generation != self.generation {
+            Self::clear_world_input(ctx);
+            ctx.request_repaint();
+            return;
+        }
         #[cfg(not(target_arch = "wasm32"))]
         {
             let minimized = ctx.input(|i| i.viewport().minimized.unwrap_or(false));
@@ -167,6 +205,7 @@ impl eframe::App for PdLabApp {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 if self.pending.is_none() {
                     self.request(Destination::Quit);
+                    ctx.request_repaint();
                 }
             }
         }
@@ -203,14 +242,7 @@ impl eframe::App for PdLabApp {
             _ => self.show_menu(ctx, now),
         }
         if generation != self.generation {
-            ctx.stop_dragging();
-            ctx.memory_mut(|memory| {
-                memory.close_popup();
-                if let Some(focus) = memory.focused() {
-                    memory.surrender_focus(focus);
-                }
-                memory.data.clear();
-            });
+            Self::clear_world_input(ctx);
         }
         if self.page != original {
             self.input.clear();

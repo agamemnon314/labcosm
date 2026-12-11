@@ -17,6 +17,16 @@ const SCENES: [(ScenarioPreset, &str, &str); 2] = [
 
 impl PdLabApp {
     pub(super) fn request(&mut self, to: Destination) {
+        if self
+            .saves
+            .pending
+            .as_ref()
+            .is_some_and(|p| !p.op.cancellable())
+        {
+            self.error = Some("正在完成存档提交，请稍候".into());
+            return;
+        }
+        self.saves.cancel_read();
         self.cancel_page = self.page;
         self.pending = Some(to);
         self.page = Page::Confirm;
@@ -85,6 +95,10 @@ impl PdLabApp {
     }
 
     pub(super) fn cancel(&mut self) {
+        if self.page == Page::Saves {
+            self.leave_saves();
+            return;
+        }
         self.error = None;
         self.page = match self.page {
             Page::Confirm => {
@@ -138,7 +152,8 @@ impl PdLabApp {
             Page::Main => "Labcosm",
             Page::New => "新建世界",
             Page::Menu => self.active.as_ref().map_or("会话菜单", |s| s.name.as_str()),
-            Page::Confirm => "放弃当前运行？",
+            Page::Confirm => "离开当前运行？",
+            Page::Saves => "运行存档",
             _ => return,
         }
         .to_owned();
@@ -178,6 +193,7 @@ impl PdLabApp {
                                 if menu_button(ui, "新建世界") {
                                     self.open_catalog();
                                 }
+                                self.main_saves(ui);
                                 if crate::platform::can_quit_app() && menu_button(ui, "退出应用")
                                 {
                                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -186,6 +202,7 @@ impl PdLabApp {
                             Page::New => self.catalog(ui, now),
                             Page::Menu => self.session_menu(ui),
                             Page::Confirm => self.confirmation(ui, ctx),
+                            Page::Saves => self.file_menu(ui, ctx),
                             _ => {}
                         }
                         ui.add_space(6.0);
@@ -207,6 +224,9 @@ impl PdLabApp {
             "“{}”的运行进度尚未保存。继续将结束这次运行并{destination}。",
             current.name
         ));
+        if menu_button(ui, "保存并继续") {
+            self.quick_save(ctx);
+        }
         if menu_button(ui, "取消") {
             self.cancel();
         }
@@ -254,6 +274,25 @@ impl PdLabApp {
         if menu_button(ui, "返回现场") {
             self.cancel();
         }
+        if let Some(s) = &self.active {
+            ui.label(if s.is_dirty() {
+                "当前运行有未保存进展"
+            } else {
+                "当前运行已保存"
+            });
+        }
+        if !self.saves.notice.is_empty() {
+            ui.label(&self.saves.notice);
+        }
+        if menu_button(ui, "保存运行") {
+            self.quick_save(ui.ctx());
+        }
+        if menu_button(ui, "另存为") {
+            self.open_saves(true, ui.ctx());
+        }
+        if menu_button(ui, "载入运行存档") {
+            self.open_saves(false, ui.ctx());
+        }
         if menu_button(ui, "新建世界") {
             self.open_catalog();
         }
@@ -298,7 +337,7 @@ impl PdLabApp {
     }
 }
 
-fn menu_button(ui: &mut egui::Ui, text: &str) -> bool {
+pub(super) fn menu_button(ui: &mut egui::Ui, text: &str) -> bool {
     ui.add_sized(
         [ui.available_width(), 34.0],
         egui::Button::new(RichText::new(text).size(16.0)),

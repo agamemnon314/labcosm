@@ -27,7 +27,7 @@ impl Session {
             camera: MapCamera::default(),
             visuals,
             last_time_secs: None,
-            saved_snapshot_json: None,
+            save: Default::default(),
         })
     }
 
@@ -110,7 +110,6 @@ impl Session {
                     now_secs,
                 );
             }
-            HudAction::QuickSaveSnapshot => self.quick_save_snapshot(view, now_secs),
 
             HudAction::CancelTask(tid) => {
                 self.run_command(Command::CancelTask { task_id: tid }, now_secs);
@@ -134,7 +133,8 @@ impl Session {
                 self.step_demo(5);
             }
             HudAction::ResetCamera => self.camera.fit_next_frame(),
-            HudAction::QuickLoadSnapshot
+            HudAction::QuickSaveSnapshot
+            | HudAction::QuickLoadSnapshot
             | HudAction::SelectPreset(_)
             | HudAction::OpenFacilityMap
             | HudAction::ResetWorld
@@ -146,6 +146,7 @@ impl Session {
         match act {
             HudAction::ToggleDemoScript => {
                 self.demo_script_enabled = !self.demo_script_enabled;
+                self.save.controls += 1;
                 self.visuals.push_toast(
                     if self.demo_script_enabled {
                         "已开启自动演示脚本".to_owned()

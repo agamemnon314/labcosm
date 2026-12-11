@@ -5,6 +5,9 @@ use eframe::egui::{Key, RichText};
 
 impl PdLabApp {
     pub(super) fn show_world(&mut self, ctx: &egui::Context, now: f64) {
+        if self.save_shortcut(ctx) {
+            return;
+        }
         let Some(s) = self.active.as_mut() else {
             self.page = Page::Main;
             return;
@@ -137,7 +140,7 @@ impl PdLabApp {
                 now,
                 s.world.subtick_progress(),
                 s.camera.zoom,
-                s.saved_snapshot_json.is_some(),
+                true,
             );
             actions = out.actions;
             let badge = egui::Area::new("dev_badge".into())
@@ -255,22 +258,8 @@ impl PdLabApp {
                     });
                 self.stage_candidate(candidate, true);
             }
-            HudAction::QuickLoadSnapshot => {
-                let Some(json) = s.saved_snapshot_json.as_deref() else {
-                    return;
-                };
-                let build = Session::build(s.preset, s.scenario.clone(), s.name.clone(), now)
-                    .and_then(|mut next| {
-                        next.world
-                            .try_replace_from_snapshot_json(json)
-                            .map_err(|e| e.to_string())?;
-                        next.world.set_paused(true);
-                        next.demo_script_enabled = s.demo_script_enabled;
-                        next.visuals.reset_from_view(&next.world.view(), now, false);
-                        Ok(next)
-                    });
-                self.stage_candidate(build, true);
-            }
+            HudAction::QuickSaveSnapshot => self.quick_save(ctx),
+            HudAction::QuickLoadSnapshot => self.open_saves(false, ctx),
             HudAction::OpenFacilityMap => {
                 self.editor.get_or_insert_with(maps::MapEditor::open);
                 self.page = Page::Editor;

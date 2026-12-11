@@ -297,6 +297,32 @@
       "git_blob_sha1": "4c1cbdd1a258734b7aea32874e49dd924a2a1180"
     },
     {
+      "path": "RimWorld/Dialog_SaveFileList_Load.cs",
+      "stages": [
+        "UX3"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.Dialog_SaveFileList_Load.DoFileInteraction"
+      ],
+      "bytes": 392,
+      "lines": 18,
+      "sha256": "e0ac8cc0c2f85251ccd10be8d32b4cb129f7154a02190ca9df2caef7a4b2d8b3",
+      "git_blob_sha1": "80457f1614b8ae6e787a40ed8e9f1b38496da85c"
+    },
+    {
+      "path": "RimWorld/Dialog_SaveFileList_Save.cs",
+      "stages": [
+        "UX3"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.Dialog_SaveFileList_Save.DoFileInteraction"
+      ],
+      "bytes": 867,
+      "lines": 33,
+      "sha256": "d6e0bb41a9ef319c7da5491f8f737831f0f7c48882d1aa5ada8bb5d7a42a273c",
+      "git_blob_sha1": "62ad151786bec8a055d14d81a2f9fb93d7c47641"
+    },
+    {
       "path": "RimWorld/FloatMenuMakerMap.cs",
       "stages": [
         "UX0",
@@ -1148,12 +1174,27 @@
       "git_blob_sha1": "cce1c4b7fc8c7682f4cf712d23f321c11f9d4c8a"
     },
     {
-      "path": "Verse/Game.cs",
+      "path": "Verse/CrossRefHandler.cs",
       "stages": [
-        "S17.7"
+        "UX3"
       ],
       "symbols_reviewed": [
-        "InitNewGame"
+        "Verse.CrossRefHandler.ResolveAllCrossReferences"
+      ],
+      "bytes": 3653,
+      "lines": 128,
+      "sha256": "e84730befa1f2a93d160ed96418231c7e4898761524c48961550ca857def84ff",
+      "git_blob_sha1": "b77b9bacf18cf7fb17686c35b5230386c490a123"
+    },
+    {
+      "path": "Verse/Game.cs",
+      "stages": [
+        "S17.7",
+        "UX3"
+      ],
+      "symbols_reviewed": [
+        "InitNewGame",
+        "Verse.Game.LoadGame"
       ],
       "bytes": 20737,
       "lines": 851,
@@ -1164,13 +1205,15 @@
       "path": "Verse/GameDataSaveLoader.cs",
       "stages": [
         "S7",
-        "UX0"
+        "UX0",
+        "UX3"
       ],
       "symbols_reviewed": [
         "GameDataSaveLoader",
         "LoadGame",
         "SaveGame",
         "TickManager",
+        "Verse.GameDataSaveLoader.CheckVersionAndLoadGame",
         "Verse.GameDataSaveLoader.LoadGame",
         "Verse.GameDataSaveLoader.SaveGame"
       ],
@@ -1499,6 +1542,19 @@
       "git_blob_sha1": "05417e01a150476f28cdf7ffaec2e105baf4fa2f"
     },
     {
+      "path": "Verse/PreLoadUtility.cs",
+      "stages": [
+        "UX3"
+      ],
+      "symbols_reviewed": [
+        "Verse.PreLoadUtility.CheckVersionAndLoad"
+      ],
+      "bytes": 750,
+      "lines": 25,
+      "sha256": "67922ffb2e6d7dfeada6eb01896cd625774f9f9e5bc0c73df0c873ca9d030639",
+      "git_blob_sha1": "122e5c4995f8996dd4170237c16970248be6e8de"
+    },
+    {
       "path": "Verse/Reachability.cs",
       "stages": [
         "S10.2",
@@ -1556,6 +1612,90 @@
       "lines": 937,
       "sha256": "1a856fed49757affc90504378e13abc13771d4f39f2d746fa49bfe6dd14fa0a9",
       "git_blob_sha1": "6674120b73ace1aaa63f9ab1395fc7e733d5e2d3"
+    },
+    {
+      "path": "Verse/Root_Play.cs",
+      "stages": [
+        "UX3"
+      ],
+      "symbols_reviewed": [
+        "Verse.Root_Play.Start"
+      ],
+      "bytes": 3021,
+      "lines": 99,
+      "sha256": "ae763c2da80fca62b51d92d63f2818648b45cb86adccc4af83a5fb9d6d607d81",
+      "git_blob_sha1": "6313d1c80ea1c84d4e7511cfebe9cedc620de028"
+    },
+    {
+      "path": "Verse/SafeSaver.cs",
+      "stages": [
+        "UX3"
+      ],
+      "symbols_reviewed": [
+        "Verse.SafeSaver.CleanSafeSaverFiles",
+        "Verse.SafeSaver.DoSave",
+        "Verse.SafeSaver.SafeMove",
+        "Verse.SafeSaver.Save"
+      ],
+      "bytes": 3351,
+      "lines": 142,
+      "sha256": "82bdbf1c63d2adf0f2cbd1f15f6f3b000e67f67f791f1aff653470e5975d1494",
+      "git_blob_sha1": "ff9cebdc4739aaefa3a23eac775adccba8343e9f"
+    },
+    {
+      "path": "Verse/SavedGameLoaderNow.cs",
+      "stages": [
+        "UX3"
+      ],
+      "symbols_reviewed": [
+        "Verse.SavedGameLoaderNow.LoadGameFromSaveFileNow"
+      ],
+      "bytes": 1191,
+      "lines": 37,
+      "sha256": "7a92e83eb90b57fda5c0afde7eae39eb2c3502a0014cdaec3b440731c6fb39b6",
+      "git_blob_sha1": "bf3b8010a9880820967afa711408ae2985058999"
+    },
+    {
+      "path": "Verse/ScribeLoader.cs",
+      "stages": [
+        "UX3"
+      ],
+      "symbols_reviewed": [
+        "Verse.ScribeLoader.FinalizeLoading"
+      ],
+      "bytes": 4020,
+      "lines": 161,
+      "sha256": "d5621892293025b678c2ea0dc07aaa08a8c6a9cf1cfa84236ab3c5e66088c3c8",
+      "git_blob_sha1": "5e90c700bd0a52fcd53db69f634908aba4f0ffd5"
+    },
+    {
+      "path": "Verse/ScribeMetaHeaderUtility.cs",
+      "stages": [
+        "UX3"
+      ],
+      "symbols_reviewed": [
+        "Verse.ScribeMetaHeaderUtility.LoadGameDataHeader",
+        "Verse.ScribeMetaHeaderUtility.TryCreateDialogsForVersionMismatchWarnings",
+        "Verse.ScribeMetaHeaderUtility.VersionsMatch",
+        "Verse.ScribeMetaHeaderUtility.WriteMetaHeader"
+      ],
+      "bytes": 7478,
+      "lines": 253,
+      "sha256": "558d2aa35a2efbbdbb79617fb6a06251fbeb9f6777e6f17450ae680bfd41319e",
+      "git_blob_sha1": "37d16289555e476dc1fdbdd67596faf46f39fad1"
+    },
+    {
+      "path": "Verse/ScribeSaver.cs",
+      "stages": [
+        "UX3"
+      ],
+      "symbols_reviewed": [
+        "Verse.ScribeSaver.FinalizeSaving"
+      ],
+      "bytes": 4976,
+      "lines": 236,
+      "sha256": "498c17d577f1311bd6451c77029eca3f04398cb4e49c35a0f39ff18640f9c709",
+      "git_blob_sha1": "095e0092bbf5aa0eaf3216d46cb2133111c71d11"
     },
     {
       "path": "Verse/Thing.cs",
@@ -3314,6 +3454,171 @@
       "caller": "Verse.AI.Pawn_JobTracker.TryTakeOrderedJobPrioritizedWork at 879",
       "failure_path": "Failed reservation cleans that job's reservations and returns false. One interruptible branch already cleared prior queued jobs before this check.",
       "pd_design_decision": "UX-C05: perform current-world admission at commit. Labcosm does not inherit the job queue, reservation model or queue side effects."
+    },
+    {
+      "stage": "UX3",
+      "kind": "decompiled",
+      "file": "RimWorld/Dialog_SaveFileList_Save.cs",
+      "method": "RimWorld.Dialog_SaveFileList_Save.DoFileInteraction",
+      "lines": [
+        22,
+        32
+      ],
+      "sha256": "d6e0bb41a9ef319c7da5491f8f737831f0f7c48882d1aa5ada8bb5d7a42a273c",
+      "observed_behavior": "Queues the save callback and emits its saved-as message after scheduling without checking a persistence result.",
+      "caller": "Save dialog file selection",
+      "failure_path": "The notification is unconditional in this method, including when the nested save routine logs an error.",
+      "pd_design_decision": "UX-C08: display saved only on a successful receipt from the slot adapter for the active operation."
+    },
+    {
+      "stage": "UX3",
+      "kind": "decompiled",
+      "file": "Verse/CrossRefHandler.cs",
+      "method": "Verse.CrossRefHandler.ResolveAllCrossReferences",
+      "lines": [
+        30,
+        73
+      ],
+      "sha256": "e84730befa1f2a93d160ed96418231c7e4898761524c48961550ca857def84ff",
+      "observed_behavior": "Indexes referenceable loaded objects before traversing registered objects to fill cross-references.",
+      "caller": "Verse.ScribeLoader.FinalizeLoading at 103",
+      "failure_path": "Exceptions from an individual object's reference exposure are logged and traversal continues. This method does not enforce all-or-nothing reconstruction.",
+      "pd_design_decision": "UX-C01/C06/C08: validate references within the candidate and discard transient references from the previous session."
+    },
+    {
+      "stage": "UX3",
+      "kind": "decompiled",
+      "file": "Verse/Game.cs",
+      "method": "Verse.Game.LoadGame",
+      "lines": [
+        560,
+        653
+      ],
+      "sha256": "f3d3e989388aa80bbf80a787b9de855e3ff636c683b154dade3c0dc923500a5c",
+      "observed_behavior": "Reads world and maps before completing loader reference resolution and map finalization. Its optional pause-on-load callback performs a tick before pausing.",
+      "caller": "Verse.SavedGameLoaderNow.LoadGameFromSaveFileNow at 27",
+      "failure_path": "Pre-existing maps return early. Missing world logs, invalid current map can fall back to map zero, and exceptions from individual map finalizations are logged.",
+      "pd_design_decision": "UX-C01/C07/C08: restore the actual saved core and control recipe. Install paused at the saved tick without advancing or silently substituting a referent."
+    },
+    {
+      "stage": "UX3",
+      "kind": "decompiled",
+      "file": "Verse/GameDataSaveLoader.cs",
+      "method": "Verse.GameDataSaveLoader.SaveGame",
+      "lines": [
+        127,
+        143
+      ],
+      "sha256": "77c7fbff97ebb99128431e6bb920a605105b6c646ab2b8f7fc3663063a0fea65",
+      "observed_behavior": "Writes header and deep game content through SafeSaver, then records the current tick after SafeSaver returns.",
+      "caller": "RimWorld.Dialog_SaveFileList_Save.DoFileInteraction at 27",
+      "failure_path": "A saving exception skips the tick update and is logged by this void entry point.",
+      "pd_design_decision": "UX-C08: tie the stored save point to the captured revision and operation. Propagate storage errors to the UI."
+    },
+    {
+      "stage": "UX3",
+      "kind": "decompiled",
+      "file": "Verse/PreLoadUtility.cs",
+      "method": "Verse.PreLoadUtility.CheckVersionAndLoad",
+      "lines": [
+        7,
+        24
+      ],
+      "sha256": "67922ffb2e6d7dfeada6eb01896cd625774f9f9e5bc0c73df0c873ca9d030639",
+      "observed_behavior": "Preloads the header, then invokes or defers the load callback through mismatch checks.",
+      "caller": "Verse.GameDataSaveLoader.CheckVersionAndLoadGame at 147",
+      "failure_path": "A header exception logs and force-stops the reader, then execution continues to the mismatch guard.",
+      "pd_design_decision": "UX-C08: reject a corrupt envelope before session installation. A best-effort header read is insufficient."
+    },
+    {
+      "stage": "UX3",
+      "kind": "decompiled",
+      "file": "Verse/SafeSaver.cs",
+      "method": "Verse.SafeSaver.Save",
+      "lines": [
+        28,
+        77
+      ],
+      "sha256": "82bdbf1c63d2adf0f2cbd1f15f6f3b000e67f67f791f1aff653470e5975d1494",
+      "observed_behavior": "First save writes directly to the destination. Overwrite writes the new file, moves the old destination aside and moves the new file into place. Cleanup occurs after install.",
+      "caller": "Verse.GameDataSaveLoader.SaveGame at 131",
+      "failure_path": "A failed second move attempts deletion of partial outputs then restoration of the old file. Restore failure is logged. Final cleanup may also throw after install.",
+      "pd_design_decision": "UX-C08: test failure boundaries separately. Two moves and best-effort rollback do not establish atomic overwrite or crash durability."
+    },
+    {
+      "stage": "UX3",
+      "kind": "decompiled",
+      "file": "Verse/SafeSaver.cs",
+      "method": "Verse.SafeSaver.DoSave",
+      "lines": [
+        85,
+        100
+      ],
+      "sha256": "82bdbf1c63d2adf0f2cbd1f15f6f3b000e67f67f791f1aff653470e5975d1494",
+      "observed_behavior": "Orders writer initialization, the serialization callback and writer finalization for one destination.",
+      "caller": "Verse.SafeSaver.Save at 35 or 38",
+      "failure_path": "A thrown error force-stops the writer, attempts to remove this output and is rethrown.",
+      "pd_design_decision": "UX-C08: distinguish a completed candidate from a partial write. A failed candidate must leave an existing slot readable."
+    },
+    {
+      "stage": "UX3",
+      "kind": "decompiled",
+      "file": "Verse/SavedGameLoaderNow.cs",
+      "method": "Verse.SavedGameLoaderNow.LoadGameFromSaveFileNow",
+      "lines": [
+        8,
+        36
+      ],
+      "sha256": "7a92e83eb90b57fda5c0afde7eae39eb2c3502a0014cdaec3b440731c6fb39b6",
+      "observed_behavior": "Installs a fresh Current.Game before opening the file, then loads the game node into a new current Game.",
+      "caller": "Verse.Root_Play.Start at 25 and 32",
+      "failure_path": "Missing game node force-stops and returns. Exceptions inside the game-reading try force-stop and rethrow. Prior Current.Game is not restored here.",
+      "pd_design_decision": "UX-C01/C08: build and validate an isolated candidate. A failed or stale operation preserves the running generation."
+    },
+    {
+      "stage": "UX3",
+      "kind": "decompiled",
+      "file": "Verse/ScribeLoader.cs",
+      "method": "Verse.ScribeLoader.FinalizeLoading",
+      "lines": [
+        88,
+        115
+      ],
+      "sha256": "d5621892293025b678c2ea0dc07aaa08a8c6a9cf1cfa84236ab3c5e66088c3c8",
+      "observed_behavior": "Completes variable loading, resolves cross-references, then runs post-load initializers in that order.",
+      "caller": "Verse.Game.LoadGame at 611; also Verse.PreLoadUtility.CheckVersionAndLoad at 13",
+      "failure_path": "Unexpected mode logs and returns. An escaping exception force-stops the loader and is rethrown.",
+      "pd_design_decision": "UX-C01/C08: parsing data is only one phase. Validate required references before replacing the active session."
+    },
+    {
+      "stage": "UX3",
+      "kind": "decompiled",
+      "file": "Verse/ScribeMetaHeaderUtility.cs",
+      "method": "Verse.ScribeMetaHeaderUtility.TryCreateDialogsForVersionMismatchWarnings",
+      "lines": [
+        124,
+        147
+      ],
+      "sha256": "558d2aa35a2efbbdbb79617fb6a06251fbeb9f6777e6f17450ae680bfd41319e",
+      "observed_behavior": "Combines the compatibility predicate with build equality. A mod mismatch opens its own dialog, otherwise a version warning may offer the load callback for explicit confirmation.",
+      "caller": "Verse.PreLoadUtility.CheckVersionAndLoad at 20",
+      "failure_path": "No mismatch dialog returns false to let the caller proceed. A warning delegates to a dialog and is not a hard refusal.",
+      "pd_design_decision": "UX-C08: apply the supported envelope, core and controller versions explicitly. Never bypass unsupported data by confirmation."
+    },
+    {
+      "stage": "UX3",
+      "kind": "decompiled",
+      "file": "Verse/ScribeSaver.cs",
+      "method": "Verse.ScribeSaver.FinalizeSaving",
+      "lines": [
+        61,
+        103
+      ],
+      "sha256": "498c17d577f1311bd6451c77029eca3f04398cb4e49c35a0f39ff18640f9c709",
+      "observed_behavior": "An internal saving exception aborts finalization. The normal path ends, flushes and closes the writer and stream.",
+      "caller": "Verse.SafeSaver.DoSave at 91",
+      "failure_path": "Wrong mode logs and returns. A closing exception forces a stop and is rethrown.",
+      "pd_design_decision": "UX-C08: the adapter must distinguish write completion from durable slot publication. These flush calls alone establish no power-loss guarantee."
     }
   ]
 }

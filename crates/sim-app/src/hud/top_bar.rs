@@ -1,7 +1,7 @@
 use super::HudAction;
 use super::presets::ScenarioPreset;
 use super::widgets::track_rect;
-use crate::app::input::InputRouter;
+
 use crate::art::{GizmoIcon, draw_gizmo_icon};
 use crate::platform::can_quit_app;
 use crate::theme::{
@@ -10,7 +10,7 @@ use crate::theme::{
     TEXT_PRIMARY, WARN_YELLOW,
 };
 use crate::tween::VisualStateTracker;
-use eframe::egui::{self, Key, Margin, Rect, Rounding, Sense, Stroke, Vec2};
+use eframe::egui::{self, Margin, Rect, Rounding, Sense, Stroke, Vec2};
 use sim_core::{DispatchPolicy, TaskStatus, WorldView};
 
 pub(super) fn render_pause_outline(ctx: &egui::Context, screen: Rect, paused: bool) {
@@ -210,12 +210,6 @@ fn render_system_toolbar(
     actions: &mut Vec<HudAction>,
     pointer_over_hud: &mut bool,
 ) {
-    if !cfg!(target_arch = "wasm32") && InputRouter::key(ctx, Key::F5) {
-        actions.push(HudAction::QuickSaveSnapshot);
-    }
-    if !cfg!(target_arch = "wasm32") && has_snapshot && InputRouter::key(ctx, Key::F9) {
-        actions.push(HudAction::QuickLoadSnapshot);
-    }
     let area = egui::Area::new(egui::Id::new("hud_top_right"))
         .anchor(egui::Align2::RIGHT_TOP, Vec2::new(-12.0_f32, 10.0_f32))
         .order(egui::Order::Middle)
@@ -228,23 +222,23 @@ fn render_system_toolbar(
                         if sys_icon_button(
                             ui,
                             GizmoIcon::SaveSnapshot,
-                            "开发快照",
-                            (!cfg!(target_arch = "wasm32")).then_some("F5"),
+                            "保存运行",
+                            None,
                             true,
-                            "在本次运行的内存中保留一个开发快照",
+                            "保存当前运行到持久存档槽",
                         ) {
                             actions.push(HudAction::QuickSaveSnapshot);
                         }
                         if sys_icon_button(
                             ui,
                             GizmoIcon::LoadSnapshot,
-                            "恢复快照",
-                            (!cfg!(target_arch = "wasm32")).then_some("F9"),
+                            "载入运行",
+                            None,
                             has_snapshot,
                             if has_snapshot {
-                                "从最近一次保存的快照恢复并继续"
+                                "选择持久存档恢复运行"
                             } else {
-                                "本次运行尚无开发快照"
+                                "暂无存档"
                             },
                         ) {
                             actions.push(HudAction::QuickLoadSnapshot);

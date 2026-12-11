@@ -4,7 +4,7 @@
   "contract_version": "1.0.0-proposed",
   "reference_base_commit": "cba10eccd77aa522d1568504ee6f8f56f1e6b8ea",
   "adopted_policy_commit": "7069af5f69f27dff43ae0cdaf8a52205045b71db",
-  "active_stage": null,
+  "active_stage": "UX3",
   "next_stage": "UX3",
   "authorization": {
     "mode": "bounded_batch",
@@ -38,7 +38,7 @@
       "accepted_code_commit": "67b89ebad5f130817f82ef45d51d45199ff29f9a"
     },
     "UX3": {
-      "status": "planned",
+      "status": "active",
       "review_receipt": null,
       "accepted_code_commit": null
     },
@@ -63,67 +63,10 @@
       "accepted_code_commit": null
     }
   },
-  "stage_base_commit": "17a979eb42581ed223fdb925e366d9b7852276f7",
-  "candidate_code_commit": "67b89ebad5f130817f82ef45d51d45199ff29f9a",
-  "verified_code_commit": "67b89ebad5f130817f82ef45d51d45199ff29f9a",
-  "evidence": [
-    {
-      "check": "state-tests",
-      "code_commit": "67b89ebad5f130817f82ef45d51d45199ff29f9a",
-      "result": "passed",
-      "path": "docs/ux/evidence/UX2/state-tests.md",
-      "sha256": "02ef09a49df2564b599fb41e40d402ff88edb72515b3a9ccc5253748ba6d13c1"
-    },
-    {
-      "check": "architecture",
-      "code_commit": "67b89ebad5f130817f82ef45d51d45199ff29f9a",
-      "result": "passed",
-      "path": "docs/ux/evidence/UX2/architecture.md",
-      "sha256": "cfa18feba3d909464a42a83bd2e61fda00d27958d17b608096847469bfcff31a"
-    },
-    {
-      "check": "candidate-ci",
-      "code_commit": "67b89ebad5f130817f82ef45d51d45199ff29f9a",
-      "result": "passed",
-      "path": "docs/ux/evidence/UX2/candidate-ci.md",
-      "sha256": "e382b87d8eeafabe773746dbb0db73ebeb79d3aadd666400892661ccadd2d2d8"
-    },
-    {
-      "check": "cleanup",
-      "code_commit": "67b89ebad5f130817f82ef45d51d45199ff29f9a",
-      "result": "passed",
-      "path": "docs/ux/evidence/UX2/cleanup.md",
-      "sha256": "046d817d5046dda49e94327940eead8057d485b8045044e97979fc276a4c0d75"
-    },
-    {
-      "check": "native-J02",
-      "code_commit": "67b89ebad5f130817f82ef45d51d45199ff29f9a",
-      "result": "passed",
-      "path": "docs/ux/evidence/UX2/native-J02.md",
-      "sha256": "c5a8e1656ce444670edc0a4db103ab3b948a43e2fa42c3598ec3c9ca3ea5e73a"
-    },
-    {
-      "check": "native-J08",
-      "code_commit": "67b89ebad5f130817f82ef45d51d45199ff29f9a",
-      "result": "passed",
-      "path": "docs/ux/evidence/UX2/native-J08.md",
-      "sha256": "e4f50e9e07d7b21a8b8289034835590473678eb4aa5d67a39c1d74824430e7f4"
-    },
-    {
-      "check": "web-J02",
-      "code_commit": "67b89ebad5f130817f82ef45d51d45199ff29f9a",
-      "result": "passed",
-      "path": "docs/ux/evidence/UX2/web-J02.md",
-      "sha256": "4cb3d799b265aea20961b354ed90afb677f104633172d569e72df186cb460814"
-    },
-    {
-      "check": "web-J08",
-      "code_commit": "67b89ebad5f130817f82ef45d51d45199ff29f9a",
-      "result": "passed",
-      "path": "docs/ux/evidence/UX2/web-J08.md",
-      "sha256": "b6e932f5f73e05a844295430bb9f03819696f22340211a6d369389673cda221b"
-    }
-  ],
+  "stage_base_commit": "cf4d4415348593cd85d1bfeea5cb293fc025bcc2",
+  "candidate_code_commit": null,
+  "verified_code_commit": null,
+  "evidence": [],
   "blockers": [],
   "temporary_adapters": [
     {
@@ -135,12 +78,16 @@
       "exit_assertion": "删除旧 HUD 的渲染入口和切换开关"
     }
   ],
-  "remaining": [],
-  "next_action": "核对独立接受提交后进入 UX3。",
+  "remaining": [
+    "存档事务与平台持久化",
+    "双端重启与失败验收",
+    "独立复核"
+  ],
+  "next_action": "实现 UX3 命名存档和原子载入。",
   "review": {
-    "status": "accepted",
-    "reviewer": "Codex independent reviewer (ux1_review)",
-    "receipt": "docs/ux/reviews/UX2.json",
-    "evidence_code_commit": "67b89ebad5f130817f82ef45d51d45199ff29f9a"
+    "status": "pending",
+    "reviewer": null,
+    "receipt": null,
+    "evidence_code_commit": null
   }
 }
