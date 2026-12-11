@@ -273,6 +273,7 @@ fn s14_station_node(
             },
             material: MaterialSpec::default(),
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks,
                 auto_ticks,
                 unload_ticks: 1,
@@ -327,6 +328,7 @@ fn s14_task_graph() -> TaskGraphDef {
             personnel: PersonnelSpec::default(),
             material: MaterialSpec::default(),
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks: 2,
                 auto_ticks: 0,
                 unload_ticks: 1,
@@ -393,6 +395,7 @@ impl ScenarioDef {
             storage_condition: StorageCondition::Cold4C,
         }];
         let samples = vec![SampleDef {
+            quantity: None,
             id: SampleId(1),
             name: "96孔板 SEED-01".to_owned(),
             home_slot: StorageSlotId(1),

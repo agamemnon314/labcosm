@@ -8,6 +8,8 @@
 
 点击分区或设备查看详情，使用移动、放设备、砌墙、开门和移除工具调整布局。**保存布局** 写入本机用户目录或当前浏览器的本地存储。**导入 / 导出** 可交换场景 JSON。**返回现场** 可继续原有模拟，**以此图新开模拟** 从布局初始状态开始。[UI3 阶段卡](stages/UI3-facility-map-editor.md)
 
+[S21.1 阶段卡](stages/S21.1-operation-effects.md)与[可运行场景](../scenarios/demos/s21_1_effect_boundary.json)说明当前 V8 分支如何区分物理完工、资源释放和订单确认。
+
 ## 开始开发
 
 - [开发指南](development.md)：工具链、桌面/WebGL2 构建、CLI、跨端、压测与研究 Harness 命令。

@@ -97,6 +97,7 @@ fn build_s11_1_prep_setup_nodes() -> [TaskNodeDef; 2] {
                 sample_flow: SampleFlowSpec::None,
             },
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks: 2,
                 auto_ticks: 0,
                 unload_ticks: 0,
@@ -142,6 +143,7 @@ fn build_s11_1_prep_setup_nodes() -> [TaskNodeDef; 2] {
                 sample_flow: SampleFlowSpec::None,
             },
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks: 2,
                 auto_ticks: 0,
                 unload_ticks: 0,
@@ -195,6 +197,7 @@ fn build_s11_1_run_chiller_nodes() -> [TaskNodeDef; 2] {
                 },
             },
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks: 1,
                 auto_ticks: 4,
                 unload_ticks: 1,
@@ -233,6 +236,7 @@ fn build_s11_1_run_chiller_nodes() -> [TaskNodeDef; 2] {
             },
             material: MaterialSpec::default(),
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks: 0,
                 auto_ticks: 2,
                 unload_ticks: 0,
@@ -275,6 +279,7 @@ fn build_s11_1_report_node() -> TaskNodeDef {
             },
             material: MaterialSpec::default(),
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks: 3,
                 auto_ticks: 0,
                 unload_ticks: 0,

@@ -1,7 +1,7 @@
 use sim_core::{
     AtomicTaskSpec, Command, CommandOutcome, CompositeStatus, CostSpec, FacilitySpec,
     FacilityTarget, GridPos, MaterialSpec, PersonnelSpec, PrecedenceEdge, PrecedenceKind,
-    RejectReason, RoomRect, SCENARIO_SCHEMA_S11, SNAPSHOT_SCHEMA_V7, SampleLocation, ScenarioDef,
+    RejectReason, RoomRect, SCENARIO_SCHEMA_S11, SNAPSHOT_SCHEMA_V8, SampleLocation, ScenarioDef,
     ScenarioError, SimTick, SkillMask, StationDef, StationId, StorageSlotId, TaskBlockReason,
     TaskGraphDef, TaskId, TaskNodeDef, TaskNodeView, TaskStatus, TimeSpec, WindowPolicy, WorkerDef,
     WorkerId, World,
@@ -291,7 +291,8 @@ fn verify_es_ss_ee_timelines(workers: &[WorkerDef], stations: &[StationDef]) {
     let vend = w1.view();
     assert_eq!(find_atomic(&vend, TaskId(3)).0, Some(SimTick(9)));
     assert_eq!(find_atomic(&vend, TaskId(3)).1, Some(SimTick(11)));
-    assert_eq!(vend.cost_summary.labor_cost_milli, 250);
+    // Two occupied work intervals at 50 each. Waiting for the end gate is unstaffed.
+    assert_eq!(vend.cost_summary.labor_cost_milli, 100);
 }
 
 fn verify_se_handover_overlap(workers: &[WorkerDef], stations: &[StationDef]) {
@@ -556,7 +557,7 @@ fn s11_1_05_mid_hold_and_mid_graph_snapshot_v3_roundtrip_and_replay_determinism(
     }
     let hold_t = hold_tick.expect("expected T4 to enter HoldingForEndGate during S11.1 run");
     let snap = continuous.save_snapshot_json().unwrap();
-    assert!(snap.contains(SNAPSHOT_SCHEMA_V7));
+    assert!(snap.contains(SNAPSHOT_SCHEMA_V8));
 
     let mut restored = World::load_snapshot_json(&snap).unwrap();
     continuous.advance_to(SimTick(60)).unwrap();

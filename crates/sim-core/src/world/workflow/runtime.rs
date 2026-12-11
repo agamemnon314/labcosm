@@ -82,6 +82,8 @@ pub(in crate::world) struct WorkflowRuntime {
     pub(in crate::world) process_bindings: BTreeMap<ProcessId, ProcessTaskBinding>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(in crate::world) batch_bindings: BTreeMap<ProcessId, BatchTaskBinding>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(in crate::world) work_receipts: BTreeMap<TaskId, crate::CompletionRecord>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub(in crate::world) holding_end_gate_jobs: BTreeSet<JobId>,
 }
@@ -106,6 +108,7 @@ impl WorkflowRuntime {
             sample_tasks: BTreeMap::new(),
             process_bindings: BTreeMap::new(),
             batch_bindings: BTreeMap::new(),
+            work_receipts: Default::default(),
             holding_end_gate_jobs: BTreeSet::new(),
         }
     }
@@ -292,7 +295,7 @@ impl World {
                 self.cleanup_current_job_with_penalty(w_idx, JobCondition::Succeeded, penalty, now);
                 return true;
             }
-            return false;
+            return self.workers[w_idx].cur_job.is_none();
         }
         self.cleanup_current_job(w_idx, cond, now);
         true

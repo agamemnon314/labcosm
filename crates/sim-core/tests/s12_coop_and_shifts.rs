@@ -62,6 +62,7 @@ fn atomic_station_task(
             },
             material: MaterialSpec::default(),
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks,
                 auto_ticks: 0,
                 unload_ticks: 1,

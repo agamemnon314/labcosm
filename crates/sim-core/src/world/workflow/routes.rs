@@ -135,7 +135,17 @@ impl World {
 
     fn dispatch_leg(&mut self, mut route: Route) -> Option<(JobId, SimTick)> {
         let action = route.remaining.pop_front()?;
-        let outcome = self.submit_action_from_route(action);
+        let outcome = if let PhysicalAction::LoadChamber {
+            worker_id,
+            sample_id,
+            station_id,
+        } = action
+        {
+            let effect = self.admitted_finish(Some(route.task), Some(station_id));
+            self.admit_load_with_effect(worker_id, sample_id, station_id, effect)
+        } else {
+            self.submit_action_from_route(action)
+        };
         let CommandOutcome::Accepted {
             job_id,
             expected_end_tick,

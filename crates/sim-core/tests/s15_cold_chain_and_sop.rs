@@ -43,6 +43,7 @@ fn centrifuge(id: u32, pos: GridPos, spot: GridPos) -> StationDef {
 }
 fn cold_sample(id: u32, slot: u32, cond: StorageCondition, limit: Option<u32>) -> SampleDef {
     SampleDef {
+        quantity: None,
         id: SampleId(id),
         name: format!("SMP{id}"),
         home_slot: StorageSlotId(slot),
@@ -87,6 +88,7 @@ fn sample_task(
                 },
             },
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks,
                 auto_ticks,
                 unload_ticks: 1,
@@ -511,7 +513,6 @@ fn s15_03_sop_archetype_lowering_multi_order_instantiation_and_runtime_submit() 
             .all(|t| matches!(t.status, TaskStatus::Completed { .. }))
     );
 }
-
 #[test]
 fn s15_04_mid_exposure_and_dynamic_order_snapshot_v3_roundtrip_and_tamper_reject() {
     let mut world = World::new(ScenarioDef::s15_cold_chain_and_sop_lab_default()).unwrap();

@@ -34,6 +34,8 @@ impl World {
             Inventory::claim_for_job(&mut self.samples, sample, id);
         }
         let job = Job {
+            bench: None,
+            finish: Default::default(),
             id,
             kind: JobKind::BatchSetupLoad,
             target_station: Some(station),
@@ -93,6 +95,7 @@ impl World {
             .map(|&sample| {
                 Inventory::load_into_station(&mut self.samples, sample, station);
                 BatchMemberRun {
+                    products: Default::default(),
                     units: 1,
                     sample_id: Some(sample),
                     total_auto_ticks: mode.auto_ticks,

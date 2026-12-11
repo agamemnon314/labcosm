@@ -191,6 +191,10 @@ impl World {
         })?;
 
         let mut world = Self {
+            quantities: crate::material::quantities::QuantityInventory::from_samples(
+                &scenario.samples,
+            )
+            .map_err(|reason| ScenarioError::InvalidTaskGraph { reason })?,
             scenario_id: scenario.id,
             scenario_title: scenario.title,
             room: scenario.room,
@@ -204,6 +208,8 @@ impl World {
             reagents,
             reservations: ReservationManager::default(),
             coop_sessions: Vec::new(),
+            rest_destinations: Default::default(),
+            stop_requests: Default::default(),
             completions: Vec::new(),
             cancellations: Vec::new(),
             physical_events: Default::default(),

@@ -2,7 +2,7 @@ use sim_core::{
     AtomicTaskSpec, CleanroomGown, Command, CommandOutcome, ContainerKind, CostSpec, DoorDef,
     DoorId, DoorKind, EquipmentArchetype, FacilityRole, FacilitySpec, FacilityTarget, FatigueStage,
     FootprintSize, GridPos, InterruptPolicy, MaterialSpec, PersonnelSpec, RejectReason, RoomId,
-    RoomRect, RoomZoneDef, RoomZoneKind, SCENARIO_SCHEMA_S16, SNAPSHOT_SCHEMA_V7, SampleDef,
+    RoomRect, RoomZoneDef, RoomZoneKind, SCENARIO_SCHEMA_S16, SNAPSHOT_SCHEMA_V8, SampleDef,
     SampleFlowSpec, SampleId, SampleLocation, ScenarioDef, ScenarioError, SimTick, SkillMask,
     StationBatchSpec, StationDef, StationHoldPolicy, StationId, StorageCondition, StorageSlotDef,
     StorageSlotId, TaskBlockReason, TaskGraphDef, TaskId, TaskNodeDef, TaskStatus, TimeSpec,
@@ -155,6 +155,7 @@ fn manual_task_node(id: u64, st_id: StationId, dur: u64) -> TaskNodeDef {
                 produces: Vec::new(),
             },
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks: dur,
                 auto_ticks: 0,
                 unload_ticks: 0,
@@ -373,6 +374,7 @@ fn s16_03_non_preemptive_job_completion_cancel_unload_non_deadlock_and_validatio
         storage_condition: StorageCondition::Ambient,
     }];
     scen.samples = vec![SampleDef {
+        quantity: None,
         id: SampleId(1),
         name: "S1".to_owned(),
         home_slot: StorageSlotId(1),
@@ -511,7 +513,7 @@ fn s16_04_snapshot_v3_roundtrip_mid_gowning_mid_rest_and_tamper_reject() {
 
     // Capture a second snapshot while W1 is mid-rest recovery and verify roundtrip
     let snap_b = world.save_snapshot_json().expect("save rest snap");
-    assert!(snap_b.contains(SNAPSHOT_SCHEMA_V7));
+    assert!(snap_b.contains(SNAPSHOT_SCHEMA_V8));
     let mut restored_b = World::load_snapshot_json(&snap_b).expect("restore rest snap");
     world.advance_to(SimTick(150)).expect("orig finish");
     restored_b
@@ -525,7 +527,6 @@ fn s16_04_snapshot_v3_roundtrip_mid_gowning_mid_rest_and_tamper_reject() {
     let err = World::load_snapshot_json(&parsed.to_string()).expect_err("reject fatigue > 1000");
     assert!(err.to_string().contains("1200"));
 }
-
 #[test]
 fn s16_05_flagship_s16_json_parity_and_full_5m1e_completion() {
     let json_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))

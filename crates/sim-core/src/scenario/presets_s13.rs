@@ -151,6 +151,7 @@ fn s13_materials() -> (
     ];
     let samples = vec![
         SampleDef {
+            quantity: None,
             id: SampleId(1),
             name: "96孔板 SEED-01".to_owned(),
             home_slot: StorageSlotId(1),
@@ -160,6 +161,7 @@ fn s13_materials() -> (
             container_protection: None,
         },
         SampleDef {
+            quantity: None,
             id: SampleId(2),
             name: "洗脱液 ELU-02".to_owned(),
             home_slot: StorageSlotId(2),
@@ -226,6 +228,7 @@ fn s13_t1_bioreactor() -> TaskNodeDef {
                 sample_flow: SampleFlowSpec::None,
             },
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks: 4,
                 auto_ticks: 5,
                 unload_ticks: 1,
@@ -276,6 +279,7 @@ fn s13_t2_akta() -> TaskNodeDef {
                 },
             },
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks: 2,
                 auto_ticks: 4,
                 unload_ticks: 1,
@@ -323,6 +327,7 @@ fn s13_t3_centrifuge() -> TaskNodeDef {
                 },
             },
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks: 2,
                 auto_ticks: 3,
                 unload_ticks: 1,
@@ -362,6 +367,7 @@ fn s13_t4_uplc() -> TaskNodeDef {
             personnel: PersonnelSpec::default(),
             material: MaterialSpec::default(),
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks: 3,
                 auto_ticks: 0,
                 unload_ticks: 1,
@@ -401,6 +407,7 @@ fn s13_t5_report() -> TaskNodeDef {
             personnel: PersonnelSpec::default(),
             material: MaterialSpec::default(),
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks: 2,
                 auto_ticks: 0,
                 unload_ticks: 1,

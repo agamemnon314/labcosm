@@ -149,6 +149,9 @@ pub enum InterruptPolicy {
 /// Dimension 4: Hands-on, autonomous, release, and due timing contract.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TimeSpec {
+    /// Continue occupying the worker and station until the handover boundary.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub watch_until_confirmation: bool,
     pub work_ticks: u64,
     #[serde(default)]
     pub auto_ticks: u64,
@@ -165,6 +168,7 @@ pub struct TimeSpec {
 impl Default for TimeSpec {
     fn default() -> Self {
         Self {
+            watch_until_confirmation: false,
             work_ticks: 1,
             auto_ticks: 0,
             unload_ticks: 1,

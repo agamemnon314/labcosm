@@ -24,6 +24,8 @@ fn is_true(v: &bool) -> bool {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldView {
+    #[serde(default, skip_serializing_if = "crate::QuantityView::is_empty")]
+    pub quantities: crate::QuantityView,
     #[serde(default = "default_true", skip_serializing_if = "is_true")]
     pub has_workflow: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -278,6 +280,7 @@ impl World {
         let (sops, batch_orders) = self.project_sops_and_orders();
 
         WorldView {
+            quantities: self.quantities.view(|_| true, |_| true),
             has_workflow: self.has_workflow(),
             physical_events: self.physical_events.entries().to_vec(),
             room_capabilities: self.room_capabilities(),

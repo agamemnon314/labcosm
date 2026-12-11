@@ -311,6 +311,7 @@ fn populate_slots_and_samples(
         });
         let protected = (cond == StorageCondition::Cold4C) && (i % 5 == 0);
         sc.samples.push(SampleDef {
+            quantity: None,
             id: SampleId(i as u32 + 1),
             name: format!("生物样品-{:03}", i + 1),
             home_slot: slot_id,

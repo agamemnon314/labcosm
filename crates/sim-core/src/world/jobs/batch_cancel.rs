@@ -90,6 +90,7 @@ fn collect_and_eject_staged_samples(
         } else {
             let ord = retained.len();
             retained.push(BatchMemberRun {
+                products: Default::default(),
                 units: 1,
                 sample_id: Some(smp_id),
                 total_auto_ticks: 0,

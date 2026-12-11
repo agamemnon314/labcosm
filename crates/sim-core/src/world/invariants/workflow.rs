@@ -253,9 +253,25 @@ impl World {
             let Some(si) = self.station_idx(sid) else {
                 return Err(format!("holding task {task_id} unknown station {sid}"));
             };
-            if !self.has_delivered(task_id, self.stations[si].id) {
+            if !self.has_delivered(task_id, self.stations[si].id)
+                && !self
+                    .expect_wf()
+                    .work_receipts
+                    .get(&task_id)
+                    .is_some_and(|r| r.station_id == Some(sid))
+            {
                 return Err(format!("holding task {task_id} missing receipt for {sid}"));
             }
+        } else if !self.expect_wf().work_receipts.contains_key(&task_id)
+            && !self
+                .expect_wf()
+                .unattended_unbound
+                .iter()
+                .any(|r| r.task_id == task_id && r.ticks_remaining == 0)
+        {
+            return Err(format!(
+                "holding task {task_id} has no finished work or timer"
+            ));
         }
         Ok(())
     }

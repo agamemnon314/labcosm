@@ -367,6 +367,7 @@ pub fn lower_batch_order(
                     sample_flow,
                 },
                 time: TimeSpec {
+                    watch_until_confirmation: false,
                     work_ticks: step.work_ticks,
                     auto_ticks: step.auto_ticks,
                     unload_ticks: step.unload_ticks,

@@ -24,6 +24,8 @@ pub struct ObservedBatchSummary {
 /// Local station control-panel state observable in the same room or at a connected remote console.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ObservedStationPanel {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thermal: Option<crate::ThermalCycle>,
     pub station_id: StationId,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -36,6 +38,8 @@ pub struct ObservedStationPanel {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub output_samples: Vec<SampleId>,
     pub machine_state: MachineState,
+    pub interaction_spots: Vec<crate::GridPos>,
+    pub service_generation: Option<u64>,
     pub fault: bool,
     pub under_repair: bool,
     pub supply_interrupted: bool,
@@ -119,6 +123,8 @@ pub struct ObservedWorkerPresence {
 /// Observation available to a worker. Off-room non-networked equipment and business orders are excluded.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkerObservation {
+    #[serde(default, skip_serializing_if = "crate::QuantityView::is_empty")]
+    pub quantities: crate::QuantityView,
     pub tick: SimTick,
     pub worker: WorkerView,
     pub room: Option<crate::RoomId>,

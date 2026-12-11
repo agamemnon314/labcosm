@@ -65,6 +65,7 @@ fn process_node(id: u64, station_id: u32, work_ticks: u64, priority: i32) -> Tas
             },
             material: MaterialSpec::default(),
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks,
                 auto_ticks: 0,
                 unload_ticks: 0,

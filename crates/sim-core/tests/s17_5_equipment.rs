@@ -321,7 +321,7 @@ fn batch_identity_is_independent_of_setup_job_and_persists() {
     let old = w
         .save_snapshot_json()
         .unwrap()
-        .replace(SNAPSHOT_SCHEMA_V7, SNAPSHOT_SCHEMA_V6);
+        .replace(SNAPSHOT_SCHEMA_V8, SNAPSHOT_SCHEMA_V6);
     assert!(World::load_snapshot_json(&old).is_err());
 }
 

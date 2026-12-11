@@ -26,6 +26,14 @@ impl ServiceState {
         }
         self.fault
     }
+    pub(crate) fn inject_fault(&mut self, def: ServiceDef) -> bool {
+        if self.fault || self.job.is_some() {
+            return false;
+        }
+        self.worked = def.max_intervals.get();
+        self.fault = true;
+        true
+    }
     pub(crate) fn commit_spare(&mut self) {
         self.spare_committed = true;
     }

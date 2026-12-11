@@ -57,14 +57,58 @@ fn facilities_spec() -> SmokePresetSpec {
     }
 }
 
-fn spec_for_mode(mode: &str) -> SmokePresetSpec {
-    match mode {
+fn effect_boundary_spec() -> SmokePresetSpec {
+    SmokePresetSpec {
+        preset: ScenarioPreset::S21EffectBoundary,
+        advance_ticks: 5,
+        open_drawer: Some(MainDrawer::Tasks),
+        toast: "第 5 拍 · 设备再次投入使用，清洗订单等待确认",
+        file_name: "s21_1_effect_boundary.png",
+        ..physical_spec()
+    }
+}
+
+fn physical_smoke_spec(mode: &str) -> Option<SmokePresetSpec> {
+    Some(match mode {
         "facility_map" => facility_map_spec("five_suite_map.png"),
         "facility_map_upstream" => facility_map_spec("nibrt_upstream.png"),
         "facility_map_g032" => facility_map_spec("nibrt_g032.png"),
         "facility_map_live" => facility_map_spec("five_suite_live.png"),
+        "s21-recovery" => SmokePresetSpec {
+            preset: ScenarioPreset::S21Recovery,
+            advance_ticks: 32,
+            open_drawer: Some(MainDrawer::Materials),
+            toast: "局部控制 · 暴露优先",
+            file_name: "s21_recovery.png",
+            ..physical_spec()
+        },
+        "s22" => SmokePresetSpec {
+            preset: ScenarioPreset::S22Outage,
+            advance_ticks: 14,
+            open_drawer: Some(MainDrawer::Materials),
+            toast: "保护中断 · 复测完成",
+            file_name: "s22_reading.png",
+            ..physical_spec()
+        },
+        "s23" => SmokePresetSpec {
+            preset: ScenarioPreset::S23Thermal,
+            advance_ticks: 9,
+            toast: "恢复供给 · 再次保温",
+            file_name: "s23_thermal.png",
+            ..physical_spec()
+        },
+        "s21" => effect_boundary_spec(),
         "s20" => facilities_spec(),
         "s17" => physical_spec(),
+        _ => return None,
+    })
+}
+
+fn spec_for_mode(mode: &str) -> SmokePresetSpec {
+    if let Some(spec) = physical_smoke_spec(mode) {
+        return spec;
+    }
+    match mode {
         "s16" => SmokePresetSpec {
             preset: ScenarioPreset::S16GowningFatigue,
             advance_ticks: 30,

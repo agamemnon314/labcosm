@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "verified_on": "2026-12-10",
+  "verified_on": "2026-12-11",
   "purpose": "Cryptographic E1 evidence lock for local RimWorld 1.7.5028 rev893 files actually audited by PD World stages. No upstream DLLs, C#, or XML files are copied into git.",
   "game_version": "1.7.5028 rev893",
   "assemblies": [
@@ -119,7 +119,8 @@
         "S17.1",
         "S17.2",
         "S17.8",
-        "S17.9-plan"
+        "S17.9-plan",
+        "S23.1"
       ],
       "symbols_reviewed": [
         "AddWort",
@@ -371,7 +372,8 @@
     {
       "path": "RimWorld/JobGiver_GetRest.cs",
       "stages": [
-        "S16"
+        "S16",
+        "S21.2"
       ],
       "symbols_reviewed": [
         "GetPriority",
@@ -731,6 +733,7 @@
         "S10.3",
         "S17.3",
         "S17.9-plan",
+        "S21.1",
         "S4"
       ],
       "symbols_reviewed": [
@@ -1140,6 +1143,20 @@
       "git_blob_sha1": "dd5d4b8075e378b8d87a1c01a193c185bf7cc80e"
     },
     {
+      "path": "Verse/GenRecipe.cs",
+      "stages": [
+        "S21.1",
+        "S22.2"
+      ],
+      "symbols_reviewed": [
+        "MakeRecipeProducts"
+      ],
+      "bytes": 4594,
+      "lines": 127,
+      "sha256": "45979570599bc250190f8fee73b731689bab361e2a00d0d103fbfe86a50932ef",
+      "git_blob_sha1": "556ee25b21e9b9b736c92f1172f1dbe44d6d2954"
+    },
+    {
       "path": "Verse/GenTemperature.cs",
       "stages": [
         "S15"
@@ -1463,9 +1480,11 @@
       "stages": [
         "S1",
         "S10.3",
-        "S2"
+        "S2",
+        "S22.1"
       ],
       "symbols_reviewed": [
+        "SplitOff",
         "Thing.DoTick",
         "Verse.Thing.InteractionCell",
         "holdingOwner"
@@ -2610,6 +2629,96 @@
       "caller": "TickManager",
       "failure_path": "An independently duplicated caller could diverge; this is our counterexample, not a claim about the game.",
       "pd_design_decision": "Use one interval owner in PD."
+    },
+    {
+      "stage": "S21.1",
+      "kind": "decompiled",
+      "file": "Verse.AI/JobDriver.cs",
+      "method": "EndJobWith",
+      "lines": [
+        552,
+        558
+      ],
+      "sha256": "ef859011ed623be3a4a04844d89ee094b41b161f9f9d44fef1edb20d62fe1a35",
+      "observed_behavior": "Only forwards termination for the active job of a non-destroyed pawn.",
+      "caller": "Job driver termination",
+      "failure_path": "A replaced job cannot end the new current job.",
+      "pd_design_decision": "Bind completion to the admitted execution; a later order gate consumes a receipt."
+    },
+    {
+      "stage": "S21.1",
+      "kind": "decompiled",
+      "file": "Verse/GenRecipe.cs",
+      "method": "MakeRecipeProducts",
+      "lines": [
+        9,
+        72
+      ],
+      "sha256": "45979570599bc250190f8fee73b731689bab361e2a00d0d103fbfe86a50932ef",
+      "observed_behavior": "Recipe output construction is separate from the caller handling job termination.",
+      "caller": "Recipe product iterator",
+      "failure_path": "No declared product implies no item from that product loop.",
+      "pd_design_decision": "Capture declared yields on admission and apply them at the work or machine boundary."
+    },
+    {
+      "stage": "S21.2",
+      "kind": "decompiled",
+      "file": "RimWorld/JobGiver_GetRest.cs",
+      "method": "TryGiveJob",
+      "lines": [
+        96,
+        130
+      ],
+      "sha256": "7ea0555ec9aecc20b5d9463cd7758569429765ca3a88fddf7e2ca6774e02624e",
+      "observed_behavior": "Need level gates the decision to issue a rest job.",
+      "caller": "Local ILSpy method inspection",
+      "failure_path": "Only the audited method and its guards are evidence.",
+      "pd_design_decision": "Keep fatigue in the body and allow the host controller to select a reachable rest destination."
+    },
+    {
+      "stage": "S22.1",
+      "kind": "decompiled",
+      "file": "Verse/Thing.cs",
+      "method": "SplitOff",
+      "lines": [
+        1604,
+        1636
+      ],
+      "sha256": "f1ef21de415fed5cb2c728e89b9ce4f468747de36a3139c42abe2cb2ba66c3d9",
+      "observed_behavior": "SplitOff validates the requested count and distinguishes whole-stack and partial splits.",
+      "caller": "Local ILSpy method inspection",
+      "failure_path": "Only the audited method and its guards are evidence.",
+      "pd_design_decision": "Preserve integer quantities and allocate a child identity at physical transfer."
+    },
+    {
+      "stage": "S22.2",
+      "kind": "decompiled",
+      "file": "Verse/GenRecipe.cs",
+      "method": "MakeRecipeProducts",
+      "lines": [
+        9,
+        72
+      ],
+      "sha256": "45979570599bc250190f8fee73b731689bab361e2a00d0d103fbfe86a50932ef",
+      "observed_behavior": "Enumerates physical products and registers ingredient definitions before yielding them.",
+      "caller": "Local ILSpy method inspection",
+      "failure_path": "Only the audited method and its guards are evidence.",
+      "pd_design_decision": "Separate withdrawal of material from publication of a completed instrument record."
+    },
+    {
+      "stage": "S23.1",
+      "kind": "decompiled",
+      "file": "RimWorld/Building_FermentingBarrel.cs",
+      "method": "TickRare",
+      "lines": [
+        114,
+        121
+      ],
+      "sha256": "4b12d0d321e0f514fe409635c75723ba1c37bc573ea229b484483aafcda1f311",
+      "observed_behavior": "Nonempty contents advance using the current temperature-dependent rate.",
+      "caller": "Local ILSpy method inspection",
+      "failure_path": "Only the audited method and its guards are evidence.",
+      "pd_design_decision": "Advance an independent chamber law per interval behind the ordinary ProcessRun interface."
     },
     {
       "stage": "S3",

@@ -13,6 +13,31 @@ impl World {
         intervention: WorldIntervention,
     ) -> CommandOutcome {
         match intervention {
+            WorldIntervention::FaultStation { station_id } => {
+                let Some(i) = self.station_idx(station_id) else {
+                    return CommandOutcome::Rejected {
+                        reason: RejectReason::UnknownStation { station_id },
+                    };
+                };
+                let station = &mut self.stations[i];
+                if !station
+                    .equipment
+                    .service
+                    .is_some_and(|def| station.service_state.inject_fault(def))
+                {
+                    return CommandOutcome::Rejected {
+                        reason: RejectReason::ActionBlocked {
+                            reason: crate::ActionBlock::ModeUnavailable,
+                        },
+                    };
+                }
+                self.logs.record(
+                    self.clock.ticks_game,
+                    "station_fault",
+                    format!("{station_id} fault"),
+                );
+                CommandOutcome::EquipmentUpdated { station_id }
+            }
             WorldIntervention::SetStationSupply {
                 station_id,
                 available,

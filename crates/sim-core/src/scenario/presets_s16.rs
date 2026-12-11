@@ -424,7 +424,7 @@ impl ScenarioDef {
                 container: ContainerKind::CryoVial,
                 storage_condition: StorageCondition::Cold4C,
                 max_ambient_exposure_ticks: Some(70),
-                container_protection: None,
+                ..Default::default()
             },
             SampleDef {
                 id: SampleId(2),
@@ -433,7 +433,7 @@ impl ScenarioDef {
                 container: ContainerKind::CryoVial,
                 storage_condition: StorageCondition::Cold4C,
                 max_ambient_exposure_ticks: Some(70),
-                container_protection: None,
+                ..Default::default()
             },
         ];
         let reagents = vec![TypedReagentSupplyDef {

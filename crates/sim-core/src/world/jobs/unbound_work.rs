@@ -73,6 +73,12 @@ fn launch_with_reagents(
     });
 
     let job = Job {
+        bench: None,
+        finish: if consume_reagents {
+            world.admitted_finish(Some(task_id), None)
+        } else {
+            Default::default()
+        },
         environment_impact: world.admitted_impact(Some(task_id), None),
         equipment_mode: None,
         id: job_id,
@@ -123,8 +129,6 @@ pub(super) fn on_end(
     if let Some(task_id) = job_task
         && let Some(t_idx) = world.expect_wf().tasks.index_of(task_id)
     {
-        world.commit_task_produces(Some(task_id), now);
-        world.commit_room_impact(task_id, job.environment_impact, now);
         world.expect_wf_mut().tasks.mark_completed(
             t_idx,
             worker_id,

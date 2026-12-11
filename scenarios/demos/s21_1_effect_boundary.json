@@ -1,0 +1,160 @@
+{
+  "schema_version": "pd-world-s11-scenario-v1",
+  "id": "s21_1_effect_boundary",
+  "title": "S21.1 · 清洗与延迟确认",
+  "room": {
+    "width": 8,
+    "height": 6
+  },
+  "worker": {
+    "id": 1,
+    "name": "Operator",
+    "pos": {
+      "x": 2,
+      "y": 2
+    },
+    "skills": 4294967295
+  },
+  "station": {
+    "id": 1,
+    "name": "Wash bench",
+    "footprint_pos": {
+      "x": 3,
+      "y": 2
+    },
+    "interaction_pos": {
+      "x": 2,
+      "y": 2
+    },
+    "default_check_duration_ticks": 2,
+    "default_auto_setup_ticks": 1,
+    "default_auto_run_ticks": 2
+  },
+  "reagents": [
+    {
+      "id": 1,
+      "name": "Marker",
+      "stock_pos": {
+        "x": 5,
+        "y": 2
+      },
+      "interaction_pos": {
+        "x": 5,
+        "y": 3
+      },
+      "initial_stock": 0,
+      "unit_cost_milli": 500
+    }
+  ],
+  "task_graph": {
+    "nodes": [
+      {
+        "node_kind": "atomic",
+        "id": 1,
+        "name": "Wash",
+        "auto_claim": true,
+        "spec": {
+          "facility": {
+            "target": {
+              "kind": "station",
+              "station_id": 1
+            },
+            "role": "clean_in_place"
+          },
+          "personnel": {
+            "worker_count": 1,
+            "attention_permille": 1000
+          },
+          "material": {
+            "produces": [
+              {
+                "reagent_id": 1,
+                "amount": 1
+              }
+            ]
+          },
+          "time": {
+            "work_ticks": 4,
+            "auto_ticks": 0,
+            "release_tick": 0
+          },
+          "cost": {
+            "labor_rate_milli_per_tick": 10,
+            "facility_rate_milli_per_tick": 10
+          }
+        },
+        "assigned_worker": 1
+      },
+      {
+        "node_kind": "atomic",
+        "id": 2,
+        "name": "Confirmation clock",
+        "auto_claim": true,
+        "spec": {
+          "facility": {},
+          "personnel": {
+            "worker_count": 0,
+            "attention_permille": 0
+          },
+          "material": {
+            "produces": []
+          },
+          "time": {
+            "work_ticks": 0,
+            "auto_ticks": 8,
+            "release_tick": 0
+          }
+        }
+      },
+      {
+        "node_kind": "atomic",
+        "id": 3,
+        "name": "Use clean bench",
+        "auto_claim": true,
+        "spec": {
+          "facility": {
+            "target": {
+              "kind": "station",
+              "station_id": 1
+            }
+          },
+          "personnel": {
+            "worker_count": 1,
+            "attention_permille": 1000
+          },
+          "material": {
+            "produces": []
+          },
+          "time": {
+            "work_ticks": 1,
+            "auto_ticks": 0,
+            "release_tick": 5
+          }
+        },
+        "assigned_worker": 2
+      }
+    ],
+    "edges": [
+      {
+        "from": 2,
+        "to": 1,
+        "kind": "end_to_end",
+        "min_lag": 0,
+        "window_policy": {
+          "policy": "hard_expire"
+        }
+      }
+    ]
+  },
+  "extra_workers": [
+    {
+      "id": 2,
+      "name": "Second operator",
+      "pos": {
+        "x": 2,
+        "y": 2
+      },
+      "skills": 4294967295
+    }
+  ]
+}

@@ -8,6 +8,27 @@
 
 ---
 
+## S22–S23 物料与设备
+
+| 状态 | 唯一写入方 | 读接口与生命周期 |
+| --- | --- | --- |
+| 容器中现有数量、份额 ID、根数量、转移、逐份暴露、消耗及读数 | `material::quantities::QuantityInventory` | 容器复用原 SampleState 的唯一位置。分样完工产生子份额，取样开始消耗一单位，仪器完工发布值。局部观察只投影可见容器和仪器 |
+| 在途台面操作的执行身份和待发布值 | 具身作业持有 `BenchExecution` | 复用人员和工位预约，取消作业释放两者，已经消耗的单位保留在回执中 |
+| 温控阶段、当前刻度与已连续保温拍数 | `ProcessRun` 持有 `ThermalCycle`，工位每个区间推进一次 | 设备定义提供目标、保温时长和安全刻度。装卸、排程、输出缓冲只依赖既有 `ProcessStage` |
+
+## S21.2 现场控制
+`world/worker_control.rs` 保存指定的休息位置以及以人员和 JobId 标识的安全停止请求，原有安全归还和气闸通过优先完成。默认休息选择由 ergo_exec 驱动。设备故障状态仍由 ServiceState 写入，WorkerPort 只投影可见设备的代次与操作位。CourierPolicy 从局部观察与分配的目标位生成普通受检指令。
+
+## S21.1 完工边界（当前快照 V8）
+
+| 持久状态 | 单一写入方 | 读取与释放 |
+| --- | --- | --- |
+| `Job.finish`、设备／批成员的 `products`、无人计时的 `products` | 准入时从操作参数构造，设备装载和班组交接只转移已准入的数据 | `world/finish_effect.rs` 在手工作业完工时取走效果。单设备及每个批成员在物理完工边界提交。订单确认不能写入试剂、洁净度或设备周期 |
+| `WorkflowRuntime.work_receipts` | `world/workflow/work_receipts.rs` 独写；撤单和失效通过其清理方法处理 | 已释放作业按原执行身份等待订单确认，凭据记录物理完工时间。任务节点另记确认时间。明确要求 `time.watch_until_confirmation` 的人员继续占用并计费 |
+| `UnattendedUnboundRun.ticks_remaining` 与完工效果 | 无人作业计时器 | 只在归零时提交。等待订单结束窗期间保留已完成记录，不再重复推进 |
+
+`DeclaredYield.receipt` 是显示用标签。它不参与物理判断；历史试剂日志仍可按订单查看。V8 先校验版本，再解析、校验活动执行与待确认凭据。V7 由 `physical-core-v1.0.0` 读取。[阶段卡与复现入口](stages/S21.1-operation-effects.md)
+
 ## 一、四层单向依赖模型（严格向下依赖）
 
 ```mermaid

@@ -4,7 +4,8 @@ impl World {
     pub(in crate::world) fn validate_equipment_definitions(&self) -> Result<(), String> {
         for s in &self.stations {
             let cap = s.equipment;
-            if cap.supervision.is_some_and(|x| x.get() > 1000)
+            if cap.thermal_cycle.is_some_and(|d| !d.valid())
+                || cap.supervision.is_some_and(|x| x.get() > 1000)
                 || (cap.remote_credential.is_some() && cap.remote_console.is_none())
                 || cap.remote_console.is_some_and(|p| !self.nav.is_walkable(p))
                 || cap
@@ -54,6 +55,16 @@ impl World {
                 || s.equipment.supervision.is_some_and(|x| x.get() > 1000)
             {
                 return Err("invalid equipment capacity".into());
+            }
+            if let Some(p) = &s.autonomous_process {
+                match (p.thermal, s.equipment.thermal_cycle) {
+                    (Some(state), Some(def))
+                        if state.valid(def)
+                            && state.remaining(def) == p.ticks_remaining
+                            && p.mode.auto_ticks == crate::ThermalCycle::new().remaining(def) => {}
+                    (None, None) => {}
+                    _ => return Err("invalid thermal run".into()),
+                }
             }
             if s.active_batch
                 .as_ref()

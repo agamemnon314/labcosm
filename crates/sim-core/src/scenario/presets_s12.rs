@@ -110,6 +110,7 @@ fn s12_t1_assembly() -> TaskNodeDef {
                 sample_flow: SampleFlowSpec::None,
             },
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks: 4,
                 auto_ticks: 4,
                 unload_ticks: 1,
@@ -150,6 +151,7 @@ fn s12_t2_handoff() -> TaskNodeDef {
             },
             material: MaterialSpec::default(),
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks: 7,
                 auto_ticks: 0,
                 unload_ticks: 1,
@@ -190,6 +192,7 @@ fn s12_t3_recheck() -> TaskNodeDef {
             },
             material: MaterialSpec::default(),
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks: 4,
                 auto_ticks: 0,
                 unload_ticks: 1,

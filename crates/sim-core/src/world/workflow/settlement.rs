@@ -229,7 +229,6 @@ impl World {
                 );
             }
         }
-        self.commit_task_produces(Some(task), now);
         self.expect_wf_mut().tasks.mark_completed(
             i,
             p.record.worker_id,

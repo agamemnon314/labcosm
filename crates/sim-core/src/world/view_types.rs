@@ -196,6 +196,8 @@ pub struct SampleView {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProcessRunView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thermal: Option<crate::ThermalCycle>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operation: Option<crate::OperationDef>,
     pub id: ProcessId,
     pub mode: EquipmentModeSpec,
@@ -217,6 +219,7 @@ impl ProcessRunView {
         binding: Option<&ProcessTaskBinding>,
     ) -> Self {
         Self {
+            thermal: run.thermal,
             operation: run.operation,
             id: run.id,
             mode: run.mode,

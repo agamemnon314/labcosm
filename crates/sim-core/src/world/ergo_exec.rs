@@ -142,6 +142,10 @@ impl World {
             .filter(|r| r.kind == RoomZoneKind::OfficeRest)
             .flat_map(|r| r.cells.iter().copied())
             .collect();
+        let rest_cells = self
+            .rest_destinations
+            .get(&self.workers[w_idx].id)
+            .map_or(rest_cells, |p| vec![*p]);
         if rest_cells.is_empty() || rest_cells.contains(&start) {
             return;
         }

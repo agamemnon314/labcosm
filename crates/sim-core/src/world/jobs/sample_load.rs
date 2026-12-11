@@ -112,17 +112,16 @@ pub(super) fn launch(
         .physical_mode
         .unwrap_or_else(|| world.admitted_mode(task_id, load_ticks, auto_ticks, unload_ticks));
     let auto_ticks = mode.auto_ticks;
-    let load_ticks = mode.load_ticks;
     let load_ticks = match world.wf().and_then(|wf| wf.tasks.find_node(task_id)) {
         Some(TaskNode::Atomic { spec, .. }) => BatchController::effective_setup_work_ticks(
             &world.stations[st_idx].batch_spec,
             &world.stations[st_idx].machine_state,
             spec.facility.role,
             spec.facility.family_id,
-            load_ticks,
+            mode.load_ticks,
         )
-        .max(load_ticks),
-        _ => load_ticks,
+        .max(mode.load_ticks),
+        _ => mode.load_ticks,
     };
     let (pickup_pos, from_station_out) = world
         .sample_pickup_pos(sample_id)
@@ -167,6 +166,8 @@ pub(super) fn launch(
         );
     }
     let job = Job {
+        bench: None,
+        finish: world.admitted_finish(Some(task_id), Some(station_id)),
         environment_impact: world.admitted_impact(Some(task_id), Some(station_id)),
         equipment_mode: Some(mode),
         id: job_id,

@@ -97,11 +97,29 @@ impl World {
     }
 
     pub(in crate::world) fn sanitize_physical_room(&mut self, rid: crate::RoomId, now: SimTick) {
+        self.sanitize_with_receipt(rid, "", now);
+    }
+
+    pub(in crate::world) fn sanitize_with_receipt(
+        &mut self,
+        rid: crate::RoomId,
+        receipt: &str,
+        now: SimTick,
+    ) {
         if self.environment.sanitize_room(rid) {
             self.logs.record(
                 now,
                 "room_sanitized",
-                format!("{rid} 洁净消杀完成，洁净度恢复 1000‰"),
+                if receipt.is_empty() {
+                    format!("{rid} 洁净消杀完成，洁净度恢复 1000‰")
+                } else {
+                    let name = &self
+                        .environment
+                        .room_by_id(rid)
+                        .expect("sanitized room")
+                        .name;
+                    format!("{receipt}已完成 {name}({rid}) 洁净消杀，洁净度恢复 1000‰")
+                },
             );
         }
     }

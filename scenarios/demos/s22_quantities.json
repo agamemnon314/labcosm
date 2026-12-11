@@ -1,0 +1,154 @@
+{
+  "schema_version": "pd-world-s17-scenario-v1",
+  "id": "s22_quantities",
+  "title": "S22 · 分样与测量",
+  "room": {
+    "width": 8,
+    "height": 6
+  },
+  "worker": {
+    "id": 1,
+    "name": "研究员陈澄",
+    "pos": {
+      "x": 3,
+      "y": 3
+    },
+    "tray_capacity": 3
+  },
+  "station": {
+    "id": 1,
+    "name": "分样台",
+    "footprint_pos": {
+      "x": 3,
+      "y": 2
+    },
+    "interaction_pos": {
+      "x": 3,
+      "y": 3
+    },
+    "default_check_duration_ticks": 4,
+    "default_auto_setup_ticks": 2,
+    "default_auto_run_ticks": 4,
+    "equipment": {
+      "bench": {
+        "kind": "aliquot",
+        "duration": 2
+      },
+      "room_protection": {
+        "condition": "cold4_c",
+        "reserve_ticks": 0
+      }
+    }
+  },
+  "storage_slots": [
+    {
+      "id": 1,
+      "name": "母样位",
+      "pos": {
+        "x": 2,
+        "y": 3
+      },
+      "interaction_pos": {
+        "x": 3,
+        "y": 3
+      },
+      "storage_condition": "ambient",
+      "transfer_ticks": 1
+    },
+    {
+      "id": 2,
+      "name": "A 位",
+      "pos": {
+        "x": 4,
+        "y": 3
+      },
+      "interaction_pos": {
+        "x": 3,
+        "y": 3
+      },
+      "storage_condition": "ambient",
+      "transfer_ticks": 1
+    },
+    {
+      "id": 3,
+      "name": "B 位",
+      "pos": {
+        "x": 3,
+        "y": 4
+      },
+      "interaction_pos": {
+        "x": 3,
+        "y": 3
+      },
+      "storage_condition": "ambient",
+      "transfer_ticks": 1
+    }
+  ],
+  "samples": [
+    {
+      "id": 1,
+      "name": "母容器",
+      "home_slot": 1,
+      "quantity": {
+        "capacity": 10,
+        "initial": 10
+      },
+      "storage_condition": "cold4_c",
+      "container_protection": "cold4_c"
+    },
+    {
+      "id": 2,
+      "name": "容器 A",
+      "home_slot": 2,
+      "quantity": {
+        "capacity": 4,
+        "initial": 0
+      },
+      "storage_condition": "cold4_c"
+    },
+    {
+      "id": 3,
+      "name": "容器 B",
+      "home_slot": 3,
+      "quantity": {
+        "capacity": 4,
+        "initial": 0
+      },
+      "storage_condition": "cold4_c",
+      "container_protection": "cold4_c"
+    }
+  ],
+  "room_zones": [
+    {
+      "id": 1,
+      "name": "实验室",
+      "seed_pos": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "extra_stations": [
+    {
+      "id": 2,
+      "name": "读数仪",
+      "footprint_pos": {
+        "x": 4,
+        "y": 2
+      },
+      "interaction_pos": {
+        "x": 3,
+        "y": 3
+      },
+      "default_check_duration_ticks": 4,
+      "default_auto_setup_ticks": 2,
+      "default_auto_run_ticks": 4,
+      "equipment": {
+        "bench": {
+          "kind": "measure",
+          "duration": 2
+        }
+      }
+    }
+  ]
+}

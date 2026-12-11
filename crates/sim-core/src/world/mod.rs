@@ -9,11 +9,14 @@ pub use interlocks::{GatePhase, InterlockView};
 pub(super) mod assign;
 mod batch_exec;
 mod batch_tick;
+mod bench;
 mod cancel;
 pub mod command;
 mod coop;
 mod coop_shift;
 mod personnel;
+mod worker_control;
+pub use worker_control::WorkerControl;
 mod physical_step;
 pub use personnel::{WorkerAction, WorkerPort};
 mod recovery;
@@ -24,6 +27,7 @@ mod enqueue;
 mod enqueue_graph;
 mod env_exec;
 mod ergo_exec;
+mod finish_effect;
 mod intervention;
 mod invariants;
 mod jobs;
@@ -89,6 +93,11 @@ impl PartialEq for ScratchSearchWorkspace {
 /// Active timer for an unattended (`worker_count == 0`) unbound atomic task (`S11.1+`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnattendedUnboundRun {
+    #[serde(
+        default,
+        skip_serializing_if = "crate::material::DeclaredYield::is_empty"
+    )]
+    pub products: crate::material::DeclaredYield,
     pub task_id: TaskId,
     pub started_tick: SimTick,
     pub ticks_remaining: u64,
@@ -101,6 +110,11 @@ pub struct UnattendedUnboundRun {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct World {
+    #[serde(
+        default,
+        skip_serializing_if = "crate::material::quantities::QuantityInventory::is_empty"
+    )]
+    quantities: crate::material::quantities::QuantityInventory,
     pub(super) scenario_id: String,
     pub(super) scenario_title: String,
     pub(super) room: RoomRect,
@@ -118,6 +132,10 @@ pub struct World {
     pub(super) reservations: ReservationManager,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     coop_sessions: Vec<CoopExecutionSession>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    rest_destinations: BTreeMap<WorkerId, GridPos>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    stop_requests: BTreeMap<WorkerId, JobId>,
     pub(super) completions: Vec<CompletionRecord>,
     pub(super) cancellations: Vec<CancellationRecord>,
     pub(super) logs: EventLog,
@@ -290,6 +308,13 @@ impl World {
             .is_some_and(|d| d.holding_for_recovery)
         {
             return self.resume_recovery(w_idx, now, out, defer_job_end);
+        }
+        if let Some(exec) = self.workers[w_idx].cur_job.as_ref().and_then(|j| j.bench)
+            && self
+                .station_idx(exec.station)
+                .is_some_and(|i| !self.stations[i].can_run())
+        {
+            return false;
         }
         let cur_paused = self.workers[w_idx]
             .cur_job

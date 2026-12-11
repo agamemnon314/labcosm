@@ -1,6 +1,6 @@
 use sim_core::{
     AtomicTaskSpec, Command, CostSpec, FacilitySpec, FacilityTarget, GridPos, InterruptPolicy,
-    MaterialSpec, PersonnelSpec, RoomRect, SCENARIO_SCHEMA_S11, SNAPSHOT_SCHEMA_V7, SampleDef,
+    MaterialSpec, PersonnelSpec, RoomRect, SCENARIO_SCHEMA_S11, SNAPSHOT_SCHEMA_V8, SampleDef,
     SampleFlowSpec, SampleId, SampleLocation, ScenarioDef, SimTick, SkillMask, StationDef,
     StationHoldPolicy, StationId, StorageSlotDef, StorageSlotId, TaskBlockReason, TaskGraphDef,
     TaskId, TaskNodeDef, TaskNodeView, TaskStatus, TimeSpec, UNLOAD_ATTENTION_PERMILLE, WorkerDef,
@@ -43,6 +43,7 @@ fn semi_node(id: u64, st_id: u32, auto_ticks: u64, release_tick: u64, att: u16) 
             },
             material: MaterialSpec::default(),
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks: 1,
                 auto_ticks,
                 unload_ticks: 0,
@@ -86,6 +87,7 @@ fn sample_run_node(id: u64, st_id: u32, sample_id: u32, auto_ticks: u64) -> Task
                 },
             },
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks: 1,
                 auto_ticks,
                 unload_ticks: 1,
@@ -125,6 +127,7 @@ fn unbound_node(
             },
             material: MaterialSpec::default(),
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks,
                 auto_ticks: 0,
                 unload_ticks: 0,
@@ -325,6 +328,7 @@ fn s11_4_05_unified_cross_category_utility_prevents_station_hijack_after_unbound
                         personnel: PersonnelSpec::default(),
                         material: MaterialSpec::default(),
                         time: TimeSpec {
+                            watch_until_confirmation: false,
                             work_ticks: 3,
                             auto_ticks: 0,
                             unload_ticks: 0,
@@ -373,7 +377,7 @@ fn s11_4_06_mid_suspended_mid_tray_and_mid_supervision_snapshot_v3_roundtrips() 
     let mut w_att = World::new(s_att.clone()).unwrap();
     w_att.advance_to(SimTick(12)).unwrap();
     let snap_att = w_att.save_snapshot_json().unwrap();
-    assert!(snap_att.contains(SNAPSHOT_SCHEMA_V7));
+    assert!(snap_att.contains(SNAPSHOT_SCHEMA_V8));
     let mut restored_att = World::load_snapshot_json(&snap_att).unwrap();
     w_att.advance_to(SimTick(28)).unwrap();
     restored_att.advance_to(SimTick(28)).unwrap();

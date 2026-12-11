@@ -153,6 +153,8 @@ impl World {
             action: ToilAction::None,
         });
         let job = Job {
+            bench: None,
+            finish: self.admitted_finish(task_id, Some(station_id)),
             environment_impact: self.admitted_impact(task_id, Some(station_id)),
             equipment_mode: None,
             id: job_id,
@@ -188,33 +190,5 @@ impl World {
             job_id,
             SimTick(now.0.saturating_add(work_ticks).saturating_add(extra_auto)),
         )
-    }
-
-    pub(in crate::world) fn commit_task_produces(&mut self, task_id: Option<TaskId>, now: SimTick) {
-        let (_, produces) = self.task_consumes_and_produces(task_id);
-        for item in produces {
-            if item.amount == 0 {
-                continue;
-            }
-            let ledger = self
-                .reagents
-                .get_mut(&item.reagent_id)
-                .expect("verified output reagent ledger");
-            ledger
-                .try_produce(item.amount)
-                .expect("reagent produce conservation");
-            let name = ledger.name.clone();
-            let in_stock = ledger.in_stock;
-            self.logs.record(
-                now,
-                "reagent_produced",
-                format!(
-                    "[{tid}] 产出 +{amt} 份 {name}（{}，现库存 {in_stock}）",
-                    item.reagent_id,
-                    tid = task_id.expect("produce requires task_id"),
-                    amt = item.amount
-                ),
-            );
-        }
     }
 }

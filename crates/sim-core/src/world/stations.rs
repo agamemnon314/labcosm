@@ -15,15 +15,15 @@ impl World {
         order.sort_by_key(|(id, _)| *id);
         let mut changed = false;
         for (station, i) in order {
-            if self.stations[i].running_id().is_some()
-                && (!self.stations[i].can_run() || !self.monitoring_admits(i))
-            {
+            if self.stations[i].autonomous_process.is_none() {
                 continue;
             }
+            let powered = self.stations[i].can_run() && self.monitoring_admits(i);
+            let thermal_def = self.stations[i].equipment.thermal_cycle;
             let Some(run) = self.stations[i].autonomous_process.as_mut() else {
                 continue;
             };
-            let completed = run.tick_run(now);
+            let completed = run.tick_run(now, thermal_def, powered);
             if run.stage != crate::ProcessStage::CompletedInChamber {
                 continue;
             }
@@ -39,7 +39,11 @@ impl World {
                         process: done.id,
                     },
                 );
-                self.record_physical_cycle(i, done.mode, now);
+                self.apply_products(&done.products, now);
+                if let crate::EnvironmentImpact::SanitizesRoom(room) = done.environment_impact {
+                    self.sanitize_with_receipt(room, &done.products.receipt, now);
+                }
+                self.record_physical_cycle(i, done.mode.role, done.mode.family_id, now);
                 changed = true;
             }
             if let Some(sample) = done.sample_id {
@@ -63,20 +67,26 @@ impl World {
         changed
     }
 
-    fn record_physical_cycle(&mut self, i: usize, mode: crate::EquipmentModeSpec, now: SimTick) {
+    pub(super) fn record_physical_cycle(
+        &mut self,
+        i: usize,
+        role: FacilityRole,
+        family_id: Option<crate::FamilyId>,
+        now: SimTick,
+    ) {
         let st = &mut self.stations[i];
-        if mode.role == FacilityRole::CleanInPlace {
+        if role == FacilityRole::CleanInPlace {
             BatchController::complete_cip(&mut st.machine_state);
             self.logs.record(
                 now,
                 "cip_complete",
                 format!("{}({}) CIP 清洗完成，已恢复 CleanReady", st.name, st.id),
             );
-        } else if mode.family_id.is_some() || st.batch_spec.max_cycles_before_cip > 0 {
+        } else if family_id.is_some() || st.batch_spec.max_cycles_before_cip > 0 {
             BatchController::record_cycles_completed(
                 st.batch_spec.max_cycles_before_cip,
                 &mut st.machine_state,
-                mode.family_id,
+                family_id,
                 1,
             );
         }

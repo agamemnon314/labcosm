@@ -1,5 +1,6 @@
 mod inventory;
 mod ledger;
+pub mod quantities;
 
 pub(crate) use inventory::Inventory;
 pub use ledger::{ReagentLedger, ReagentSupplyDef, TypedReagentSupplyDef};
@@ -9,6 +10,17 @@ use crate::ids::{ReagentId, SampleId, StationId, StorageSlotId, WorkerId};
 use crate::scenario::GridPos;
 use serde::{Deserialize, Serialize};
 
+/// Optional receipt text is diagnostic only and never participates in admission or settlement.
+#[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeclaredYield {
+    pub amounts: Vec<crate::ReagentAmount>,
+    pub receipt: String,
+}
+impl DeclaredYield {
+    pub fn is_empty(&self) -> bool {
+        self.amounts.is_empty() && self.receipt.is_empty()
+    }
+}
 /// Typed reagent quantity for consumption or production.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReagentAmount {
@@ -90,6 +102,8 @@ pub enum SampleLocation {
 /// Declarative definition of a tracked physical sample (`S8+`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SampleDef {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quantity: Option<crate::VesselDef>,
     pub id: SampleId,
     pub name: String,
     pub home_slot: StorageSlotId,
@@ -107,6 +121,7 @@ impl Default for SampleDef {
     fn default() -> Self {
         Self {
             id: SampleId(1),
+            quantity: None,
             name: String::new(),
             home_slot: StorageSlotId(1),
             container: ContainerKind::StandardTube,

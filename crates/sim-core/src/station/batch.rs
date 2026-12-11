@@ -74,6 +74,11 @@ pub enum MachineState {
 /// One physical member inside an active [`ActiveBatchRun`] on a station.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BatchMemberRun {
+    #[serde(
+        default,
+        skip_serializing_if = "crate::material::DeclaredYield::is_empty"
+    )]
+    pub products: crate::material::DeclaredYield,
     pub units: u32,
     pub sample_id: Option<SampleId>,
     pub total_auto_ticks: u64,

@@ -104,6 +104,18 @@ fn render_samples_section(ui: &mut egui::Ui, view: &WorldView) {
         ui.label(egui::RichText::new("当前场景无追踪样本管").color(TEXT_MUTED));
         return;
     }
+    for c in &view.quantities.containers {
+        ui.label(format!(
+            "容器 {} · {} / {} 单位",
+            c.carrier, c.units, c.capacity
+        ));
+    }
+    for r in &view.quantities.readings {
+        ui.label(format!(
+            "t{} · 仪器 {} · 容器 {} · 读数 {}",
+            r.tick.0, r.input.station, r.input.carrier, r.value
+        ));
+    }
     for s in &view.samples {
         let (loc_str, col) = match s.location {
             SampleLocation::StorageSlot { slot_id } => (format!("样本架 {slot_id}"), TEXT_PRIMARY),

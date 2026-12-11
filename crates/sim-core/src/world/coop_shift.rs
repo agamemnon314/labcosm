@@ -61,9 +61,28 @@ impl World {
                 _ => return false,
             };
         if !cancel_req {
+            let lead = self.worker_idx(lead_w).expect("group leader");
+            let immediate = self.workers[lead]
+                .cur_job
+                .as_ref()
+                .is_some_and(|j| j.equipment_mode.is_none());
+            if !immediate {
+                self.complete_coop_gang(t_idx, task_id, 0, now);
+                return true;
+            }
+            self.finish_worker_effect(lead, now);
             match eval_end_gates(&self.expect_wf().tasks, task_id, now) {
                 GateOutcome::Open { soft_penalty_milli } => {
                     self.complete_coop_gang(t_idx, task_id, soft_penalty_milli, now);
+                    return true;
+                }
+                GateOutcome::Wait(_) if !self.needs_end_watch(task_id) => {
+                    for (wid, _) in &co_workers {
+                        if let Some(w) = self.worker_idx(*wid) {
+                            self.release_worker_job_without_task_mutation(w);
+                        }
+                    }
+                    self.release_to_confirmation(t_idx, task_id, lead, now);
                     return true;
                 }
                 GateOutcome::Wait(_) => {
@@ -143,6 +162,7 @@ impl World {
             return;
         }
         let mut admitted = None;
+        let mut finish = crate::job::FinishEffect::default();
         let mut impact = crate::EnvironmentImpact::Neutral;
         let mut lead_walk = 0u64;
         let mut lead_dur = work_ticks;
@@ -153,6 +173,7 @@ impl World {
                 && *wid == lead_w
             {
                 admitted = job.equipment_mode;
+                finish = job.finish;
                 impact = job.environment_impact;
                 lead_walk = job.walk_ticks;
                 lead_dur = job.duration_ticks;
@@ -172,6 +193,7 @@ impl World {
                 lead_start,
                 lead_walk,
                 mode,
+                finish.products,
                 impact,
                 att_permille,
                 participants.len(),
@@ -184,7 +206,6 @@ impl World {
                 lead_w,
                 lead_j,
                 station_id,
-                impact,
                 lead_start,
                 lead_walk,
                 lead_dur,
@@ -203,7 +224,6 @@ impl World {
         lead_w: WorkerId,
         lead_j: JobId,
         station_id: Option<StationId>,
-        impact: crate::EnvironmentImpact,
         lead_start: SimTick,
         lead_walk: u64,
         lead_dur: u64,
@@ -211,16 +231,9 @@ impl World {
         participant_count: usize,
         now: SimTick,
     ) {
-        self.commit_task_produces(Some(task_id), now);
-        let _ = self.commit_room_impact(task_id, impact, now);
         self.expect_wf_mut()
             .tasks
             .mark_completed(t_idx, lead_w, lead_j, end_penalty_milli, now);
-        if let Some(sid) = station_id
-            && let Some(st_idx) = self.station_idx(sid)
-        {
-            self.record_coop_station_cycle(st_idx, task_id);
-        }
         self.completions.push(CompletionRecord {
             job_id: lead_j,
             task_id: Some(task_id),
@@ -459,6 +472,7 @@ impl World {
         lead_start: SimTick,
         lead_walk: u64,
         mode: crate::EquipmentModeSpec,
+        products: crate::material::DeclaredYield,
         impact: crate::EnvironmentImpact,
         att_permille: u16,
         participant_count: usize,
@@ -504,6 +518,8 @@ impl World {
         );
         self.stations[st_idx].stage_load(
             ProcessRun {
+                thermal: None,
+                products,
                 operation: None,
                 environment_impact: impact,
                 id: process_id,
