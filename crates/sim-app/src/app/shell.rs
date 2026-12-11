@@ -147,7 +147,7 @@ impl PdLabApp {
                 &s.visuals,
                 &proj,
                 None,
-                s.selected.as_ref().and_then(SelectedTarget::portrait),
+                s.selected.as_ref(),
                 &s.tasks_ui,
                 now,
                 s.world.subtick_progress(),
@@ -347,7 +347,7 @@ impl PdLabApp {
     }
 
     pub(super) fn show_editor(&mut self, ctx: &egui::Context, now: f64) {
-        let active = self.active.as_ref().map(|s| &s.scenario);
+        let active = self.active.as_ref().map(|s| (&s.scenario, s.name.as_str()));
         let editor = self.editor.as_mut().expect("editor route owns a draft");
         match editor.show(ctx, active) {
             maps::MapAction::Back => self.cancel(),

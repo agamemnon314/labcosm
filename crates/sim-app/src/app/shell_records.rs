@@ -19,7 +19,7 @@ impl super::PdLabApp {
             });
         match result {
             sim_core::CommandOutcome::EquipmentUpdated { .. } => Ok(session),
-            outcome => Err(Session::command_toast(outcome).0),
+            outcome => Err(Session::command_text(outcome)),
         }
     }
 }

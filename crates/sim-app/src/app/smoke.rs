@@ -19,7 +19,7 @@ struct SmokePresetSpec {
     enqueue_manual_first: bool,
     select_worker_1: bool,
     open_drawer: Option<MainDrawer>,
-    toast: &'static str,
+    caption: &'static str,
     file_name: &'static str,
 }
 
@@ -30,7 +30,7 @@ fn facility_map_spec(file_name: &'static str) -> SmokePresetSpec {
         enqueue_manual_first: false,
         select_worker_1: false,
         open_drawer: None,
-        toast: "五区车间地图",
+        caption: "五区车间地图",
         file_name,
     }
 }
@@ -42,7 +42,7 @@ fn physical_spec() -> SmokePresetSpec {
         enqueue_manual_first: false,
         select_worker_1: false,
         open_drawer: None,
-        toast: "无订单样品链 · 第 6 拍 · 设备自主运行",
+        caption: "无订单样品链 · 第 6 拍 · 设备自主运行",
         file_name: "s17_native_exe.png",
     }
 }
@@ -51,7 +51,7 @@ fn facilities_spec() -> SmokePresetSpec {
     SmokePresetSpec {
         preset: ScenarioPreset::S20Facilities,
         advance_ticks: 4,
-        toast: "第 4 拍 · 设备停机、样件暴露",
+        caption: "第 4 拍 · 设备停机、样件暴露",
         file_name: "s20_native_exe.png",
         ..physical_spec()
     }
@@ -62,7 +62,7 @@ fn effect_boundary_spec() -> SmokePresetSpec {
         preset: ScenarioPreset::S21EffectBoundary,
         advance_ticks: 5,
         open_drawer: Some(MainDrawer::Tasks),
-        toast: "第 5 拍 · 设备再次投入使用，清洗订单等待确认",
+        caption: "第 5 拍 · 设备再次投入使用，清洗订单等待确认",
         file_name: "s21_1_effect_boundary.png",
         ..physical_spec()
     }
@@ -78,7 +78,7 @@ fn physical_smoke_spec(mode: &str) -> Option<SmokePresetSpec> {
             preset: ScenarioPreset::S21Recovery,
             advance_ticks: 32,
             open_drawer: Some(MainDrawer::Materials),
-            toast: "局部控制 · 暴露优先",
+            caption: "局部控制 · 暴露优先",
             file_name: "s21_recovery.png",
             ..physical_spec()
         },
@@ -86,14 +86,14 @@ fn physical_smoke_spec(mode: &str) -> Option<SmokePresetSpec> {
             preset: ScenarioPreset::S22Outage,
             advance_ticks: 14,
             open_drawer: Some(MainDrawer::Materials),
-            toast: "保护中断 · 复测完成",
+            caption: "保护中断 · 复测完成",
             file_name: "s22_reading.png",
             ..physical_spec()
         },
         "s23" => SmokePresetSpec {
             preset: ScenarioPreset::S23Thermal,
             advance_ticks: 9,
-            toast: "恢复供给 · 再次保温",
+            caption: "恢复供给 · 再次保温",
             file_name: "s23_thermal.png",
             ..physical_spec()
         },
@@ -115,7 +115,7 @@ fn spec_for_mode(mode: &str) -> SmokePresetSpec {
             enqueue_manual_first: false,
             select_worker_1: true,
             open_drawer: Some(MainDrawer::Tasks),
-            toast: "S16：5M1E 全维车间 · W1 休息区休整(78%) · W2 B级无菌服纯化作业中",
+            caption: "S16：5M1E 全维车间 · W1 休息区休整(78%) · W2 B级无菌服纯化作业中",
             file_name: "s16_native_exe.png",
         },
         "s15" => SmokePresetSpec {
@@ -124,7 +124,7 @@ fn spec_for_mode(mode: &str) -> SmokePresetSpec {
             enqueue_manual_first: false,
             select_worker_1: false,
             open_drawer: Some(MainDrawer::Materials),
-            toast: "S15：SOP 双批次并发 · 携行冻存管冷链暴露(23/40t) · 双离心机池化",
+            caption: "S15：SOP 双批次并发 · 携行冻存管冷链暴露(23/40t) · 双离心机池化",
             file_name: "s15_native_exe.png",
         },
         "s14" => SmokePresetSpec {
@@ -133,7 +133,7 @@ fn spec_for_mode(mode: &str) -> SmokePresetSpec {
             enqueue_manual_first: false,
             select_worker_1: false,
             open_drawer: Some(MainDrawer::Tasks),
-            toast: "S14：四分区洁净车间 · W2 互锁气闸缓冲(2t) · RM1 超限消杀闭环",
+            caption: "S14：四分区洁净车间 · W2 互锁气闸缓冲(2t) · RM1 超限消杀闭环",
             file_name: "s14_native_exe.png",
         },
         "ui2" => SmokePresetSpec {
@@ -142,7 +142,7 @@ fn spec_for_mode(mode: &str) -> SmokePresetSpec {
             enqueue_manual_first: false,
             select_worker_1: false,
             open_drawer: Some(MainDrawer::Tasks),
-            toast: "UI2：五维原型功能美术 · 空间工艺流向与交互式 TaskGraph 图谱",
+            caption: "UI2：五维原型功能美术 · 空间工艺流向与交互式 TaskGraph 图谱",
             file_name: "ui2_native_exe.png",
         },
         "ui2_s11_3" => SmokePresetSpec {
@@ -151,7 +151,7 @@ fn spec_for_mode(mode: &str) -> SmokePresetSpec {
             enqueue_manual_first: false,
             select_worker_1: false,
             open_drawer: Some(MainDrawer::Tasks),
-            toast: "UI2：S11.3 生物工艺全流程 DAG 图谱与托盘容器视觉",
+            caption: "UI2：S11.3 生物工艺全流程 DAG 图谱与托盘容器视觉",
             file_name: "ui2_s11_3_native_exe.png",
         },
         "s13" => SmokePresetSpec {
@@ -160,7 +160,7 @@ fn spec_for_mode(mode: &str) -> SmokePresetSpec {
             enqueue_manual_first: false,
             select_worker_1: false,
             open_drawer: Some(MainDrawer::Tasks),
-            toast: "S13：2×2 生物反应器双操作位协同接种 · 2×1 层析机架绕障",
+            caption: "S13：2×2 生物反应器双操作位协同接种 · 2×1 层析机架绕障",
             file_name: "s13_native_exe.png",
         },
         "s12" => SmokePresetSpec {
@@ -169,7 +169,7 @@ fn spec_for_mode(mode: &str) -> SmokePresetSpec {
             enqueue_manual_first: false,
             select_worker_1: false,
             open_drawer: Some(MainDrawer::Tasks),
-            toast: "双人协同反应器装配中（W1+W2 到齐同步推进）· W3 夜班休班待命",
+            caption: "双人协同反应器装配中（W1+W2 到齐同步推进）· W3 夜班休班待命",
             file_name: "s12_native_exe.png",
         },
         "s12_schedule" => SmokePresetSpec {
@@ -178,7 +178,7 @@ fn spec_for_mode(mode: &str) -> SmokePresetSpec {
             enqueue_manual_first: false,
             select_worker_1: false,
             open_drawer: Some(MainDrawer::Schedule),
-            toast: "夜班交接时段：W3 续做 QC 复核，T3 等待白班全员上岗",
+            caption: "夜班交接时段：W3 续做 QC 复核，T3 等待白班全员上岗",
             file_name: "s12_schedule_native_exe.png",
         },
         "s11_3" => SmokePresetSpec {
@@ -187,7 +187,7 @@ fn spec_for_mode(mode: &str) -> SmokePresetSpec {
             enqueue_manual_first: false,
             select_worker_1: false,
             open_drawer: Some(MainDrawer::Tasks),
-            toast: "S11.3 生物工艺全流程：多孔托盘搬运与抢占续做运行中",
+            caption: "S11.3 生物工艺全流程：多孔托盘搬运与抢占续做运行中",
             file_name: "s11_3_native_exe.png",
         },
         "s11_2" => SmokePresetSpec {
@@ -196,7 +196,7 @@ fn spec_for_mode(mode: &str) -> SmokePresetSpec {
             enqueue_manual_first: false,
             select_worker_1: false,
             open_drawer: Some(MainDrawer::Tasks),
-            toast: "S11.2 并行批离心与串行批液相色谐清洗切换演示",
+            caption: "S11.2 并行批离心与串行批液相色谐清洗切换演示",
             file_name: "s11_2_native_exe.png",
         },
         other => legacy_smoke_spec(other),
@@ -211,7 +211,7 @@ fn legacy_smoke_spec(mode: &str) -> SmokePresetSpec {
             enqueue_manual_first: false,
             select_worker_1: false,
             open_drawer: Some(MainDrawer::Tasks),
-            toast: "S11.1 层次任务图（现场配制产耗与终点保持门禁）",
+            caption: "S11.1 层次任务图（现场配制产耗与终点保持门禁）",
             file_name: "s11_1_native_exe.png",
         },
         "s10_maze" => SmokePresetSpec {
@@ -220,7 +220,7 @@ fn legacy_smoke_spec(mode: &str) -> SmokePresetSpec {
             enqueue_manual_first: false,
             select_worker_1: true,
             open_drawer: None,
-            toast: "S10 多区迷宫绕障实验室（4 名研究员跨区协作）",
+            caption: "S10 多区迷宫绕障实验室（4 名研究员跨区协作）",
             file_name: "s10_maze_native_exe.png",
         },
         "s10" => SmokePresetSpec {
@@ -229,7 +229,7 @@ fn legacy_smoke_spec(mode: &str) -> SmokePresetSpec {
             enqueue_manual_first: false,
             select_worker_1: false,
             open_drawer: Some(MainDrawer::Tasks),
-            toast: "S10 下游背压阻塞（B 台占用阻塞 A 台样本转移）",
+            caption: "S10 下游背压阻塞（B 台占用阻塞 A 台样本转移）",
             file_name: "s10_native_exe.png",
         },
         "s9" => SmokePresetSpec {
@@ -238,7 +238,7 @@ fn legacy_smoke_spec(mode: &str) -> SmokePresetSpec {
             enqueue_manual_first: false,
             select_worker_1: false,
             open_drawer: Some(MainDrawer::Materials),
-            toast: "S9 有限试剂台账（试剂耗尽阻塞排队中）",
+            caption: "S9 有限试剂台账（试剂耗尽阻塞排队中）",
             file_name: "s9_native_exe.png",
         },
         "s8" => SmokePresetSpec {
@@ -247,7 +247,7 @@ fn legacy_smoke_spec(mode: &str) -> SmokePresetSpec {
             enqueue_manual_first: false,
             select_worker_1: false,
             open_drawer: Some(MainDrawer::Materials),
-            toast: "S8 物理样本流转（待从设备输出位卸载归位）",
+            caption: "S8 物理样本流转（待从设备输出位卸载归位）",
             file_name: "s8_native_exe.png",
         },
         "s5" => SmokePresetSpec {
@@ -256,7 +256,7 @@ fn legacy_smoke_spec(mode: &str) -> SmokePresetSpec {
             enqueue_manual_first: false,
             select_worker_1: false,
             open_drawer: Some(MainDrawer::Tasks),
-            toast: "S5 双人争抢设备（W1 前往操作位，W2 排队等待）",
+            caption: "S5 双人争抢设备（W1 前往操作位，W2 排队等待）",
             file_name: "s5_native_exe.png",
         },
         "s2" => SmokePresetSpec {
@@ -265,7 +265,7 @@ fn legacy_smoke_spec(mode: &str) -> SmokePresetSpec {
             enqueue_manual_first: true,
             select_worker_1: true,
             open_drawer: Some(MainDrawer::Tasks),
-            toast: "S2 洁净隔断绕障寻路测试",
+            caption: "S2 洁净隔断绕障寻路测试",
             file_name: "s2_native_exe.png",
         },
         _ => SmokePresetSpec {
@@ -274,7 +274,7 @@ fn legacy_smoke_spec(mode: &str) -> SmokePresetSpec {
             enqueue_manual_first: true,
             select_worker_1: false,
             open_drawer: Some(MainDrawer::Tasks),
-            toast: "S6 人机分离自主运行演示",
+            caption: "S6 人机分离自主运行演示",
             file_name: "s6_native_exe.png",
         },
     }
@@ -322,16 +322,14 @@ pub(super) fn configure_smoke_mode(
     }
     session.step_demo(spec.advance_ticks);
     session.world.set_paused(true);
-    session.selected = Some(if spec.select_worker_1 {
+    let target = if spec.select_worker_1 {
         SelectedTarget::Worker(session.scenario.worker.id)
     } else {
         SelectedTarget::Station(session.scenario.station.id)
-    });
+    };
+    session.select(Some(target), false, now);
     session.open_drawer = spec.open_drawer;
-    session.visuals.toasts.clear();
-    session
-        .visuals
-        .push_toast(spec.toast.to_owned(), false, now, true);
+    session.interaction.feedback = spec.caption.to_owned();
 
     let view = session.world.view();
     session.visuals.reset_from_view(&view, now, true);

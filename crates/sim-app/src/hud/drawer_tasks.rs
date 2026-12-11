@@ -1,11 +1,11 @@
 use super::HudAction;
 use super::task_dag::render_task_dag;
 use super::{TasksUiState, TasksViewMode};
+use crate::app::selection::SelectedTarget;
 use crate::theme::{
     self, AMBER_BRIGHT, AUTO_CYAN, DANGER_RED, INFO_BLUE, OK_GREEN, TEXT_MUTED, TEXT_PRIMARY,
     WARN_YELLOW, WORK_EMERALD,
 };
-use crate::tween::SelectedTarget;
 use eframe::egui;
 use sim_core::{
     CompositeStatus, TaskBlockReason, TaskId, TaskKind, TaskNodeView, TaskRecord, TaskStatus,
@@ -16,7 +16,7 @@ use std::collections::HashMap;
 pub(crate) fn render_tasks_drawer(
     ui: &mut egui::Ui,
     view: &WorldView,
-    selected: Option<SelectedTarget>,
+    selected: Option<&SelectedTarget>,
     tasks_ui: &mut TasksUiState,
     actions: &mut Vec<HudAction>,
 ) {

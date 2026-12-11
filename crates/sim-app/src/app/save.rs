@@ -232,17 +232,22 @@ pub(super) fn header(json: &str) -> Result<Slot, String> {
     #[derive(Deserialize)]
     struct Header {
         format: String,
-        core_format: String,
-        slot: Slot,
+        core_format: Option<String>,
+        slot: Option<Slot>,
     }
     let h: Header =
         serde_json::from_str(json).map_err(|e| format!("无法读取运行存档 JSON：{e}"))?;
+    if h.format == super::maps::LAYOUT_FORMAT {
+        return Err("这是布局文件。请在布局编辑器中导入；恢复运行请使用世界存档。".into());
+    }
     if h.format != FORMAT {
         return Err(format!("不支持的运行存档版本 {}", h.format));
     }
-    if h.core_format != SNAPSHOT_SCHEMA_V8 {
-        return Err(format!("不支持的世界版本 {}", h.core_format));
+    let core = h.core_format.ok_or("运行存档缺少世界版本")?;
+    if core != SNAPSHOT_SCHEMA_V8 {
+        return Err(format!("不支持的世界版本 {core}"));
     }
-    h.slot.validate()?;
-    Ok(h.slot)
+    let slot = h.slot.ok_or("运行存档缺少存档槽信息")?;
+    slot.validate()?;
+    Ok(slot)
 }

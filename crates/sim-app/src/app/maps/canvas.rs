@@ -1,9 +1,9 @@
 use super::{MapEditor, Tool, layout};
 use crate::app::input::InputRouter;
+use crate::app::selection::SelectedTarget;
 use crate::app::world_canvas::{CanvasViewport, WorldCanvas};
 use crate::hud::TasksUiState;
 use crate::theme::{DANGER_RED, OK_GREEN, TEXT_MUTED};
-use crate::tween::SelectedTarget;
 use eframe::egui::{self, Align2, FontId, Stroke, vec2};
 use sim_core::{EquipmentArchetype, FootprintSize, FurnitureKind, GridPos};
 
@@ -35,7 +35,7 @@ impl MapEditor {
             &self.visuals,
             &proj,
             None,
-            self.selected.map(SelectedTarget::Station),
+            self.selected.map(SelectedTarget::Station).as_ref(),
             &TasksUiState::default(),
             0.,
             0.,
@@ -79,13 +79,9 @@ impl MapEditor {
         }
         let mut camera = std::mem::take(&mut self.camera);
         camera.pan_tool = self.tool == Tool::Pan;
-        let space = if camera.pan_tool && !blocked {
-            CanvasViewport::Editor
-        } else {
-            CanvasViewport::Simulation {
-                viewport,
-                over_hud: blocked,
-            }
+        let space = CanvasViewport::Simulation {
+            viewport,
+            over_hud: blocked,
         };
         let footprint = self.tool_size();
         let mut hint = self.hint.take();

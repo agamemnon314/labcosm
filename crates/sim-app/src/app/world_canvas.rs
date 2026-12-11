@@ -1,14 +1,14 @@
+use crate::app::selection::SelectedTarget;
 use crate::art;
 use crate::camera::{CameraProjection, MapCamera};
 use crate::hud::TasksUiState;
 use crate::theme::SLATE_BG;
-use crate::tween::{SelectedTarget, VisualStateTracker};
+use crate::tween::VisualStateTracker;
 use eframe::egui::{self, Painter, Rect, Sense};
 use sim_core::{GridPos, WorldView};
 
 pub(super) enum CanvasViewport {
     Simulation { viewport: Rect, over_hud: bool },
-    Editor,
 }
 
 pub(super) struct WorldCanvas<'a> {
@@ -67,17 +67,12 @@ impl WorldCanvas<'_> {
             .show(ctx, |ui| {
                 let rect = ui.available_rect_before_wrap();
                 let response = ui.allocate_rect(rect, Sense::click_and_drag());
-                let (viewport, blocked, primary_drag) = match space {
-                    CanvasViewport::Simulation { viewport, over_hud } => {
-                        camera.fit_if_needed(viewport, self.view.room);
-                        (viewport, over_hud, camera.pan_tool)
-                    }
-                    CanvasViewport::Editor => (
-                        rect,
-                        !response.contains_pointer() && !response.dragged(),
-                        true,
-                    ),
-                };
+                let CanvasViewport::Simulation {
+                    viewport,
+                    over_hud: blocked,
+                } = space;
+                camera.fit_if_needed(viewport, self.view.room);
+                let primary_drag = camera.pan_tool;
                 let dt = ctx.input(|i| i.stable_dt.min(0.25));
                 if !keyboard_blocked
                     && camera.update_in(ctx, viewport, self.view.room, blocked, primary_drag, dt)
@@ -94,7 +89,7 @@ impl WorldCanvas<'_> {
                     self.visuals,
                     &proj,
                     hover,
-                    self.selected,
+                    self.selected.as_ref(),
                     self.tasks,
                     self.now,
                     self.subtick,
@@ -130,8 +125,7 @@ impl WorldCanvas<'_> {
                     }
                     return None;
                 }
-                let secondary = matches!(space, CanvasViewport::Simulation { .. })
-                    && response.secondary_clicked();
+                let secondary = response.secondary_clicked();
                 if !response.clicked() && !secondary {
                     return None;
                 }

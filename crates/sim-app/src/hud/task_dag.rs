@@ -1,11 +1,11 @@
 use super::HudAction;
 use super::TasksUiState;
 use super::drawer_tasks::format_task_block_reason;
+use crate::app::selection::SelectedTarget;
 use crate::theme::{
     self, AMBER_BRIGHT, AUTO_CYAN, DANGER_RED, GIZMO_BG, INFO_BLUE, NAMEPLATE_BG, SLATE_BORDER,
     TEXT_MUTED, TEXT_PRIMARY, WARN_YELLOW, WORK_EMERALD,
 };
-use crate::tween::SelectedTarget;
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, Rounding, Sense, Stroke, Vec2};
 use sim_core::{
     CompositeStatus, PrecedenceKind, StationId, TaskGraphView, TaskId, TaskNodeView, TaskStatus,
@@ -179,14 +179,14 @@ pub(crate) fn compute_dag_layout(graph: &TaskGraphView) -> DagLayout {
 pub(super) fn render_task_dag(
     ui: &mut egui::Ui,
     view: &WorldView,
-    selected: Option<SelectedTarget>,
+    selected: Option<&SelectedTarget>,
     tasks_ui: &mut TasksUiState,
     actions: &mut Vec<HudAction>,
 ) {
     render_composite_strip(ui, view);
     let layout = compute_dag_layout(&view.task_graph);
     let sel_sid = match selected {
-        Some(SelectedTarget::Station(sid)) => Some(sid),
+        Some(SelectedTarget::Station(sid)) => Some(*sid),
         _ => None,
     };
 

@@ -1,6 +1,7 @@
 mod canvas;
 mod document;
 use document::DraftIntent;
+pub(super) use document::LAYOUT_FORMAT;
 mod layout;
 mod panel;
 mod pilot_plant;
@@ -344,7 +345,11 @@ impl MapEditor {
             || std::mem::take(&mut self.choosing_layout)
     }
 
-    pub(super) fn show(&mut self, ctx: &egui::Context, active: Option<&ScenarioDef>) -> MapAction {
+    pub(super) fn show(
+        &mut self,
+        ctx: &egui::Context,
+        active: Option<(&ScenarioDef, &str)>,
+    ) -> MapAction {
         if self.intent.is_some() || self.transfer.is_some() || self.choosing_layout {
             self.draw_backdrop(ctx);
         }

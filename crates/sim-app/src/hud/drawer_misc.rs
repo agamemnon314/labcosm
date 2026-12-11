@@ -1,8 +1,6 @@
 use super::HudAction;
 use super::physical_controls::format_physical_event_cn;
-use super::presets::ScenarioPreset;
-use crate::theme::{self, AMBER, AMBER_BRIGHT, AUTO_CYAN, OK_GREEN, TEXT_PRIMARY, WARN_YELLOW};
-use crate::tween::SelectedTarget;
+use crate::theme::{AMBER, AMBER_BRIGHT, AUTO_CYAN, OK_GREEN, TEXT_PRIMARY, WARN_YELLOW};
 use eframe::egui;
 use sim_core::WorldView;
 
@@ -94,85 +92,6 @@ pub(crate) fn render_logs_drawer(ui: &mut egui::Ui, view: &WorldView) {
                 });
             }
         });
-}
-
-fn render_physical_dispatch_panel(
-    ui: &mut egui::Ui,
-    view: &WorldView,
-    is_scripted_preset: bool,
-    demo_script_enabled: bool,
-    selected: SelectedTarget,
-    actions: &mut Vec<HudAction>,
-) {
-    ui.horizontal(|ui| {
-        ui.label(
-            egui::RichText::new("纯物理操作台（零工作流订单）")
-                .strong()
-                .size(11.0)
-                .color(AUTO_CYAN),
-        );
-        if is_scripted_preset {
-            let lbl = if demo_script_enabled {
-                "模式: 自动演示脚本 (点击切手动)"
-            } else {
-                "模式: 手动物理操作 (点击恢复脚本)"
-            };
-            if theme::seg_button(ui, lbl, !demo_script_enabled).clicked() {
-                actions.push(HudAction::ToggleDemoScript);
-            }
-        }
-    });
-    ui.add_space(4.0_f32);
-    if let SelectedTarget::Station(id) = selected
-        && let Some(st) = view.stations.iter().find(|s| s.id == id)
-        && ui
-            .button(if st.supply_interrupted {
-                "恢复供给"
-            } else {
-                "注入断供"
-            })
-            .clicked()
-    {
-        actions.push(HudAction::ApplyIntervention(
-            sim_core::WorldIntervention::SetStationSupply {
-                station_id: id,
-                available: st.supply_interrupted,
-            },
-        ));
-    }
-}
-
-pub(super) fn render_dispatch_drawer(
-    ui: &mut egui::Ui,
-    view: &WorldView,
-    preset: ScenarioPreset,
-    demo_script_enabled: bool,
-    selected: SelectedTarget,
-    actions: &mut Vec<HudAction>,
-) {
-    let is_scripted_preset = preset.supports_demo();
-    if is_scripted_preset || !view.has_workflow {
-        render_physical_dispatch_panel(
-            ui,
-            view,
-            is_scripted_preset,
-            demo_script_enabled,
-            selected,
-            actions,
-        );
-        return;
-    }
-
-    let SelectedTarget::Station(id) = selected else {
-        ui.label("请选择目标设备");
-        return;
-    };
-    let Some(target_st) = view.stations.iter().find(|s| s.id == id) else {
-        return;
-    };
-    ui.strong(&target_st.name);
-    station_orders(ui, view, target_st, actions);
-    render_sop_batch_orders(ui, view, actions);
 }
 
 pub(super) fn station_orders(

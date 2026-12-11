@@ -1,4 +1,3 @@
-use super::hud;
 use super::{
     SelectedTarget as Target, Session,
     command_provider::{Draft, options},
@@ -259,7 +258,7 @@ impl Session {
             if let Some(job) = w.active_job_id {
                 ui.label(format!("作业标识 {job}"));
             }
-            ui.label(format!("技能：{}", hud::format_skills_cn(w.skills)));
+            ui.label(format!("技能：{}", format_skills_cn(w.skills)));
             ui.label(format!(
                 "装载熟练度 {}‰ · 凭证 {} 项",
                 w.training.proficiency.rate_permille,
@@ -450,5 +449,29 @@ impl Session {
             });
         ctx.pointer_hover_pos()
             .is_some_and(|p| r.response.rect.contains(p))
+    }
+}
+
+fn format_skills_cn(mask: sim_core::SkillMask) -> String {
+    use sim_core::SkillMask;
+    if mask == SkillMask::ALL {
+        return "全能".to_owned();
+    }
+    let mut parts = Vec::new();
+    for (flag, name) in [
+        (SkillMask::UPSTREAM, "上游"),
+        (SkillMask::PURIFICATION, "纯化"),
+        (SkillMask::ANALYTICAL, "分析"),
+        (SkillMask::DOCUMENTATION, "文档"),
+        (SkillMask::ENGINEERING, "工程"),
+    ] {
+        if mask.satisfies(flag) {
+            parts.push(name);
+        }
+    }
+    if parts.is_empty() {
+        "通用".to_owned()
+    } else {
+        parts.join("/")
     }
 }

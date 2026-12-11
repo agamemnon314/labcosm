@@ -341,3 +341,12 @@ fn choosing_new_world_while_continue_is_reading_keeps_catalog_and_ignores_the_ol
     assert!(app.active.is_none());
     assert_eq!(app.generation, 0);
 }
+
+#[test]
+fn layout_in_world_loader_points_to_editor() {
+    let initial = session("仍在运行的世界");
+    let layout =
+        serde_json::json!({"format": super::maps::LAYOUT_FORMAT, "layout": initial.scenario});
+    let result = Session::from_save(&layout.to_string(), None, 0.);
+    assert!(result.err().unwrap().contains("布局编辑器"));
+}

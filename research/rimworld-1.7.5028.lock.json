@@ -61,7 +61,8 @@
     {
       "path": "RimWorld/Alert.cs",
       "stages": [
-        "UX5"
+        "UX5",
+        "UX7"
       ],
       "symbols_reviewed": [
         "RimWorld.Alert.Notify_Started",
@@ -601,9 +602,51 @@
       "git_blob_sha1": "520c7f34d98b78536415b244854ca974e961c358"
     },
     {
+      "path": "RimWorld/MainButtonWorker.cs",
+      "stages": [
+        "UX7"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.MainButtonWorker.DoButton",
+        "RimWorld.MainButtonWorker.InterfaceTryActivate"
+      ],
+      "bytes": 2904,
+      "lines": 111,
+      "sha256": "14ab766224fe001dc683f658580b5802346322b1f1acad7304ebec19a86ab3cd",
+      "git_blob_sha1": "184a28493faa00dd96a8d398aa4016e460eb15fd"
+    },
+    {
+      "path": "RimWorld/MainButtonWorker_ToggleTab.cs",
+      "stages": [
+        "UX7"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.MainButtonWorker_ToggleTab.Activate"
+      ],
+      "bytes": 184,
+      "lines": 11,
+      "sha256": "3dd02421e9f39ef7eb5f8deda67919a9b6608e187763d60c5bc1edd88caf772b",
+      "git_blob_sha1": "c4b425b6ecd7328a3025609b0fc12e127e24c5b2"
+    },
+    {
+      "path": "RimWorld/MainButtonsRoot.cs",
+      "stages": [
+        "UX7"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.MainButtonsRoot.DoButtons",
+        "RimWorld.MainButtonsRoot.MainButtonsOnGUI"
+      ],
+      "bytes": 2267,
+      "lines": 94,
+      "sha256": "1edcf3c661d6892dbde96738e4b721ee432c25095ee5dc6232c0b43060d4e897",
+      "git_blob_sha1": "6dfb80feaa890c1f8c0ba427944858fea10a3e13"
+    },
+    {
       "path": "RimWorld/MainTabWindow_History.cs",
       "stages": [
-        "UX5"
+        "UX5",
+        "UX7"
       ],
       "symbols_reviewed": [
         "RimWorld.MainTabWindow_History.DoArchivableRow"
@@ -675,6 +718,21 @@
       "git_blob_sha1": "35c50c9c9b4b3f1e7f896dae14c4e4f6be657c26"
     },
     {
+      "path": "RimWorld/MainTabsRoot.cs",
+      "stages": [
+        "UX7"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.MainTabsRoot.AutoCloseInspectionTabIfNothingSelected",
+        "RimWorld.MainTabsRoot.SetCurrentTab",
+        "RimWorld.MainTabsRoot.ToggleTab"
+      ],
+      "bytes": 2374,
+      "lines": 97,
+      "sha256": "d8995a7175c022b7fa1e45682e22b04f70204fbcdbc7823259bb3d30798d5b2c",
+      "git_blob_sha1": "42081719fa17bcbbe0e8d1fb06b737c78a256cb0"
+    },
+    {
       "path": "RimWorld/MapInterface.cs",
       "stages": [
         "UI1",
@@ -730,7 +788,8 @@
     {
       "path": "RimWorld/PawnColumnWorker_Label.cs",
       "stages": [
-        "UX4"
+        "UX4",
+        "UX7"
       ],
       "symbols_reviewed": [
         "RimWorld.PawnColumnWorker_Label.DoCell"
@@ -857,12 +916,16 @@
       "path": "RimWorld/Selector.cs",
       "stages": [
         "UX0",
-        "UX2"
+        "UX2",
+        "UX7"
       ],
       "symbols_reviewed": [
         "RimWorld.Selector.HandleMapClicks",
+        "RimWorld.Selector.Select",
         "RimWorld.Selector.SelectInsideDragBox",
-        "RimWorld.Selector.SelectUnderMouse"
+        "RimWorld.Selector.SelectInternal",
+        "RimWorld.Selector.SelectUnderMouse",
+        "RimWorld.Selector.SelectorOnGUI"
       ],
       "bytes": 19227,
       "lines": 832,
@@ -1373,11 +1436,15 @@
     {
       "path": "Verse/CameraJumper.cs",
       "stages": [
-        "UX5"
+        "UX5",
+        "UX7"
       ],
       "symbols_reviewed": [
         "Verse.CameraJumper.CanJump",
-        "Verse.CameraJumper.TryJumpAndSelect"
+        "Verse.CameraJumper.TryJump",
+        "Verse.CameraJumper.TryJumpAndSelect",
+        "Verse.CameraJumper.TrySelect",
+        "Verse.CameraJumper.TrySelectInternal"
       ],
       "bytes": 7583,
       "lines": 325,
@@ -4441,6 +4508,111 @@
       "caller": "RimWorld.MapInterface.HandleMapClicks at 98",
       "failure_path": "Right-click or Cancel deselects, ends the drag and consumes the event. A rejected single cell reports the reason and finalizes as unsuccessful.",
       "pd_design_decision": "UX-C03/C06/C12: one owner consumes each gesture. Reject or cancel without mutating the draft, and do not also select, pan or open a context menu."
+    },
+    {
+      "stage": "UX7",
+      "kind": "decompiled",
+      "file": "RimWorld/MainButtonWorker.cs",
+      "method": "RimWorld.MainButtonWorker.InterfaceTryActivate",
+      "lines": [
+        50,
+        63
+      ],
+      "sha256": "14ab766224fe001dc683f658580b5802346322b1f1acad7304ebec19a86ab3cd",
+      "observed_behavior": "The button click and its hotkey share this worker's activation checks before delegating to the action. The toggle-tab implementation delegates to MainTabsRoot.",
+      "caller": "RimWorld.MainButtonWorker.DoButton at 90 and RimWorld.MainButtonsRoot.MainButtonsOnGUI at 48",
+      "failure_path": "Tutorial gating can stop activation. A non-escapable active tile picker blocks an incompatible tab transition and reports the reason.",
+      "pd_design_decision": "UX-C03/C05: share the intent and its checks across entry points. Do not recreate an old action branch for a shortcut."
+    },
+    {
+      "stage": "UX7",
+      "kind": "decompiled",
+      "file": "RimWorld/MainButtonsRoot.cs",
+      "method": "RimWorld.MainButtonsRoot.MainButtonsOnGUI",
+      "lines": [
+        36,
+        52
+      ],
+      "sha256": "1edcf3c661d6892dbde96738e4b721ee432c25095ee5dc6232c0b43060d4e897",
+      "observed_behavior": "After rendering the main buttons, a matching non-disabled hotkey consumes the input and invokes that button worker's InterfaceTryActivate, then stops the scan.",
+      "caller": "RimWorld.UIRoot_Play.UIRootOnGUI at 32",
+      "failure_path": "Layout events return before drawing or scanning; disabled buttons cannot be activated by this hotkey path.",
+      "pd_design_decision": "UX-C03/C05: a shortcut and its visible control share the same semantic entry point and execute at most once per event."
+    },
+    {
+      "stage": "UX7",
+      "kind": "decompiled",
+      "file": "RimWorld/MainTabsRoot.cs",
+      "method": "RimWorld.MainTabsRoot.ToggleTab",
+      "lines": [
+        45,
+        83
+      ],
+      "sha256": "d8995a7175c022b7fa1e45682e22b04f70204fbcdbc7823259bb3d30798d5b2c",
+      "observed_behavior": "On a switch, the existing main window is removed before the requested window is added. Repeating the toggle of an open tab closes it. SetCurrentTab only calls ToggleTab if the requested tab differs.",
+      "caller": "RimWorld.MainButtonWorker_ToggleTab.Activate at 9 and RimWorld.MainTabsRoot.SetCurrentTab at 41",
+      "failure_path": "Both null returns immediately. A request to ensure the current tab is open does not close and reopen it.",
+      "pd_design_decision": "UX-C03/C09: preserve one active management window. Distinguish toggle from navigation to an already open detail."
+    },
+    {
+      "stage": "UX7",
+      "kind": "decompiled",
+      "file": "RimWorld/Selector.cs",
+      "method": "RimWorld.Selector.SelectorOnGUI",
+      "lines": [
+        159,
+        171
+      ],
+      "sha256": "38487bfbf160d558953dc716eed6459cd37190b5d6b3552c034255392209fcf7",
+      "observed_behavior": "After map input handling, nonempty selection can open Inspect through the shared tab manager when no main tab is open and the world view is not selected.",
+      "caller": "RimWorld.MapInterface.HandleLowPriorityInput at 107",
+      "failure_path": "Cancel with an existing selection clears it and consumes the event. A nonempty selection does not unconditionally displace an existing main tab.",
+      "pd_design_decision": "UX-C02/C03/C09: derive the displayed detail from the same session selection. A navigation action is distinct from an ordinary selection update."
+    },
+    {
+      "stage": "UX7",
+      "kind": "decompiled",
+      "file": "RimWorld/Selector.cs",
+      "method": "RimWorld.Selector.SelectInternal",
+      "lines": [
+        299,
+        394
+      ],
+      "sha256": "38487bfbf160d558953dc716eed6459cd37190b5d6b3552c034255392209fcf7",
+      "observed_behavior": "The map selector checks the actual object, drops incompatible selections from another map, adds the accepted object once, and notifies the selection drawer. A camera jump is explicit in its map-change branch.",
+      "caller": "RimWorld.Selector.Select at 296 and select-proxy recursion at 320",
+      "failure_path": "Null, unsupported types, destroyed objects and world pawns are rejected. Existing members and the 200-object ceiling skip the add branch.",
+      "pd_design_decision": "UX-C02/C04: a same-session selection or table sort does not move the camera. Clear stale identities on session replacement rather than retargeting another world."
+    },
+    {
+      "stage": "UX7",
+      "kind": "decompiled",
+      "file": "Verse/CameraJumper.cs",
+      "method": "Verse.CameraJumper.TryJumpAndSelect",
+      "lines": [
+        16,
+        23
+      ],
+      "sha256": "efad188746240dc51660a3ac0b7230f8742e5dee1dd3d417cd46b9b9bdd0c12f",
+      "observed_behavior": "On a valid target the combined navigation call explicitly jumps and then selects that target. Row, alert and history callers use this shared operation.",
+      "caller": "RimWorld.PawnColumnWorker_Label.DoCell at 75, RimWorld.Alert.OnClick at 195 and RimWorld.MainTabWindow_History.DoArchivableRow at 289",
+      "failure_path": "Invalid input skips both steps. Individual selection helpers may still decline invalidated or unselectable objects.",
+      "pd_design_decision": "UX-C02/C04/C10: one locate action should use the typed current target for both camera movement and selection. A stale destination should not move the camera."
+    },
+    {
+      "stage": "UX7",
+      "kind": "decompiled",
+      "file": "Verse/CameraJumper.cs",
+      "method": "Verse.CameraJumper.TrySelectInternal",
+      "lines": [
+        44,
+        67
+      ],
+      "sha256": "efad188746240dc51660a3ac0b7230f8742e5dee1dd3d417cd46b9b9bdd0c12f",
+      "observed_behavior": "The Thing path validates the target, optionally changes the active map, then clears and updates the ordinary map selector. It can center after a view or map change.",
+      "caller": "Verse.CameraJumper.TrySelect at 35",
+      "failure_path": "Non-playing, unspawned or non-selectable targets return before changing selection.",
+      "pd_design_decision": "UX-C02/C04: preserve a valid target's identity through navigation and distinguish ordinary same-world selection from explicit locate."
     }
   ]
 }

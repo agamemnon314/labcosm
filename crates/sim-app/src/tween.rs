@@ -1,11 +1,7 @@
+#[cfg(test)]
+pub(crate) use crate::app::selection::SelectedTarget;
 use eframe::egui::Vec2;
-use sim_core::{GridPos, StationId, StationView, WorkerId, WorkerView, WorldView};
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum SelectedTarget {
-    Station(StationId),
-    Worker(WorkerId),
-}
+use sim_core::{GridPos, StationView, WorkerId, WorkerView, WorldView};
 
 /// Cardinal 4-way facing matching `Verse.Rot4` (`y=0` is North/top, `y+1` is South/bottom).
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -58,14 +54,6 @@ pub struct VisualMote {
     pub kind: MoteKind,
 }
 
-#[derive(Clone, Debug)]
-pub struct ToastNotice {
-    pub text: String,
-    pub is_err: bool,
-    pub created_secs: f64,
-    pub sticky: bool,
-}
-
 /// Client-side presentation state per worker mirroring `Verse.Pawn_DrawTracker`, `PawnTweener`,
 /// `PawnLeaner`, `PawnCollisionTweenerUtility`, and `Pawn_RotationTracker`.
 #[derive(Clone, Debug)]
@@ -83,7 +71,6 @@ pub struct PawnVisualState {
 pub struct VisualStateTracker {
     pub pawns: Vec<PawnVisualState>,
     pub motes: Vec<VisualMote>,
-    pub toasts: Vec<ToastNotice>,
     pub selected_at_secs: f64,
     last_completed: u64,
     last_cancelled: u64,
@@ -97,7 +84,6 @@ impl Default for VisualStateTracker {
         Self {
             pawns: Vec::new(),
             motes: Vec::new(),
-            toasts: Vec::new(),
             selected_at_secs: -10.0,
             last_completed: 0,
             last_cancelled: 0,
@@ -189,27 +175,6 @@ impl VisualStateTracker {
         self.selected_at_secs = now_secs;
     }
 
-    pub fn push_toast(&mut self, text: String, is_err: bool, now_secs: f64, sticky: bool) {
-        if let Some(existing) = self
-            .toasts
-            .iter_mut()
-            .find(|t| t.text == text && t.is_err == is_err)
-        {
-            existing.created_secs = now_secs;
-            existing.sticky = sticky;
-            return;
-        }
-        self.toasts.push(ToastNotice {
-            text,
-            is_err,
-            created_secs: now_secs,
-            sticky,
-        });
-        while self.toasts.len() > 4 {
-            self.toasts.remove(0);
-        }
-    }
-
     pub fn reset_from_view(&mut self, view: &WorldView, now_secs: f64, seed_smoke_ambience: bool) {
         self.pawns.clear();
         self.motes.clear();
@@ -282,8 +247,6 @@ impl VisualStateTracker {
             m.pos += m.vel * dt;
         }
         self.motes.retain(|m| now_secs - m.born_secs < m.ttl_secs);
-        self.toasts
-            .retain(|t| t.sticky || (now_secs - t.created_secs) < 7.5);
     }
 
     fn step_pawns(&mut self, view: &WorldView, subtick_alpha: f32, dt: f32) -> bool {
@@ -429,13 +392,6 @@ impl VisualStateTracker {
             return true;
         }
         if (now_secs - self.selected_at_secs) < 0.2 {
-            return true;
-        }
-        if self
-            .toasts
-            .iter()
-            .any(|t| !t.sticky && (now_secs - t.created_secs) < 7.5)
-        {
             return true;
         }
         for (pv, w) in self.pawns.iter().zip(view.workers.iter()) {

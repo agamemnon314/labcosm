@@ -112,33 +112,6 @@ pub fn configure_fonts_and_style(ctx: &egui::Context, font_bytes: Option<Vec<u8>
     ctx.set_style(style);
 }
 
-pub fn rw_window_frame() -> egui::Frame {
-    egui::Frame::none()
-        .fill(SLATE_PANEL_TRANSLUCENT)
-        .stroke(Stroke::new(1.0_f32, SLATE_BORDER_LIGHT))
-        .rounding(Rounding::same(2.0))
-        .inner_margin(Margin::same(8.0))
-}
-
-pub fn rw_card_frame() -> egui::Frame {
-    egui::Frame::none()
-        .fill(Color32::from_rgba_unmultiplied(20, 26, 33, 238))
-        .stroke(Stroke::new(1.0_f32, SLATE_BORDER))
-        .rounding(Rounding::same(2.0))
-        .inner_margin(Margin::same(8.0))
-}
-
-pub fn rw_chip(ui: &mut egui::Ui, text: &str, fg: Color32, bg: Color32, border: Color32) {
-    egui::Frame::none()
-        .fill(bg)
-        .stroke(Stroke::new(1.0_f32, border))
-        .rounding(Rounding::same(2.0))
-        .inner_margin(Margin::symmetric(6.0, 2.0))
-        .show(ui, |ui| {
-            ui.label(egui::RichText::new(text).size(11.0).color(fg));
-        });
-}
-
 pub fn seg_button(ui: &mut egui::Ui, text: &str, active: bool) -> egui::Response {
     let btn = egui::Button::new(egui::RichText::new(text).size(11.5).color(if active {
         AMBER_BRIGHT

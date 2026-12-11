@@ -1,11 +1,10 @@
-use crate::tween::SelectedTarget as Portrait;
 use sim_core::{
     DoorId, GridPos, RoomId, SampleId, SampleLocation, StationId, StorageSlotId, WorkerId,
     WorldView,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum SelectedTarget {
+pub enum SelectedTarget {
     Worker(WorkerId),
     Station(StationId),
     Slot(StorageSlotId),
@@ -16,24 +15,7 @@ pub(crate) enum SelectedTarget {
     Workers(Vec<WorkerId>),
 }
 
-impl From<Portrait> for SelectedTarget {
-    fn from(target: Portrait) -> Self {
-        match target {
-            Portrait::Worker(id) => Self::Worker(id),
-            Portrait::Station(id) => Self::Station(id),
-        }
-    }
-}
-
 impl SelectedTarget {
-    pub fn portrait(&self) -> Option<Portrait> {
-        match self {
-            Self::Worker(id) => Some(Portrait::Worker(*id)),
-            Self::Station(id) => Some(Portrait::Station(*id)),
-            _ => None,
-        }
-    }
-
     pub fn worker(&self) -> Option<WorkerId> {
         if let Self::Worker(id) = self {
             Some(*id)

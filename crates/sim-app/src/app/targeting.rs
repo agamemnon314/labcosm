@@ -158,7 +158,7 @@ impl Session {
             Err(e) => format!("未受理 · {e}"),
             Ok(()) => {
                 let outcome = self.world.apply_command(draft.command);
-                Self::command_toast(outcome).0
+                Self::command_text(outcome)
             }
         };
         self.interaction.feedback =

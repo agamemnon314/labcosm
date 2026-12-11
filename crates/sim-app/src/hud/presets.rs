@@ -1,3 +1,7 @@
+use super::HudAction;
+use crate::theme::{AMBER_BRIGHT, AUTO_CYAN, TEXT_MUTED};
+use eframe::egui;
+use sim_core::WorldView;
 const LOCAL_RECOVERY: &str = include_str!("../../../../scenarios/demos/s21_2_local_recovery.json");
 const QUANTITIES: &str = include_str!("../../../../scenarios/demos/s22_quantities.json");
 const THERMAL: &str = include_str!("../../../../scenarios/demos/s23_thermal.json");
@@ -204,4 +208,49 @@ impl ScenarioPreset {
             }
         }
     }
+}
+
+pub(crate) fn developer_presets(
+    ui: &mut egui::Ui,
+    view: &WorldView,
+    preset: ScenarioPreset,
+    actions: &mut Vec<HudAction>,
+) {
+    egui::ComboBox::from_id_salt("preset_combo")
+        .selected_text(
+            egui::RichText::new(if preset == ScenarioPreset::FacilityMap {
+                &view.scenario_title
+            } else {
+                preset.label()
+            })
+            .strong()
+            .size(12.0)
+            .color(AMBER_BRIGHT),
+        )
+        .width(152.0_f32)
+        .show_ui(ui, |ui| {
+            ui.label(
+                egui::RichText::new("综合演示（旗舰）")
+                    .size(10.5)
+                    .strong()
+                    .color(AUTO_CYAN),
+            );
+            for p in ScenarioPreset::FLAGSHIP {
+                if ui.selectable_label(preset == p, p.label()).clicked() {
+                    actions.push(HudAction::SelectPreset(p));
+                }
+            }
+            ui.separator();
+            ui.label(
+                egui::RichText::new("阶段回归验证")
+                    .size(10.5)
+                    .strong()
+                    .color(TEXT_MUTED),
+            );
+            for p in ScenarioPreset::STAGE_REGRESSION {
+                if ui.selectable_label(preset == p, p.label()).clicked() {
+                    actions.push(HudAction::SelectPreset(p));
+                }
+            }
+        });
 }

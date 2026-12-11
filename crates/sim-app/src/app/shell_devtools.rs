@@ -41,7 +41,7 @@ impl Session {
                     MainDrawer::Tasks => hud::render_tasks_drawer(
                         ui,
                         view,
-                        self.selected.as_ref().and_then(SelectedTarget::portrait),
+                        self.selected.as_ref(),
                         &mut self.tasks_ui,
                         actions,
                     ),

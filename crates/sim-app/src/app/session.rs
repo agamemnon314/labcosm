@@ -60,18 +60,8 @@ impl Session {
     ) {
         match act {
             HudAction::SelectTarget(target) => {
-                let target = SelectedTarget::from(target);
                 if self.selected.as_ref() != Some(&target) {
-                    self.interaction.clear();
-                    self.selected = Some(target);
-                    self.visuals.notify_selected(now_secs);
-                }
-            }
-            HudAction::FocusWorker(wid) => {
-                if let Some(pv) = self.visuals.pawn(wid) {
-                    self.camera.focus_world_pos(pv.tweened_pos, view.room);
-                } else if let Some(w) = view.workers.iter().find(|w| w.id == wid) {
-                    self.camera.focus_grid_pos(w.pos, view.room);
+                    self.select(Some(target), false, now_secs);
                 }
             }
             HudAction::FocusStation(sid) => {
@@ -135,13 +125,9 @@ impl Session {
                 self.step_demo(5);
             }
             HudAction::ResetCamera => self.camera.fit_next_frame(),
-            HudAction::QuickSaveSnapshot
-            | HudAction::QuickLoadSnapshot
-            | HudAction::SelectPreset(_)
-            | HudAction::OpenFacilityMap
-            | HudAction::MaintenanceFixture
-            | HudAction::ResetWorld
-            | HudAction::QuitApp => unreachable!("session navigation belongs to the shell"),
+            HudAction::SelectPreset(_) | HudAction::MaintenanceFixture | HudAction::ResetWorld => {
+                unreachable!("session navigation belongs to the shell")
+            }
         }
     }
 
@@ -150,16 +136,11 @@ impl Session {
             HudAction::ToggleDemoScript => {
                 self.demo_script_enabled = !self.demo_script_enabled;
                 self.save.controls += 1;
-                self.visuals.push_toast(
-                    if self.demo_script_enabled {
-                        "已开启自动演示脚本".to_owned()
-                    } else {
-                        "已切换至手动物理操作模式".to_owned()
-                    },
-                    false,
-                    now_secs,
-                    false,
-                );
+                self.interaction.feedback = if self.demo_script_enabled {
+                    "已开启自动演示脚本".to_owned()
+                } else {
+                    "已切换至手动物理操作模式".to_owned()
+                };
             }
             HudAction::ApplyIntervention(intervention) => {
                 self.run_command(Command::ApplyIntervention { intervention }, now_secs);

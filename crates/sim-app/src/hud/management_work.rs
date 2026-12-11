@@ -22,13 +22,7 @@ pub(crate) fn management_work(
         if v.task_graph.nodes.is_empty() {
             ui.label("当前没有工作依赖");
         } else {
-            task_dag::render_task_dag(
-                ui,
-                v,
-                selected.and_then(SelectedTarget::portrait),
-                tasks,
-                actions,
-            );
+            task_dag::render_task_dag(ui, v, selected, tasks, actions);
         }
         return;
     }
@@ -53,9 +47,7 @@ pub(crate) fn management_work(
                 |ui| {
                     for s in &v.stations {
                         if ui.button(&s.name).clicked() {
-                            actions.push(HudAction::SelectTarget(
-                                crate::tween::SelectedTarget::Station(s.id),
-                            ));
+                            actions.push(HudAction::SelectTarget(SelectedTarget::Station(s.id)));
                             ui.close_menu();
                         }
                     }

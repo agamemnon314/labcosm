@@ -126,81 +126,90 @@ impl MapEditor {
         self.choosing_layout &= open;
     }
 
-    pub(super) fn sidebar(&mut self, ctx: &egui::Context, active: Option<&sim_core::ScenarioDef>) {
+    pub(super) fn sidebar(
+        &mut self,
+        ctx: &egui::Context,
+        active: Option<(&sim_core::ScenarioDef, &str)>,
+    ) {
         egui::SidePanel::left("layout_tools")
             .resizable(true)
             .default_width(245.0)
             .width_range(180.0..=340.0)
             .show(ctx, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    ui.add_space(8.0);
-                    ui.heading("平面布局");
-                    ui.label(format!(
-                        "{} × {} 格  ·  {} 个工位  ·  {} 件家具",
-                        self.plan.room.width,
-                        self.plan.room.height,
-                        1 + self.plan.extra_stations.len(),
-                        self.plan
-                            .room_zones
-                            .iter()
-                            .map(|z| z.furnishings.len())
-                            .sum::<usize>()
-                    ));
-                    ui.separator();
-                    self.tools(ui);
-                    if !self.status.is_empty() {
-                        ui.colored_label(
-                            if self.error {
-                                Color32::LIGHT_RED
-                            } else {
-                                AUTO_CYAN
-                            },
-                            &self.status,
-                        );
-                    }
-                    ui.separator();
-                    if self.cell.is_some() {
-                        self.inspector(ui);
-                        ui.separator();
-                    }
-                    ui.strong("分区与设备");
-                    self.directory(ui);
-                    if matches!(
-                        self.plan.id.as_str(),
-                        "nibrt_pilot_plant" | "nibrt_pilot_plant_study"
-                    ) {
-                        ui.collapsing("对照 NIBRT 实景", |ui| {
-                            ui.hyperlink_to("中试厂整体扫描", PILOT_TOUR);
-                            for (label, model) in [
-                                ("上游 · 反应器操作面", "WzzdHn8n8t6&ss=17&sr=-.11,.26"),
-                                ("下游 · 窗边柱列", "NnqJpNuaSnS&ss=12&sr=-2.53,-.59"),
-                                ("配制间 · 背墙料架", "neUEQUyszdd&ss=3&sr=-3.05,.52"),
-                                ("清洗间 · 第二视点", "fDN7msbbR8E&ss=11&sr=-2.94,.94"),
-                                ("G032 · 分析台端部", "A6LFrDVYQ3e&ss=1&sr=-.1,.43"),
-                            ] {
-                                ui.hyperlink_to(
-                                    label,
-                                    format!("https://my.matterport.com/show/?m={model}"),
-                                );
-                            }
-                            ui.weak(
+                ui.add_space(8.0);
+                ui.heading("平面布局");
+                ui.label(format!(
+                    "{} × {} 格  ·  {} 个工位  ·  {} 件家具",
+                    self.plan.room.width,
+                    self.plan.room.height,
+                    1 + self.plan.extra_stations.len(),
+                    self.plan
+                        .room_zones
+                        .iter()
+                        .map(|z| z.furnishings.len())
+                        .sum::<usize>()
+                ));
+                ui.separator();
+                self.tools(ui);
+                if !self.status.is_empty() {
+                    ui.colored_label(
+                        if self.error {
+                            Color32::LIGHT_RED
+                        } else {
+                            AUTO_CYAN
+                        },
+                        &self.status,
+                    );
+                }
+                ui.separator();
+                egui::ScrollArea::vertical()
+                    .id_salt("layout_details")
+                    .show(ui, |ui| {
+                        if self.cell.is_some() {
+                            self.inspector(ui);
+                            ui.separator();
+                        }
+                        ui.strong("分区与设备");
+                        self.directory(ui);
+                        if matches!(
+                            self.plan.id.as_str(),
+                            "nibrt_pilot_plant" | "nibrt_pilot_plant_study"
+                        ) {
+                            ui.collapsing("对照 NIBRT 实景", |ui| {
+                                ui.hyperlink_to("中试厂整体扫描", PILOT_TOUR);
+                                for (label, model) in [
+                                    ("上游 · 反应器操作面", "WzzdHn8n8t6&ss=17&sr=-.11,.26"),
+                                    ("下游 · 窗边柱列", "NnqJpNuaSnS&ss=12&sr=-2.53,-.59"),
+                                    ("配制间 · 背墙料架", "neUEQUyszdd&ss=3&sr=-3.05,.52"),
+                                    ("清洗间 · 第二视点", "fDN7msbbR8E&ss=11&sr=-2.94,.94"),
+                                    ("G032 · 分析台端部", "A6LFrDVYQ3e&ss=1&sr=-.1,.43"),
+                                ] {
+                                    ui.hyperlink_to(
+                                        label,
+                                        format!("https://my.matterport.com/show/?m={model}"),
+                                    );
+                                }
+                                ui.weak(
                                 "G032 来自独立扫描。可在上方「打开布局」中打开含 G032 的五区合图。",
                             );
+                            });
+                        }
+                        ui.separator();
+                        ui.horizontal_wrapped(|ui| {
+                            if ui.button("全图").on_hover_text("缩放至地图边界").clicked()
+                            {
+                                self.reset_view();
+                            }
+                            if let Some((active, world_name)) = active
+                                && ui.button("打开当前世界的初始布局").clicked()
+                            {
+                                let mut layout = active.clone();
+                                layout.title = world_name.to_owned();
+                                self.request_open(Ok(layout), false);
+                            }
                         });
-                    }
-                    ui.separator();
-                    ui.horizontal_wrapped(|ui| {
-                        if ui.button("全图").on_hover_text("缩放至地图边界").clicked() {
-                            self.reset_view();
-                        }
-                        if let Some(active) = active
-                            && ui.button("打开当前世界的初始布局").clicked()
-                        {
-                            self.request_open(Ok(active.clone()), false);
-                        }
+                        ui.weak("滚轮缩放 · 中键拖动或选择平移工具");
                     });
-                    ui.weak("滚轮缩放 · 中键拖动或选择平移工具");
-                });
             });
     }
 

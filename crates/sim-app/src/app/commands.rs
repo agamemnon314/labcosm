@@ -6,61 +6,50 @@ impl Session {
     pub(super) fn run_command(&mut self, cmd: Command, now_secs: f64) {
         let intervention = matches!(cmd, Command::ApplyIntervention { .. });
         let outcome = self.world.apply_command(cmd);
-        let toast = Self::command_toast(outcome);
-        self.interaction.feedback = toast.0.clone();
-        self.visuals.push_toast(toast.0, toast.1, now_secs, false);
+        self.interaction.feedback = Self::command_text(outcome);
         if intervention {
             self.notices.update(&self.world.view(), now_secs);
         }
     }
 
-    pub(super) fn command_toast(outcome: CommandOutcome) -> (String, bool) {
+    pub(super) fn command_text(outcome: CommandOutcome) -> String {
         match outcome {
             CommandOutcome::StopAtSafePoint { job_id } => {
-                (format!("{job_id} 正在等待安全停止位置"), false)
+                format!("{job_id} 正在等待安全停止位置")
             }
             CommandOutcome::RestDestinationSet { worker_id } => {
-                (format!("{worker_id} 休息目的地已更新"), false)
+                format!("{worker_id} 休息目的地已更新")
             }
             CommandOutcome::EquipmentUpdated { station_id } => {
-                (format!("{station_id} 设备状态已更新"), false)
+                format!("{station_id} 设备状态已更新")
             }
             CommandOutcome::SupervisionTransferred {
                 process_id,
                 worker_id,
-            } => (format!("{worker_id} 已接手 {process_id} 的监护"), false),
+            } => format!("{worker_id} 已接手 {process_id} 的监护"),
             CommandOutcome::Accepted {
                 job_id,
                 start_tick,
                 expected_end_tick,
-            } => (
-                format!(
-                    "已启动作业 {job_id}（t={start_tick} 开始，预计 t={expected_end_tick} 完成）"
-                ),
-                false,
+            } => format!(
+                "已启动作业 {job_id}（t={start_tick} 开始，预计 t={expected_end_tick} 完成）"
             ),
             CommandOutcome::TaskEnqueued {
                 task_id,
                 started_job_id,
-            } => {
-                let msg = match started_job_id {
-                    Some(jid) => format!("已新增待办 {task_id} 并立即开跑 {jid}"),
-                    None => format!("已新增待办 {task_id}（排队等待设备/人员空闲）"),
-                };
-                (msg, false)
-            }
+            } => match started_job_id {
+                Some(jid) => format!("已新增待办 {task_id} 并立即开跑 {jid}"),
+                None => format!("已新增待办 {task_id}（排队等待设备/人员空闲）"),
+            },
             CommandOutcome::RequestSubmitted {
                 request_id,
                 granted_job_id,
-            } => (
-                match granted_job_id {
-                    Some(jid) => format!("申请 {request_id} 已核准并启动 {jid}"),
-                    None => format!("申请 {request_id} 已进入等待队列"),
-                },
-                false,
-            ),
+            } => match granted_job_id {
+                Some(jid) => format!("申请 {request_id} 已核准并启动 {jid}"),
+                None => format!("申请 {request_id} 已进入等待队列"),
+            },
             CommandOutcome::WaitRequestCancelled { request_id } => {
-                (format!("已撤销等待请求 {request_id}"), false)
+                format!("已撤销等待请求 {request_id}")
             }
             CommandOutcome::Cancelled {
                 task_id,
@@ -71,51 +60,38 @@ impl Session {
                     .map(|t| t.to_string())
                     .or_else(|| job_id.map(|j| j.to_string()))
                     .unwrap_or_else(|| "任务".to_owned());
-                (
-                    format!("已于 t={cancelled_tick} 取消 {target} 并统一清场释放"),
-                    false,
-                )
+                format!("已于 t={cancelled_tick} 取消 {target} 并统一清场释放")
             }
             CommandOutcome::CancelRequested {
                 task_id,
                 current_tick,
-            } => (
-                format!("已于 t={current_tick} 标记 {task_id} 安全撤回/归位（不可中止）"),
-                false,
-            ),
+            } => format!("已于 t={current_tick} 标记 {task_id} 安全撤回/归位（不可中止）"),
             CommandOutcome::ReagentRestocked {
                 amount,
                 in_stock,
                 reservable,
-            } => (
-                format!("已补给试剂 +{amount}（库存 {in_stock} / 可预约 {reservable}）"),
-                false,
-            ),
+            } => format!("已补给试剂 +{amount}（库存 {in_stock} / 可预约 {reservable}）"),
             CommandOutcome::TaskGraphEnqueued {
                 task_ids,
                 started_jobs,
-            } => (
-                format!(
-                    "已提交任务图（{} 个节点，立即启动 {} 个作业）",
-                    task_ids.len(),
-                    started_jobs.len()
-                ),
-                false,
+            } => format!(
+                "已提交任务图（{} 个节点，立即启动 {} 个作业）",
+                task_ids.len(),
+                started_jobs.len()
             ),
             CommandOutcome::DispatchPolicyUpdated { policy } => {
-                (format!("已切换中央调度策略：{policy:?}"), false)
+                format!("已切换中央调度策略：{policy:?}")
             }
             CommandOutcome::ProcessStarted { process_id } => {
-                (format!("过程 {process_id} 已启动"), false)
+                format!("过程 {process_id} 已启动")
             }
-            CommandOutcome::Rejected { reason } => (format!("命令被拒绝：{reason}"), true),
+            CommandOutcome::Rejected { reason } => format!("命令被拒绝：{reason}"),
         }
     }
 
     pub(super) fn enqueue_station_check(&mut self, autonomous: bool, now_secs: f64) {
         let Some(SelectedTarget::Station(station_id)) = self.selected else {
-            self.visuals
-                .push_toast("请选择要检查的设备".into(), true, now_secs, false);
+            self.interaction.feedback = "请选择要检查的设备".into();
             return;
         };
         let cmd = if autonomous {
@@ -183,17 +159,11 @@ impl Session {
         now_secs: f64,
     ) {
         let Some(sop) = view.sops.iter().find(|s| s.id == sop_id) else {
-            self.visuals
-                .push_toast(format!("未找到标准工艺 {sop_id}"), true, now_secs, false);
+            self.interaction.feedback = format!("未找到标准工艺 {sop_id}");
             return;
         };
         if chosen.len() != sop.sample_slots {
-            self.visuals.push_toast(
-                format!("请选择 {} 份样品", sop.sample_slots),
-                true,
-                now_secs,
-                false,
-            );
+            self.interaction.feedback = format!("请选择 {} 份样品", sop.sample_slots);
             return;
         }
         let next_num = view.batch_orders.iter().map(|o| o.id.0).max().unwrap_or(0) + 1;

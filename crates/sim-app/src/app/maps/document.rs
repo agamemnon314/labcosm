@@ -3,7 +3,7 @@ use eframe::egui;
 use serde::{Deserialize, Serialize};
 use sim_core::ScenarioDef;
 
-const FORMAT: &str = "labcosm-layout-v1";
+pub(crate) const LAYOUT_FORMAT: &str = "labcosm-layout-v1";
 
 #[derive(Serialize, Deserialize)]
 struct LayoutDocument<T> {
@@ -13,7 +13,7 @@ struct LayoutDocument<T> {
 
 pub(super) fn encode(plan: &ScenarioDef) -> Result<String, String> {
     serde_json::to_string_pretty(&LayoutDocument {
-        format: FORMAT.into(),
+        format: LAYOUT_FORMAT.into(),
         layout: plan,
     })
     .map_err(|e| e.to_string())
@@ -27,7 +27,7 @@ pub(super) fn decode(json: &str) -> Result<ScenarioDef, String> {
         serde_json::from_str(json).map_err(|e| format!("布局 JSON 无法解析：{e}"))?;
     match value.get("format") {
         None => serde_json::from_value(value).map_err(|e| format!("旧布局缺少必要数据：{e}")),
-        Some(format) if format.as_str() == Some(FORMAT) => {
+        Some(format) if format.as_str() == Some(LAYOUT_FORMAT) => {
             serde_json::from_value::<LayoutDocument<ScenarioDef>>(value)
                 .map(|doc| doc.layout)
                 .map_err(|e| format!("布局文档不完整：{e}"))

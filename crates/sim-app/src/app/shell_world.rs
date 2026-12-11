@@ -84,7 +84,7 @@ impl PdLabApp {
         let canvas = WorldCanvas {
             view,
             visuals: &s.visuals,
-            selected: s.selected.as_ref().and_then(SelectedTarget::portrait),
+            selected: s.selected.clone(),
             tasks: &s.tasks_ui,
             now,
             subtick: s.world.subtick_progress(),
@@ -133,7 +133,7 @@ impl PdLabApp {
             crate::art::cleanliness::draw(&p, &proj, view);
         }
         if let Some(sel) = selection
-            && sel.portrait().is_none()
+            && !matches!(sel, SelectedTarget::Worker(_) | SelectedTarget::Station(_))
         {
             sel.draw_map_selection(
                 &ctx.layer_painter(egui::LayerId::background()),
@@ -265,12 +265,6 @@ impl PdLabApp {
                     });
                 self.stage_candidate(candidate, true);
             }
-            HudAction::QuickSaveSnapshot => self.quick_save(ctx),
-            HudAction::QuickLoadSnapshot => self.open_saves(false, ctx),
-            HudAction::OpenFacilityMap => {
-                self.open_editor();
-            }
-            HudAction::QuitApp => self.request(Destination::Quit),
             action => s.dispatch_world_action(view, action, now),
         }
         ctx.request_repaint();
