@@ -50,8 +50,20 @@ impl MapEditor {
     ) -> Result<(), String> {
         write(&encode(&self.plan)?)?;
         self.baseline = self.plan.clone();
-        self.dirty = false;
+        self.set_dirty(false);
         Ok(())
+    }
+
+    pub(super) fn set_dirty(&mut self, dirty: bool) {
+        self.dirty = dirty;
+        #[cfg(target_arch = "wasm32")]
+        if dirty {
+            if self.unload_guard.is_none() {
+                self.unload_guard = storage::DirtyDraftGuard::install();
+            }
+        } else {
+            self.unload_guard = None;
+        }
     }
 
     pub(in crate::app) fn is_dirty(&self) -> bool {

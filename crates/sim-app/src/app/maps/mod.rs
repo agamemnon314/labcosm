@@ -53,6 +53,8 @@ pub(super) struct MapEditor {
     status: String,
     error: bool,
     dirty: bool,
+    #[cfg(target_arch = "wasm32")]
+    unload_guard: Option<storage::DirtyDraftGuard>,
     baseline: ScenarioDef,
     intent: Option<DraftIntent>,
     hint: Option<canvas::PreviewHint>,
@@ -93,6 +95,8 @@ impl MapEditor {
             status: String::new(),
             error: false,
             dirty: false,
+            #[cfg(target_arch = "wasm32")]
+            unload_guard: None,
             camera: MapCamera::default(),
             viewport: None,
             transfer: None,
@@ -107,7 +111,7 @@ impl MapEditor {
                 editor.import(&json)?;
                 editor.baseline = editor.plan.clone();
                 editor.history.clear();
-                editor.dirty = false;
+                editor.set_dirty(false);
             }
             Ok(())
         });
@@ -166,7 +170,7 @@ impl MapEditor {
     fn refresh_preview(&mut self, view: WorldView) {
         self.visuals.reset_from_view(&view, 0.0, false);
         self.view = view;
-        self.dirty = self.plan != self.baseline;
+        self.set_dirty(self.plan != self.baseline);
         self.select(self.cell);
     }
 

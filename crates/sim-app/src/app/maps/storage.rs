@@ -49,3 +49,44 @@ mod platform {
 }
 
 pub(super) use platform::{load, save};
+
+#[cfg(target_arch = "wasm32")]
+pub(super) use draft_guard::DirtyDraftGuard;
+
+#[cfg(target_arch = "wasm32")]
+mod draft_guard {
+    use wasm_bindgen::{JsCast, JsValue, closure::Closure};
+
+    // A draft can outlive a Session or exist before the first world is created.
+    pub(in crate::app::maps) struct DirtyDraftGuard {
+        window: web_sys::Window,
+        callback: Closure<dyn FnMut(web_sys::Event)>,
+    }
+
+    impl DirtyDraftGuard {
+        pub(in crate::app::maps) fn install() -> Option<Self> {
+            let window = web_sys::window()?;
+            let callback = Closure::wrap(Box::new(|event: web_sys::Event| {
+                event.prevent_default();
+                let _ = js_sys::Reflect::set(
+                    event.as_ref(),
+                    &JsValue::from_str("returnValue"),
+                    &JsValue::from_str(""),
+                );
+            }) as Box<dyn FnMut(_)>);
+            window
+                .add_event_listener_with_callback("beforeunload", callback.as_ref().unchecked_ref())
+                .ok()?;
+            Some(Self { window, callback })
+        }
+    }
+
+    impl Drop for DirtyDraftGuard {
+        fn drop(&mut self) {
+            let _ = self.window.remove_event_listener_with_callback(
+                "beforeunload",
+                self.callback.as_ref().unchecked_ref(),
+            );
+        }
+    }
+}
