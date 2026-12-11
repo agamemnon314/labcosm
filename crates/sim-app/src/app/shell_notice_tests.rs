@@ -176,3 +176,23 @@ fn supply_ending_and_reappearing_between_frames_produces_distinct_occurrences() 
             .any(|e| e.tick == 2 && e.text.contains("已解除"))
     );
 }
+
+#[test]
+fn host_feedback_has_no_subject_even_with_a_station_selected() {
+    let mut app = fixture();
+    let s = app.active.as_mut().unwrap();
+    s.selected = Some(SelectedTarget::Station(StationId(1)));
+    s.interaction.feedback = "已保存维修演练".into();
+    let ctx = egui::Context::default();
+    let _ = ctx.run(egui::RawInput::default(), |ctx| app.show_world(ctx, 1.));
+    let e = app
+        .active
+        .as_ref()
+        .unwrap()
+        .notices
+        .messages
+        .back()
+        .unwrap();
+    assert_eq!(e.text, "已保存维修演练");
+    assert!(e.subject.is_none());
+}

@@ -13,6 +13,7 @@ impl PdLabApp {
             return;
         };
         let view = s.world.view();
+        s.harvest_feedback(None, &view, now);
         s.notices.update(&view, now);
         let viewport = MapCamera::world_viewport(ctx.screen_rect());
         s.camera.fit_if_needed(viewport, view.room);
@@ -56,13 +57,25 @@ impl PdLabApp {
             self.observation.cleanliness && !self.developer,
         );
         for action in actions {
+            let subject = match &action {
+                HudAction::EnqueueManualCheck | HudAction::EnqueueAutonomousCheck => {
+                    self.active.as_ref().and_then(|s| s.selected.clone())
+                }
+                HudAction::EnqueueSampleProcess(_, id, _) => Some(SelectedTarget::Sample(*id)),
+                HudAction::EnqueueRoomSanitize(id) => Some(SelectedTarget::Room(*id)),
+                HudAction::ApplyIntervention(
+                    sim_core::WorldIntervention::FaultStation { station_id }
+                    | sim_core::WorldIntervention::SetStationSupply { station_id, .. },
+                ) => Some(SelectedTarget::Station(*station_id)),
+                _ => None,
+            };
             self.dispatch(ctx, &view, action, now);
             if self.page != Page::World {
                 break;
             }
-        }
-        if let Some(s) = &mut self.active {
-            s.harvest_feedback(s.selected.clone(), &view, now);
+            if let Some(s) = &mut self.active {
+                s.harvest_feedback(subject, &view, now);
+            }
         }
     }
 
@@ -141,7 +154,7 @@ impl PdLabApp {
         if let Some(hit) = hit {
             let target = s.interaction.moving.map(|(_, w)| SelectedTarget::Worker(w));
             s.map_input(hit, view, generation, now);
-            s.harvest_feedback(target.or_else(|| s.selected.clone()), view, now);
+            s.harvest_feedback(target, view, now);
         }
     }
 
