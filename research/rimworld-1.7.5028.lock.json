@@ -20,6 +20,120 @@
   },
   "audited_decompiled_files": [
     {
+      "path": "LudeonTK/DebugActionNode.cs",
+      "stages": [
+        "UX6"
+      ],
+      "symbols_reviewed": [
+        "LudeonTK.DebugActionNode.Enter"
+      ],
+      "bytes": 5683,
+      "lines": 307,
+      "sha256": "a439806d56d98cb90b235c673d8f5b6c35924f3a9995959c32bb582c0edfe3cc",
+      "git_blob_sha1": "b947b1dc87581d994ec87bb557750b8cbdff7891"
+    },
+    {
+      "path": "LudeonTK/DebugTool.cs",
+      "stages": [
+        "UX6"
+      ],
+      "symbols_reviewed": [
+        "LudeonTK.DebugTool.DebugToolOnGUI"
+      ],
+      "bytes": 1648,
+      "lines": 80,
+      "sha256": "435e6982e2eced1535a78ee171274c97db6e4933dff95655021fa48932a9dbcf",
+      "git_blob_sha1": "4e686a55a8d8c5cc98a80a76f8e1e4bc72410217"
+    },
+    {
+      "path": "LudeonTK/DebugTools.cs",
+      "stages": [
+        "UX6"
+      ],
+      "symbols_reviewed": [
+        "LudeonTK.DebugTools.DebugToolsOnGUI"
+      ],
+      "bytes": 333,
+      "lines": 20,
+      "sha256": "76bf77d82b040658550e7f23a73177334c17df0da3b62377c9e059ae186eeaf2",
+      "git_blob_sha1": "fc9764634bdb06066e8fbd1b8ec1e652f8b0ad4a"
+    },
+    {
+      "path": "RimWorld/Alert.cs",
+      "stages": [
+        "UX5",
+        "UX7"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.Alert.Notify_Started",
+        "RimWorld.Alert.OnClick",
+        "RimWorld.Alert.Recalculate"
+      ],
+      "bytes": 5310,
+      "lines": 243,
+      "sha256": "4ddcddb76329cb7aac0f06f54355002dfac48cdc7dd8c1bcd33da1595af286bf",
+      "git_blob_sha1": "cb44cc7ad82e6c76579fd4530a706bbbc8f84048"
+    },
+    {
+      "path": "RimWorld/AlertReport.cs",
+      "stages": [
+        "UX5"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.AlertReport.AnyCulpritValid",
+        "RimWorld.AlertReport.CulpritsAre"
+      ],
+      "bytes": 3327,
+      "lines": 163,
+      "sha256": "2ea860b56a899b2105f1117b5ab2f298025823d8b752888bc21d0bd4b6440fa0",
+      "git_blob_sha1": "4a8888f06cf1d1629b76ceb8801ef2e6e09e311e"
+    },
+    {
+      "path": "RimWorld/Alert_PasteDispenserNeedsHopper.cs",
+      "stages": [
+        "UX5"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.Alert_PasteDispenserNeedsHopper.BadDispensers",
+        "RimWorld.Alert_PasteDispenserNeedsHopper.GetReport"
+      ],
+      "bytes": 1224,
+      "lines": 51,
+      "sha256": "2443b45eca448eeb599e18bf273298ce060fbe0cdafcc10ded6df4ee5f769f9b",
+      "git_blob_sha1": "7b4e4eb41de6de09425f3677b2b8204251631430"
+    },
+    {
+      "path": "RimWorld/AlertsReadout.cs",
+      "stages": [
+        "UX0",
+        "UX5"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.AlertsReadout.AlertsReadoutUpdate",
+        "RimWorld.AlertsReadout.CheckAddOrRemoveAlert"
+      ],
+      "bytes": 9134,
+      "lines": 334,
+      "sha256": "33952e6278899ab51b33fbbf93bb38ba889495112fcb6c261026048c6fd860d6",
+      "git_blob_sha1": "f245373a46a8650173070bf208ff89e62a24ac5e"
+    },
+    {
+      "path": "RimWorld/Archive.cs",
+      "stages": [
+        "UX5"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.Archive.Add",
+        "RimWorld.Archive.CheckCullArchivables",
+        "RimWorld.Archive.ExposeData",
+        "RimWorld.Archive.Notify_MapRemoved"
+      ],
+      "bytes": 2486,
+      "lines": 113,
+      "sha256": "a5873ed22c12d6781e6ef3fcb9ff6e1d1bf829616ed0cf6cf81e2fdbd2b99091",
+      "git_blob_sha1": "9da075b2876faf22f0bf4bf52f385238c28e046c"
+    },
+    {
       "path": "RimWorld/BillStack.cs",
       "stages": [
         "S11.1",
@@ -271,17 +385,86 @@
     {
       "path": "RimWorld/Designator_Build.cs",
       "stages": [
-        "UI3"
+        "UI3",
+        "UX6"
       ],
       "symbols_reviewed": [
         "CanDesignateCell",
         "RenderHighlight",
+        "RimWorld.Designator_Build.CanDesignateCell",
+        "RimWorld.Designator_Build.DesignateSingleCell",
         "SelectedUpdate"
       ],
       "bytes": 20940,
       "lines": 689,
       "sha256": "7e2b47ca141872697b6439be6616ecb229c733e23e733325864ea58c649e7b0d",
       "git_blob_sha1": "4c1cbdd1a258734b7aea32874e49dd924a2a1180"
+    },
+    {
+      "path": "RimWorld/Designator_Place.cs",
+      "stages": [
+        "UX6"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.Designator_Place.SelectedUpdate"
+      ],
+      "bytes": 8111,
+      "lines": 260,
+      "sha256": "c3c1a6b90272fc7b2167b417f79b1725d30de26792c123d5dbaae44ecbbec649",
+      "git_blob_sha1": "3417ebceb6454f728251aee79e2dae2f9f54b86f"
+    },
+    {
+      "path": "RimWorld/Dialog_SaveFileList_Load.cs",
+      "stages": [
+        "UX3"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.Dialog_SaveFileList_Load.DoFileInteraction"
+      ],
+      "bytes": 392,
+      "lines": 18,
+      "sha256": "e0ac8cc0c2f85251ccd10be8d32b4cb129f7154a02190ca9df2caef7a4b2d8b3",
+      "git_blob_sha1": "80457f1614b8ae6e787a40ed8e9f1b38496da85c"
+    },
+    {
+      "path": "RimWorld/Dialog_SaveFileList_Save.cs",
+      "stages": [
+        "UX3"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.Dialog_SaveFileList_Save.DoFileInteraction"
+      ],
+      "bytes": 867,
+      "lines": 33,
+      "sha256": "d6e0bb41a9ef319c7da5491f8f737831f0f7c48882d1aa5ada8bb5d7a42a273c",
+      "git_blob_sha1": "62ad151786bec8a055d14d81a2f9fb93d7c47641"
+    },
+    {
+      "path": "RimWorld/FloatMenuMakerMap.cs",
+      "stages": [
+        "UX0",
+        "UX2"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.FloatMenuMakerMap.GetOptions"
+      ],
+      "bytes": 4900,
+      "lines": 186,
+      "sha256": "6690f62e103994487a7ae4b6d7378a7bcd85a111d62f457a65ce1d57aebe12c8",
+      "git_blob_sha1": "13e7fbfecca4a56c18af47ce68d27ee1d183c19a"
+    },
+    {
+      "path": "RimWorld/FloatMenuOptionProvider_WorkGivers.cs",
+      "stages": [
+        "UX2"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.FloatMenuOptionProvider_WorkGivers.GetWorkGiverOption"
+      ],
+      "bytes": 9328,
+      "lines": 226,
+      "sha256": "a1905c3bc7b0c1100146af89efe48a1eae7ca770314083aa712f3fe16e3e9977",
+      "git_blob_sha1": "e8aeecc78829f1649a197d1fd1c3992125418391"
     },
     {
       "path": "RimWorld/FormingState.cs",
@@ -311,13 +494,30 @@
       "git_blob_sha1": "bc2f43661c9e8956a5883db8a248d196ea211f19"
     },
     {
+      "path": "RimWorld/InspectPaneFiller.cs",
+      "stages": [
+        "UX4"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.InspectPaneFiller.DoPaneContentsFor",
+        "RimWorld.InspectPaneFiller.DrawInspectStringFor"
+      ],
+      "bytes": 6482,
+      "lines": 219,
+      "sha256": "ece3a2ea2aeba2b56570954cb459eb317a740a4e7deae7f7af17623a34fa8b50",
+      "git_blob_sha1": "b876f6e692941369ffc2c1185ddeadab7454faba"
+    },
+    {
       "path": "RimWorld/InspectPaneUtility.cs",
       "stages": [
-        "UI1"
+        "UI1",
+        "UX4"
       ],
       "symbols_reviewed": [
         "InspectPaneUtility",
-        "MainTabWindow_Inspect"
+        "MainTabWindow_Inspect",
+        "RimWorld.InspectPaneUtility.InspectPaneOnGUI",
+        "RimWorld.InspectPaneUtility.UpdateTabs"
       ],
       "bytes": 9324,
       "lines": 408,
@@ -402,18 +602,107 @@
       "git_blob_sha1": "520c7f34d98b78536415b244854ca974e961c358"
     },
     {
+      "path": "RimWorld/MainButtonWorker.cs",
+      "stages": [
+        "UX7"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.MainButtonWorker.DoButton",
+        "RimWorld.MainButtonWorker.InterfaceTryActivate"
+      ],
+      "bytes": 2904,
+      "lines": 111,
+      "sha256": "14ab766224fe001dc683f658580b5802346322b1f1acad7304ebec19a86ab3cd",
+      "git_blob_sha1": "184a28493faa00dd96a8d398aa4016e460eb15fd"
+    },
+    {
+      "path": "RimWorld/MainButtonWorker_ToggleTab.cs",
+      "stages": [
+        "UX7"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.MainButtonWorker_ToggleTab.Activate"
+      ],
+      "bytes": 184,
+      "lines": 11,
+      "sha256": "3dd02421e9f39ef7eb5f8deda67919a9b6608e187763d60c5bc1edd88caf772b",
+      "git_blob_sha1": "c4b425b6ecd7328a3025609b0fc12e127e24c5b2"
+    },
+    {
+      "path": "RimWorld/MainButtonsRoot.cs",
+      "stages": [
+        "UX7"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.MainButtonsRoot.DoButtons",
+        "RimWorld.MainButtonsRoot.MainButtonsOnGUI"
+      ],
+      "bytes": 2267,
+      "lines": 94,
+      "sha256": "1edcf3c661d6892dbde96738e4b721ee432c25095ee5dc6232c0b43060d4e897",
+      "git_blob_sha1": "6dfb80feaa890c1f8c0ba427944858fea10a3e13"
+    },
+    {
+      "path": "RimWorld/MainTabWindow_History.cs",
+      "stages": [
+        "UX5",
+        "UX7"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.MainTabWindow_History.DoArchivableRow"
+      ],
+      "bytes": 13456,
+      "lines": 369,
+      "sha256": "a5bbc53837f1505d44f1230929786ca1b1785539bb110e3ff68d31ff7a67c5ec",
+      "git_blob_sha1": "8b160464e0d2d7ccb53ade1c37e673c5a7ed1b83"
+    },
+    {
       "path": "RimWorld/MainTabWindow_Inspect.cs",
       "stages": [
-        "UI1"
+        "UI1",
+        "UX4"
       ],
       "symbols_reviewed": [
         "InspectPaneUtility",
-        "MainTabWindow_Inspect"
+        "MainTabWindow_Inspect",
+        "RimWorld.MainTabWindow_Inspect.CurTabs",
+        "RimWorld.MainTabWindow_Inspect.DoPaneContents",
+        "RimWorld.MainTabWindow_Inspect.ShouldShowPaneContents",
+        "RimWorld.MainTabWindow_Inspect.WindowUpdate"
       ],
       "bytes": 9006,
       "lines": 358,
       "sha256": "f59a26a82778f990b0eb69dcd3cf93ae97bdc96f740f6fe84047da9fadbc9b26",
       "git_blob_sha1": "9715da1db76fbe6ee4164aa19f2b72142ee9d970"
+    },
+    {
+      "path": "RimWorld/MainTabWindow_PawnTable.cs",
+      "stages": [
+        "UX4"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.MainTabWindow_PawnTable.DoWindowContents"
+      ],
+      "bytes": 1581,
+      "lines": 70,
+      "sha256": "80de03407a66f1c449ba7370602553842854bf6594f7788a3ce662025fd38cf2",
+      "git_blob_sha1": "718958d6f3c2d234c75ab10371c48be17ef3a251"
+    },
+    {
+      "path": "RimWorld/MainTabWindow_Quests.cs",
+      "stages": [
+        "UX4"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.MainTabWindow_Quests.DoQuestsList",
+        "RimWorld.MainTabWindow_Quests.DoRow",
+        "RimWorld.MainTabWindow_Quests.Select",
+        "RimWorld.MainTabWindow_Quests.SortQuestsByTab"
+      ],
+      "bytes": 44938,
+      "lines": 1448,
+      "sha256": "0a609a848d8abca2add931fc17ef72c561e0bbe69ed63a285b2d20d4f97c483a",
+      "git_blob_sha1": "e327788153972048c2aec5236a49c293e6bca467"
     },
     {
       "path": "RimWorld/MainTabWindow_Research.cs",
@@ -429,14 +718,36 @@
       "git_blob_sha1": "35c50c9c9b4b3f1e7f896dae14c4e4f6be657c26"
     },
     {
+      "path": "RimWorld/MainTabsRoot.cs",
+      "stages": [
+        "UX7"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.MainTabsRoot.AutoCloseInspectionTabIfNothingSelected",
+        "RimWorld.MainTabsRoot.SetCurrentTab",
+        "RimWorld.MainTabsRoot.ToggleTab"
+      ],
+      "bytes": 2374,
+      "lines": 97,
+      "sha256": "d8995a7175c022b7fa1e45682e22b04f70204fbcdbc7823259bb3d30798d5b2c",
+      "git_blob_sha1": "42081719fa17bcbbe0e8d1fb06b737c78a256cb0"
+    },
+    {
       "path": "RimWorld/MapInterface.cs",
       "stages": [
-        "UI1"
+        "UI1",
+        "UX1",
+        "UX2",
+        "UX4",
+        "UX6"
       ],
       "symbols_reviewed": [
         "CameraDriver",
         "MapInterface",
         "MouseoverReadout",
+        "RimWorld.MapInterface.HandleMapClicks",
+        "RimWorld.MapInterface.MapInterfaceUpdate",
+        "RimWorld.MapInterface.Notify_SwitchedMap",
         "SelectionDrawer"
       ],
       "bytes": 6557,
@@ -473,6 +784,35 @@
       "lines": 380,
       "sha256": "48b91b80c49162eb9c035160be3c634aad85db7dad37c2188b995e20b96c1ab6",
       "git_blob_sha1": "80da970d3c8f6f313e22995964ca4c7c230b66dc"
+    },
+    {
+      "path": "RimWorld/PawnColumnWorker_Label.cs",
+      "stages": [
+        "UX4",
+        "UX7"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.PawnColumnWorker_Label.DoCell"
+      ],
+      "bytes": 3596,
+      "lines": 121,
+      "sha256": "e0e784f1efb606a9382412438d713456a95ab1b517b9c37e0db6b00e7c6df324",
+      "git_blob_sha1": "1cf49cabaf86d2be15747faa9ae6b5a53dad0034"
+    },
+    {
+      "path": "RimWorld/PawnTable.cs",
+      "stages": [
+        "UX4"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.PawnTable.PawnTableOnGUI",
+        "RimWorld.PawnTable.RecachePawns",
+        "RimWorld.PawnTable.SortBy"
+      ],
+      "bytes": 13745,
+      "lines": 578,
+      "sha256": "567e9518f62528a7862c3069d665620b7a820c64e444de84aced2c3d3866ccab",
+      "git_blob_sha1": "09fcea805950ed4620848ab30ece1dd548452e55"
     },
     {
       "path": "RimWorld/Pawn_ApparelTracker.cs",
@@ -573,6 +913,26 @@
       "git_blob_sha1": "15d41f0913e37356abce06a3fa834b2b099d4690"
     },
     {
+      "path": "RimWorld/Selector.cs",
+      "stages": [
+        "UX0",
+        "UX2",
+        "UX7"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.Selector.HandleMapClicks",
+        "RimWorld.Selector.Select",
+        "RimWorld.Selector.SelectInsideDragBox",
+        "RimWorld.Selector.SelectInternal",
+        "RimWorld.Selector.SelectUnderMouse",
+        "RimWorld.Selector.SelectorOnGUI"
+      ],
+      "bytes": 19227,
+      "lines": 832,
+      "sha256": "38487bfbf160d558953dc716eed6459cd37190b5d6b3552c034255392209fcf7",
+      "git_blob_sha1": "0c9c599ddb7a5901398066ca9ebe59704087c833"
+    },
+    {
       "path": "RimWorld/SkillRecord.cs",
       "stages": [
         "S17.6",
@@ -602,6 +962,21 @@
       "git_blob_sha1": "a03ec607db624898b63531d6cfdfa3e96ec65bc6"
     },
     {
+      "path": "RimWorld/Targeter.cs",
+      "stages": [
+        "UX0",
+        "UX2"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.Targeter.ProcessInputEvents",
+        "RimWorld.Targeter.TargeterUpdate"
+      ],
+      "bytes": 14326,
+      "lines": 471,
+      "sha256": "f0cf1772c980adc5cf1585bda18296b3ea0a60b763b3ceedc9546fa732e502c6",
+      "git_blob_sha1": "53c74cf24c4feca4f63300ffd27a037fb53663a3"
+    },
+    {
       "path": "RimWorld/TimeControls.cs",
       "stages": [
         "UI1"
@@ -617,11 +992,13 @@
     {
       "path": "RimWorld/UIRoot_Play.cs",
       "stages": [
-        "UI1"
+        "UI1",
+        "UX6"
       ],
       "symbols_reviewed": [
         "MapInterface",
         "Messages",
+        "RimWorld.UIRoot_Play.UIRootOnGUI",
         "UIRoot_Play"
       ],
       "bytes": 2303,
@@ -825,7 +1202,8 @@
         "S3",
         "S4",
         "S5",
-        "S7"
+        "S7",
+        "UX2"
       ],
       "symbols_reviewed": [
         "CleanupCurrentJob",
@@ -843,7 +1221,9 @@
         "SuspendCurrentJob",
         "TickManager",
         "Verse.AI.Pawn_JobTracker.CleanupCurrentJob",
-        "Verse.AI.Pawn_JobTracker.EndCurrentJob"
+        "Verse.AI.Pawn_JobTracker.EndCurrentJob",
+        "Verse.AI.Pawn_JobTracker.TryTakeOrderedJob",
+        "Verse.AI.Pawn_JobTracker.TryTakeOrderedJobPrioritizedWork"
       ],
       "bytes": 32032,
       "lines": 1076,
@@ -1040,16 +1420,36 @@
     {
       "path": "Verse/CameraDriver.cs",
       "stages": [
-        "UI1"
+        "UI1",
+        "UX1"
       ],
       "symbols_reviewed": [
         "CameraDriver",
-        "MainTabWindow_Inspect"
+        "MainTabWindow_Inspect",
+        "Verse.CameraDriver.SetRootPosAndSize"
       ],
       "bytes": 16382,
       "lines": 598,
       "sha256": "63c1eaf5db05e295656b0d030b567f664f91efb2c68e8fc8c41652f4f659b501",
       "git_blob_sha1": "15e92257dcf47603046122f49a3badf0b3af2ed6"
+    },
+    {
+      "path": "Verse/CameraJumper.cs",
+      "stages": [
+        "UX5",
+        "UX7"
+      ],
+      "symbols_reviewed": [
+        "Verse.CameraJumper.CanJump",
+        "Verse.CameraJumper.TryJump",
+        "Verse.CameraJumper.TryJumpAndSelect",
+        "Verse.CameraJumper.TrySelect",
+        "Verse.CameraJumper.TrySelectInternal"
+      ],
+      "bytes": 7583,
+      "lines": 325,
+      "sha256": "efad188746240dc51660a3ac0b7230f8742e5dee1dd3d417cd46b9b9bdd0c12f",
+      "git_blob_sha1": "36f7b30ee503d6072b88c2114ad2d50257add09d"
     },
     {
       "path": "Verse/Command.cs",
@@ -1067,12 +1467,100 @@
       "git_blob_sha1": "cce1c4b7fc8c7682f4cf712d23f321c11f9d4c8a"
     },
     {
-      "path": "Verse/Game.cs",
+      "path": "Verse/CrossRefHandler.cs",
       "stages": [
-        "S17.7"
+        "UX3"
       ],
       "symbols_reviewed": [
-        "InitNewGame"
+        "Verse.CrossRefHandler.ResolveAllCrossReferences"
+      ],
+      "bytes": 3653,
+      "lines": 128,
+      "sha256": "e84730befa1f2a93d160ed96418231c7e4898761524c48961550ca857def84ff",
+      "git_blob_sha1": "b77b9bacf18cf7fb17686c35b5230386c490a123"
+    },
+    {
+      "path": "Verse/DebugWindowsOpener.cs",
+      "stages": [
+        "UX6"
+      ],
+      "symbols_reviewed": [
+        "Verse.DebugWindowsOpener.DevToolStarterOnGUI",
+        "Verse.DebugWindowsOpener.ToggleDebugActionsMenu"
+      ],
+      "bytes": 5466,
+      "lines": 199,
+      "sha256": "a0b9d7c1473c83ae80d198f911bf44c03a9ca818d0a621b0032077e58fb52a38",
+      "git_blob_sha1": "62e23c9327df163b0c5840aef5558468716ae18b"
+    },
+    {
+      "path": "Verse/DesignationDragger.cs",
+      "stages": [
+        "UX6"
+      ],
+      "symbols_reviewed": [
+        "Verse.DesignationDragger.EndDrag",
+        "Verse.DesignationDragger.TryAddDragCell"
+      ],
+      "bytes": 7101,
+      "lines": 265,
+      "sha256": "203b01a0236a1166924a8dd9c31f4fdecb07abd3e93316fa95dea68153836e43",
+      "git_blob_sha1": "e58b5cbf981d5708a8373aee21dffb72d916cdaa"
+    },
+    {
+      "path": "Verse/Designator.cs",
+      "stages": [
+        "UX6"
+      ],
+      "symbols_reviewed": [
+        "Verse.Designator.DesignateMultiCell"
+      ],
+      "bytes": 11720,
+      "lines": 463,
+      "sha256": "a0a93024666ff4d0b501eefc6e52f5ddbb423719b7e715cab4166dec8e8b2fb7",
+      "git_blob_sha1": "2e7b1797e354deec6e8803f08ffbadd450e8846f"
+    },
+    {
+      "path": "Verse/DesignatorManager.cs",
+      "stages": [
+        "UX6"
+      ],
+      "symbols_reviewed": [
+        "Verse.DesignatorManager.Deselect",
+        "Verse.DesignatorManager.DesignatorManagerUpdate",
+        "Verse.DesignatorManager.ProcessInputEvents",
+        "Verse.DesignatorManager.Select"
+      ],
+      "bytes": 4197,
+      "lines": 170,
+      "sha256": "4aed8dea6c7de6ff94cf3deebd23d016aa3c4a88be627397d5634748e8f195fd",
+      "git_blob_sha1": "7a679d3ec2b635c51c221dde75bbec91788d85cc"
+    },
+    {
+      "path": "Verse/EnvironmentStatsDrawer.cs",
+      "stages": [
+        "UX4"
+      ],
+      "symbols_reviewed": [
+        "Verse.EnvironmentStatsDrawer.DoRoomInfo",
+        "Verse.EnvironmentStatsDrawer.DrawRoomOverlays",
+        "Verse.EnvironmentStatsDrawer.ShouldShowRoomStats",
+        "Verse.EnvironmentStatsDrawer.ShouldShowWindowNow"
+      ],
+      "bytes": 6651,
+      "lines": 252,
+      "sha256": "a15b8a8484ed6fb4e05a31ecf1308b5eb68cde77eb586268c56d30933fcd1948",
+      "git_blob_sha1": "89ed3a06803fc3182863d44605fc5bd065e30355"
+    },
+    {
+      "path": "Verse/Game.cs",
+      "stages": [
+        "S17.7",
+        "UX3"
+      ],
+      "symbols_reviewed": [
+        "InitNewGame",
+        "Verse.Game.LoadGame"
       ],
       "bytes": 20737,
       "lines": 851,
@@ -1082,13 +1570,16 @@
     {
       "path": "Verse/GameDataSaveLoader.cs",
       "stages": [
-        "S7"
+        "S7",
+        "UX0",
+        "UX3"
       ],
       "symbols_reviewed": [
         "GameDataSaveLoader",
         "LoadGame",
         "SaveGame",
         "TickManager",
+        "Verse.GameDataSaveLoader.CheckVersionAndLoadGame",
         "Verse.GameDataSaveLoader.LoadGame",
         "Verse.GameDataSaveLoader.SaveGame"
       ],
@@ -1215,6 +1706,34 @@
       "git_blob_sha1": "a2c07f430434d220892a8a16be6800b8685fec1a"
     },
     {
+      "path": "Verse/LetterStack.cs",
+      "stages": [
+        "UX5"
+      ],
+      "symbols_reviewed": [
+        "Verse.LetterStack.ReceiveLetter",
+        "Verse.LetterStack.RemoveLetter"
+      ],
+      "bytes": 5280,
+      "lines": 213,
+      "sha256": "29da4eb4760bf30a7b4a37de2e9c59b06a58b11a9f907c4fff7c61fbd948903a",
+      "git_blob_sha1": "e3a526c4c8262f8639f097b3f93e02f6dc7c90c2"
+    },
+    {
+      "path": "Verse/LookTargets.cs",
+      "stages": [
+        "UX5"
+      ],
+      "symbols_reviewed": [
+        "Verse.LookTargets.Notify_MapRemoved",
+        "Verse.LookTargets.SameTargets"
+      ],
+      "bytes": 6610,
+      "lines": 321,
+      "sha256": "068b985b825a5ddad3a622c8e1655cf04b0817051fe318302d0c912325ce874c",
+      "git_blob_sha1": "8727f5c9c63d9a3f368edb0635974844d7700ee1"
+    },
+    {
       "path": "Verse/Map.cs",
       "stages": [
         "S10.3",
@@ -1238,12 +1757,29 @@
       "git_blob_sha1": "b8f71ca212860aa6b5d239bed8b6443794cdeeec"
     },
     {
-      "path": "Verse/Messages.cs",
+      "path": "Verse/Message.cs",
       "stages": [
-        "UI1"
+        "UX5"
       ],
       "symbols_reviewed": [
-        "Messages"
+        "Verse.Message.Draw"
+      ],
+      "bytes": 5506,
+      "lines": 225,
+      "sha256": "e96ac259f4d165ddbd2f4bfe247e1275f72a351483d500494cf0ab75e1996fc8",
+      "git_blob_sha1": "c75ddcfd4f2ed796e4edf29ec6c45feb4a582f72"
+    },
+    {
+      "path": "Verse/Messages.cs",
+      "stages": [
+        "UI1",
+        "UX5"
+      ],
+      "symbols_reviewed": [
+        "Messages",
+        "Verse.Messages.AcceptsMessage",
+        "Verse.Messages.Message",
+        "Verse.Messages.Update"
       ],
       "bytes": 3785,
       "lines": 153,
@@ -1417,6 +1953,19 @@
       "git_blob_sha1": "05417e01a150476f28cdf7ffaec2e105baf4fa2f"
     },
     {
+      "path": "Verse/PreLoadUtility.cs",
+      "stages": [
+        "UX3"
+      ],
+      "symbols_reviewed": [
+        "Verse.PreLoadUtility.CheckVersionAndLoad"
+      ],
+      "bytes": 750,
+      "lines": 25,
+      "sha256": "67922ffb2e6d7dfeada6eb01896cd625774f9f9e5bc0c73df0c873ca9d030639",
+      "git_blob_sha1": "122e5c4995f8996dd4170237c16970248be6e8de"
+    },
+    {
       "path": "Verse/Reachability.cs",
       "stages": [
         "S10.2",
@@ -1474,6 +2023,90 @@
       "lines": 937,
       "sha256": "1a856fed49757affc90504378e13abc13771d4f39f2d746fa49bfe6dd14fa0a9",
       "git_blob_sha1": "6674120b73ace1aaa63f9ab1395fc7e733d5e2d3"
+    },
+    {
+      "path": "Verse/Root_Play.cs",
+      "stages": [
+        "UX3"
+      ],
+      "symbols_reviewed": [
+        "Verse.Root_Play.Start"
+      ],
+      "bytes": 3021,
+      "lines": 99,
+      "sha256": "ae763c2da80fca62b51d92d63f2818648b45cb86adccc4af83a5fb9d6d607d81",
+      "git_blob_sha1": "6313d1c80ea1c84d4e7511cfebe9cedc620de028"
+    },
+    {
+      "path": "Verse/SafeSaver.cs",
+      "stages": [
+        "UX3"
+      ],
+      "symbols_reviewed": [
+        "Verse.SafeSaver.CleanSafeSaverFiles",
+        "Verse.SafeSaver.DoSave",
+        "Verse.SafeSaver.SafeMove",
+        "Verse.SafeSaver.Save"
+      ],
+      "bytes": 3351,
+      "lines": 142,
+      "sha256": "82bdbf1c63d2adf0f2cbd1f15f6f3b000e67f67f791f1aff653470e5975d1494",
+      "git_blob_sha1": "ff9cebdc4739aaefa3a23eac775adccba8343e9f"
+    },
+    {
+      "path": "Verse/SavedGameLoaderNow.cs",
+      "stages": [
+        "UX3"
+      ],
+      "symbols_reviewed": [
+        "Verse.SavedGameLoaderNow.LoadGameFromSaveFileNow"
+      ],
+      "bytes": 1191,
+      "lines": 37,
+      "sha256": "7a92e83eb90b57fda5c0afde7eae39eb2c3502a0014cdaec3b440731c6fb39b6",
+      "git_blob_sha1": "bf3b8010a9880820967afa711408ae2985058999"
+    },
+    {
+      "path": "Verse/ScribeLoader.cs",
+      "stages": [
+        "UX3"
+      ],
+      "symbols_reviewed": [
+        "Verse.ScribeLoader.FinalizeLoading"
+      ],
+      "bytes": 4020,
+      "lines": 161,
+      "sha256": "d5621892293025b678c2ea0dc07aaa08a8c6a9cf1cfa84236ab3c5e66088c3c8",
+      "git_blob_sha1": "5e90c700bd0a52fcd53db69f634908aba4f0ffd5"
+    },
+    {
+      "path": "Verse/ScribeMetaHeaderUtility.cs",
+      "stages": [
+        "UX3"
+      ],
+      "symbols_reviewed": [
+        "Verse.ScribeMetaHeaderUtility.LoadGameDataHeader",
+        "Verse.ScribeMetaHeaderUtility.TryCreateDialogsForVersionMismatchWarnings",
+        "Verse.ScribeMetaHeaderUtility.VersionsMatch",
+        "Verse.ScribeMetaHeaderUtility.WriteMetaHeader"
+      ],
+      "bytes": 7478,
+      "lines": 253,
+      "sha256": "558d2aa35a2efbbdbb79617fb6a06251fbeb9f6777e6f17450ae680bfd41319e",
+      "git_blob_sha1": "37d16289555e476dc1fdbdd67596faf46f39fad1"
+    },
+    {
+      "path": "Verse/ScribeSaver.cs",
+      "stages": [
+        "UX3"
+      ],
+      "symbols_reviewed": [
+        "Verse.ScribeSaver.FinalizeSaving"
+      ],
+      "bytes": 4976,
+      "lines": 236,
+      "sha256": "498c17d577f1311bd6451c77029eca3f04398cb4e49c35a0f39ff18640f9c709",
+      "git_blob_sha1": "095e0092bbf5aa0eaf3216d46cb2133111c71d11"
     },
     {
       "path": "Verse/Thing.cs",
@@ -1550,7 +2183,8 @@
       "stages": [
         "S1",
         "S20.9",
-        "S7"
+        "S7",
+        "UX1"
       ],
       "symbols_reviewed": [
         "DoSingleTick",
@@ -1559,7 +2193,9 @@
         "TickManager.DoSingleTick",
         "TickManager.TickManagerUpdate",
         "TickManager.TicksGame",
-        "Verse.TickManager.DoSingleTick"
+        "Verse.TickManager.DoSingleTick",
+        "Verse.TickManager.Paused",
+        "Verse.TickManager.TickManagerUpdate"
       ],
       "bytes": 10910,
       "lines": 527,
@@ -1592,6 +2228,34 @@
       "lines": 8,
       "sha256": "ecae49009b454851f4741e83649d183a0ef2fea3bf40f28cd8c2d51ed3254e3f",
       "git_blob_sha1": "886403772a28a7eb1e523fc64e031f6bf23e3b2a"
+    },
+    {
+      "path": "Verse/UIRoot.cs",
+      "stages": [
+        "UX6"
+      ],
+      "symbols_reviewed": [
+        "Verse.UIRoot.UIRootOnGUI"
+      ],
+      "bytes": 2222,
+      "lines": 92,
+      "sha256": "83d0714ea835c2e6197b54b47705b58976c94274d03417f53c01adc352902df3",
+      "git_blob_sha1": "9bd4ef8cdfc1d942667da96aba73d1734c74df5a"
+    },
+    {
+      "path": "Verse/WindowStack.cs",
+      "stages": [
+        "UX0",
+        "UX1"
+      ],
+      "symbols_reviewed": [
+        "Verse.WindowStack.Notify_PressedCancel",
+        "Verse.WindowStack.WindowsForcePause"
+      ],
+      "bytes": 14493,
+      "lines": 651,
+      "sha256": "05c78872a4e9f10e43a05221b0fd2933bdaf1659f378ad71f0ae6839beaf2514",
+      "git_blob_sha1": "93ae12cc8dae9623271413bb1d0373cadb2294bf"
     }
   ],
   "audited_official_source_files": [
@@ -2914,6 +3578,1041 @@
       "caller": "PawnRenderUtility.DrawCarriedThing",
       "failure_path": "When pawn facing is North, carried depth lowers behind body instead of occluding head.",
       "pd_design_decision": "Position CarryTray offset by pawn Rot4 facing and draw typed ContainerKind glyphs for carried samples/reagents."
+    },
+    {
+      "stage": "UX0",
+      "kind": "decompiled",
+      "file": "RimWorld/AlertsReadout.cs",
+      "method": "RimWorld.AlertsReadout.CheckAddOrRemoveAlert",
+      "lines": [
+        253,
+        276
+      ],
+      "sha256": "33952e6278899ab51b33fbbf93bb38ba889495112fcb6c261026048c6fd860d6",
+      "observed_behavior": "Recalculates eligibility, adds and notifies on first activation, removes on resolution.",
+      "caller": "AlertsReadoutUpdate:110",
+      "failure_path": "An already active alert is not added twice.",
+      "pd_design_decision": "UX-C10 J05: separate acknowledgement and resolution; deduplicate by condition and target."
+    },
+    {
+      "stage": "UX0",
+      "kind": "decompiled",
+      "file": "RimWorld/FloatMenuMakerMap.cs",
+      "method": "RimWorld.FloatMenuMakerMap.GetOptions",
+      "lines": [
+        27,
+        71
+      ],
+      "sha256": "6690f62e103994487a7ae4b6d7378a7bcd85a111d62f457a65ce1d57aebe12c8",
+      "observed_behavior": "Selection, click position and current map form the context for option providers.",
+      "caller": "Selector.HandleMapClicks:204",
+      "failure_path": "Out-of-bounds requests return no options.",
+      "pd_design_decision": "UX-C05 J02: share one command draft and recheck on submit without substituting another actor."
+    },
+    {
+      "stage": "UX0",
+      "kind": "decompiled",
+      "file": "RimWorld/Selector.cs",
+      "method": "RimWorld.Selector.HandleMapClicks",
+      "lines": [
+        181,
+        267
+      ],
+      "sha256": "38487bfbf160d558953dc716eed6459cd37190b5d6b3552c034255392209fcf7",
+      "observed_behavior": "Left release differentiates a click from a drag selection. Right press forwards selected pawns and click position.",
+      "caller": "SelectorOnGUI:161",
+      "failure_path": "An empty pawn selection skips the context branch.",
+      "pd_design_decision": "UX-C02 J02/J08: preserve the explicit actor, multiple selection is read-only, never auto-submit."
+    },
+    {
+      "stage": "UX0",
+      "kind": "decompiled",
+      "file": "RimWorld/Targeter.cs",
+      "method": "RimWorld.Targeter.ProcessInputEvents",
+      "lines": [
+        189,
+        259
+      ],
+      "sha256": "f0cf1772c980adc5cf1585bda18296b3ea0a60b763b3ceedc9546fa732e502c6",
+      "observed_behavior": "Right button or cancel ends targeting and consumes the event.",
+      "caller": "MapInterface:99",
+      "failure_path": "A rejected target consumes input without submitting.",
+      "pd_design_decision": "UX-C06 J02/J08: cancelling a target cannot also open a context menu."
+    },
+    {
+      "stage": "UX0",
+      "kind": "decompiled",
+      "file": "Verse/GameDataSaveLoader.cs",
+      "method": "Verse.GameDataSaveLoader.LoadGame",
+      "lines": [
+        153,
+        166
+      ],
+      "sha256": "77c7fbff97ebb99128431e6bb920a605105b6c646ab2b8f7fc3663063a0fea65",
+      "observed_behavior": "The string overload queues preload and disposes the current game.",
+      "caller": "CheckVersionAndLoadGame:149",
+      "failure_path": "Disposal precedes completion of the requested load.",
+      "pd_design_decision": "UX-C01/C08 J03/J04: retain the outgoing session through full validation of a separate candidate."
+    },
+    {
+      "stage": "UX0",
+      "kind": "decompiled",
+      "file": "Verse/WindowStack.cs",
+      "method": "Verse.WindowStack.Notify_PressedCancel",
+      "lines": [
+        260,
+        270
+      ],
+      "sha256": "05c78872a4e9f10e43a05221b0fd2933bdaf1659f378ad71f0ae6839beaf2514",
+      "observed_behavior": "Reverse traversal dispatches cancel to the first eligible receiving window and breaks.",
+      "caller": "WindowStack.HandleEventsHighPriority:193",
+      "failure_path": "Windows that cannot receive input are skipped.",
+      "pd_design_decision": "UX-C03 J08: consume Escape at exactly one modal layer."
+    },
+    {
+      "stage": "UX1",
+      "kind": "decompiled",
+      "file": "RimWorld/MapInterface.cs",
+      "method": "RimWorld.MapInterface.Notify_SwitchedMap",
+      "lines": [
+        190,
+        214
+      ],
+      "sha256": "f96a0098b60ab744db34034ee1ca481021f5d8437c0fc5f2021b2ce79976b75c",
+      "observed_behavior": "Selection, drag and targeting are cleared when switching map.",
+      "caller": "Verse.Game:147",
+      "failure_path": "Camera memory is applied only when a new map exists.",
+      "pd_design_decision": "C01 J01: replacing a session invalidates all transient input."
+    },
+    {
+      "stage": "UX1",
+      "kind": "decompiled",
+      "file": "Verse/CameraDriver.cs",
+      "method": "Verse.CameraDriver.SetRootPosAndSize",
+      "lines": [
+        560,
+        569
+      ],
+      "sha256": "63c1eaf5db05e295656b0d030b567f664f91efb2c68e8fc8c41652f4f659b501",
+      "observed_behavior": "Explicitly sets camera position and size and clears motion state.",
+      "caller": "MapInterface.Notify_SwitchedMap:212",
+      "failure_path": "Application of camera state is deferred.",
+      "pd_design_decision": "C04 J08: keep center and scale independent of panel visibility."
+    },
+    {
+      "stage": "UX1",
+      "kind": "decompiled",
+      "file": "Verse/TickManager.cs",
+      "method": "Verse.TickManager.Paused",
+      "lines": [
+        134,
+        144
+      ],
+      "sha256": "2ef5c0e7c3b994d1f261ed665734f52ee44cd42d299b9f02dd1057d66237439f",
+      "observed_behavior": "Pausing by the user speed or a forced pause prevents normal progression.",
+      "caller": "TickManagerUpdate:325",
+      "failure_path": "A nonpaused speed can still be force-paused.",
+      "pd_design_decision": "C07 J01: keep user intent when the session menu closes."
+    },
+    {
+      "stage": "UX1",
+      "kind": "decompiled",
+      "file": "Verse/TickManager.cs",
+      "method": "Verse.TickManager.TickManagerUpdate",
+      "lines": [
+        322,
+        359
+      ],
+      "sha256": "2ef5c0e7c3b994d1f261ed665734f52ee44cd42d299b9f02dd1057d66237439f",
+      "observed_behavior": "Pause is checked before accumulating time for normal updates.",
+      "caller": "Verse.Game.UpdatePlay:670",
+      "failure_path": "The tick loop can exit on pause or budget.",
+      "pd_design_decision": "C07 J08: reset host time after suspension without replaying elapsed wall time."
+    },
+    {
+      "stage": "UX1",
+      "kind": "decompiled",
+      "file": "Verse/WindowStack.cs",
+      "method": "Verse.WindowStack.WindowsForcePause",
+      "lines": [
+        45,
+        58
+      ],
+      "sha256": "05c78872a4e9f10e43a05221b0fd2933bdaf1659f378ad71f0ae6839beaf2514",
+      "observed_behavior": "The window stack checks whether any window forces pause.",
+      "caller": "TickManager.ForcePaused:150",
+      "failure_path": "With no forcing window the predicate is false.",
+      "pd_design_decision": "C07 J01: closing a modal removes only its own blocker."
+    },
+    {
+      "stage": "UX2",
+      "kind": "decompiled",
+      "file": "RimWorld/FloatMenuMakerMap.cs",
+      "method": "RimWorld.FloatMenuMakerMap.GetOptions",
+      "lines": [
+        27,
+        71
+      ],
+      "sha256": "6690f62e103994487a7ae4b6d7378a7bcd85a111d62f457a65ce1d57aebe12c8",
+      "observed_behavior": "The menu context is constructed from the supplied selection, map and clicked position before querying providers. A disqualified single pawn can produce a reason.",
+      "caller": "RimWorld.Selector.HandleMapClicks at 204",
+      "failure_path": "Out-of-bounds input, an empty selection or no qualifying actor ends option generation. Multiselect removes disqualified pawns.",
+      "pd_design_decision": "UX-C02/C05: share one provider between the Inspector and map. A command needing one actor stays incomplete until that actor is specified."
+    },
+    {
+      "stage": "UX2",
+      "kind": "decompiled",
+      "file": "RimWorld/FloatMenuOptionProvider_WorkGivers.cs",
+      "method": "RimWorld.FloatMenuOptionProvider_WorkGivers.GetWorkGiverOption",
+      "lines": [
+        100,
+        216
+      ],
+      "sha256": "a1905c3bc7b0c1100146af89efe48a1eae7ca770314083aa712f3fe16e3e9977",
+      "observed_behavior": "Work option generation checks the selected pawn and target, including reachability. The actionable callback carries that pawn and the prepared job to the order tracker.",
+      "caller": "RimWorld.FloatMenuOptionProvider_WorkGivers.GetWorkGiversOptionsFor at 81",
+      "failure_path": "A missing route contributes a reason and the actionable branch is skipped. Some missing jobs without a reported reason are omitted.",
+      "pd_design_decision": "UX-C05: use a complete atomic intent to show the same reason from both entrances. A prior positive preview cannot promise acceptance."
+    },
+    {
+      "stage": "UX2",
+      "kind": "decompiled",
+      "file": "RimWorld/Selector.cs",
+      "method": "RimWorld.Selector.HandleMapClicks",
+      "lines": [
+        181,
+        267
+      ],
+      "sha256": "38487bfbf160d558953dc716eed6459cd37190b5d6b3552c034255392209fcf7",
+      "observed_behavior": "Right-button down with selected pawns passes those pawns and the current map pointer position to the menu builder. Primary release distinguishes point from drag box.",
+      "caller": "RimWorld.Selector.SelectorOnGUI at 161",
+      "failure_path": "The secondary menu branch requires selected pawns. Reference auto-take and multi-pawn movement have separate branches.",
+      "pd_design_decision": "UX-C02/C03/C05: bind the selected person and clicked target separately. Show the command and require a deliberate choice."
+    },
+    {
+      "stage": "UX2",
+      "kind": "decompiled",
+      "file": "RimWorld/Selector.cs",
+      "method": "RimWorld.Selector.SelectInsideDragBox",
+      "lines": [
+        417,
+        513
+      ],
+      "sha256": "38487bfbf160d558953dc716eed6459cd37190b5d6b3552c034255392209fcf7",
+      "observed_behavior": "A non-additive box clears the old selection. The map branch takes distinct screen-rectangle candidates and selects the first matching category in priority order.",
+      "caller": "RimWorld.Selector.HandleMapClicks at 249",
+      "failure_path": "After the category filters it tries zones and plans, then falls back to the click path if nothing is selected.",
+      "pd_design_decision": "UX-C02: a Labcosm rectangle includes only personnel for comparison. It cannot authorize a multi-person action."
+    },
+    {
+      "stage": "UX2",
+      "kind": "decompiled",
+      "file": "RimWorld/Selector.cs",
+      "method": "RimWorld.Selector.SelectUnderMouse",
+      "lines": [
+        594,
+        698
+      ],
+      "sha256": "38487bfbf160d558953dc716eed6459cd37190b5d6b3552c034255392209fcf7",
+      "observed_behavior": "Ordinary map clicks resolve from objects under the pointer. One hit replaces or shift-toggles selection. Overlaps have separate cycling and storage cases.",
+      "caller": "RimWorld.Selector.HandleMapClicks at 245 or SelectInsideDragBox at 468",
+      "failure_path": "No candidate clears selection unless Shift is held.",
+      "pd_design_decision": "UX-C02: map and list share a stable selection. Empty ground can clear selection without inventing an actor."
+    },
+    {
+      "stage": "UX2",
+      "kind": "decompiled",
+      "file": "RimWorld/Targeter.cs",
+      "method": "RimWorld.Targeter.ProcessInputEvents",
+      "lines": [
+        189,
+        259
+      ],
+      "sha256": "f0cf1772c980adc5cf1585bda18296b3ea0a60b763b3ceedc9546fa732e502c6",
+      "observed_behavior": "After confirming the active source, a primary click reacquires the target. The source validator or optional callback validator gates execution. Secondary click or Cancel consumes the event and stops targeting.",
+      "caller": "RimWorld.MapInterface.HandleMapClicks at 99",
+      "failure_path": "A rejected source target consumes the event. A false callback validator skips the action and keeps targeting. Without a callback validator only target validity is required.",
+      "pd_design_decision": "UX-C03/C05/C06: explicit cancel discards a draft. A valid target identity alone does not prove current core admission."
+    },
+    {
+      "stage": "UX2",
+      "kind": "decompiled",
+      "file": "RimWorld/Targeter.cs",
+      "method": "RimWorld.Targeter.TargeterUpdate",
+      "lines": [
+        283,
+        307
+      ],
+      "sha256": "f0cf1772c980adc5cf1585bda18296b3ea0a60b763b3ceedc9546fa732e502c6",
+      "observed_behavior": "The map update obtains the current pointer candidate for source highlights, callback or default highlights, and an optional separate update callback.",
+      "caller": "RimWorld.MapInterface.MapInterfaceUpdate at 118",
+      "failure_path": "The default action-path highlight needs a valid candidate. Custom highlights and updates have their own callbacks.",
+      "pd_design_decision": "UX-C06: display the draft target and its current availability without submitting from the preview."
+    },
+    {
+      "stage": "UX2",
+      "kind": "decompiled",
+      "file": "Verse.AI/Pawn_JobTracker.cs",
+      "method": "Verse.AI.Pawn_JobTracker.TryTakeOrderedJobPrioritizedWork",
+      "lines": [
+        877,
+        889
+      ],
+      "sha256": "44168aa031a7f9802c334c129ef38abb59db47800989cd463b90c8ba5f9ce267",
+      "observed_behavior": "The work-option entry delegates to TryTakeOrderedJob and only handles prioritized work after success.",
+      "caller": "RimWorld.FloatMenuOptionProvider_WorkGivers.GetWorkGiverOption callback at 178",
+      "failure_path": "Admission returning false propagates to the option callback.",
+      "pd_design_decision": "UX-C05: submit through one authoritative path and report the returned result."
+    },
+    {
+      "stage": "UX2",
+      "kind": "decompiled",
+      "file": "Verse.AI/Pawn_JobTracker.cs",
+      "method": "Verse.AI.Pawn_JobTracker.TryTakeOrderedJob",
+      "lines": [
+        891,
+        961
+      ],
+      "sha256": "44168aa031a7f9802c334c129ef38abb59db47800989cd463b90c8ba5f9ce267",
+      "observed_behavior": "New jobs entering the shown queue branches check pre-toil reservations again before enqueue. An equivalent current job has a distinct early success path.",
+      "caller": "Verse.AI.Pawn_JobTracker.TryTakeOrderedJobPrioritizedWork at 879",
+      "failure_path": "Failed reservation cleans that job's reservations and returns false. One interruptible branch already cleared prior queued jobs before this check.",
+      "pd_design_decision": "UX-C05: perform current-world admission at commit. Labcosm does not inherit the job queue, reservation model or queue side effects."
+    },
+    {
+      "stage": "UX3",
+      "kind": "decompiled",
+      "file": "RimWorld/Dialog_SaveFileList_Save.cs",
+      "method": "RimWorld.Dialog_SaveFileList_Save.DoFileInteraction",
+      "lines": [
+        22,
+        32
+      ],
+      "sha256": "d6e0bb41a9ef319c7da5491f8f737831f0f7c48882d1aa5ada8bb5d7a42a273c",
+      "observed_behavior": "Queues the save callback and emits its saved-as message after scheduling without checking a persistence result.",
+      "caller": "Save dialog file selection",
+      "failure_path": "The notification is unconditional in this method, including when the nested save routine logs an error.",
+      "pd_design_decision": "UX-C08: display saved only on a successful receipt from the slot adapter for the active operation."
+    },
+    {
+      "stage": "UX3",
+      "kind": "decompiled",
+      "file": "Verse/CrossRefHandler.cs",
+      "method": "Verse.CrossRefHandler.ResolveAllCrossReferences",
+      "lines": [
+        30,
+        73
+      ],
+      "sha256": "e84730befa1f2a93d160ed96418231c7e4898761524c48961550ca857def84ff",
+      "observed_behavior": "Indexes referenceable loaded objects before traversing registered objects to fill cross-references.",
+      "caller": "Verse.ScribeLoader.FinalizeLoading at 103",
+      "failure_path": "Exceptions from an individual object's reference exposure are logged and traversal continues. This method does not enforce all-or-nothing reconstruction.",
+      "pd_design_decision": "UX-C01/C06/C08: validate references within the candidate and discard transient references from the previous session."
+    },
+    {
+      "stage": "UX3",
+      "kind": "decompiled",
+      "file": "Verse/Game.cs",
+      "method": "Verse.Game.LoadGame",
+      "lines": [
+        560,
+        653
+      ],
+      "sha256": "f3d3e989388aa80bbf80a787b9de855e3ff636c683b154dade3c0dc923500a5c",
+      "observed_behavior": "Reads world and maps before completing loader reference resolution and map finalization. Its optional pause-on-load callback performs a tick before pausing.",
+      "caller": "Verse.SavedGameLoaderNow.LoadGameFromSaveFileNow at 27",
+      "failure_path": "Pre-existing maps return early. Missing world logs, invalid current map can fall back to map zero, and exceptions from individual map finalizations are logged.",
+      "pd_design_decision": "UX-C01/C07/C08: restore the actual saved core and control recipe. Install paused at the saved tick without advancing or silently substituting a referent."
+    },
+    {
+      "stage": "UX3",
+      "kind": "decompiled",
+      "file": "Verse/GameDataSaveLoader.cs",
+      "method": "Verse.GameDataSaveLoader.SaveGame",
+      "lines": [
+        127,
+        143
+      ],
+      "sha256": "77c7fbff97ebb99128431e6bb920a605105b6c646ab2b8f7fc3663063a0fea65",
+      "observed_behavior": "Writes header and deep game content through SafeSaver, then records the current tick after SafeSaver returns.",
+      "caller": "RimWorld.Dialog_SaveFileList_Save.DoFileInteraction at 27",
+      "failure_path": "A saving exception skips the tick update and is logged by this void entry point.",
+      "pd_design_decision": "UX-C08: tie the stored save point to the captured revision and operation. Propagate storage errors to the UI."
+    },
+    {
+      "stage": "UX3",
+      "kind": "decompiled",
+      "file": "Verse/PreLoadUtility.cs",
+      "method": "Verse.PreLoadUtility.CheckVersionAndLoad",
+      "lines": [
+        7,
+        24
+      ],
+      "sha256": "67922ffb2e6d7dfeada6eb01896cd625774f9f9e5bc0c73df0c873ca9d030639",
+      "observed_behavior": "Preloads the header, then invokes or defers the load callback through mismatch checks.",
+      "caller": "Verse.GameDataSaveLoader.CheckVersionAndLoadGame at 147",
+      "failure_path": "A header exception logs and force-stops the reader, then execution continues to the mismatch guard.",
+      "pd_design_decision": "UX-C08: reject a corrupt envelope before session installation. A best-effort header read is insufficient."
+    },
+    {
+      "stage": "UX3",
+      "kind": "decompiled",
+      "file": "Verse/SafeSaver.cs",
+      "method": "Verse.SafeSaver.Save",
+      "lines": [
+        28,
+        77
+      ],
+      "sha256": "82bdbf1c63d2adf0f2cbd1f15f6f3b000e67f67f791f1aff653470e5975d1494",
+      "observed_behavior": "First save writes directly to the destination. Overwrite writes the new file, moves the old destination aside and moves the new file into place. Cleanup occurs after install.",
+      "caller": "Verse.GameDataSaveLoader.SaveGame at 131",
+      "failure_path": "A failed second move attempts deletion of partial outputs then restoration of the old file. Restore failure is logged. Final cleanup may also throw after install.",
+      "pd_design_decision": "UX-C08: test failure boundaries separately. Two moves and best-effort rollback do not establish atomic overwrite or crash durability."
+    },
+    {
+      "stage": "UX3",
+      "kind": "decompiled",
+      "file": "Verse/SafeSaver.cs",
+      "method": "Verse.SafeSaver.DoSave",
+      "lines": [
+        85,
+        100
+      ],
+      "sha256": "82bdbf1c63d2adf0f2cbd1f15f6f3b000e67f67f791f1aff653470e5975d1494",
+      "observed_behavior": "Orders writer initialization, the serialization callback and writer finalization for one destination.",
+      "caller": "Verse.SafeSaver.Save at 35 or 38",
+      "failure_path": "A thrown error force-stops the writer, attempts to remove this output and is rethrown.",
+      "pd_design_decision": "UX-C08: distinguish a completed candidate from a partial write. A failed candidate must leave an existing slot readable."
+    },
+    {
+      "stage": "UX3",
+      "kind": "decompiled",
+      "file": "Verse/SavedGameLoaderNow.cs",
+      "method": "Verse.SavedGameLoaderNow.LoadGameFromSaveFileNow",
+      "lines": [
+        8,
+        36
+      ],
+      "sha256": "7a92e83eb90b57fda5c0afde7eae39eb2c3502a0014cdaec3b440731c6fb39b6",
+      "observed_behavior": "Installs a fresh Current.Game before opening the file, then loads the game node into a new current Game.",
+      "caller": "Verse.Root_Play.Start at 25 and 32",
+      "failure_path": "Missing game node force-stops and returns. Exceptions inside the game-reading try force-stop and rethrow. Prior Current.Game is not restored here.",
+      "pd_design_decision": "UX-C01/C08: build and validate an isolated candidate. A failed or stale operation preserves the running generation."
+    },
+    {
+      "stage": "UX3",
+      "kind": "decompiled",
+      "file": "Verse/ScribeLoader.cs",
+      "method": "Verse.ScribeLoader.FinalizeLoading",
+      "lines": [
+        88,
+        115
+      ],
+      "sha256": "d5621892293025b678c2ea0dc07aaa08a8c6a9cf1cfa84236ab3c5e66088c3c8",
+      "observed_behavior": "Completes variable loading, resolves cross-references, then runs post-load initializers in that order.",
+      "caller": "Verse.Game.LoadGame at 611; also Verse.PreLoadUtility.CheckVersionAndLoad at 13",
+      "failure_path": "Unexpected mode logs and returns. An escaping exception force-stops the loader and is rethrown.",
+      "pd_design_decision": "UX-C01/C08: parsing data is only one phase. Validate required references before replacing the active session."
+    },
+    {
+      "stage": "UX3",
+      "kind": "decompiled",
+      "file": "Verse/ScribeMetaHeaderUtility.cs",
+      "method": "Verse.ScribeMetaHeaderUtility.TryCreateDialogsForVersionMismatchWarnings",
+      "lines": [
+        124,
+        147
+      ],
+      "sha256": "558d2aa35a2efbbdbb79617fb6a06251fbeb9f6777e6f17450ae680bfd41319e",
+      "observed_behavior": "Combines the compatibility predicate with build equality. A mod mismatch opens its own dialog, otherwise a version warning may offer the load callback for explicit confirmation.",
+      "caller": "Verse.PreLoadUtility.CheckVersionAndLoad at 20",
+      "failure_path": "No mismatch dialog returns false to let the caller proceed. A warning delegates to a dialog and is not a hard refusal.",
+      "pd_design_decision": "UX-C08: apply the supported envelope, core and controller versions explicitly. Never bypass unsupported data by confirmation."
+    },
+    {
+      "stage": "UX3",
+      "kind": "decompiled",
+      "file": "Verse/ScribeSaver.cs",
+      "method": "Verse.ScribeSaver.FinalizeSaving",
+      "lines": [
+        61,
+        103
+      ],
+      "sha256": "498c17d577f1311bd6451c77029eca3f04398cb4e49c35a0f39ff18640f9c709",
+      "observed_behavior": "An internal saving exception aborts finalization. The normal path ends, flushes and closes the writer and stream.",
+      "caller": "Verse.SafeSaver.DoSave at 91",
+      "failure_path": "Wrong mode logs and returns. A closing exception forces a stop and is rethrown.",
+      "pd_design_decision": "UX-C08: the adapter must distinguish write completion from durable slot publication. These flush calls alone establish no power-loss guarantee."
+    },
+    {
+      "stage": "UX4",
+      "kind": "decompiled",
+      "file": "RimWorld/InspectPaneFiller.cs",
+      "method": "RimWorld.InspectPaneFiller.DrawInspectStringFor",
+      "lines": [
+        179,
+        212
+      ],
+      "sha256": "ece3a2ea2aeba2b56570954cb459eb317a740a4e7deae7f7af17623a34fa8b50",
+      "observed_behavior": "Reads the supplied selectable's inspect text and appends nonempty lower-priority text for a Thing before drawing it.",
+      "caller": "RimWorld.InspectPaneFiller.DoPaneContentsFor at 66",
+      "failure_path": "A getter exception is caught and presented as diagnostic text. Empty optional text contributes nothing.",
+      "pd_design_decision": "UX-C09: show selected-object facts first, put available technical fields in details, and distinguish missing values from zero."
+    },
+    {
+      "stage": "UX4",
+      "kind": "decompiled",
+      "file": "RimWorld/InspectPaneUtility.cs",
+      "method": "RimWorld.InspectPaneUtility.UpdateTabs",
+      "lines": [
+        183,
+        215
+      ],
+      "sha256": "d2a018314e2ad0a9bc569f7acb60c903422ae0b3b478ed4f399fe0b5cbd3394c",
+      "observed_behavior": "Only a currently visible tab whose type matches the open tab is updated.",
+      "caller": "RimWorld.MainTabWindow_Inspect.WindowUpdate at 346",
+      "failure_path": "If no visible tab matches, the open tab is closed.",
+      "pd_design_decision": "UX-C09: show details supported by the current entity or session capability. A changed selection cannot retain an inapplicable detail."
+    },
+    {
+      "stage": "UX4",
+      "kind": "decompiled",
+      "file": "RimWorld/MainTabWindow_Inspect.cs",
+      "method": "RimWorld.MainTabWindow_Inspect.DoPaneContents",
+      "lines": [
+        162,
+        172
+      ],
+      "sha256": "f59a26a82778f990b0eb69dcd3cf93ae97bdc96f740f6fe84047da9fadbc9b26",
+      "observed_behavior": "The visible pane sends an eligible storage group to its own renderer, otherwise it sends the selector's object to the object renderer.",
+      "caller": "RimWorld.InspectPaneUtility.InspectPaneOnGUI at 257-261",
+      "failure_path": "The pane visibility property at 80-94 excludes hidden inspect data and ordinarily requires a single selection. Selected storage groups are an exception.",
+      "pd_design_decision": "UX-C02/C09: render facts for the selected identity. Use a read-only comparison summary for several workers."
+    },
+    {
+      "stage": "UX4",
+      "kind": "decompiled",
+      "file": "RimWorld/MainTabWindow_Quests.cs",
+      "method": "RimWorld.MainTabWindow_Quests.SortQuestsByTab",
+      "lines": [
+        288,
+        311
+      ],
+      "sha256": "0a609a848d8abca2add931fc17ef72c561e0bbe69ed63a285b2d20d4f97c483a",
+      "observed_behavior": "Builds a temporary list from actual quest objects passing both the state predicate and name search, then orders that list by a tab-specific time value.",
+      "caller": "RimWorld.MainTabWindow_Quests.DoQuestsList at 222",
+      "failure_path": "Unmatched entries stay out of the temporary list and an empty result renders a none label at 258-261 of the caller.",
+      "pd_design_decision": "UX-C09: combine search and state filtering before sorting rows. Empty matches must not invent an object or remove the capability to create work."
+    },
+    {
+      "stage": "UX4",
+      "kind": "decompiled",
+      "file": "RimWorld/MainTabWindow_Quests.cs",
+      "method": "RimWorld.MainTabWindow_Quests.DoRow",
+      "lines": [
+        313,
+        402
+      ],
+      "sha256": "0a609a848d8abca2add931fc17ef72c561e0bbe69ed63a285b2d20d4f97c483a",
+      "observed_behavior": "Highlights the row by comparing its quest object against the selected quest and passes that quest directly on click.",
+      "caller": "RimWorld.MainTabWindow_Quests.DoQuestsList at 273",
+      "failure_path": "Rows outside the caller's visible height skip drawing. The row handler never resolves a command target from its visual index.",
+      "pd_design_decision": "UX-C02/C09: select by typed object identity after filtering and sorting. Replacing the session invalidates IDs from the prior generation."
+    },
+    {
+      "stage": "UX4",
+      "kind": "decompiled",
+      "file": "RimWorld/PawnColumnWorker_Label.cs",
+      "method": "RimWorld.PawnColumnWorker_Label.DoCell",
+      "lines": [
+        27,
+        87
+      ],
+      "sha256": "e0e784f1efb606a9382412438d713456a95ab1b517b9c37e0db6b00e7c6df324",
+      "observed_behavior": "The label cell uses its Pawn argument for the selection overlay and passes it to the camera jump-and-select action on click.",
+      "caller": "RimWorld.PawnTable.PawnTableOnGUI at 179",
+      "failure_path": "Without a row click the jump path is skipped. The method does not pick the current occupant of a remembered row number.",
+      "pd_design_decision": "UX-C02/C04/C09: keep select and locate explicitly distinguishable. Sorting or opening a window alone must not move the camera."
+    },
+    {
+      "stage": "UX4",
+      "kind": "decompiled",
+      "file": "RimWorld/PawnTable.cs",
+      "method": "RimWorld.PawnTable.PawnTableOnGUI",
+      "lines": [
+        131,
+        215
+      ],
+      "sha256": "567e9518f62528a7862c3069d665620b7a820c64e444de84aced2c3d3866ccab",
+      "observed_behavior": "After a dirty check the table passes the cached Pawn to each visible cell worker. Selected row highlighting consults the selector using that Pawn.",
+      "caller": "RimWorld.MainTabWindow_PawnTable.DoWindowContents at 46",
+      "failure_path": "Offscreen cells skip the DoCell call. Other iterations still visit the list, so this is not a guarantee of constant total frame work.",
+      "pd_design_decision": "UX-C02/C09: dispatch row actions by ID, compare against the one session selection and measure large-scene rendering separately."
+    },
+    {
+      "stage": "UX4",
+      "kind": "decompiled",
+      "file": "RimWorld/PawnTable.cs",
+      "method": "RimWorld.PawnTable.RecachePawns",
+      "lines": [
+        270,
+        287
+      ],
+      "sha256": "567e9518f62528a7862c3069d665620b7a820c64e444de84aced2c3d3866ccab",
+      "observed_behavior": "Rebuilds from supplied pawns, performs label sort then optional stable column comparison and the configured primary ordering, retaining Pawn objects.",
+      "caller": "RimWorld.PawnTable.RecacheIfDirty at 252",
+      "failure_path": "No active sort column skips the column comparison. SortBy marks the table dirty.",
+      "pd_design_decision": "UX-C09: reordering a table changes presentation without changing object identity. Define deterministic tie-breaking for equal labels."
+    },
+    {
+      "stage": "UX4",
+      "kind": "decompiled",
+      "file": "Verse/EnvironmentStatsDrawer.cs",
+      "method": "Verse.EnvironmentStatsDrawer.ShouldShowRoomStats",
+      "lines": [
+        65,
+        85
+      ],
+      "sha256": "a15b8a8484ed6fb4e05a31ecf1308b5eb68cde77eb586268c56d30933fcd1948",
+      "observed_behavior": "Requires the display setting, a current map and a visible in-bounds hovered cell resolving to a room with a non-None role.",
+      "caller": "Verse.EnvironmentStatsDrawer.DrawRoomOverlays at 187",
+      "failure_path": "Setting off, missing map, out-of-bounds or fogged cell, unresolved room or role None suppresses room statistics.",
+      "pd_design_decision": "UX-C11: require a real projected room for a reading. Mark cells without room data separately from an observed zero."
+    },
+    {
+      "stage": "UX4",
+      "kind": "decompiled",
+      "file": "Verse/EnvironmentStatsDrawer.cs",
+      "method": "Verse.EnvironmentStatsDrawer.DrawRoomOverlays",
+      "lines": [
+        181,
+        195
+      ],
+      "sha256": "a15b8a8484ed6fb4e05a31ecf1308b5eb68cde77eb586268c56d30933fcd1948",
+      "observed_behavior": "The room branch checks visibility and the room-stat gate, obtains the room under the pointer, then draws that room's field edges.",
+      "caller": "RimWorld.MapInterface.MapInterfaceUpdate at 119-120",
+      "failure_path": "No eligible room means no room edges. The beauty marker belongs to a separate branch.",
+      "pd_design_decision": "UX-C02/C11: draw a projection of real room cells while preserving independent selection and input."
+    },
+    {
+      "stage": "UX4",
+      "kind": "decompiled",
+      "file": "Verse/EnvironmentStatsDrawer.cs",
+      "method": "Verse.EnvironmentStatsDrawer.DoRoomInfo",
+      "lines": [
+        197,
+        251
+      ],
+      "sha256": "a15b8a8484ed6fb4e05a31ecf1308b5eb68cde77eb586268c56d30933fcd1948",
+      "observed_behavior": "For visible room stat definitions the pane asks the actual Room for its value and the definition for a score stage and display format.",
+      "caller": "Verse.EnvironmentStatsDrawer.FillWindow at 164",
+      "failure_path": "Hidden stats are skipped unless the debug override is enabled. A missing score stage produces an empty stage label.",
+      "pd_design_decision": "UX-C11: use RoomView's per-room cleanliness and threshold, with units, and derive no environment values from equipment stages."
+    },
+    {
+      "stage": "UX5",
+      "kind": "decompiled",
+      "file": "RimWorld/Alert.cs",
+      "method": "RimWorld.Alert.OnClick",
+      "lines": [
+        170,
+        198
+      ],
+      "sha256": "4ddcddb76329cb7aac0f06f54355002dfac48cdc7dd8c1bcd33da1595af286bf",
+      "observed_behavior": "Obtains the current report again, collects valid culprit destinations and cycles through them before jump-and-select.",
+      "caller": "RimWorld.Alert.DrawAt at 164",
+      "failure_path": "Null or wholly invalid culprit targets result in no jump.",
+      "pd_design_decision": "UX-C05/C09/C10: navigate to the exact issue entity in the current session and open its existing inspector without advancing the simulation."
+    },
+    {
+      "stage": "UX5",
+      "kind": "decompiled",
+      "file": "RimWorld/Alert_PasteDispenserNeedsHopper.cs",
+      "method": "RimWorld.Alert_PasteDispenserNeedsHopper.GetReport",
+      "lines": [
+        47,
+        50
+      ],
+      "sha256": "2443b45eca448eeb599e18bf273298ce060fbe0cdafcc10ded6df4ee5f769f9b",
+      "observed_behavior": "The alert passes the current list of dispensers without an adjacent hopper to a single report. The BadDispensers getter rebuilds the list across maps.",
+      "caller": "RimWorld.Alert.Recalculate at 132 or RimWorld.Alert.OnClick at 172",
+      "failure_path": "A dispenser with a qualifying neighbor drops out of the next list while other failing dispensers may keep the aggregate report active.",
+      "pd_design_decision": "UX-C10: identify each failing station independently so another unresolved station cannot hide recovery or recurrence of this one."
+    },
+    {
+      "stage": "UX5",
+      "kind": "decompiled",
+      "file": "RimWorld/AlertsReadout.cs",
+      "method": "RimWorld.AlertsReadout.CheckAddOrRemoveAlert",
+      "lines": [
+        253,
+        276
+      ],
+      "sha256": "33952e6278899ab51b33fbbf93bb38ba889495112fcb6c261026048c6fd860d6",
+      "observed_behavior": "Recalculates an alert before membership is checked. Only a newly active instance is added and started. After removal a later true report can start that instance again.",
+      "caller": "RimWorld.AlertsReadout.AlertsReadoutUpdate at 110, 125 and later branches",
+      "failure_path": "Inactive, forced removal or an exception during processing removes the instance. The method keeps no per-entity occurrence ledger.",
+      "pd_design_decision": "UX-C10: derive each current kind/entity/session from actual state and count a recurrence only after resolution. Acknowledgment is local UI state."
+    },
+    {
+      "stage": "UX5",
+      "kind": "decompiled",
+      "file": "RimWorld/Archive.cs",
+      "method": "RimWorld.Archive.Add",
+      "lines": [
+        27,
+        42
+      ],
+      "sha256": "a5873ed22c12d6781e6ef3fcb9ff6e1d1bf829616ed0cf6cf81e2fdbd2b99091",
+      "observed_behavior": "Accepts a new archivable once, sorts archive entries by creation tick and then culls eligible old entries.",
+      "caller": "Verse.LetterStack.ReceiveLetter at 81 and Verse.Messages.Message at 61",
+      "failure_path": "Null and already-contained objects return false. Culling excludes pinned or currently ineligible entries from its budget of 200.",
+      "pd_design_decision": "UX-C10: order actual available events and declare the retained history window. A bounded event projection may omit older entries."
+    },
+    {
+      "stage": "UX5",
+      "kind": "decompiled",
+      "file": "RimWorld/MainTabWindow_History.cs",
+      "method": "RimWorld.MainTabWindow_History.DoArchivableRow",
+      "lines": [
+        199,
+        297
+      ],
+      "sha256": "a5bbc53837f1505d44f1230929786ca1b1785539bb110e3ff68d31ff7a67c5ec",
+      "observed_behavior": "Draws an archived item's creation time and label independently of its destination. Right-click jumps only if the primary look target is jumpable; normal click opens the archived item.",
+      "caller": "RimWorld.MainTabWindow_History.DoMessagesPage at 176",
+      "failure_path": "A missing or non-jumpable destination leaves the right-click jump branch inactive.",
+      "pd_design_decision": "UX-C09/C10: preserve readable historical text when an object disappears. Disable navigation and explain the missing target."
+    },
+    {
+      "stage": "UX5",
+      "kind": "decompiled",
+      "file": "Verse/CameraJumper.cs",
+      "method": "Verse.CameraJumper.CanJump",
+      "lines": [
+        165,
+        193
+      ],
+      "sha256": "efad188746240dc51660a3ac0b7230f8742e5dee1dd3d417cd46b9b9bdd0c12f",
+      "observed_behavior": "Tests the adjusted target. A thing needs an active map and in-bounds held position; world objects need to be spawned, and cell destinations require a current map and in-bounds cell.",
+      "caller": "RimWorld.MainTabWindow_History.DoArchivableRow at 287 and Verse.Message.Draw at 177",
+      "failure_path": "Invalid target, missing map or out-of-bounds held position cannot be used for the corresponding jump.",
+      "pd_design_decision": "UX-C09/C10: resolve typed target against the current Labcosm session at click time and reject an old generation even if IDs repeat."
+    },
+    {
+      "stage": "UX5",
+      "kind": "decompiled",
+      "file": "Verse/LetterStack.cs",
+      "method": "Verse.LetterStack.ReceiveLetter",
+      "lines": [
+        56,
+        84
+      ],
+      "sha256": "29da4eb4760bf30a7b4a37de2e9c59b06a58b11a9f907c4fff7c61fbd948903a",
+      "observed_behavior": "The immediate eligible letter records an arrival tick, enters the live letter stack and is independently added to the archive. Positive delay queues it first.",
+      "caller": "Verse.LetterStack.ReceiveLetter overloads at 47 and 53",
+      "failure_path": "The immediate path is gated by CanShowInLetterStack. Pause and slowdown use letter preferences and definitions in this reference.",
+      "pd_design_decision": "UX-C10: immediate notice and historical availability have separate lifetimes. Labcosm alerts do not automatically pause."
+    },
+    {
+      "stage": "UX5",
+      "kind": "decompiled",
+      "file": "Verse/LetterStack.cs",
+      "method": "Verse.LetterStack.RemoveLetter",
+      "lines": [
+        86,
+        90
+      ],
+      "sha256": "29da4eb4760bf30a7b4a37de2e9c59b06a58b11a9f907c4fff7c61fbd948903a",
+      "observed_behavior": "Removes the given letter from the live stack and calls its Removed hook. The method does not remove the archive entry created on receipt.",
+      "caller": "Verse.Letter.DrawButtonAt at 139",
+      "failure_path": "A stack dismissal does not itself resolve an underlying world condition or erase archived text.",
+      "pd_design_decision": "UX-C10: acknowledge or collapse an issue without clearing its fault; keep resolution tied to the world."
+    },
+    {
+      "stage": "UX5",
+      "kind": "decompiled",
+      "file": "Verse/LookTargets.cs",
+      "method": "Verse.LookTargets.Notify_MapRemoved",
+      "lines": [
+        317,
+        320
+      ],
+      "sha256": "068b985b825a5ddad3a622c8e1655cf04b0817051fe318302d0c912325ce874c",
+      "observed_behavior": "Prunes target records belonging to a removed map from this destination list.",
+      "caller": "RimWorld.Archive.Notify_MapRemoved at 110",
+      "failure_path": "The archived item remains in the archive during this traversal even if its last destination is removed.",
+      "pd_design_decision": "UX-C10: navigation can become unavailable independently of a historical record's lifetime. Never substitute another entity."
+    },
+    {
+      "stage": "UX5",
+      "kind": "decompiled",
+      "file": "Verse/Messages.cs",
+      "method": "Verse.Messages.Message",
+      "lines": [
+        55,
+        73
+      ],
+      "sha256": "10c566f80e2d89c90654075a496eaabafb8fed7e018009206f93ce2b6ab42a1a",
+      "observed_behavior": "The accepted Message object is optionally archived, then added to a live list capped at twelve, removing the oldest live entry when necessary.",
+      "caller": "Verse.Messages.Message string overloads at 35, 43 and 51",
+      "failure_path": "An inadmissible duplicate never enters this path. A nonhistorical message skips the archive.",
+      "pd_design_decision": "UX-C10: bound live messages separately from persistent issue state and scoped historical evidence. Retain important rejections within the declared window."
+    },
+    {
+      "stage": "UX5",
+      "kind": "decompiled",
+      "file": "Verse/Messages.cs",
+      "method": "Verse.Messages.AcceptsMessage",
+      "lines": [
+        126,
+        147
+      ],
+      "sha256": "10c566f80e2d89c90654075a496eaabafb8fed7e018009206f93ce2b6ab42a1a",
+      "observed_behavior": "Compares live entries by text and ordered targets. If the same live entry arrives again, no new message is admitted.",
+      "caller": "Verse.Messages.Message overloads at 33, 41, 49 and 57",
+      "failure_path": "Empty text or a same-frame duplicate is rejected. A later matching live entry resets its timer and flashes before being rejected as a new item.",
+      "pd_design_decision": "UX-C10: one-shot messages may coalesce. Never use message text or frame equality as the identity of a persistent fault."
+    },
+    {
+      "stage": "UX6",
+      "kind": "decompiled",
+      "file": "LudeonTK/DebugActionNode.cs",
+      "method": "LudeonTK.DebugActionNode.Enter",
+      "lines": [
+        265,
+        306
+      ],
+      "sha256": "a439806d56d98cb90b235c673d8f5b6c35924f3a9995959c32bb582c0edfe3cc",
+      "observed_behavior": "A menu branch opens or navigates the debug dialog. A leaf action runs immediately or installs a labeled map/world tool depending on its type.",
+      "caller": "LudeonTK.DebugTabMenu at 50 (root) and 123 (selected visible action)",
+      "failure_path": "The pawn-specific map tool checks the hovered cell is inside the current map before finding its pawns. The reference entry is not a session or authorization boundary.",
+      "pd_design_decision": "UX-C12: debug commands address the active session through its existing entry points and cannot create a second simulation or time driver."
+    },
+    {
+      "stage": "UX6",
+      "kind": "decompiled",
+      "file": "LudeonTK/DebugTool.cs",
+      "method": "LudeonTK.DebugTool.DebugToolOnGUI",
+      "lines": [
+        57,
+        79
+      ],
+      "sha256": "435e6982e2eced1535a78ee171274c97db6e4933dff95655021fa48932a9dbcf",
+      "observed_behavior": "On mouse-down the active debug tool calls its action for left click, clears the current tool for right click, and consumes mouse-down. It paints the active tool's label near the pointer.",
+      "caller": "LudeonTK.DebugTools.DebugToolsOnGUI at 13 and 17",
+      "failure_path": "Right-click skips clickAction. This method itself contains no developer-mode gate and consumes other mouse-down buttons too.",
+      "pd_design_decision": "UX-C03/C12: closing developer mode must clear armed tools. Hiding its toolbar alone does not establish the absence of leftover input handling."
+    },
+    {
+      "stage": "UX6",
+      "kind": "decompiled",
+      "file": "RimWorld/Designator_Build.cs",
+      "method": "RimWorld.Designator_Build.CanDesignateCell",
+      "lines": [
+        446,
+        453
+      ],
+      "sha256": "7e2b47ca141872697b6439be6616ecb229c733e23e733325864ea58c649e7b0d",
+      "observed_behavior": "Ordinary construction delegates validation to the blueprint-placement check using the selected definition, actual cell, rotation and map. Eyedropper uses a separate delegate.",
+      "caller": "RimWorld.Designator_Place.SelectedUpdate at 152; Verse.DesignatorManager.ProcessInputEvents at 98 for a single cell",
+      "failure_path": "A rejection is reflected by the chosen ghost color and a confirmed invalid single cell does not enter designation. Actual construction writes the map in DesignateSingleCell.",
+      "pd_design_decision": "UX-C06/C12: evaluate the exact candidate against the layout draft; confirming never constructs in the running simulation."
+    },
+    {
+      "stage": "UX6",
+      "kind": "decompiled",
+      "file": "RimWorld/Designator_Place.cs",
+      "method": "RimWorld.Designator_Place.SelectedUpdate",
+      "lines": [
+        134,
+        163
+      ],
+      "sha256": "c3c1a6b90272fc7b2167b417f79b1725d30de26792c123d5dbaae44ecbbec649",
+      "observed_behavior": "Placement preview reads the current map cell. For a non-terrain placement it uses CanDesignateCell to choose the ghost color and draws the footprint-related overlays.",
+      "caller": "Verse.DesignatorManager.DesignatorManagerUpdate at 147",
+      "failure_path": "A cell outside the map or behind the architect info area skips the ghost. Terrain uses another branch. A wall attachment can change the tool's preview rotation.",
+      "pd_design_decision": "UX-C06/C12: preview may update tool-local orientation but cannot mutate the layout document or active World. Show the actual validator's reason."
+    },
+    {
+      "stage": "UX6",
+      "kind": "decompiled",
+      "file": "RimWorld/UIRoot_Play.cs",
+      "method": "RimWorld.UIRoot_Play.UIRootOnGUI",
+      "lines": [
+        24,
+        58
+      ],
+      "sha256": "da94564aa70192e6a527b8cc4d7d0d7024cb975a67972dbb7c1033ff67d8ac7a",
+      "observed_behavior": "The running UI visits its window stack before map-click routing, then invokes remaining selected-tool input, debug tooling and low-priority shortcuts in sequence.",
+      "caller": "Verse.Root.OnGUI at 168 dispatches to the active UIRoot",
+      "failure_path": "MapInterface.HandleMapClicks skips designation and targeting when there is no displayable current map. The ordering itself does not establish native or Web pointer-capture behavior.",
+      "pd_design_decision": "UX-C03: explicit input capture in the client decides whether a gesture belongs to a window, editor tool or camera. Cover focus loss and modal overlap separately."
+    },
+    {
+      "stage": "UX6",
+      "kind": "decompiled",
+      "file": "Verse/DebugWindowsOpener.cs",
+      "method": "Verse.DebugWindowsOpener.DevToolStarterOnGUI",
+      "lines": [
+        22,
+        66
+      ],
+      "sha256": "a0b9d7c1473c83ae80d198f911bf44c03a9ca818d0a621b0032077e58fb52a38",
+      "observed_behavior": "The developer toolbar is added under the developer-mode preference. The log, actions, inspector and related keyboard shortcuts are handled and consumed inside that check.",
+      "caller": "Verse.UIRoot.UIRootOnGUI at 50",
+      "failure_path": "When the preference is off, this launcher does not draw its toolbar or handle its shortcuts. Some developer shortcuts additionally require playing state.",
+      "pd_design_decision": "UX-C12: mark developer mode visibly and gate ordinary access to intervention and diagnostics. Ordinary work must remain available through its own controls."
+    },
+    {
+      "stage": "UX6",
+      "kind": "decompiled",
+      "file": "Verse/Designator.cs",
+      "method": "Verse.Designator.DesignateMultiCell",
+      "lines": [
+        261,
+        286
+      ],
+      "sha256": "a0a93024666ff4d0b501eefc6e52f5ddbb423719b7e715cab4166dec8e8b2fb7",
+      "observed_behavior": "On multi-cell confirmation each candidate cell is checked again. Accepted cells are designated individually before one final success notification.",
+      "caller": "Verse.DesignatorManager.ProcessInputEvents at 126",
+      "failure_path": "The tutorial may reject the operation entirely. Within the ordinary loop a rejected cell is skipped, so mixed input can partially succeed.",
+      "pd_design_decision": "UX-C06/C12: validate the complete intended edit before publishing one draft revision and one undo entry. A rejected edit leaves the prior document intact."
+    },
+    {
+      "stage": "UX6",
+      "kind": "decompiled",
+      "file": "Verse/DesignatorManager.cs",
+      "method": "Verse.DesignatorManager.Deselect",
+      "lines": [
+        63,
+        71
+      ],
+      "sha256": "4aed8dea6c7de6ff94cf3deebd23d016aa3c4a88be627397d5634748e8f195fd",
+      "observed_behavior": "The old tool is notified, its selected reference is cleared, and the active drag ends.",
+      "caller": "Verse.DesignatorManager.Select at 42 and ProcessInputEvents at 119",
+      "failure_path": "If there is no selected tool, the Deselect body is skipped. The explicit cancel event path also calls EndDrag.",
+      "pd_design_decision": "UX-C03/C06: switching tool or leaving the editor clears preview and pointer capture. A later release cannot complete the previous gesture."
+    },
+    {
+      "stage": "UX6",
+      "kind": "decompiled",
+      "file": "Verse/DesignatorManager.cs",
+      "method": "Verse.DesignatorManager.ProcessInputEvents",
+      "lines": [
+        87,
+        130
+      ],
+      "sha256": "4aed8dea6c7de6ff94cf3deebd23d016aa3c4a88be627397d5634748e8f195fd",
+      "observed_behavior": "An active tool obtains the left-down event. Single-cell mode validates then designates or reports refusal. Drag mode starts capture and finalizes the cells at left release. The handling branches consume the event.",
+      "caller": "RimWorld.MapInterface.HandleMapClicks at 98",
+      "failure_path": "Right-click or Cancel deselects, ends the drag and consumes the event. A rejected single cell reports the reason and finalizes as unsuccessful.",
+      "pd_design_decision": "UX-C03/C06/C12: one owner consumes each gesture. Reject or cancel without mutating the draft, and do not also select, pan or open a context menu."
+    },
+    {
+      "stage": "UX7",
+      "kind": "decompiled",
+      "file": "RimWorld/MainButtonWorker.cs",
+      "method": "RimWorld.MainButtonWorker.InterfaceTryActivate",
+      "lines": [
+        50,
+        63
+      ],
+      "sha256": "14ab766224fe001dc683f658580b5802346322b1f1acad7304ebec19a86ab3cd",
+      "observed_behavior": "The button click and its hotkey share this worker's activation checks before delegating to the action. The toggle-tab implementation delegates to MainTabsRoot.",
+      "caller": "RimWorld.MainButtonWorker.DoButton at 90 and RimWorld.MainButtonsRoot.MainButtonsOnGUI at 48",
+      "failure_path": "Tutorial gating can stop activation. A non-escapable active tile picker blocks an incompatible tab transition and reports the reason.",
+      "pd_design_decision": "UX-C03/C05: share the intent and its checks across entry points. Do not recreate an old action branch for a shortcut."
+    },
+    {
+      "stage": "UX7",
+      "kind": "decompiled",
+      "file": "RimWorld/MainButtonsRoot.cs",
+      "method": "RimWorld.MainButtonsRoot.MainButtonsOnGUI",
+      "lines": [
+        36,
+        52
+      ],
+      "sha256": "1edcf3c661d6892dbde96738e4b721ee432c25095ee5dc6232c0b43060d4e897",
+      "observed_behavior": "After rendering the main buttons, a matching non-disabled hotkey consumes the input and invokes that button worker's InterfaceTryActivate, then stops the scan.",
+      "caller": "RimWorld.UIRoot_Play.UIRootOnGUI at 32",
+      "failure_path": "Layout events return before drawing or scanning; disabled buttons cannot be activated by this hotkey path.",
+      "pd_design_decision": "UX-C03/C05: a shortcut and its visible control share the same semantic entry point and execute at most once per event."
+    },
+    {
+      "stage": "UX7",
+      "kind": "decompiled",
+      "file": "RimWorld/MainTabsRoot.cs",
+      "method": "RimWorld.MainTabsRoot.ToggleTab",
+      "lines": [
+        45,
+        83
+      ],
+      "sha256": "d8995a7175c022b7fa1e45682e22b04f70204fbcdbc7823259bb3d30798d5b2c",
+      "observed_behavior": "On a switch, the existing main window is removed before the requested window is added. Repeating the toggle of an open tab closes it. SetCurrentTab only calls ToggleTab if the requested tab differs.",
+      "caller": "RimWorld.MainButtonWorker_ToggleTab.Activate at 9 and RimWorld.MainTabsRoot.SetCurrentTab at 41",
+      "failure_path": "Both null returns immediately. A request to ensure the current tab is open does not close and reopen it.",
+      "pd_design_decision": "UX-C03/C09: preserve one active management window. Distinguish toggle from navigation to an already open detail."
+    },
+    {
+      "stage": "UX7",
+      "kind": "decompiled",
+      "file": "RimWorld/Selector.cs",
+      "method": "RimWorld.Selector.SelectorOnGUI",
+      "lines": [
+        159,
+        171
+      ],
+      "sha256": "38487bfbf160d558953dc716eed6459cd37190b5d6b3552c034255392209fcf7",
+      "observed_behavior": "After map input handling, nonempty selection can open Inspect through the shared tab manager when no main tab is open and the world view is not selected.",
+      "caller": "RimWorld.MapInterface.HandleLowPriorityInput at 107",
+      "failure_path": "Cancel with an existing selection clears it and consumes the event. A nonempty selection does not unconditionally displace an existing main tab.",
+      "pd_design_decision": "UX-C02/C03/C09: derive the displayed detail from the same session selection. A navigation action is distinct from an ordinary selection update."
+    },
+    {
+      "stage": "UX7",
+      "kind": "decompiled",
+      "file": "RimWorld/Selector.cs",
+      "method": "RimWorld.Selector.SelectInternal",
+      "lines": [
+        299,
+        394
+      ],
+      "sha256": "38487bfbf160d558953dc716eed6459cd37190b5d6b3552c034255392209fcf7",
+      "observed_behavior": "The map selector checks the actual object, drops incompatible selections from another map, adds the accepted object once, and notifies the selection drawer. A camera jump is explicit in its map-change branch.",
+      "caller": "RimWorld.Selector.Select at 296 and select-proxy recursion at 320",
+      "failure_path": "Null, unsupported types, destroyed objects and world pawns are rejected. Existing members and the 200-object ceiling skip the add branch.",
+      "pd_design_decision": "UX-C02/C04: a same-session selection or table sort does not move the camera. Clear stale identities on session replacement rather than retargeting another world."
+    },
+    {
+      "stage": "UX7",
+      "kind": "decompiled",
+      "file": "Verse/CameraJumper.cs",
+      "method": "Verse.CameraJumper.TryJumpAndSelect",
+      "lines": [
+        16,
+        23
+      ],
+      "sha256": "efad188746240dc51660a3ac0b7230f8742e5dee1dd3d417cd46b9b9bdd0c12f",
+      "observed_behavior": "On a valid target the combined navigation call explicitly jumps and then selects that target. Row, alert and history callers use this shared operation.",
+      "caller": "RimWorld.PawnColumnWorker_Label.DoCell at 75, RimWorld.Alert.OnClick at 195 and RimWorld.MainTabWindow_History.DoArchivableRow at 289",
+      "failure_path": "Invalid input skips both steps. Individual selection helpers may still decline invalidated or unselectable objects.",
+      "pd_design_decision": "UX-C02/C04/C10: one locate action should use the typed current target for both camera movement and selection. A stale destination should not move the camera."
+    },
+    {
+      "stage": "UX7",
+      "kind": "decompiled",
+      "file": "Verse/CameraJumper.cs",
+      "method": "Verse.CameraJumper.TrySelectInternal",
+      "lines": [
+        44,
+        67
+      ],
+      "sha256": "efad188746240dc51660a3ac0b7230f8742e5dee1dd3d417cd46b9b9bdd0c12f",
+      "observed_behavior": "The Thing path validates the target, optionally changes the active map, then clears and updates the ordinary map selector. It can center after a view or map change.",
+      "caller": "Verse.CameraJumper.TrySelect at 35",
+      "failure_path": "Non-playing, unspawned or non-selectable targets return before changing selection.",
+      "pd_design_decision": "UX-C02/C04: preserve a valid target's identity through navigation and distinguish ordinary same-world selection from explicit locate."
     }
   ]
 }

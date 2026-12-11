@@ -1,0 +1,105 @@
+{
+  "code_commit": "67b89ebad5f130817f82ef45d51d45199ff29f9a",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "scale": 1,
+  "steps": [
+    [
+      "click",
+      640,
+      381
+    ],
+    [
+      "click",
+      456,
+      331
+    ],
+    [
+      "click",
+      442,
+      468
+    ],
+    [
+      "move",
+      1090,
+      598
+    ],
+    [
+      "frame",
+      "23-cleanroom"
+    ],
+    [
+      "move",
+      410,
+      518
+    ],
+    [
+      "down",
+      "left"
+    ],
+    [
+      "move",
+      894,
+      570,
+      {
+        "steps": 6
+      }
+    ],
+    [
+      "up",
+      "left"
+    ],
+    [
+      "frame",
+      "24-box-two"
+    ],
+    [
+      "hold",
+      "Shift"
+    ],
+    [
+      "click",
+      754,
+      325
+    ],
+    [
+      "release",
+      "Shift"
+    ],
+    [
+      "frame",
+      "25-shift-three"
+    ],
+    [
+      "hold",
+      "Shift"
+    ],
+    [
+      "click",
+      869,
+      553
+    ],
+    [
+      "release",
+      "Shift"
+    ],
+    [
+      "frame",
+      "26-shift-two"
+    ],
+    [
+      "click",
+      696,
+      213,
+      {
+        "button": "right"
+      }
+    ],
+    [
+      "frame",
+      "27-require-one"
+    ]
+  ]
+}

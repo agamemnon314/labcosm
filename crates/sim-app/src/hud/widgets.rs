@@ -1,14 +1,5 @@
 use crate::theme::{SLATE_BORDER, SLATE_INPUT, TEXT_PRIMARY};
-use eframe::egui::{self, Color32, FontId, Pos2, Rect, Rounding, Sense, Stroke, Vec2};
-
-pub(super) fn track_rect(screen: Rect, pointer: Option<Pos2>, rect: Rect, any_hit: &mut bool) {
-    let _ = screen;
-    if let Some(p) = pointer
-        && rect.contains(p)
-    {
-        *any_hit = true;
-    }
-}
+use eframe::egui::{self, Color32, FontId, Rect, Rounding, Sense, Stroke, Vec2};
 
 pub(super) fn draw_panel_fillable_bar(
     ui: &mut egui::Ui,

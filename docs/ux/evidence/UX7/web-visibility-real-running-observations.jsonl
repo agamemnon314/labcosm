@@ -1,0 +1,25 @@
+{"candidate":"faacaaa9033752f60af2dfc07019be746e32e6a0","wasm":"0a09642c08c5b718c21bff4ee85ba24af1e6d2feb95a8bc16e1008704e89bb12","origin":"http://127.0.0.1:60508","browser":"Chrome/158.0.8127.108","gl":"WebGL 2.0 (OpenGL ES 3.0 Chromium)","initial":"visible"}
+{"frame":"00-main"}
+{"click":[640,340]}
+{"click":[452,268]}
+{"click":[439,467]}
+{"frame":"01-paused"}
+{"frame":"alt-before"}
+{"frame":"alt-after"}
+{"key":"Alt+Space","wait_ms":1700}
+{"frame":"02-paused-before"}
+{"event":"visibility=hidden"}
+{"away":"hidden","duration":1900}
+{"event":"visibility=visible"}
+{"returned":"visible"}
+{"frame":"02-paused-after"}
+{"click":[249,12]}
+{"frame":"03-running-before"}
+{"event":"visibility=hidden"}
+{"away":"hidden","duration":2800}
+{"event":"visibility=visible"}
+{"returned":"visible"}
+{"frame":"03-running-after"}
+{"click":[249,12]}
+{"frame":"04-manual-pause"}
+{"completed":true}

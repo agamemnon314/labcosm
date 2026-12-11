@@ -1,74 +1,55 @@
-use super::PdLabApp;
-use crate::tween::SelectedTarget;
-use sim_core::{
-    BatchOrderDef, BatchOrderId, Command, CommandOutcome, FollowupStep, SopId, TaskStatus,
-    WorldView,
-};
+use super::SelectedTarget;
+use super::Session;
+use sim_core::{BatchOrderDef, BatchOrderId, Command, CommandOutcome, SopId, WorldView};
 
-impl PdLabApp {
-    pub(super) fn run_command(&mut self, cmd: Command, unpause_on_accept: bool, now_secs: f64) {
+impl Session {
+    pub(super) fn run_command(&mut self, cmd: Command, now_secs: f64) {
+        let intervention = matches!(cmd, Command::ApplyIntervention { .. });
         let outcome = self.world.apply_command(cmd);
-        if unpause_on_accept
-            && matches!(
-                outcome,
-                CommandOutcome::Accepted { .. }
-                    | CommandOutcome::TaskEnqueued { .. }
-                    | CommandOutcome::TaskGraphEnqueued { .. }
-            )
-        {
-            self.world.set_paused(false);
+        self.interaction.feedback = Self::command_text(outcome);
+        if intervention {
+            self.notices.update(&self.world.view(), now_secs);
         }
-        let toast = Self::command_toast(outcome);
-        self.visuals.push_toast(toast.0, toast.1, now_secs, false);
     }
 
-    fn command_toast(outcome: CommandOutcome) -> (String, bool) {
+    pub(super) fn command_text(outcome: CommandOutcome) -> String {
         match outcome {
             CommandOutcome::StopAtSafePoint { job_id } => {
-                (format!("{job_id} 正在等待安全停止位置"), false)
+                format!("{job_id} 正在等待安全停止位置")
             }
             CommandOutcome::RestDestinationSet { worker_id } => {
-                (format!("{worker_id} 休息目的地已更新"), false)
+                format!("{worker_id} 休息目的地已更新")
             }
             CommandOutcome::EquipmentUpdated { station_id } => {
-                (format!("{station_id} 设备状态已更新"), false)
+                format!("{station_id} 设备状态已更新")
             }
             CommandOutcome::SupervisionTransferred {
                 process_id,
                 worker_id,
-            } => (format!("{worker_id} 已接手 {process_id} 的监护"), false),
+            } => format!("{worker_id} 已接手 {process_id} 的监护"),
             CommandOutcome::Accepted {
                 job_id,
                 start_tick,
                 expected_end_tick,
-            } => (
-                format!(
-                    "已启动作业 {job_id}（t={start_tick} 开始，预计 t={expected_end_tick} 完成）"
-                ),
-                false,
+            } => format!(
+                "已启动作业 {job_id}（t={start_tick} 开始，预计 t={expected_end_tick} 完成）"
             ),
             CommandOutcome::TaskEnqueued {
                 task_id,
                 started_job_id,
-            } => {
-                let msg = match started_job_id {
-                    Some(jid) => format!("已新增待办 {task_id} 并立即开跑 {jid}"),
-                    None => format!("已新增待办 {task_id}（排队等待设备/人员空闲）"),
-                };
-                (msg, false)
-            }
+            } => match started_job_id {
+                Some(jid) => format!("已新增待办 {task_id} 并立即开跑 {jid}"),
+                None => format!("已新增待办 {task_id}（排队等待设备/人员空闲）"),
+            },
             CommandOutcome::RequestSubmitted {
                 request_id,
                 granted_job_id,
-            } => (
-                match granted_job_id {
-                    Some(jid) => format!("申请 {request_id} 已核准并启动 {jid}"),
-                    None => format!("申请 {request_id} 已进入等待队列"),
-                },
-                false,
-            ),
+            } => match granted_job_id {
+                Some(jid) => format!("申请 {request_id} 已核准并启动 {jid}"),
+                None => format!("申请 {request_id} 已进入等待队列"),
+            },
             CommandOutcome::WaitRequestCancelled { request_id } => {
-                (format!("已撤销等待请求 {request_id}"), false)
+                format!("已撤销等待请求 {request_id}")
             }
             CommandOutcome::Cancelled {
                 task_id,
@@ -79,104 +60,39 @@ impl PdLabApp {
                     .map(|t| t.to_string())
                     .or_else(|| job_id.map(|j| j.to_string()))
                     .unwrap_or_else(|| "任务".to_owned());
-                (
-                    format!("已于 t={cancelled_tick} 取消 {target} 并统一清场释放"),
-                    false,
-                )
+                format!("已于 t={cancelled_tick} 取消 {target} 并统一清场释放")
             }
             CommandOutcome::CancelRequested {
                 task_id,
                 current_tick,
-            } => (
-                format!("已于 t={current_tick} 标记 {task_id} 安全撤回/归位（不可中止）"),
-                false,
-            ),
+            } => format!("已于 t={current_tick} 标记 {task_id} 安全撤回/归位（不可中止）"),
             CommandOutcome::ReagentRestocked {
                 amount,
                 in_stock,
                 reservable,
-            } => (
-                format!("已补给试剂 +{amount}（库存 {in_stock} / 可预约 {reservable}）"),
-                false,
-            ),
+            } => format!("已补给试剂 +{amount}（库存 {in_stock} / 可预约 {reservable}）"),
             CommandOutcome::TaskGraphEnqueued {
                 task_ids,
                 started_jobs,
-            } => (
-                format!(
-                    "已提交任务图（{} 个节点，立即启动 {} 个作业）",
-                    task_ids.len(),
-                    started_jobs.len()
-                ),
-                false,
+            } => format!(
+                "已提交任务图（{} 个节点，立即启动 {} 个作业）",
+                task_ids.len(),
+                started_jobs.len()
             ),
             CommandOutcome::DispatchPolicyUpdated { policy } => {
-                (format!("已切换中央调度策略：{policy:?}"), false)
+                format!("已切换中央调度策略：{policy:?}")
             }
             CommandOutcome::ProcessStarted { process_id } => {
-                (format!("过程 {process_id} 已启动"), false)
+                format!("过程 {process_id} 已启动")
             }
-            CommandOutcome::Rejected { reason } => (format!("命令被拒绝：{reason}"), true),
+            CommandOutcome::Rejected { reason } => format!("命令被拒绝：{reason}"),
         }
     }
 
-    pub(super) fn cancel_most_relevant(&mut self, view: &WorldView, now_secs: f64) {
-        if let Some(t) = view.tasks.iter().find(|t| {
-            !t.cancel_requested
-                && matches!(
-                    t.status,
-                    TaskStatus::InProgress { .. }
-                        | TaskStatus::AutonomousRunning { .. }
-                        | TaskStatus::HoldingForEndGate { .. }
-                        | TaskStatus::AwaitingUnload { .. }
-                )
-        }) {
-            self.run_command(Command::CancelTask { task_id: t.id }, false, now_secs);
+    pub(super) fn enqueue_station_check(&mut self, autonomous: bool, now_secs: f64) {
+        let Some(SelectedTarget::Station(station_id)) = self.selected else {
+            self.interaction.feedback = "请选择要检查的设备".into();
             return;
-        }
-        if let Some(t) = view.tasks.iter().find(|t| {
-            !t.cancel_requested
-                && matches!(t.status, TaskStatus::Pending | TaskStatus::Suspended { .. })
-        }) {
-            self.run_command(Command::CancelTask { task_id: t.id }, false, now_secs);
-            return;
-        }
-        if let Some(jid) = view.workers.iter().find_map(|w| w.active_job_id) {
-            self.run_command(Command::CancelJob { job_id: jid }, false, now_secs);
-            return;
-        }
-        self.visuals.push_toast(
-            "当前无进行中或待办中的可取消任务".to_owned(),
-            true,
-            now_secs,
-            false,
-        );
-    }
-
-    pub(super) fn reset_world(&mut self, now_secs: f64) {
-        self.world = super::physical_demo::assemble(self.preset, self.scenario.clone())
-            .expect("valid scenario");
-        self.tasks_ui.selected_task = None;
-        self.tasks_ui.hovered_task = None;
-        let view = self.world.view();
-        self.visuals.reset_from_view(&view, now_secs, false);
-        self.visuals.push_toast(
-            "场景已重置到 t=0 初始状态（已暂停）".to_owned(),
-            false,
-            now_secs,
-            false,
-        );
-    }
-
-    pub(super) fn enqueue_station_check(
-        &mut self,
-        view: &WorldView,
-        autonomous: bool,
-        now_secs: f64,
-    ) {
-        let station_id = match self.selected {
-            SelectedTarget::Station(sid) => sid,
-            SelectedTarget::Worker(_) => view.station.id,
         };
         let cmd = if autonomous {
             Command::EnqueueAutonomousSelfCheck {
@@ -191,33 +107,39 @@ impl PdLabApp {
                 duration_ticks: None,
             }
         };
-        self.run_command(cmd, true, now_secs);
+        self.run_command(cmd, now_secs);
     }
 
-    pub(super) fn enqueue_sample_process(&mut self, view: &WorldView, now_secs: f64) {
-        let chosen = view
-            .samples
-            .iter()
-            .find(|s| s.owner_task.is_none())
-            .or_else(|| view.samples.first());
-        let Some(smp) = chosen else {
-            self.visuals
-                .push_toast("当前场景未配置物理样本".to_owned(), true, now_secs, false);
+    pub(super) fn enqueue_sample_process(
+        &mut self,
+        view: &WorldView,
+        station_id: sim_core::StationId,
+        sample_id: sim_core::SampleId,
+        next: Option<sim_core::StationId>,
+        now_secs: f64,
+    ) {
+        let Some(st1) = view.stations.iter().find(|s| s.id == station_id) else {
             return;
         };
-        let st1 = &view.station;
-        let followup = view.stations.get(1).map(|st2| FollowupStep {
-            station_id: st2.id,
-            load_ticks: st2.default_auto_setup_ticks,
-            auto_ticks: st2.default_auto_run_ticks,
-            unload_ticks: 1,
-            reagent_cost: 0,
-        });
+        let followup = if let Some(id) = next {
+            let Some(st) = view.stations.iter().find(|st| st.id == id) else {
+                return;
+            };
+            Some(sim_core::FollowupStep {
+                station_id: id,
+                load_ticks: st.default_auto_setup_ticks,
+                auto_ticks: st.default_auto_run_ticks,
+                unload_ticks: 1,
+                reagent_cost: 0,
+            })
+        } else {
+            None
+        };
         let reagent_cost = u32::from(view.reagent.is_some());
         self.run_command(
             Command::EnqueueSampleProcess {
                 station_id: st1.id,
-                sample_id: smp.id,
+                sample_id,
                 assigned_worker: None,
                 load_ticks: Some(st1.default_auto_setup_ticks),
                 auto_ticks: Some(st1.default_auto_run_ticks),
@@ -225,91 +147,23 @@ impl PdLabApp {
                 reagent_cost,
                 followup,
             },
-            true,
             now_secs,
         );
-    }
-
-    pub(super) fn quick_save_snapshot(&mut self, view: &WorldView, now_secs: f64) {
-        match self.world.save_snapshot_json() {
-            Ok(snap_json) => {
-                self.saved_snapshot_json = Some(snap_json);
-                self.visuals.push_toast(
-                    format!("已保存世界状态快照 (t={})", view.now_tick.0),
-                    false,
-                    now_secs,
-                    false,
-                );
-            }
-            Err(e) => {
-                self.visuals
-                    .push_toast(format!("保存快照失败：{e}"), true, now_secs, false);
-            }
-        }
-    }
-
-    pub(super) fn quick_load_snapshot(&mut self, now_secs: f64) {
-        let Some(snap_json) = &self.saved_snapshot_json else {
-            return;
-        };
-        match self.world.try_replace_from_snapshot_json(snap_json) {
-            Ok(()) => {
-                let restored = self.world.view();
-                self.visuals.reset_from_view(&restored, now_secs, false);
-                self.visuals.push_toast(
-                    format!("已从快照恢复至 t={}", restored.now_tick.0),
-                    false,
-                    now_secs,
-                    false,
-                );
-            }
-            Err(e) => {
-                self.visuals.push_toast(
-                    format!("快照校验失败（原世界不受影响）：{e}"),
-                    true,
-                    now_secs,
-                    false,
-                );
-            }
-        }
     }
 
     pub(super) fn submit_next_batch_order(
         &mut self,
         view: &WorldView,
         sop_id: SopId,
+        chosen: Vec<sim_core::SampleId>,
         now_secs: f64,
     ) {
         let Some(sop) = view.sops.iter().find(|s| s.id == sop_id) else {
-            self.visuals
-                .push_toast(format!("未找到标准工艺 {sop_id}"), true, now_secs, false);
+            self.interaction.feedback = format!("未找到标准工艺 {sop_id}");
             return;
         };
-        let mut chosen = Vec::with_capacity(sop.sample_slots);
-        for s in &view.samples {
-            if !s.thermally_compromised && s.owner_task.is_none() && chosen.len() < sop.sample_slots
-            {
-                chosen.push(s.id);
-            }
-        }
-        for s in &view.samples {
-            if !s.thermally_compromised
-                && !chosen.contains(&s.id)
-                && chosen.len() < sop.sample_slots
-            {
-                chosen.push(s.id);
-            }
-        }
-        if chosen.len() < sop.sample_slots {
-            self.visuals.push_toast(
-                format!(
-                    "{} 需要 {} 个未失活样本，当前不足",
-                    sop.id, sop.sample_slots
-                ),
-                true,
-                now_secs,
-                false,
-            );
+        if chosen.len() != sop.sample_slots {
+            self.interaction.feedback = format!("请选择 {} 份样品", sop.sample_slots);
             return;
         }
         let next_num = view.batch_orders.iter().map(|o| o.id.0).max().unwrap_or(0) + 1;
@@ -322,6 +176,6 @@ impl PdLabApp {
             due_tick: None,
             priority_offset: 0,
         };
-        self.run_command(Command::SubmitBatchOrder { order }, true, now_secs);
+        self.run_command(Command::SubmitBatchOrder { order }, now_secs);
     }
 }

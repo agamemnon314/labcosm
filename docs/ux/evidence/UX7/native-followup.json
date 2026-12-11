@@ -1,0 +1,124 @@
+{
+  "candidate": "faacaaa9033752f60af2dfc07019be746e32e6a0",
+  "journey": {
+    "summary": "从运行槽读入独立的设备故障初态，t0 仅一条严重告警。确认后仍持续，定位故障分析仪并显式选研究员陈澄；人员离操作位时维修禁用并说明原因。t0–2 到位，t2 维修被受理且原故障仍在；第4拍维修完成、当前告警消失，两条独立的维修完成及故障解除事件留在历史。处理过程中使用普通玩家入口。 另在第4拍已修好状态下用开发夹具对同一设备施加第二次故障，回到普通模式，第5拍重新出现1条从第5拍起算、可再次确认的告警。",
+    "files": [
+      "ux7-native-faacaaa/p2/frame-031.png",
+      "ux7-native-faacaaa/p2/frame-035.png",
+      "ux7-native-faacaaa/p2/frame-038.png",
+      "ux7-native-faacaaa/p2/frame-040.png",
+      "ux7-native-faacaaa/p2/frame-041.png",
+      "ux7-native-faacaaa/p2/frame-123.png"
+    ]
+  },
+  "frames": [
+    {
+      "title": "J05 1920×1080 下打开列表以复验故障复发",
+      "path": "ux7-native-faacaaa\\p2\\frame-113.png",
+      "time": "2026-12-11T06:57:49.087Z",
+      "sha256": "40777780f2580760ff35ca7963796dffd0182cede218812d0e87bd12fcf203cc"
+    },
+    {
+      "title": "J05 载入已完成维修的第4拍运行，确认旧故障已解除",
+      "path": "ux7-native-faacaaa\\p2\\frame-114.png",
+      "time": "2026-12-11T06:57:54.486Z",
+      "sha256": "ead445d89632d9656065c15a0c4a889609fb66c85fdfb2a8c7a8b6c552ddc4fb"
+    },
+    {
+      "title": "J05 选择同一台已修好的分析仪",
+      "path": "ux7-native-faacaaa\\p2\\frame-115.png",
+      "time": "2026-12-11T06:58:00.538Z",
+      "sha256": "770398b3f0f1c907339823365b9ae1e9a197b455ce893deea986943d858cb239"
+    },
+    {
+      "title": "J05 进入会话菜单，为复发建立可再现初态",
+      "path": "ux7-native-faacaaa\\p2\\frame-116.png",
+      "time": "2026-12-11T06:58:01.334Z",
+      "sha256": "43119ec42e47510e32b82c5d1056079910c7f7ec0680809a50115a1853ba4635"
+    },
+    {
+      "title": "J05 启用开发工具，仅用于同设备再次故障的初态",
+      "path": "ux7-native-faacaaa\\p2\\frame-117.png",
+      "time": "2026-12-11T06:58:02.254Z",
+      "sha256": "9f8442474d48147c5075bb1984986ce2ab5cb483407edd5d71fce725f70cc458"
+    },
+    {
+      "title": "J05 为复发轮次明确再推进一拍",
+      "path": "ux7-native-faacaaa\\p2\\frame-118.png",
+      "time": "2026-12-11T06:58:10.980Z",
+      "sha256": "cef5813f737506df88fbd985016364655d210f534cd5056f334f519de92f30f6"
+    },
+    {
+      "title": "J05 仅用开发夹具令已修好的同一分析仪复发",
+      "path": "ux7-native-faacaaa\\p2\\frame-119.png",
+      "time": "2026-12-11T06:58:11.902Z",
+      "sha256": "8452e4c963d1b39256cf2a7409d2b75c1ac0bb95ec45cbd1c76e226d56acc3b8"
+    },
+    {
+      "title": "J05 关闭夹具）；其余用普通界面读取",
+      "path": "ux7-native-faacaaa\\p2\\frame-120.png",
+      "time": "2026-12-11T06:58:12.854Z",
+      "sha256": "93a881e2dc570b8762478da2a11ce123c0320cab6019d6c185e0c89c0562c0c0"
+    },
+    {
+      "title": "J05 退出开发模式回正常会话",
+      "path": "ux7-native-faacaaa\\p2\\frame-121.png",
+      "time": "2026-12-11T06:58:18.057Z",
+      "sha256": "f1cf624810e1eba37e92c4c6cfb55f3cf6d3151ed203098e9ef90c9dbace424d"
+    },
+    {
+      "title": "J05 切回普通模式",
+      "path": "ux7-native-faacaaa\\p2\\frame-122.png",
+      "time": "2026-12-11T06:58:18.977Z",
+      "sha256": "c8eb06035e5a398cd74a0b0616e0d2a2017d3c6a77013d866a60454713235198"
+    },
+    {
+      "title": "J05 复发轮次开始于第5拍，重新提供确认",
+      "path": "ux7-native-faacaaa\\p2\\frame-123.png",
+      "time": "2026-12-11T06:58:19.823Z",
+      "sha256": "227c1bc4b7625d1b8112d58719d6be5edc324506fe585cc8fc3a923042d242d7"
+    },
+    {
+      "title": "J05 关闭告警页",
+      "path": "ux7-native-faacaaa\\p2\\frame-124.png",
+      "time": "2026-12-11T06:58:44.404Z",
+      "sha256": "728acd6516a5c078599372757a82b9339064098b6705a725e326f9d251470dcd"
+    },
+    {
+      "title": "J05 保存复发现场到另一个隔离槽",
+      "path": "ux7-native-faacaaa\\p2\\frame-125.png",
+      "time": "2026-12-11T06:58:45.246Z",
+      "sha256": "972a5b977f7867b70dfad0529ff2755a10fdb1c4de7c56c2c802e9509ccd19bc"
+    },
+    {
+      "title": "J05 运行另存为",
+      "path": "ux7-native-faacaaa\\p2\\frame-126.png",
+      "time": "2026-12-11T06:58:46.181Z",
+      "sha256": "0bdc3b903505b6fd912ecec74590c7b83cb3965e311ab75c7a9d2a40d6c3cc12"
+    },
+    {
+      "title": "J05 新存档名称获得焦点",
+      "path": "ux7-native-faacaaa\\p2\\frame-127.png",
+      "time": "2026-12-11T06:58:51.858Z",
+      "sha256": "dbac09be01a74189cb4d4d47105c76f2eb4fc391b8c66154137a5fd7c3fb6405"
+    },
+    {
+      "title": "J05 光标到末尾",
+      "path": "ux7-native-faacaaa\\p2\\frame-128.png",
+      "time": "2026-12-11T06:58:52.761Z",
+      "sha256": "6737186495f82107ee467a49203e5a1dcc3845c3d7b2faf05d6791e3cab4f1fa"
+    },
+    {
+      "title": "J05 给第5拍复发状态独立命名",
+      "path": "ux7-native-faacaaa\\p2\\frame-129.png",
+      "time": "2026-12-11T06:58:53.806Z",
+      "sha256": "76f3edd8581a7ea3b60e7de9a255af6151e55c44e9bb778090c002ec571d3dca"
+    },
+    {
+      "title": "J05 单独保存第5拍复发",
+      "path": "ux7-native-faacaaa\\p2\\frame-130.png",
+      "time": "2026-12-11T06:58:54.913Z",
+      "sha256": "90ca37febec43c368a93bf31bb9e9c0fc9d7d897cfd41517eba79f8f0d61992e"
+    }
+  ]
+}

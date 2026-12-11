@@ -1,28 +1,18 @@
+use crate::app::selection::SelectedTarget;
+pub(crate) mod cleanliness;
 mod containers;
 mod environment;
 mod flow_overlay;
 mod furnishings;
-mod gizmo_icons;
-mod hit_test;
+pub(crate) mod hit_test;
 mod overlay;
 mod palette;
 mod pawn;
 mod pawn_ergo;
-mod portrait;
 mod stations;
 mod storage;
 mod utility_equipment;
 mod walls;
-
-pub(crate) use environment::zone_accent;
-pub use gizmo_icons::{GizmoIcon, draw_gizmo_icon};
-pub use hit_test::{hit_test_entity, hover_cell_summary};
-pub use overlay::draw_selection_brackets;
-pub(crate) use pawn_ergo::fatigue_bar_color;
-pub use portrait::{
-    StationPortraitStatus, draw_researcher_portrait, draw_station_portrait,
-    draw_station_portrait_status,
-};
 
 use self::flow_overlay::{dag_selected_station, draw_spatial_flow_overlay};
 use self::overlay::draw_motes;
@@ -37,8 +27,10 @@ use self::walls::{WallMask, draw_airlock_door, draw_linked_walls, draw_wall_shad
 use crate::camera::CameraProjection;
 use crate::hud::TasksUiState;
 use crate::theme::AMBER_BRIGHT;
-use crate::tween::{Rot4, SelectedTarget, VisualStateTracker, cell_center};
+use crate::tween::{Rot4, VisualStateTracker, cell_center};
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, Rounding, Stroke, Vec2};
+pub(crate) use environment::zone_accent;
+pub use overlay::draw_selection_brackets;
 use sim_core::{GridPos, WorkerView, WorldView};
 
 /// Renders the entire 2.5D laboratory floor, linked walls, equipment, directional researchers,
@@ -50,12 +42,11 @@ pub fn draw_world(
     visuals: &VisualStateTracker,
     proj: &CameraProjection,
     hover_cell: Option<GridPos>,
-    selected: impl Into<Option<SelectedTarget>>,
+    selected: Option<&SelectedTarget>,
     tasks_ui: &TasksUiState,
     now_secs: f64,
     subtick_alpha: f32,
 ) {
-    let selected = selected.into();
     let w = view.room.width as i32;
     let h = view.room.height as i32;
     let cell = proj.cell_px;
@@ -216,7 +207,7 @@ fn draw_furniture_and_pipeline(
     painter: &egui::Painter,
     view: &WorldView,
     proj: &CameraProjection,
-    selected: Option<SelectedTarget>,
+    selected: Option<&SelectedTarget>,
 ) {
     for room in &view.rooms {
         for item in &room.furnishings {
@@ -225,7 +216,7 @@ fn draw_furniture_and_pipeline(
     }
     let furnished = view.rooms.iter().any(|r| !r.furnishings.is_empty());
     for st in &view.stations {
-        if furnished && !st.is_busy && selected != Some(SelectedTarget::Station(st.id)) {
+        if furnished && !st.is_busy && selected != Some(&SelectedTarget::Station(st.id)) {
             continue;
         }
         for spot in st.all_interaction_spots() {
@@ -290,7 +281,7 @@ fn draw_worker_paths(
     }
 }
 
-pub(super) fn worker_screen_center(
+pub(crate) fn worker_screen_center(
     view: &WorldView,
     visuals: &VisualStateTracker,
     proj: &CameraProjection,
@@ -358,19 +349,14 @@ fn draw_selected_brackets(
     view: &WorldView,
     visuals: &VisualStateTracker,
     proj: &CameraProjection,
-    selected: SelectedTarget,
+    selected: &SelectedTarget,
     cell: f32,
     now_secs: f64,
 ) {
     let sel_jump = visuals.selection_jump(now_secs);
     match selected {
         SelectedTarget::Station(sid) => {
-            if let Some(st) = view
-                .stations
-                .iter()
-                .find(|s| s.id == sid)
-                .or(Some(&view.station))
-            {
+            if let Some(st) = view.stations.iter().find(|s| s.id == *sid) {
                 let st_rect = proj.footprint_rect(st.footprint_pos, st.footprint_size);
                 draw_selection_brackets(
                     painter,
@@ -382,11 +368,12 @@ fn draw_selected_brackets(
             }
         }
         SelectedTarget::Worker(wid) => {
-            if let Some(w_view) = view.workers.iter().find(|w| w.id == wid) {
+            if let Some(w_view) = view.workers.iter().find(|w| w.id == *wid) {
                 let center_px = worker_screen_center(view, visuals, proj, w_view);
                 let sel_rect = Rect::from_center_size(center_px, Vec2::splat(cell * 0.78_f32));
                 draw_selection_brackets(painter, sel_rect, AMBER_BRIGHT, sel_jump, now_secs);
             }
         }
+        _ => {}
     }
 }

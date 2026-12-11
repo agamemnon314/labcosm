@@ -7,7 +7,7 @@ use crate::theme::{
 use eframe::egui;
 use sim_core::{MachineState, SampleLocation, WorldView};
 
-pub(super) fn render_materials_drawer(
+pub(crate) fn render_materials_drawer(
     ui: &mut egui::Ui,
     view: &WorldView,
     actions: &mut Vec<HudAction>,

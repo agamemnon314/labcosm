@@ -1,11 +1,11 @@
 use super::HudAction;
 use super::task_dag::render_task_dag;
 use super::{TasksUiState, TasksViewMode};
+use crate::app::selection::SelectedTarget;
 use crate::theme::{
     self, AMBER_BRIGHT, AUTO_CYAN, DANGER_RED, INFO_BLUE, OK_GREEN, TEXT_MUTED, TEXT_PRIMARY,
-    W2_CORAL, WARN_YELLOW, WORK_EMERALD,
+    WARN_YELLOW, WORK_EMERALD,
 };
-use crate::tween::SelectedTarget;
 use eframe::egui;
 use sim_core::{
     CompositeStatus, TaskBlockReason, TaskId, TaskKind, TaskNodeView, TaskRecord, TaskStatus,
@@ -13,10 +13,10 @@ use sim_core::{
 };
 use std::collections::HashMap;
 
-pub(super) fn render_tasks_drawer(
+pub(crate) fn render_tasks_drawer(
     ui: &mut egui::Ui,
     view: &WorldView,
-    selected: SelectedTarget,
+    selected: Option<&SelectedTarget>,
     tasks_ui: &mut TasksUiState,
     actions: &mut Vec<HudAction>,
 ) {
@@ -26,11 +26,9 @@ pub(super) fn render_tasks_drawer(
             "当前为纯物理世界（未挂载 WorkflowRuntime 工作流引擎）。",
         );
         ui.label(
-            egui::RichText::new(
-                "请直接在下方检视面板或 [F6] 下发 PhysicalAction（移动/取放样/选装/启动/维修/培训/考核）或注入断供干预。",
-            )
-            .size(10.5)
-            .color(TEXT_MUTED),
+            egui::RichText::new("选择现场对象后，可在详情中查看当前可用操作。")
+                .size(10.5)
+                .color(TEXT_MUTED),
         );
         return;
     }
@@ -59,14 +57,7 @@ pub(super) fn render_tasks_drawer(
         return;
     }
 
-    let mut name_map: HashMap<TaskId, &str> = HashMap::new();
-    for node in &view.task_graph.nodes {
-        match node {
-            TaskNodeView::Atomic { id, name, .. } | TaskNodeView::Composite { id, name, .. } => {
-                name_map.insert(*id, name.as_str());
-            }
-        }
-    }
+    let name_map = task_names(view);
 
     egui::ScrollArea::vertical()
         .id_salt("drawer_tasks_scroll")
@@ -77,7 +68,19 @@ pub(super) fn render_tasks_drawer(
         });
 }
 
-fn render_composites_section(ui: &mut egui::Ui, view: &WorldView) {
+pub(super) fn task_names(view: &WorldView) -> HashMap<TaskId, &str> {
+    let mut name_map: HashMap<TaskId, &str> = HashMap::new();
+    for node in &view.task_graph.nodes {
+        match node {
+            TaskNodeView::Atomic { id, name, .. } | TaskNodeView::Composite { id, name, .. } => {
+                name_map.insert(*id, name.as_str());
+            }
+        }
+    }
+    name_map
+}
+
+pub(super) fn render_composites_section(ui: &mut egui::Ui, view: &WorldView) {
     let composites: Vec<&TaskNodeView> = view
         .task_graph
         .nodes
@@ -174,7 +177,7 @@ fn render_atomic_tasks_section(
     }
 }
 
-fn render_blocks_and_wait_section(
+pub(super) fn render_blocks_and_wait_section(
     ui: &mut egui::Ui,
     view: &WorldView,
     name_map: &HashMap<TaskId, &str>,
@@ -224,7 +227,7 @@ fn render_blocks_and_wait_section(
     }
 }
 
-fn format_task_kind(t: &TaskRecord) -> String {
+pub(super) fn format_task_kind(t: &TaskRecord) -> String {
     match t.kind {
         TaskKind::ManualCheck { duration_ticks } => format!("人工检查 {duration_ticks}t"),
         TaskKind::AutonomousSelfCheck {
@@ -252,19 +255,13 @@ fn format_task_kind(t: &TaskRecord) -> String {
     }
 }
 
-fn task_status_style(t: &TaskRecord) -> (&'static str, egui::Color32, bool) {
+pub(super) fn task_status_style(t: &TaskRecord) -> (&'static str, egui::Color32, bool) {
     match t.status {
         TaskStatus::Pending => ("待办排队", TEXT_MUTED, true),
         TaskStatus::Suspended { .. } => ("已挂起", WARN_YELLOW, !t.cancel_requested),
-        TaskStatus::InProgress {
-            worker_id,
-            ref co_workers,
-            ..
-        } => {
+        TaskStatus::InProgress { ref co_workers, .. } => {
             if !co_workers.is_empty() {
                 ("多人协同", WORK_EMERALD, true)
-            } else if worker_id.0 > 1 {
-                ("副手执行", W2_CORAL, true)
             } else {
                 ("人工执行", WORK_EMERALD, true)
             }

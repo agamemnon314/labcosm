@@ -1,11 +1,11 @@
 use super::storage::draw_path_chevron;
+use crate::app::selection::SelectedTarget;
 use crate::camera::CameraProjection;
 use crate::hud::TasksUiState;
 use crate::theme::{
     AMBER_BRIGHT, AUTO_CYAN, DANGER_RED, INFO_BLUE, NAMEPLATE_BG, TEXT_PRIMARY, WARN_YELLOW,
     WORK_EMERALD,
 };
-use crate::tween::SelectedTarget;
 use eframe::egui::{self, FontId, Pos2, Rect, Rounding, Stroke, Vec2};
 use sim_core::{
     CompositeStatus, PrecedenceKind, StationId, TaskGraphView, TaskId, TaskKind, TaskNodeView,
@@ -53,7 +53,7 @@ pub(crate) fn dag_selected_station(view: &WorldView, tasks_ui: &TasksUiState) ->
 
 pub(crate) fn extract_spatial_flow_links(
     view: &WorldView,
-    selected: Option<SelectedTarget>,
+    selected: Option<&SelectedTarget>,
     tasks_ui: &TasksUiState,
 ) -> Vec<SpatialFlowLink> {
     let node_map: HashMap<TaskId, &TaskNodeView> = view
@@ -65,7 +65,7 @@ pub(crate) fn extract_spatial_flow_links(
     let blocked_ids: HashSet<TaskId> = view.task_blocks.iter().map(|b| b.task_id).collect();
     let focus_tid = tasks_ui.hovered_task.or(tasks_ui.selected_task);
     let sel_sid = match selected {
-        Some(SelectedTarget::Station(sid)) => Some(sid),
+        Some(SelectedTarget::Station(sid)) => Some(*sid),
         _ => None,
     };
 
@@ -230,7 +230,7 @@ pub(crate) fn draw_spatial_flow_overlay(
     painter: &egui::Painter,
     view: &WorldView,
     proj: &CameraProjection,
-    selected: Option<SelectedTarget>,
+    selected: Option<&SelectedTarget>,
     tasks_ui: &TasksUiState,
     now_secs: f64,
 ) {
@@ -359,7 +359,7 @@ mod tests {
         let view = world.view();
         let links = extract_spatial_flow_links(
             &view,
-            Some(SelectedTarget::Station(StationId(1))),
+            Some(&SelectedTarget::Station(StationId(1))),
             &TasksUiState::default(),
         );
         let pairs: Vec<(StationId, StationId)> = links
@@ -381,7 +381,7 @@ mod tests {
 
         let by_task = extract_spatial_flow_links(
             &view,
-            Some(SelectedTarget::Station(StationId(3))),
+            Some(&SelectedTarget::Station(StationId(3))),
             &TasksUiState {
                 selected_task: Some(TaskId(2)),
                 ..TasksUiState::default()
@@ -408,7 +408,7 @@ mod tests {
         assert_eq!(view.stations.len(), 2);
         let links = extract_spatial_flow_links(
             &view,
-            Some(SelectedTarget::Station(StationId(1))),
+            Some(&SelectedTarget::Station(StationId(1))),
             &TasksUiState::default(),
         );
         assert!(links.is_empty());

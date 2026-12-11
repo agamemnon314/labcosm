@@ -1,4 +1,7 @@
 mod canvas;
+mod document;
+use document::DraftIntent;
+pub(super) use document::LAYOUT_FORMAT;
 mod layout;
 mod panel;
 mod pilot_plant;
@@ -18,6 +21,7 @@ pub(crate) const FIVE_SUITE: &str =
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tool {
+    Pan,
     Inspect,
     Furnish,
     Move,
@@ -31,6 +35,8 @@ enum Tool {
 pub(super) enum MapAction {
     Stay,
     Back,
+    #[cfg(not(target_arch = "wasm32"))]
+    Quit,
     Run,
 }
 
@@ -48,8 +54,15 @@ pub(super) struct MapEditor {
     status: String,
     error: bool,
     dirty: bool,
+    #[cfg(target_arch = "wasm32")]
+    unload_guard: Option<storage::DirtyDraftGuard>,
+    baseline: ScenarioDef,
+    intent: Option<DraftIntent>,
+    hint: Option<canvas::PreviewHint>,
     camera: MapCamera,
+    viewport: Option<egui::Rect>,
     transfer: Option<String>,
+    choosing_layout: bool,
 }
 
 impl MapEditor {
@@ -67,6 +80,9 @@ impl MapEditor {
         let mut visuals = VisualStateTracker::default();
         visuals.reset_from_view(&view, 0.0, false);
         Self {
+            baseline: plan.clone(),
+            intent: None,
+            hint: None,
             plan,
             view,
             visuals,
@@ -80,8 +96,12 @@ impl MapEditor {
             status: String::new(),
             error: false,
             dirty: false,
+            #[cfg(target_arch = "wasm32")]
+            unload_guard: None,
             camera: MapCamera::default(),
+            viewport: None,
             transfer: None,
+            choosing_layout: false,
         }
     }
 
@@ -90,8 +110,9 @@ impl MapEditor {
         let loaded = storage::load().and_then(|stored| {
             if let Some(json) = stored {
                 editor.import(&json)?;
+                editor.baseline = editor.plan.clone();
                 editor.history.clear();
-                editor.dirty = false;
+                editor.set_dirty(false);
             }
             Ok(())
         });
@@ -104,6 +125,7 @@ impl MapEditor {
     pub(super) fn scenario(&self) -> &ScenarioDef {
         &self.plan
     }
+
     pub(super) fn run_error(&mut self, error: String) {
         self.message(Err(error));
     }
@@ -131,10 +153,7 @@ impl MapEditor {
     }
 
     fn import(&mut self, json: &str) -> Result<(), String> {
-        if json.len() > 2_000_000 {
-            return Err("地图 JSON 超过 2 MB".into());
-        }
-        let plan = serde_json::from_str(json).map_err(|e| format!("JSON 无法解析：{e}"))?;
+        let plan = document::decode(json)?;
         self.replace(plan)?;
         self.reset_view();
         Ok(())
@@ -152,16 +171,17 @@ impl MapEditor {
     fn refresh_preview(&mut self, view: WorldView) {
         self.visuals.reset_from_view(&view, 0.0, false);
         self.view = view;
-        self.dirty = true;
+        self.set_dirty(self.plan != self.baseline);
         self.select(self.cell);
     }
 
     fn reset_view(&mut self) {
-        self.camera.reset_instant();
+        self.camera.fit_next_frame();
         self.select(None);
     }
 
     fn select(&mut self, cell: Option<GridPos>) {
+        self.hint = None;
         self.cell = cell.filter(|&p| self.plan.room.contains(p));
         self.selected = self.cell.and_then(|p| layout::station_at(&self.view, p));
         self.name = if let Some(id) = self.selected {
@@ -226,13 +246,13 @@ impl MapEditor {
         self.view.room_at(cell)?.furnishing_at(cell).copied()
     }
 
-    fn click(&mut self, cell: GridPos) -> Result<(), String> {
+    fn proposal(&self, cell: GridPos) -> Result<Option<ScenarioDef>, String> {
+        if self.tool == Tool::Inspect || self.tool == Tool::Pan {
+            return Ok(None);
+        }
         let mut next = self.plan.clone();
         match self.tool {
-            Tool::Inspect => {
-                self.select(Some(cell));
-                return Ok(());
-            }
+            Tool::Inspect | Tool::Pan => unreachable!("handled above"),
             Tool::Furnish => {
                 let room = self.view.room_at(cell).ok_or("请选择房间内的地格")?;
                 layout::add_furnishing(
@@ -252,13 +272,12 @@ impl MapEditor {
                 layout::add_furnishing(&mut next, room, f)?;
             }
             Tool::Move if self.selected.is_none() => {
-                self.select(Some(cell));
-                return self
-                    .selected
-                    .is_some()
-                    .then_some(())
-                    .or_else(|| self.furniture_at(self.cell).map(|_| ()))
-                    .ok_or_else(|| "先点击要移动的设备".into());
+                if layout::station_at(&self.view, cell).is_some()
+                    || self.furniture_at(Some(cell)).is_some()
+                {
+                    return Ok(None);
+                }
+                return Err("先点击要移动的设备或家具".into());
             }
             Tool::Move => layout::translate(&mut next, self.selected.expect("selected"), cell)?,
             Tool::Place => {
@@ -277,6 +296,17 @@ impl MapEditor {
                 }
             }
         }
+        Ok(Some(next))
+    }
+
+    fn click(&mut self, cell: GridPos) -> Result<(), String> {
+        if self.tool == Tool::Pan {
+            return Ok(());
+        }
+        let Some(next) = self.proposal(cell)? else {
+            self.select(Some(cell));
+            return Ok(());
+        };
         self.replace(next)?;
         self.select(Some(cell));
         if self.tool == Tool::Move {
@@ -300,11 +330,49 @@ impl MapEditor {
         self.replace(next)
     }
 
-    pub(super) fn show(&mut self, ctx: &egui::Context, active: &ScenarioDef) -> MapAction {
-        let action = self.header(ctx);
+    pub(super) fn cancel_tool(&mut self) -> bool {
+        let active = self.tool != Tool::Inspect;
+        self.tool = Tool::Inspect;
+        self.camera.pan_tool = false;
+        self.camera.cancel_drag();
+        self.hint = None;
+        active
+    }
+
+    pub(super) fn cancel_overlay(&mut self) -> bool {
+        self.intent.take().is_some()
+            || self.transfer.take().is_some()
+            || std::mem::take(&mut self.choosing_layout)
+    }
+
+    pub(super) fn show(
+        &mut self,
+        ctx: &egui::Context,
+        active: Option<(&ScenarioDef, &str)>,
+    ) -> MapAction {
+        if self.intent.is_some() || self.transfer.is_some() || self.choosing_layout {
+            self.draw_backdrop(ctx);
+        }
+        if self.intent.is_some() {
+            return self.confirm_layout(ctx);
+        }
+        if self.transfer.is_some() {
+            self.transfer_dialog(ctx);
+            return MapAction::Stay;
+        }
+        if self.choosing_layout {
+            self.layout_picker(ctx);
+            return MapAction::Stay;
+        }
+        let action = self.header(ctx, active.is_some());
         self.sidebar(ctx, active);
-        self.canvas(ctx);
-        self.transfer_dialog(ctx);
+        if self.intent.is_none()
+            && self.transfer.is_none()
+            && !self.choosing_layout
+            && action == MapAction::Stay
+        {
+            self.canvas(ctx);
+        }
         action
     }
 }

@@ -1,0 +1,90 @@
+{
+  "J01": {
+    "summary": "Chrome 158 WebGL2 两种尺寸均从空来源进入主菜单，命名 WASD R 后创建样品处理室。第 0 拍已暂停，无默认选人或任务图。按 Alt+Space 并等待后，两个视口均保持原拍及暂停状态，裸 Space 可以显式开始或暂停。会话菜单挡住底层操作。有头 Chrome 中 Alt+Space 后仍停在第 0 拍；暂停时离开标签 1.9 秒后仍在第 0 拍，运行时离开 2.8 秒前后均显示第 1 拍运行中，回到前台后手动暂停于第 2 拍。创建失败保留原会话的边界由状态测试覆盖。",
+    "files": [
+      "shell-1-1/01-main.png",
+      "shell-1-1/03-world.png",
+      "shell-1.5-1/alt-after.png",
+      "visibility-real-running/alt-after.png",
+      "visibility-real-running/03-running-after.png",
+      "visibility-real-running/observations.jsonl"
+    ]
+  },
+  "J02": {
+    "summary": "普通模式中显式选择研究员陈澄，再对实际样品架与分析仪发起物理动作。100% 回放第 0 拍受理拾取，第 2 拍尝试装机时提示尚未到操作位，第 5 拍已到设备，第 7 拍确认装载并启动，第 11 拍检查处理已完成，第 12 拍已取出。第 14 拍提交放回 J8（预计第 15 拍完成），第 16 拍核验已归位。两个尺寸的最终 Inspector 均显示 1 号样本架及已完成 1 道设备处理。右键取消、当前作业停止及 Shift 增减也有真实输入记录。",
+    "files": [
+      "sample-1-1/12-pickup-issued.png",
+      "sample-1-1/13-blocked-load.png",
+      "sample-1-1/16-started.png",
+      "sample-1-1/17-finished.png",
+      "sample-1-1/20-verified-sample.png",
+      "sample-1.5-1/20-verified-sample.png"
+    ]
+  },
+  "J03": {
+    "summary": "两个新来源在研究员的实际移动作业 J1 途中命名 First Slot。100% 保存于第 2 拍的 (3,3)，余 6 格；150% 保存于第 3 拍的 (4,3)，余 5 格。从 GUI 下载后真正刷新，点击继续默认暂停，原作业、样品唯一位置及 manual 控制保留，显式开始后才推进。两份 GUI 导出的 snapshot 均与对应存储提交一致。",
+    "files": [
+      "storage-1-3/01-moving.png",
+      "storage-1-3/04-reloaded.png",
+      "storage-1-3/05-restored.png",
+      "storage-1.5-1/06-progressed.png",
+      "storage-1-3/export.labcosm",
+      "storage-1.5-1/saved.json"
+    ]
+  },
+  "J04": {
+    "summary": "通过 GUI 上传损坏 JSON、错误封套、错误 Core 格式、未知控制器，再上传合法文件。模拟存储不可用与覆盖写至中途事务中止，旧库逐字节不变。取消文件选择、未保存确认和删除后仍保留有效数据；迟到的已取消读取未覆盖后来导入的同号实体世界，也未关闭新建目录页。两种缩放下均逐像素比较了延迟前后的时钟或目录。保存中重复回调等更细的竞态由状态测试覆盖。",
+    "files": [
+      "storage-1-3/10-interrupted.png",
+      "storage-1-3/11-invalid.png",
+      "storage-1-3/12-unavailable.png",
+      "storage-1-3/20-controller.png",
+      "storage-1.5-1/27-reading.png",
+      "storage-1.5-1/32-after-late-catalog.png"
+    ]
+  },
+  "J05": {
+    "summary": "开发入口只用于建立故障初态、重新注入及事后查阅原始记录。普通模式 t0 有一条持续告警，确认后仍在，定位设备，再显式选陈澄并移两格。两个视口均在 t2 受理维修，t3 仍显示维修中，t4 设备恢复空闲。真实剪贴板取回 t4 工位 1 作业 2 的 EquipmentServiced。开发窗口单步使共享时钟到 t5，同设备再次故障，回普通模式后出现新一轮未读告警，历史保留前一轮解除。",
+    "files": [
+      "repair-1-2/07-ack-active.png",
+      "repair-1-2/10-worker-explicit.png",
+      "repair-1.5-1-retry1/19-half.png",
+      "repair-1.5-1-retry1/20-complete.png",
+      "repair-1-2/31-repeat-unread.png",
+      "repair-1-2/filtered.json"
+    ]
+  },
+  "J06": {
+    "summary": "非法落点未修改草稿，合法放置 26→27，重复点击后撤销一次回到 26。双文档未保存时取消返回、打开、导入均保留两者；布局写入异常及旧世界保存中途中止均保持草稿和原会话。单独保存布局后旧世界仍脏。两个尺寸下编辑前、返回后及冷启动读回的三份运行导出除槽元数据外完全相同，手动控制，分别为第 4 拍和第 4 拍。布局误入运行存档时给出中文入口说明，显式从布局创建后才进入第 0 拍的新世界。",
+    "files": [
+      "editor-1.5-2/13-single-undo.png",
+      "editor-1-1/19-stay-on-save-error.png",
+      "editor-1-1/23-world-save-failed.png",
+      "editor-1-1/29-world-wrongtype.png",
+      "editor-1-1/34-cold-world-actual.png",
+      "editor-1.5-2/38-world-from-layout.png"
+    ]
+  },
+  "J07": {
+    "summary": "从单人小场景到较大的洁净多房间场景，分别检索陈澄与周舟、设备和样品，筛选、排序并定位。定位周舟后可见 (11,7)、疲劳 140‰，选择不可达目标有拒绝原因；合法目标生成实际移动 J2。大型整厂布局在两个尺寸下均有 26 台设备，真实滚轮改变可见行；检索得 1/26 的“深层过滤撬”，定位与 Inspector 同指 (37,44)。单点耗时记录包含机器和浏览器调度，软件渲染数据不用于 GPU 性能承诺。",
+    "files": [
+      "management-1-1/04-search-empty.png",
+      "management-1-1/20-located-worker.png",
+      "management-1-1/21-moving-large.png",
+      "management-1-1/22-large-material-selected.png",
+      "management-extra-1.5-1/05-scrolled.png",
+      "management-extra-1.5-1/07-located.png"
+    ]
+  },
+  "J08": {
+    "summary": "1280×720/100% 与 1920×1080/150% 实测文本 WASD R、WASD H R、滚轮、显式左键平移、选择框、Shift 增减、右键取消、点击地图上方窗口、拖出视口放开及连续 Esc。目标模式进入载入界面后取消，未产生旧命令。编辑详情、固定工具栏和撤销均保持可达；150% 在 1090×730 CSS 中间尺寸后回原尺寸，冷启动读回 S31 在 (42,34) 及完整名 WASD H R。鼠标路径不使用中键，未使用实体触控板。",
+    "files": [
+      "sample-1-1/04-shift-remove.png",
+      "cross-input-1.5-1/03-load-during-target.png",
+      "cross-input-1.5-1/05-release-outside.png",
+      "edit-input-1.5-1/11-explicit-pan.png",
+      "edit-input-1.5-1/13-resized.png",
+      "edit-input-1.5-1/17-layout-cold.png"
+    ]
+  }
+}

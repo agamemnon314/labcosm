@@ -30,3 +30,11 @@ Read [docs/status.md](docs/status.md) for current scope and baseline (`Physical 
 ## Licensing and contributions
 
 Original project code and documentation are licensed under Apache-2.0; see [LICENSE](LICENSE), [NOTICE](NOTICE), and [THIRD_PARTY.md](THIRD_PARTY.md). Submit only contributions you have authority to license. Do not commit proprietary game material, employer/client confidential data, or unlicensed assets. Verify third-party notices and distribution rights before publishing builds.
+
+## UI/UX execution
+
+For UI work read docs/ux/CONTRACT.md, ACCEPTANCE.md, STATE.json, EXECUTION.md and the active card in docs/stages. Keep one active implementation stage and one client. Give the session, selection, input, clock, command draft and session replacement a single owner. Use World::check_action at preview and recheck at commit. Require the actors and targets declared by each operation. Never supply hidden defaults.
+
+Use the local, method-level reference harness for every stage. Label public UI observations as supplementary behavioral evidence. Retain the five-step workflow, runtime experiments for ambiguous behavior, and the existing architecture and asset gates.
+
+Bind tests and actual GUI evidence to the candidate commit. Retire superseded paths within the card's deadline. The implementer may submit ready_for_review; independent acceptance pins the candidate and evidence before the next authorized stage. Changes to contracts, protected checks and regression expectations require separate policy review. Use the externally supplied policy and review commits as described in docs/ux/EXECUTION.md.
