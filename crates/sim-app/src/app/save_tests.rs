@@ -324,3 +324,20 @@ fn a_candidate_loses_its_save_point_when_the_departing_world_overwrites_or_delet
         }
     }
 }
+
+#[test]
+fn choosing_new_world_while_continue_is_reading_keeps_catalog_and_ignores_the_old_reply() {
+    let mut app = PdLabApp::default();
+    let meta = slot(0);
+    let json = session("旧世界").capture(meta.clone()).unwrap();
+    let ticket = app
+        .saves
+        .begin(app.generation, Operation::Read(meta.id))
+        .unwrap();
+    app.open_catalog();
+    assert_eq!(app.page, Page::New);
+    finish(&mut app, ticket, Ok(Some(json)));
+    assert_eq!(app.page, Page::New);
+    assert!(app.active.is_none());
+    assert_eq!(app.generation, 0);
+}

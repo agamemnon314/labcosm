@@ -116,6 +116,15 @@ impl PdLabApp {
     }
 
     pub(super) fn open_catalog(&mut self) {
+        if self
+            .saves
+            .pending
+            .as_ref()
+            .is_some_and(|p| matches!(p.op, save_transaction::Operation::List))
+        {
+            self.saves.initialized = false;
+        }
+        self.saves.cancel_read();
         self.chosen = None;
         self.world_name.clear();
         self.error = None;
