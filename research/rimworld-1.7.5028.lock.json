@@ -20,17 +20,78 @@
   },
   "audited_decompiled_files": [
     {
-      "path": "RimWorld/AlertsReadout.cs",
+      "path": "RimWorld/Alert.cs",
       "stages": [
-        "UX0"
+        "UX5"
       ],
       "symbols_reviewed": [
+        "RimWorld.Alert.Notify_Started",
+        "RimWorld.Alert.OnClick",
+        "RimWorld.Alert.Recalculate"
+      ],
+      "bytes": 5310,
+      "lines": 243,
+      "sha256": "4ddcddb76329cb7aac0f06f54355002dfac48cdc7dd8c1bcd33da1595af286bf",
+      "git_blob_sha1": "cb44cc7ad82e6c76579fd4530a706bbbc8f84048"
+    },
+    {
+      "path": "RimWorld/AlertReport.cs",
+      "stages": [
+        "UX5"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.AlertReport.AnyCulpritValid",
+        "RimWorld.AlertReport.CulpritsAre"
+      ],
+      "bytes": 3327,
+      "lines": 163,
+      "sha256": "2ea860b56a899b2105f1117b5ab2f298025823d8b752888bc21d0bd4b6440fa0",
+      "git_blob_sha1": "4a8888f06cf1d1629b76ceb8801ef2e6e09e311e"
+    },
+    {
+      "path": "RimWorld/Alert_PasteDispenserNeedsHopper.cs",
+      "stages": [
+        "UX5"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.Alert_PasteDispenserNeedsHopper.BadDispensers",
+        "RimWorld.Alert_PasteDispenserNeedsHopper.GetReport"
+      ],
+      "bytes": 1224,
+      "lines": 51,
+      "sha256": "2443b45eca448eeb599e18bf273298ce060fbe0cdafcc10ded6df4ee5f769f9b",
+      "git_blob_sha1": "7b4e4eb41de6de09425f3677b2b8204251631430"
+    },
+    {
+      "path": "RimWorld/AlertsReadout.cs",
+      "stages": [
+        "UX0",
+        "UX5"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.AlertsReadout.AlertsReadoutUpdate",
         "RimWorld.AlertsReadout.CheckAddOrRemoveAlert"
       ],
       "bytes": 9134,
       "lines": 334,
       "sha256": "33952e6278899ab51b33fbbf93bb38ba889495112fcb6c261026048c6fd860d6",
       "git_blob_sha1": "f245373a46a8650173070bf208ff89e62a24ac5e"
+    },
+    {
+      "path": "RimWorld/Archive.cs",
+      "stages": [
+        "UX5"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.Archive.Add",
+        "RimWorld.Archive.CheckCullArchivables",
+        "RimWorld.Archive.ExposeData",
+        "RimWorld.Archive.Notify_MapRemoved"
+      ],
+      "bytes": 2486,
+      "lines": 113,
+      "sha256": "a5873ed22c12d6781e6ef3fcb9ff6e1d1bf829616ed0cf6cf81e2fdbd2b99091",
+      "git_blob_sha1": "9da075b2876faf22f0bf4bf52f385238c28e046c"
     },
     {
       "path": "RimWorld/BillStack.cs",
@@ -483,6 +544,19 @@
       "lines": 357,
       "sha256": "023df11f3406889374c344f52845686ff1878182a677965bf8424f14fda799f1",
       "git_blob_sha1": "520c7f34d98b78536415b244854ca974e961c358"
+    },
+    {
+      "path": "RimWorld/MainTabWindow_History.cs",
+      "stages": [
+        "UX5"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.MainTabWindow_History.DoArchivableRow"
+      ],
+      "bytes": 13456,
+      "lines": 369,
+      "sha256": "a5bbc53837f1505d44f1230929786ca1b1785539bb110e3ff68d31ff7a67c5ec",
+      "git_blob_sha1": "8b160464e0d2d7ccb53ade1c37e673c5a7ed1b83"
     },
     {
       "path": "RimWorld/MainTabWindow_Inspect.cs",
@@ -1239,6 +1313,20 @@
       "git_blob_sha1": "15e92257dcf47603046122f49a3badf0b3af2ed6"
     },
     {
+      "path": "Verse/CameraJumper.cs",
+      "stages": [
+        "UX5"
+      ],
+      "symbols_reviewed": [
+        "Verse.CameraJumper.CanJump",
+        "Verse.CameraJumper.TryJumpAndSelect"
+      ],
+      "bytes": 7583,
+      "lines": 325,
+      "sha256": "efad188746240dc51660a3ac0b7230f8742e5dee1dd3d417cd46b9b9bdd0c12f",
+      "git_blob_sha1": "36f7b30ee503d6072b88c2114ad2d50257add09d"
+    },
+    {
       "path": "Verse/Command.cs",
       "stages": [
         "UI1"
@@ -1436,6 +1524,34 @@
       "git_blob_sha1": "a2c07f430434d220892a8a16be6800b8685fec1a"
     },
     {
+      "path": "Verse/LetterStack.cs",
+      "stages": [
+        "UX5"
+      ],
+      "symbols_reviewed": [
+        "Verse.LetterStack.ReceiveLetter",
+        "Verse.LetterStack.RemoveLetter"
+      ],
+      "bytes": 5280,
+      "lines": 213,
+      "sha256": "29da4eb4760bf30a7b4a37de2e9c59b06a58b11a9f907c4fff7c61fbd948903a",
+      "git_blob_sha1": "e3a526c4c8262f8639f097b3f93e02f6dc7c90c2"
+    },
+    {
+      "path": "Verse/LookTargets.cs",
+      "stages": [
+        "UX5"
+      ],
+      "symbols_reviewed": [
+        "Verse.LookTargets.Notify_MapRemoved",
+        "Verse.LookTargets.SameTargets"
+      ],
+      "bytes": 6610,
+      "lines": 321,
+      "sha256": "068b985b825a5ddad3a622c8e1655cf04b0817051fe318302d0c912325ce874c",
+      "git_blob_sha1": "8727f5c9c63d9a3f368edb0635974844d7700ee1"
+    },
+    {
       "path": "Verse/Map.cs",
       "stages": [
         "S10.3",
@@ -1459,12 +1575,29 @@
       "git_blob_sha1": "b8f71ca212860aa6b5d239bed8b6443794cdeeec"
     },
     {
-      "path": "Verse/Messages.cs",
+      "path": "Verse/Message.cs",
       "stages": [
-        "UI1"
+        "UX5"
       ],
       "symbols_reviewed": [
-        "Messages"
+        "Verse.Message.Draw"
+      ],
+      "bytes": 5506,
+      "lines": 225,
+      "sha256": "e96ac259f4d165ddbd2f4bfe247e1275f72a351483d500494cf0ab75e1996fc8",
+      "git_blob_sha1": "c75ddcfd4f2ed796e4edf29ec6c45feb4a582f72"
+    },
+    {
+      "path": "Verse/Messages.cs",
+      "stages": [
+        "UI1",
+        "UX5"
+      ],
+      "symbols_reviewed": [
+        "Messages",
+        "Verse.Messages.AcceptsMessage",
+        "Verse.Messages.Message",
+        "Verse.Messages.Update"
       ],
       "bytes": 3785,
       "lines": 153,
@@ -3880,6 +4013,171 @@
       "caller": "Verse.EnvironmentStatsDrawer.FillWindow at 164",
       "failure_path": "Hidden stats are skipped unless the debug override is enabled. A missing score stage produces an empty stage label.",
       "pd_design_decision": "UX-C11: use RoomView's per-room cleanliness and threshold, with units, and derive no environment values from equipment stages."
+    },
+    {
+      "stage": "UX5",
+      "kind": "decompiled",
+      "file": "RimWorld/Alert.cs",
+      "method": "RimWorld.Alert.OnClick",
+      "lines": [
+        170,
+        198
+      ],
+      "sha256": "4ddcddb76329cb7aac0f06f54355002dfac48cdc7dd8c1bcd33da1595af286bf",
+      "observed_behavior": "Obtains the current report again, collects valid culprit destinations and cycles through them before jump-and-select.",
+      "caller": "RimWorld.Alert.DrawAt at 164",
+      "failure_path": "Null or wholly invalid culprit targets result in no jump.",
+      "pd_design_decision": "UX-C05/C09/C10: navigate to the exact issue entity in the current session and open its existing inspector without advancing the simulation."
+    },
+    {
+      "stage": "UX5",
+      "kind": "decompiled",
+      "file": "RimWorld/Alert_PasteDispenserNeedsHopper.cs",
+      "method": "RimWorld.Alert_PasteDispenserNeedsHopper.GetReport",
+      "lines": [
+        47,
+        50
+      ],
+      "sha256": "2443b45eca448eeb599e18bf273298ce060fbe0cdafcc10ded6df4ee5f769f9b",
+      "observed_behavior": "The alert passes the current list of dispensers without an adjacent hopper to a single report. The BadDispensers getter rebuilds the list across maps.",
+      "caller": "RimWorld.Alert.Recalculate at 132 or RimWorld.Alert.OnClick at 172",
+      "failure_path": "A dispenser with a qualifying neighbor drops out of the next list while other failing dispensers may keep the aggregate report active.",
+      "pd_design_decision": "UX-C10: identify each failing station independently so another unresolved station cannot hide recovery or recurrence of this one."
+    },
+    {
+      "stage": "UX5",
+      "kind": "decompiled",
+      "file": "RimWorld/AlertsReadout.cs",
+      "method": "RimWorld.AlertsReadout.CheckAddOrRemoveAlert",
+      "lines": [
+        253,
+        276
+      ],
+      "sha256": "33952e6278899ab51b33fbbf93bb38ba889495112fcb6c261026048c6fd860d6",
+      "observed_behavior": "Recalculates an alert before membership is checked. Only a newly active instance is added and started. After removal a later true report can start that instance again.",
+      "caller": "RimWorld.AlertsReadout.AlertsReadoutUpdate at 110, 125 and later branches",
+      "failure_path": "Inactive, forced removal or an exception during processing removes the instance. The method keeps no per-entity occurrence ledger.",
+      "pd_design_decision": "UX-C10: derive each current kind/entity/session from actual state and count a recurrence only after resolution. Acknowledgment is local UI state."
+    },
+    {
+      "stage": "UX5",
+      "kind": "decompiled",
+      "file": "RimWorld/Archive.cs",
+      "method": "RimWorld.Archive.Add",
+      "lines": [
+        27,
+        42
+      ],
+      "sha256": "a5873ed22c12d6781e6ef3fcb9ff6e1d1bf829616ed0cf6cf81e2fdbd2b99091",
+      "observed_behavior": "Accepts a new archivable once, sorts archive entries by creation tick and then culls eligible old entries.",
+      "caller": "Verse.LetterStack.ReceiveLetter at 81 and Verse.Messages.Message at 61",
+      "failure_path": "Null and already-contained objects return false. Culling excludes pinned or currently ineligible entries from its budget of 200.",
+      "pd_design_decision": "UX-C10: order actual available events and declare the retained history window. A bounded event projection may omit older entries."
+    },
+    {
+      "stage": "UX5",
+      "kind": "decompiled",
+      "file": "RimWorld/MainTabWindow_History.cs",
+      "method": "RimWorld.MainTabWindow_History.DoArchivableRow",
+      "lines": [
+        199,
+        297
+      ],
+      "sha256": "a5bbc53837f1505d44f1230929786ca1b1785539bb110e3ff68d31ff7a67c5ec",
+      "observed_behavior": "Draws an archived item's creation time and label independently of its destination. Right-click jumps only if the primary look target is jumpable; normal click opens the archived item.",
+      "caller": "RimWorld.MainTabWindow_History.DoMessagesPage at 176",
+      "failure_path": "A missing or non-jumpable destination leaves the right-click jump branch inactive.",
+      "pd_design_decision": "UX-C09/C10: preserve readable historical text when an object disappears. Disable navigation and explain the missing target."
+    },
+    {
+      "stage": "UX5",
+      "kind": "decompiled",
+      "file": "Verse/CameraJumper.cs",
+      "method": "Verse.CameraJumper.CanJump",
+      "lines": [
+        165,
+        193
+      ],
+      "sha256": "efad188746240dc51660a3ac0b7230f8742e5dee1dd3d417cd46b9b9bdd0c12f",
+      "observed_behavior": "Tests the adjusted target. A thing needs an active map and in-bounds held position; world objects need to be spawned, and cell destinations require a current map and in-bounds cell.",
+      "caller": "RimWorld.MainTabWindow_History.DoArchivableRow at 287 and Verse.Message.Draw at 177",
+      "failure_path": "Invalid target, missing map or out-of-bounds held position cannot be used for the corresponding jump.",
+      "pd_design_decision": "UX-C09/C10: resolve typed target against the current Labcosm session at click time and reject an old generation even if IDs repeat."
+    },
+    {
+      "stage": "UX5",
+      "kind": "decompiled",
+      "file": "Verse/LetterStack.cs",
+      "method": "Verse.LetterStack.ReceiveLetter",
+      "lines": [
+        56,
+        84
+      ],
+      "sha256": "29da4eb4760bf30a7b4a37de2e9c59b06a58b11a9f907c4fff7c61fbd948903a",
+      "observed_behavior": "The immediate eligible letter records an arrival tick, enters the live letter stack and is independently added to the archive. Positive delay queues it first.",
+      "caller": "Verse.LetterStack.ReceiveLetter overloads at 47 and 53",
+      "failure_path": "The immediate path is gated by CanShowInLetterStack. Pause and slowdown use letter preferences and definitions in this reference.",
+      "pd_design_decision": "UX-C10: immediate notice and historical availability have separate lifetimes. Labcosm alerts do not automatically pause."
+    },
+    {
+      "stage": "UX5",
+      "kind": "decompiled",
+      "file": "Verse/LetterStack.cs",
+      "method": "Verse.LetterStack.RemoveLetter",
+      "lines": [
+        86,
+        90
+      ],
+      "sha256": "29da4eb4760bf30a7b4a37de2e9c59b06a58b11a9f907c4fff7c61fbd948903a",
+      "observed_behavior": "Removes the given letter from the live stack and calls its Removed hook. The method does not remove the archive entry created on receipt.",
+      "caller": "Verse.Letter.DrawButtonAt at 139",
+      "failure_path": "A stack dismissal does not itself resolve an underlying world condition or erase archived text.",
+      "pd_design_decision": "UX-C10: acknowledge or collapse an issue without clearing its fault; keep resolution tied to the world."
+    },
+    {
+      "stage": "UX5",
+      "kind": "decompiled",
+      "file": "Verse/LookTargets.cs",
+      "method": "Verse.LookTargets.Notify_MapRemoved",
+      "lines": [
+        317,
+        320
+      ],
+      "sha256": "068b985b825a5ddad3a622c8e1655cf04b0817051fe318302d0c912325ce874c",
+      "observed_behavior": "Prunes target records belonging to a removed map from this destination list.",
+      "caller": "RimWorld.Archive.Notify_MapRemoved at 110",
+      "failure_path": "The archived item remains in the archive during this traversal even if its last destination is removed.",
+      "pd_design_decision": "UX-C10: navigation can become unavailable independently of a historical record's lifetime. Never substitute another entity."
+    },
+    {
+      "stage": "UX5",
+      "kind": "decompiled",
+      "file": "Verse/Messages.cs",
+      "method": "Verse.Messages.Message",
+      "lines": [
+        55,
+        73
+      ],
+      "sha256": "10c566f80e2d89c90654075a496eaabafb8fed7e018009206f93ce2b6ab42a1a",
+      "observed_behavior": "The accepted Message object is optionally archived, then added to a live list capped at twelve, removing the oldest live entry when necessary.",
+      "caller": "Verse.Messages.Message string overloads at 35, 43 and 51",
+      "failure_path": "An inadmissible duplicate never enters this path. A nonhistorical message skips the archive.",
+      "pd_design_decision": "UX-C10: bound live messages separately from persistent issue state and scoped historical evidence. Retain important rejections within the declared window."
+    },
+    {
+      "stage": "UX5",
+      "kind": "decompiled",
+      "file": "Verse/Messages.cs",
+      "method": "Verse.Messages.AcceptsMessage",
+      "lines": [
+        126,
+        147
+      ],
+      "sha256": "10c566f80e2d89c90654075a496eaabafb8fed7e018009206f93ce2b6ab42a1a",
+      "observed_behavior": "Compares live entries by text and ordered targets. If the same live entry arrives again, no new message is admitted.",
+      "caller": "Verse.Messages.Message overloads at 33, 41, 49 and 57",
+      "failure_path": "Empty text or a same-frame duplicate is rejected. A later matching live entry resets its timer and flashes before being rejected as a new item.",
+      "pd_design_decision": "UX-C10: one-shot messages may coalesce. Never use message text or frame equality as the identity of a persistent fault."
     }
   ]
 }

@@ -137,3 +137,7 @@ UX1 没有新增 Core 持久字段。外层会话存储在 UX3 接入。
 | 主要窗口、分页条件、排序及图层开关 | PdLabApp 的 Observation 在当前代次内保存；replace_session 一次清除。表格行引用 WorldView 稳定实体 ID，地图、行与 Inspector 都由 Session.selected 选择。定位是显式相机操作。 |
 | 房间图层 | 渲染器直接读取 RoomView.current/min（cleanliness_permille / min_cleanliness_permille）。无房间或未测绘为未知；已测绘房间按本房间阈值比较。无新增世界字段或模拟写入。 |
 | 工作入口 | WorldView.has_workflow 决定可见性。普通工作创建复用现有命令与明示的设备、样品、标准工艺；依赖图按需打开，无新队列。 |
+
+### 现场告警、消息与历史（UX5）
+
+设备故障、维修作业、供给与房间储备由 Core 维护。每个 Session 的 Notices 只写客户端观察结果、查看标记与有上限的消息/变化记录。会话安装按新的 generation 重新绑定已有世界和物理事件游标。导航前核对 generation、目标种类及 ID。物理历史读取当前世界已有事件，当前通知从绑定后的增量产生。时间和读数来自只读投影，查看、确认及定位都不提交命令。

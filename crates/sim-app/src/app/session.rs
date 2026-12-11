@@ -28,6 +28,7 @@ impl Session {
             visuals,
             last_time_secs: None,
             save: Default::default(),
+            notices: Default::default(),
         })
     }
 

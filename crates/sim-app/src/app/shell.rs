@@ -323,6 +323,26 @@ impl PdLabApp {
             }
             self.cancel();
         }
+        if self.developer
+            && let Some(s) = &mut self.active
+            && let Some(SelectedTarget::Station(id)) = s.selected
+            && let Some(def) = std::iter::once(&s.scenario.station)
+                .chain(&s.scenario.extra_stations)
+                .find(|def| def.id == id)
+            && def.equipment.service.is_some()
+            && menu_button(ui, &format!("向{}注入故障", def.name))
+        {
+            s.run_command(
+                sim_core::Command::ApplyIntervention {
+                    intervention: sim_core::WorldIntervention::FaultStation { station_id: id },
+                },
+                ui.input(|i| i.time),
+            );
+            self.cancel();
+        }
+        if self.developer && menu_button(ui, "新建维修演练") {
+            self.stage_candidate(Self::maintenance_fixture(ui.input(|i| i.time)), false);
+        }
         if menu_button(ui, "返回主菜单") {
             self.request(Destination::Main);
         }

@@ -19,10 +19,15 @@ mod session;
 #[cfg(test)]
 mod session_tests;
 mod shell;
+mod shell_event_text;
 mod shell_inspect;
 mod shell_management;
 #[cfg(test)]
+mod shell_notice_tests;
+mod shell_notices;
+#[cfg(test)]
 mod shell_observation_tests;
+mod shell_records;
 mod shell_saves;
 mod shell_world;
 #[cfg(not(target_arch = "wasm32"))]
@@ -53,6 +58,7 @@ struct Session {
     visuals: VisualStateTracker,
     last_time_secs: Option<f64>,
     save: save::SavePoint,
+    notices: shell_notices::Notices,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -157,7 +163,8 @@ impl PdLabApp {
         });
     }
 
-    fn replace_session(&mut self, session: Session) {
+    fn replace_session(&mut self, mut session: Session) {
+        session.notices = shell_notices::Notices::bound(self.generation + 1, &session.world.view());
         self.saves.previous = None;
         self.saves.before_confirm = None;
         self.observation = Default::default();

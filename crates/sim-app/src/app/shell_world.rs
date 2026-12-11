@@ -13,6 +13,7 @@ impl PdLabApp {
             return;
         };
         let view = s.world.view();
+        s.notices.update(&view, now);
         let viewport = MapCamera::world_viewport(ctx.screen_rect());
         s.camera.fit_if_needed(viewport, view.room);
         let popup = s.interaction.panel.is_some();
@@ -59,6 +60,9 @@ impl PdLabApp {
             if self.page != Page::World {
                 break;
             }
+        }
+        if let Some(s) = &mut self.active {
+            s.harvest_feedback(s.selected.clone(), &view, now);
         }
     }
 
@@ -135,7 +139,9 @@ impl PdLabApp {
             );
         }
         if let Some(hit) = hit {
+            let target = s.interaction.moving.map(|(_, w)| SelectedTarget::Worker(w));
             s.map_input(hit, view, generation, now);
+            s.harvest_feedback(target.or_else(|| s.selected.clone()), view, now);
         }
     }
 
@@ -297,23 +303,6 @@ impl PdLabApp {
                 self.page = Page::Editor;
             }
             HudAction::QuitApp => self.request(Destination::Quit),
-            work @ (HudAction::EnqueueManualCheck
-            | HudAction::EnqueueAutonomousCheck
-            | HudAction::EnqueueSampleProcess(..)
-            | HudAction::EnqueueRoomSanitize(_)
-            | HudAction::SubmitNextBatchOrder(..)
-            | HudAction::CancelTask(_)) => {
-                s.dispatch_world_action(view, work, now);
-                s.interaction.feedback = s
-                    .visuals
-                    .toasts
-                    .iter()
-                    .rev()
-                    .find(|notice| notice.created_secs == now)
-                    .map_or_else(String::new, |notice| {
-                        format!("第 {} 拍 · {}", view.now_tick.0, notice.text)
-                    });
-            }
             action => s.dispatch_world_action(view, action, now),
         }
         ctx.request_repaint();

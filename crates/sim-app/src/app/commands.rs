@@ -4,9 +4,14 @@ use sim_core::{BatchOrderDef, BatchOrderId, Command, CommandOutcome, SopId, Worl
 
 impl Session {
     pub(super) fn run_command(&mut self, cmd: Command, now_secs: f64) {
+        let intervention = matches!(cmd, Command::ApplyIntervention { .. });
         let outcome = self.world.apply_command(cmd);
         let toast = Self::command_toast(outcome);
+        self.interaction.feedback = toast.0.clone();
         self.visuals.push_toast(toast.0, toast.1, now_secs, false);
+        if intervention {
+            self.notices.update(&self.world.view(), now_secs);
+        }
     }
 
     pub(super) fn command_toast(outcome: CommandOutcome) -> (String, bool) {

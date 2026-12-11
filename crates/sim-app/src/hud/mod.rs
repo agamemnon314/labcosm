@@ -9,7 +9,6 @@ pub(crate) use inspect_pane::format_skills_cn;
 mod management_work;
 pub(crate) use management_work::management_work;
 mod physical_controls;
-pub(crate) use physical_controls::format_physical_event_cn;
 mod physical_status;
 mod presets;
 mod task_dag;

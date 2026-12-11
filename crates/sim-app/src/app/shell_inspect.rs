@@ -55,6 +55,9 @@ impl Session {
                     .max_height((ctx.screen_rect().height() * 0.52).max(160.))
                     .show(ui, |ui| {
                         self.details(ui, v, &target, now);
+                        if ui.small_button("对象历史").clicked() {
+                            self.notices.history_requested = true;
+                        }
                         if let Target::Workers(_) = target {
                             ui.label("需要执行动作时，请单选一名人员。");
                             return;
@@ -79,7 +82,9 @@ impl Session {
                         };
                         let drafts = options(v, &self.world, generation, actor, &target);
                         if let Some(d) = self.buttons(ui, v, generation, &drafts) {
+                            let subject = d.target.clone();
                             self.submit_draft(d, generation);
+                            self.harvest_feedback(Some(subject), v, now);
                         }
                         if let Some(pos) = target.position(v, false)
                             && let Some(room) = v.room_at(pos)
@@ -298,7 +303,14 @@ impl Session {
             ui.colored_label(crate::theme::WARN_YELLOW, "供给中断");
         }
         if s.service.fault {
-            ui.colored_label(crate::theme::WARN_YELLOW, "故障待维修");
+            ui.colored_label(
+                crate::theme::WARN_YELLOW,
+                if s.service.job.is_some() {
+                    "维修中 · 故障尚未解除"
+                } else {
+                    "设备故障 · 等待维修"
+                },
+            );
         }
         ui.collapsing("设备与操作条件", |ui| {
             ui.label(format!(
@@ -380,7 +392,9 @@ impl Session {
                 .is_some_and(|p| w.response.rect.contains(p))
         });
         if let Some(d) = to_submit {
+            let subject = d.target.clone();
             self.submit_draft(d, generation);
+            self.harvest_feedback(Some(subject), v, now);
         } else if !close && (over || !ctx.input(|i| i.pointer.any_pressed())) {
             self.interaction.panel = Some(panel);
         }
@@ -412,25 +426,26 @@ impl Session {
         }
     }
 
-    pub(super) fn message_bar(&mut self, ctx: &egui::Context, view: &WorldView) -> bool {
+    pub(super) fn message_bar(&mut self, ctx: &egui::Context, _view: &WorldView) -> bool {
+        let now = ctx.input(|i| i.time);
         let text = if self.interaction.moving.is_some() {
             "选择移动目的地 · 左键确认，右键或 Esc 取消"
+        } else if let Some((text, created)) = &self.notices.brief
+            && now - *created < 6.
+        {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(
+                (6. - (now - *created)).clamp(0.01, 6.),
+            ));
+            text
         } else {
-            &self.interaction.feedback
-        };
-        if text.is_empty() {
             return false;
-        }
+        };
         let r = egui::Area::new("action_feedback".into())
             .anchor(Align2::LEFT_BOTTOM, [10., -12.])
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.set_max_width(420.);
                     ui.colored_label(Color32::WHITE, text);
-                    if let Some(event) = view.physical_events.last() {
-                        let (event_text, col) = crate::hud::format_physical_event_cn(event);
-                        ui.colored_label(col, format!("第 {} 拍 · {event_text}", event.tick.0));
-                    }
                 });
             });
         ctx.pointer_hover_pos()

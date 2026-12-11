@@ -13,6 +13,7 @@ pub(super) enum Section {
     Machines,
     Materials,
     Work,
+    Records,
 }
 impl Section {
     pub(super) fn available(self, view: &WorldView) -> bool {
@@ -24,6 +25,7 @@ impl Section {
             Self::Machines => "设备",
             Self::Materials => "物料",
             Self::Work => "工作",
+            Self::Records => "现场记录",
         }
     }
 }
@@ -132,7 +134,7 @@ pub(super) fn rows(v: &WorldView, section: Section) -> Vec<Row<'_>> {
                 },
             }))
             .collect(),
-        Section::Work => Vec::new(),
+        Section::Work | Section::Records => Vec::new(),
     }
 }
 impl Row<'_> {
@@ -183,6 +185,13 @@ impl Table {
 }
 impl Observation {
     pub(super) fn tools(&mut self, ctx: &egui::Context, s: &mut Session) -> bool {
+        if std::mem::take(&mut s.notices.history_requested) {
+            self.section = Section::Records;
+            self.open = true;
+            s.notices.tab = super::shell_notices::RecordTab::History;
+            s.notices.current_only = true;
+            s.notices.filter = super::shell_notices::RecordType::All;
+        }
         let a = egui::Area::new("observation_tools".into())
             .anchor(Align2::LEFT_TOP, [8., 36.])
             .show(ctx, |ui| {
@@ -190,6 +199,21 @@ impl Observation {
                     ui.horizontal(|ui| {
                         if s.interaction.panel.is_some() {
                             ui.disable();
+                        }
+                        if !s.notices.active.is_empty() {
+                            let count = s.notices.active.len();
+                            if ui
+                                .button(
+                                    egui::RichText::new(format!("告警 {count}"))
+                                        .color(theme::WARN_YELLOW),
+                                )
+                                .clicked()
+                            {
+                                self.section = Section::Records;
+                                self.open = true;
+                                s.notices.tab = super::shell_notices::RecordTab::Alerts;
+                                s.interaction.clear();
+                            }
                         }
                         if ui.selectable_label(self.open, "管理").clicked() {
                             self.open = !self.open;
@@ -239,6 +263,7 @@ impl Observation {
                         Section::Machines,
                         Section::Materials,
                         Section::Work,
+                        Section::Records,
                     ] {
                         if section.available(v)
                             && ui
@@ -250,7 +275,9 @@ impl Observation {
                     }
                 });
                 ui.separator();
-                if self.section == Section::Work && v.has_workflow {
+                if self.section == Section::Records {
+                    s.records(ui, v, now);
+                } else if self.section == Section::Work && v.has_workflow {
                     hud::management_work(
                         ui,
                         v,
