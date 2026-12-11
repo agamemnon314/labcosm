@@ -128,7 +128,7 @@
       "code_commit": "faacaaa9033752f60af2dfc07019be746e32e6a0",
       "result": "passed",
       "path": "docs/ux/evidence/UX7/native-J05.md",
-      "sha256": "828ff225189ce2332e174902bc68822cb4fd01b9bad68428f15c208575bea8af"
+      "sha256": "6ece3865bdb3a1a89376ffb33afcb2ca7b1f5287f707b3753c7203e8290eb906"
     },
     {
       "check": "native-J06",

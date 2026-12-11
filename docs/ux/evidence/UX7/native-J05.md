@@ -12,3 +12,8 @@ Windows 11 Pro build 26300，Ryzen 7 5800X3D、32 GiB、Radeon RX 9070。
 - native-J05-04-frame-038.png · cdd483151b948f4817f2bdb8955712089eedecf353868ff55057fd82f351fb1a
 - native-J05-05-frame-040.png · aa37e3311a94f43e1110d0a207882bd14c032caeba1c0c68794d318f6ee2e85f
 - native-J05-06-frame-041.png · 5bd34e882657a4ab34f7ac178c43d92bc667908331e27f314b5c752f12d33129
+
+同一台设备修复后，又通过夹具制造第二次故障，再回到普通界面。第 5 拍显示一条新告警，可以重新确认。首次封存后的追加原始记录如下。
+
+- native-J05-recurrent-fault.png · 227c1bc4b7625d1b8112d58719d6be5edc324506fe585cc8fc3a923042d242d7
+- native-followup.json · d810927502929914b4709d4e1e270ae9f6a5739a7fc48085c5f380ed277f8bc8
