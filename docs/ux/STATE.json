@@ -4,8 +4,8 @@
   "contract_version": "1.0.0-proposed",
   "reference_base_commit": "cba10eccd77aa522d1568504ee6f8f56f1e6b8ea",
   "adopted_policy_commit": "7069af5f69f27dff43ae0cdaf8a52205045b71db",
-  "active_stage": "UX2",
-  "next_stage": "UX2",
+  "active_stage": null,
+  "next_stage": "UX3",
   "authorization": {
     "mode": "bounded_batch",
     "stages": [
@@ -33,9 +33,9 @@
       "accepted_code_commit": "825c2ebe8251406c0c03a60b9411ac614a670c6b"
     },
     "UX2": {
-      "status": "ready_for_review",
-      "review_receipt": null,
-      "accepted_code_commit": null
+      "status": "accepted",
+      "review_receipt": "docs/ux/reviews/UX2.json",
+      "accepted_code_commit": "67b89ebad5f130817f82ef45d51d45199ff29f9a"
     },
     "UX3": {
       "status": "planned",
@@ -135,14 +135,12 @@
       "exit_assertion": "删除旧 HUD 的渲染入口和切换开关"
     }
   ],
-  "remaining": [
-    "UX2 独立复核与回执"
-  ],
-  "next_action": "独立复核双端证据并登记 UX2 评审。",
+  "remaining": [],
+  "next_action": "核对独立接受提交后进入 UX3。",
   "review": {
-    "status": "pending",
-    "reviewer": null,
-    "receipt": null,
+    "status": "accepted",
+    "reviewer": "Codex independent reviewer (ux1_review)",
+    "receipt": "docs/ux/reviews/UX2.json",
     "evidence_code_commit": "67b89ebad5f130817f82ef45d51d45199ff29f9a"
   }
 }
