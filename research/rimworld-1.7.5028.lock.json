@@ -299,7 +299,8 @@
     {
       "path": "RimWorld/FloatMenuMakerMap.cs",
       "stages": [
-        "UX0"
+        "UX0",
+        "UX2"
       ],
       "symbols_reviewed": [
         "RimWorld.FloatMenuMakerMap.GetOptions"
@@ -308,6 +309,19 @@
       "lines": 186,
       "sha256": "6690f62e103994487a7ae4b6d7378a7bcd85a111d62f457a65ce1d57aebe12c8",
       "git_blob_sha1": "13e7fbfecca4a56c18af47ce68d27ee1d183c19a"
+    },
+    {
+      "path": "RimWorld/FloatMenuOptionProvider_WorkGivers.cs",
+      "stages": [
+        "UX2"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.FloatMenuOptionProvider_WorkGivers.GetWorkGiverOption"
+      ],
+      "bytes": 9328,
+      "lines": 226,
+      "sha256": "a1905c3bc7b0c1100146af89efe48a1eae7ca770314083aa712f3fe16e3e9977",
+      "git_blob_sha1": "e8aeecc78829f1649a197d1fd1c3992125418391"
     },
     {
       "path": "RimWorld/FormingState.cs",
@@ -458,12 +472,15 @@
       "path": "RimWorld/MapInterface.cs",
       "stages": [
         "UI1",
-        "UX1"
+        "UX1",
+        "UX2"
       ],
       "symbols_reviewed": [
         "CameraDriver",
         "MapInterface",
         "MouseoverReadout",
+        "RimWorld.MapInterface.HandleMapClicks",
+        "RimWorld.MapInterface.MapInterfaceUpdate",
         "RimWorld.MapInterface.Notify_SwitchedMap",
         "SelectionDrawer"
       ],
@@ -603,10 +620,13 @@
     {
       "path": "RimWorld/Selector.cs",
       "stages": [
-        "UX0"
+        "UX0",
+        "UX2"
       ],
       "symbols_reviewed": [
-        "RimWorld.Selector.HandleMapClicks"
+        "RimWorld.Selector.HandleMapClicks",
+        "RimWorld.Selector.SelectInsideDragBox",
+        "RimWorld.Selector.SelectUnderMouse"
       ],
       "bytes": 19227,
       "lines": 832,
@@ -645,10 +665,12 @@
     {
       "path": "RimWorld/Targeter.cs",
       "stages": [
-        "UX0"
+        "UX0",
+        "UX2"
       ],
       "symbols_reviewed": [
-        "RimWorld.Targeter.ProcessInputEvents"
+        "RimWorld.Targeter.ProcessInputEvents",
+        "RimWorld.Targeter.TargeterUpdate"
       ],
       "bytes": 14326,
       "lines": 471,
@@ -879,7 +901,8 @@
         "S3",
         "S4",
         "S5",
-        "S7"
+        "S7",
+        "UX2"
       ],
       "symbols_reviewed": [
         "CleanupCurrentJob",
@@ -897,7 +920,9 @@
         "SuspendCurrentJob",
         "TickManager",
         "Verse.AI.Pawn_JobTracker.CleanupCurrentJob",
-        "Verse.AI.Pawn_JobTracker.EndCurrentJob"
+        "Verse.AI.Pawn_JobTracker.EndCurrentJob",
+        "Verse.AI.Pawn_JobTracker.TryTakeOrderedJob",
+        "Verse.AI.Pawn_JobTracker.TryTakeOrderedJobPrioritizedWork"
       ],
       "bytes": 32032,
       "lines": 1076,
@@ -3154,6 +3179,141 @@
       "caller": "TickManager.ForcePaused:150",
       "failure_path": "With no forcing window the predicate is false.",
       "pd_design_decision": "C07 J01: closing a modal removes only its own blocker."
+    },
+    {
+      "stage": "UX2",
+      "kind": "decompiled",
+      "file": "RimWorld/FloatMenuMakerMap.cs",
+      "method": "RimWorld.FloatMenuMakerMap.GetOptions",
+      "lines": [
+        27,
+        71
+      ],
+      "sha256": "6690f62e103994487a7ae4b6d7378a7bcd85a111d62f457a65ce1d57aebe12c8",
+      "observed_behavior": "The menu context is constructed from the supplied selection, map and clicked position before querying providers. A disqualified single pawn can produce a reason.",
+      "caller": "RimWorld.Selector.HandleMapClicks at 204",
+      "failure_path": "Out-of-bounds input, an empty selection or no qualifying actor ends option generation. Multiselect removes disqualified pawns.",
+      "pd_design_decision": "UX-C02/C05: share one provider between the Inspector and map. A command needing one actor stays incomplete until that actor is specified."
+    },
+    {
+      "stage": "UX2",
+      "kind": "decompiled",
+      "file": "RimWorld/FloatMenuOptionProvider_WorkGivers.cs",
+      "method": "RimWorld.FloatMenuOptionProvider_WorkGivers.GetWorkGiverOption",
+      "lines": [
+        100,
+        216
+      ],
+      "sha256": "a1905c3bc7b0c1100146af89efe48a1eae7ca770314083aa712f3fe16e3e9977",
+      "observed_behavior": "Work option generation checks the selected pawn and target, including reachability. The actionable callback carries that pawn and the prepared job to the order tracker.",
+      "caller": "RimWorld.FloatMenuOptionProvider_WorkGivers.GetWorkGiversOptionsFor at 81",
+      "failure_path": "A missing route contributes a reason and the actionable branch is skipped. Some missing jobs without a reported reason are omitted.",
+      "pd_design_decision": "UX-C05: use a complete atomic intent to show the same reason from both entrances. A prior positive preview cannot promise acceptance."
+    },
+    {
+      "stage": "UX2",
+      "kind": "decompiled",
+      "file": "RimWorld/Selector.cs",
+      "method": "RimWorld.Selector.HandleMapClicks",
+      "lines": [
+        181,
+        267
+      ],
+      "sha256": "38487bfbf160d558953dc716eed6459cd37190b5d6b3552c034255392209fcf7",
+      "observed_behavior": "Right-button down with selected pawns passes those pawns and the current map pointer position to the menu builder. Primary release distinguishes point from drag box.",
+      "caller": "RimWorld.Selector.SelectorOnGUI at 161",
+      "failure_path": "The secondary menu branch requires selected pawns. Reference auto-take and multi-pawn movement have separate branches.",
+      "pd_design_decision": "UX-C02/C03/C05: bind the selected person and clicked target separately. Show the command and require a deliberate choice."
+    },
+    {
+      "stage": "UX2",
+      "kind": "decompiled",
+      "file": "RimWorld/Selector.cs",
+      "method": "RimWorld.Selector.SelectInsideDragBox",
+      "lines": [
+        417,
+        513
+      ],
+      "sha256": "38487bfbf160d558953dc716eed6459cd37190b5d6b3552c034255392209fcf7",
+      "observed_behavior": "A non-additive box clears the old selection. The map branch takes distinct screen-rectangle candidates and selects the first matching category in priority order.",
+      "caller": "RimWorld.Selector.HandleMapClicks at 249",
+      "failure_path": "After the category filters it tries zones and plans, then falls back to the click path if nothing is selected.",
+      "pd_design_decision": "UX-C02: a Labcosm rectangle includes only personnel for comparison. It cannot authorize a multi-person action."
+    },
+    {
+      "stage": "UX2",
+      "kind": "decompiled",
+      "file": "RimWorld/Selector.cs",
+      "method": "RimWorld.Selector.SelectUnderMouse",
+      "lines": [
+        594,
+        698
+      ],
+      "sha256": "38487bfbf160d558953dc716eed6459cd37190b5d6b3552c034255392209fcf7",
+      "observed_behavior": "Ordinary map clicks resolve from objects under the pointer. One hit replaces or shift-toggles selection. Overlaps have separate cycling and storage cases.",
+      "caller": "RimWorld.Selector.HandleMapClicks at 245 or SelectInsideDragBox at 468",
+      "failure_path": "No candidate clears selection unless Shift is held.",
+      "pd_design_decision": "UX-C02: map and list share a stable selection. Empty ground can clear selection without inventing an actor."
+    },
+    {
+      "stage": "UX2",
+      "kind": "decompiled",
+      "file": "RimWorld/Targeter.cs",
+      "method": "RimWorld.Targeter.ProcessInputEvents",
+      "lines": [
+        189,
+        259
+      ],
+      "sha256": "f0cf1772c980adc5cf1585bda18296b3ea0a60b763b3ceedc9546fa732e502c6",
+      "observed_behavior": "After confirming the active source, a primary click reacquires the target. The source validator or optional callback validator gates execution. Secondary click or Cancel consumes the event and stops targeting.",
+      "caller": "RimWorld.MapInterface.HandleMapClicks at 99",
+      "failure_path": "A rejected source target consumes the event. A false callback validator skips the action and keeps targeting. Without a callback validator only target validity is required.",
+      "pd_design_decision": "UX-C03/C05/C06: explicit cancel discards a draft. A valid target identity alone does not prove current core admission."
+    },
+    {
+      "stage": "UX2",
+      "kind": "decompiled",
+      "file": "RimWorld/Targeter.cs",
+      "method": "RimWorld.Targeter.TargeterUpdate",
+      "lines": [
+        283,
+        307
+      ],
+      "sha256": "f0cf1772c980adc5cf1585bda18296b3ea0a60b763b3ceedc9546fa732e502c6",
+      "observed_behavior": "The map update obtains the current pointer candidate for source highlights, callback or default highlights, and an optional separate update callback.",
+      "caller": "RimWorld.MapInterface.MapInterfaceUpdate at 118",
+      "failure_path": "The default action-path highlight needs a valid candidate. Custom highlights and updates have their own callbacks.",
+      "pd_design_decision": "UX-C06: display the draft target and its current availability without submitting from the preview."
+    },
+    {
+      "stage": "UX2",
+      "kind": "decompiled",
+      "file": "Verse.AI/Pawn_JobTracker.cs",
+      "method": "Verse.AI.Pawn_JobTracker.TryTakeOrderedJobPrioritizedWork",
+      "lines": [
+        877,
+        889
+      ],
+      "sha256": "44168aa031a7f9802c334c129ef38abb59db47800989cd463b90c8ba5f9ce267",
+      "observed_behavior": "The work-option entry delegates to TryTakeOrderedJob and only handles prioritized work after success.",
+      "caller": "RimWorld.FloatMenuOptionProvider_WorkGivers.GetWorkGiverOption callback at 178",
+      "failure_path": "Admission returning false propagates to the option callback.",
+      "pd_design_decision": "UX-C05: submit through one authoritative path and report the returned result."
+    },
+    {
+      "stage": "UX2",
+      "kind": "decompiled",
+      "file": "Verse.AI/Pawn_JobTracker.cs",
+      "method": "Verse.AI.Pawn_JobTracker.TryTakeOrderedJob",
+      "lines": [
+        891,
+        961
+      ],
+      "sha256": "44168aa031a7f9802c334c129ef38abb59db47800989cd463b90c8ba5f9ce267",
+      "observed_behavior": "New jobs entering the shown queue branches check pre-toil reservations again before enqueue. An equivalent current job has a distinct early success path.",
+      "caller": "Verse.AI.Pawn_JobTracker.TryTakeOrderedJobPrioritizedWork at 879",
+      "failure_path": "Failed reservation cleans that job's reservations and returns false. One interruptible branch already cleared prior queued jobs before this check.",
+      "pd_design_decision": "UX-C05: perform current-world admission at commit. Labcosm does not inherit the job queue, reservation model or queue side effects."
     }
   ]
 }

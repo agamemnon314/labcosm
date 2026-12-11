@@ -1,6 +1,6 @@
 use super::PdLabApp;
+use super::SelectedTarget;
 use crate::hud::{MainDrawer, ScenarioPreset};
-use crate::tween::SelectedTarget;
 use eframe::egui;
 use sim_core::Command;
 use std::path::{Path, PathBuf};

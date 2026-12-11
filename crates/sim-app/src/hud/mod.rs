@@ -6,6 +6,7 @@ mod drawer_schedule;
 mod drawer_tasks;
 mod inspect_pane;
 mod physical_controls;
+pub(crate) use physical_controls::format_physical_event_cn;
 mod physical_status;
 mod presets;
 mod task_dag;
@@ -33,8 +34,8 @@ use crate::theme::{
 use crate::tween::{SelectedTarget, VisualStateTracker};
 use eframe::egui::{self, Margin, Pos2, Rect, Rounding, Stroke, Vec2};
 use sim_core::{
-    DispatchPolicy, GridPos, PhysicalAction, ReagentId, RoomId, SampleId, SopId, StationId, TaskId,
-    WorkerId, WorldIntervention, WorldView,
+    DispatchPolicy, GridPos, ReagentId, RoomId, SampleId, SopId, StationId, TaskId, WorkerId,
+    WorldIntervention, WorldView,
 };
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
@@ -83,25 +84,17 @@ pub enum HudAction {
     SetDispatchPolicy(DispatchPolicy),
     EnqueueManualCheck,
     EnqueueAutonomousCheck,
-    EnqueueSampleProcess,
+    EnqueueSampleProcess(StationId, SampleId, Option<StationId>),
     EnqueueRoomSanitize(RoomId),
-    SubmitNextBatchOrder(SopId),
+    SubmitNextBatchOrder(SopId, Vec<SampleId>),
     RestockReagent,
     RestockTypedReagent(ReagentId),
     QuickSaveSnapshot,
     QuickLoadSnapshot,
-    CancelMostRelevant,
     CancelTask(TaskId),
     TogglePause,
     ToggleDemoScript,
-    SubmitPhysicalAction(PhysicalAction),
     ApplyIntervention(WorldIntervention),
-    LoadSelection {
-        station_id: StationId,
-        worker_id: WorkerId,
-        version: u32,
-        samples: Vec<SampleId>,
-    },
     SetSpeed(u32),
     StepOne,
     StepFive,

@@ -21,6 +21,7 @@ impl Session {
             demo_script_enabled: false,
             speed_multiplier: 1,
             selected: None,
+            interaction: Default::default(),
             open_drawer: None,
             tasks_ui: TasksUiState::default(),
             camera: MapCamera::default(),
@@ -57,7 +58,9 @@ impl Session {
     ) {
         match act {
             HudAction::SelectTarget(target) => {
-                if self.selected != Some(target) {
+                let target = SelectedTarget::from(target);
+                if self.selected.as_ref() != Some(&target) {
+                    self.interaction.clear();
                     self.selected = Some(target);
                     self.visuals.notify_selected(now_secs);
                 }
@@ -79,7 +82,9 @@ impl Session {
             }
             HudAction::EnqueueManualCheck => self.enqueue_station_check(false, now_secs),
             HudAction::EnqueueAutonomousCheck => self.enqueue_station_check(true, now_secs),
-            HudAction::EnqueueSampleProcess => self.enqueue_sample_process(view, now_secs),
+            HudAction::EnqueueSampleProcess(st, id, next) => {
+                self.enqueue_sample_process(view, st, id, next, now_secs)
+            }
             HudAction::EnqueueRoomSanitize(room_id) => {
                 self.run_command(
                     Command::EnqueueRoomSanitize {
@@ -90,8 +95,8 @@ impl Session {
                     now_secs,
                 );
             }
-            HudAction::SubmitNextBatchOrder(sop_id) => {
-                self.submit_next_batch_order(view, sop_id, now_secs);
+            HudAction::SubmitNextBatchOrder(sop_id, samples) => {
+                self.submit_next_batch_order(view, sop_id, samples, now_secs);
             }
             HudAction::RestockReagent => {
                 self.run_command(Command::RestockReagent { amount: 1 }, now_secs);
@@ -107,7 +112,6 @@ impl Session {
             }
             HudAction::QuickSaveSnapshot => self.quick_save_snapshot(view, now_secs),
 
-            HudAction::CancelMostRelevant => self.cancel_most_relevant(view, now_secs),
             HudAction::CancelTask(tid) => {
                 self.run_command(Command::CancelTask { task_id: tid }, now_secs);
             }
@@ -115,10 +119,9 @@ impl Session {
                 let next = !self.world.is_paused();
                 self.world.set_paused(next);
             }
-            HudAction::ToggleDemoScript
-            | HudAction::SubmitPhysicalAction(_)
-            | HudAction::ApplyIntervention(_)
-            | HudAction::LoadSelection { .. } => self.dispatch_physical_hud_action(act, now_secs),
+            HudAction::ToggleDemoScript | HudAction::ApplyIntervention(_) => {
+                self.dispatch_physical_hud_action(act, now_secs)
+            }
             HudAction::SetSpeed(mult) => {
                 self.speed_multiplier = mult;
             }
@@ -154,27 +157,8 @@ impl Session {
                     false,
                 );
             }
-            HudAction::SubmitPhysicalAction(action) => {
-                self.run_command(Command::SubmitAction { action }, now_secs);
-            }
             HudAction::ApplyIntervention(intervention) => {
                 self.run_command(Command::ApplyIntervention { intervention }, now_secs);
-            }
-            HudAction::LoadSelection {
-                station_id,
-                worker_id,
-                version,
-                samples,
-            } => {
-                self.run_command(
-                    Command::LoadSelection {
-                        station_id,
-                        worker_id,
-                        version,
-                        samples,
-                    },
-                    now_secs,
-                );
             }
             _ => {}
         }

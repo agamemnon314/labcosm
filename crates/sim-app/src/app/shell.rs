@@ -21,6 +21,7 @@ impl PdLabApp {
         self.pending = Some(to);
         self.page = Page::Confirm;
         if let Some(s) = &mut self.active {
+            s.interaction.clear();
             s.last_time_secs = None;
         }
     }
@@ -122,7 +123,7 @@ impl PdLabApp {
                 &s.visuals,
                 &proj,
                 None,
-                s.selected,
+                s.selected.as_ref().and_then(SelectedTarget::portrait),
                 &s.tasks_ui,
                 now,
                 s.world.subtick_progress(),

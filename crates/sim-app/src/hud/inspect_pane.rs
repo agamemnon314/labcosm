@@ -10,8 +10,8 @@ use crate::theme::{
 use crate::tween::SelectedTarget;
 use eframe::egui::{self, Sense, Vec2};
 use sim_core::{
-    BatchProcessMode, FatigueStage, MachineState, PhysicalAction, SkillMask, StationId,
-    StationView, TaskStatus, WorkerId, WorkerView, WorldView,
+    BatchProcessMode, FatigueStage, MachineState, SkillMask, StationId, StationView, TaskStatus,
+    WorkerId, WorkerView, WorldView,
 };
 
 pub(super) fn render_inspect_pane_body(
@@ -66,11 +66,9 @@ fn render_station_inspect(
     subtick_alpha: f32,
     actions: &mut Vec<HudAction>,
 ) {
-    let st = view
-        .stations
-        .iter()
-        .find(|s| s.id == sid)
-        .unwrap_or(&view.station);
+    let Some(st) = view.stations.iter().find(|s| s.id == sid) else {
+        return;
+    };
     super::physical_status::station(ui, view, st);
     let batch_tag = match st.batch_spec.mode {
         BatchProcessMode::Single => "单工位",
@@ -143,18 +141,9 @@ fn render_station_inspect(
                         if dirty { WARN_YELLOW } else { INFO_BLUE },
                         format!("{} {} · 洁净 {pct:.1}%/{req:.0}%", rm.id, rm.name),
                     );
-                    if dirty && theme::seg_button(ui, "消杀", true).clicked() {
-                        if view.has_workflow {
-                            actions.push(HudAction::EnqueueRoomSanitize(rm.id));
-                        } else {
-                            actions.push(HudAction::SubmitPhysicalAction(
-                                PhysicalAction::SanitizeRoom {
-                                    worker_id: view.worker.id,
-                                    room_id: rm.id,
-                                    duration_ticks: 3,
-                                },
-                            ));
-                        }
+                    if view.has_workflow && dirty && theme::seg_button(ui, "消杀", true).clicked()
+                    {
+                        actions.push(HudAction::EnqueueRoomSanitize(rm.id));
                     }
                 });
             }
@@ -162,7 +151,6 @@ fn render_station_inspect(
     });
     ui.add_space(5.0_f32);
     render_station_status_body(ui, view, st, subtick_alpha, actions);
-    super::physical_controls::render_station_physical_controls(ui, view, st, actions);
 }
 
 fn render_station_status_body(
@@ -388,7 +376,6 @@ fn render_worker_inspect(
     }
     ui.add_space(5.0_f32);
     render_worker_activity_body(ui, view, w, subtick_alpha, actions);
-    super::physical_controls::render_worker_physical_controls(ui, view, w, actions);
 }
 
 fn render_worker_activity_body(

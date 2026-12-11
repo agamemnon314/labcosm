@@ -3,7 +3,7 @@ mod environment;
 mod flow_overlay;
 mod furnishings;
 mod gizmo_icons;
-mod hit_test;
+pub(crate) mod hit_test;
 mod overlay;
 mod palette;
 mod pawn;
@@ -290,7 +290,7 @@ fn draw_worker_paths(
     }
 }
 
-pub(super) fn worker_screen_center(
+pub(crate) fn worker_screen_center(
     view: &WorldView,
     visuals: &VisualStateTracker,
     proj: &CameraProjection,

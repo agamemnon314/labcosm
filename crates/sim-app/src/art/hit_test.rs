@@ -27,6 +27,47 @@ pub fn hit_test_entity(
     None
 }
 
+pub(crate) fn map_targets(
+    view: &WorldView,
+    visuals: &VisualStateTracker,
+    proj: &CameraProjection,
+    pointer: Pos2,
+    cell: GridPos,
+) -> Vec<crate::app::selection::SelectedTarget> {
+    use crate::app::selection::SelectedTarget as Target;
+    let mut targets = Vec::new();
+    for w in &view.workers {
+        if worker_screen_center(view, visuals, proj, w).distance(pointer) <= proj.cell_px * 0.36 {
+            targets.push(Target::Worker(w.id));
+        }
+    }
+    for st in &view.stations {
+        if proj
+            .footprint_rect(st.footprint_pos, st.footprint_size)
+            .contains(pointer)
+        {
+            targets.push(Target::Station(st.id));
+        }
+    }
+    for slot in view.storage_slots.iter().filter(|s| s.pos == cell) {
+        let r = proj.cell_rect(cell.x, cell.y);
+        let item = eframe::egui::Rect::from_center_size(
+            r.center(),
+            eframe::egui::vec2(0.44, 0.40) * proj.cell_px,
+        );
+        if let Some(id) = slot.occupant
+            && item.contains(pointer)
+        {
+            targets.push(Target::Sample(id));
+        }
+        targets.push(Target::Slot(slot.id));
+    }
+    if let Some(d) = view.doors.iter().find(|d| d.pos == cell) {
+        targets.push(Target::Door(d.id));
+    }
+    targets
+}
+
 #[must_use]
 pub fn hover_cell_summary(view: &WorldView, cell: GridPos) -> String {
     let mut parts = vec![format!("({}, {}) 洁净地面", cell.x, cell.y)];

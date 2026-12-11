@@ -1,7 +1,5 @@
 use super::HudAction;
-use super::physical_controls::{
-    format_physical_event_cn, render_station_physical_controls, render_worker_physical_controls,
-};
+use super::physical_controls::format_physical_event_cn;
 use super::presets::ScenarioPreset;
 use crate::theme::{
     self, AMBER, AMBER_BRIGHT, AUTO_CYAN, OK_GREEN, TEXT_MUTED, TEXT_PRIMARY, WARN_YELLOW,
@@ -127,20 +125,22 @@ fn render_physical_dispatch_panel(
         }
     });
     ui.add_space(4.0_f32);
-    match selected {
-        SelectedTarget::Station(sid) => {
-            let st = view
-                .stations
-                .iter()
-                .find(|s| s.id == sid)
-                .unwrap_or(&view.station);
-            render_station_physical_controls(ui, view, st, actions);
-        }
-        SelectedTarget::Worker(wid) => {
-            if let Some(w) = view.workers.iter().find(|w| w.id == wid) {
-                render_worker_physical_controls(ui, view, w, actions);
-            }
-        }
+    if let SelectedTarget::Station(id) = selected
+        && let Some(st) = view.stations.iter().find(|s| s.id == id)
+        && ui
+            .button(if st.supply_interrupted {
+                "恢复供给"
+            } else {
+                "注入断供"
+            })
+            .clicked()
+    {
+        actions.push(HudAction::ApplyIntervention(
+            sim_core::WorldIntervention::SetStationSupply {
+                station_id: id,
+                available: st.supply_interrupted,
+            },
+        ));
     }
 }
 
@@ -165,13 +165,12 @@ pub(super) fn render_dispatch_drawer(
         return;
     }
 
-    let target_st = match selected {
-        SelectedTarget::Station(sid) => view
-            .stations
-            .iter()
-            .find(|s| s.id == sid)
-            .unwrap_or(&view.station),
-        SelectedTarget::Worker(_) => &view.station,
+    let SelectedTarget::Station(id) = selected else {
+        ui.label("请选择目标设备");
+        return;
+    };
+    let Some(target_st) = view.stations.iter().find(|s| s.id == id) else {
+        return;
     };
     ui.label(
         egui::RichText::new(format!(
@@ -210,23 +209,41 @@ pub(super) fn render_dispatch_drawer(
         {
             actions.push(HudAction::EnqueueAutonomousCheck);
         }
-        if !view.samples.is_empty()
-            && ui
-                .button(if view.stations.len() >= 2 {
-                    "新建样本流转 (A -> B)"
-                } else {
-                    "新建样本上机"
-                })
-                .on_hover_text("派工取用空闲样本上机处理")
-                .clicked()
-        {
-            actions.push(HudAction::EnqueueSampleProcess);
-        }
-        if theme::danger_button(ui, "取消当前最活跃任务").clicked() {
-            actions.push(HudAction::CancelMostRelevant);
-        }
+        ui.menu_button("新建样本上机", |ui| {
+            for sample in &view.samples {
+                if ui.button(&sample.name).clicked() {
+                    actions.push(HudAction::EnqueueSampleProcess(
+                        target_st.id,
+                        sample.id,
+                        None,
+                    ));
+                    ui.close_menu();
+                }
+            }
+        });
     });
 
+    if view.stations.len() > 1 {
+        ui.menu_button("新建样本流转", |ui| {
+            for sample in &view.samples {
+                ui.menu_button(&sample.name, |ui| {
+                    for next in view.stations.iter().filter(|st| st.id != target_st.id) {
+                        if ui
+                            .button(format!("{} → {}", target_st.name, next.name))
+                            .clicked()
+                        {
+                            actions.push(HudAction::EnqueueSampleProcess(
+                                target_st.id,
+                                sample.id,
+                                Some(next.id),
+                            ));
+                            ui.close_menu();
+                        }
+                    }
+                });
+            }
+        });
+    }
     render_sop_batch_orders(ui, view, actions);
 }
 
@@ -251,9 +268,37 @@ fn render_sop_batch_orders(ui: &mut egui::Ui, view: &WorldView, actions: &mut Ve
                 .size(10.5)
                 .color(TEXT_PRIMARY),
             );
-            if theme::seg_button(ui, "投产新批次", true).clicked() {
-                actions.push(HudAction::SubmitNextBatchOrder(sop.id));
-            }
+            ui.menu_button("选择批次样品", |ui| {
+                // The displayed checkboxes are the draft for this open popup.
+                let key = ui.id().with(("batch-members", sop.id));
+                let mut members = ui
+                    .data_mut(|d| d.get_temp::<Vec<sim_core::SampleId>>(key))
+                    .unwrap_or_default();
+                for s in &view.samples {
+                    let mut checked = members.contains(&s.id);
+                    if ui.checkbox(&mut checked, &s.name).changed() {
+                        if checked {
+                            members.push(s.id);
+                        } else {
+                            members.retain(|id| *id != s.id);
+                        }
+                    }
+                }
+                if ui
+                    .add_enabled(
+                        members.len() == sop.sample_slots,
+                        egui::Button::new("投产所选样品"),
+                    )
+                    .clicked()
+                {
+                    actions.push(HudAction::SubmitNextBatchOrder(
+                        sop.id,
+                        std::mem::take(&mut members),
+                    ));
+                    ui.close_menu();
+                }
+                ui.data_mut(|d| d.insert_temp(key, members));
+            });
         });
     }
     for ord in &view.batch_orders {

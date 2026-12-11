@@ -54,12 +54,18 @@ impl PdLabApp {
                 let Some(s) = &mut self.active else {
                     return false;
                 };
+                if s.interaction.panel.take().is_some() || s.interaction.moving.take().is_some() {
+                    return true;
+                }
                 if s.camera.pan_tool {
                     s.camera.pan_tool = false;
                     s.camera.cancel_drag();
-                } else if s.open_drawer.take().is_none() && s.selected.take().is_none() {
-                    s.last_time_secs = None;
-                    self.page = Page::Menu;
+                } else if s.open_drawer.take().is_none() {
+                    if s.selected.take().is_none() {
+                        s.last_time_secs = None;
+                        self.page = Page::Menu;
+                    }
+                    s.interaction.clear();
                 }
             }
             Page::Editor => {

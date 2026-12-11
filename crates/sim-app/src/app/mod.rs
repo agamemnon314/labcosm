@@ -1,21 +1,28 @@
+mod command_provider;
+#[cfg(test)]
+mod command_tests;
 mod commands;
 pub(crate) mod input;
 pub(crate) mod maps;
 mod physical_demo;
+pub(crate) mod selection;
 mod session;
 #[cfg(test)]
 mod session_tests;
 mod shell;
+mod shell_inspect;
 mod shell_world;
 #[cfg(not(target_arch = "wasm32"))]
 mod smoke;
+mod targeting;
 mod world_canvas;
 
 use crate::camera::MapCamera;
 use crate::hud::{self, HudAction, MainDrawer, ScenarioPreset, TasksUiState};
 use crate::theme;
-use crate::tween::{SelectedTarget, VisualStateTracker};
+use crate::tween::VisualStateTracker;
 use eframe::egui;
+use selection::SelectedTarget;
 use sim_core::{World, WorldView};
 
 struct Session {
@@ -26,6 +33,7 @@ struct Session {
     demo_script_enabled: bool,
     speed_multiplier: u32,
     selected: Option<SelectedTarget>,
+    interaction: targeting::Interaction,
     open_drawer: Option<MainDrawer>,
     tasks_ui: TasksUiState,
     camera: MapCamera,
@@ -166,6 +174,9 @@ impl eframe::App for PdLabApp {
             self.input.clear();
             if let Some(s) = &mut self.active {
                 s.camera.cancel_drag();
+                s.interaction.panel = None;
+                s.interaction.box_origin = None;
+                ctx.stop_dragging();
             }
         }
         let original = self.page;
@@ -205,6 +216,7 @@ impl eframe::App for PdLabApp {
             self.input.clear();
             if let Some(s) = &mut self.active {
                 s.camera.cancel_drag();
+                s.interaction.clear();
             }
             ctx.request_repaint();
         }

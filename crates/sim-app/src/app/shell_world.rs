@@ -12,14 +12,25 @@ impl PdLabApp {
         let view = s.world.view();
         let viewport = MapCamera::world_viewport(ctx.screen_rect());
         s.camera.fit_if_needed(viewport, view.room);
-        if InputRouter::key(ctx, Key::Space) {
+        let popup = s.interaction.panel.is_some();
+        if !popup && InputRouter::key(ctx, Key::Space) {
             s.dispatch_world_action(&view, HudAction::TogglePause, now);
         }
-        if InputRouter::key(ctx, Key::H) {
+        if !popup && InputRouter::key(ctx, Key::H) {
+            s.interaction.moving = None;
             s.camera.pan_tool = !s.camera.pan_tool;
         }
-        let (actions, over, menu) = Self::controls(s, ctx, &view, viewport, now, self.developer);
+        let (actions, over, menu) = Self::controls(
+            s,
+            ctx,
+            &view,
+            viewport,
+            now,
+            self.developer,
+            self.generation,
+        );
         if menu {
+            s.interaction.clear();
             s.last_time_secs = None;
             self.page = Page::Menu;
             return;
@@ -30,7 +41,7 @@ impl PdLabApp {
         let canvas = WorldCanvas {
             view: &view,
             visuals: &s.visuals,
-            selected: s.selected,
+            selected: s.selected.as_ref().and_then(SelectedTarget::portrait),
             tasks: &s.tasks_ui,
             now,
             subtick: s.world.subtick_progress(),
@@ -39,11 +50,54 @@ impl PdLabApp {
             viewport,
             over_hud: blocked,
         };
-        if let Some(hit) = canvas.show(ctx, &mut s.camera, space, |_, _, _| {})
-            && !s.camera.pan_tool
+        let selection = s.selected.as_ref();
+        let moving = s.interaction.moving;
+        let drag = s
+            .interaction
+            .drag_origin(ctx, blocked, !s.camera.pan_tool && moving.is_none());
+        let hit =
+            canvas.show_with_input(ctx, &mut s.camera, space, drag, popup, |p, proj, cell| {
+                if let Some((generation, id)) = moving
+                    && generation == self.generation
+                {
+                    let action = sim_core::PhysicalAction::MoveWorker {
+                        worker_id: id,
+                        destination: cell,
+                    };
+                    let hint = match s.world.check_action(&action) {
+                        Ok(()) => "左键前往",
+                        Err(_) => "无法前往",
+                    };
+                    let rect = proj.cell_rect(cell.x, cell.y);
+                    p.rect_stroke(rect, 0., (2., theme::INFO_BLUE));
+                    p.text(
+                        rect.right_top(),
+                        egui::Align2::LEFT_BOTTOM,
+                        hint,
+                        egui::FontId::proportional(15.),
+                        theme::TEXT_PRIMARY,
+                    );
+                }
+            });
+        let proj = s.camera.projection_in(viewport, view.room);
+        if let Some(sel) = selection
+            && sel.portrait().is_none()
         {
-            s.selected = hit.target;
-            s.visuals.notify_selected(now);
+            let painter = ctx.layer_painter(egui::LayerId::background());
+            if let SelectedTarget::Workers(ids) = sel {
+                for w in view.workers.iter().filter(|w| ids.contains(&w.id)) {
+                    painter.circle_stroke(
+                        crate::art::worker_screen_center(&view, &s.visuals, &proj, w),
+                        proj.cell_px * 0.37,
+                        (2., theme::INFO_BLUE),
+                    );
+                }
+            } else if let Some(p) = sel.position(&view, false) {
+                painter.rect_stroke(proj.cell_rect(p.x, p.y), 3., (2., theme::INFO_BLUE));
+            }
+        }
+        if let Some(hit) = hit {
+            s.map_input(hit, &view, self.generation, now);
         }
         for action in actions {
             self.dispatch(ctx, &view, action, now);
@@ -60,11 +114,13 @@ impl PdLabApp {
         viewport: egui::Rect,
         now: f64,
         developer: bool,
+        generation: u64,
     ) -> (Vec<HudAction>, bool, bool) {
         let mut actions = Vec::new();
-        let over;
+        let mut over;
         let menu;
-        if developer && let Some(selected) = s.selected {
+        if developer && let Some(selected) = s.selected.as_ref().and_then(SelectedTarget::portrait)
+        {
             let mouse_cell = ctx.pointer_hover_pos().and_then(|p| {
                 s.camera
                     .projection_in(viewport, view.room)
@@ -98,9 +154,12 @@ impl PdLabApp {
         } else {
             let (bar_over, clicked) = Self::toolbar(s, ctx, view, developer, &mut actions);
             menu = clicked;
-            let inspector_over = Self::inspector(s, ctx, view);
-            over = bar_over || inspector_over;
+            over = bar_over;
         }
+        let inspector = s.inspector(ctx, view, generation, now);
+        let feedback = s.message_bar(ctx, view);
+        let context = s.context_panel(ctx, view, generation, now);
+        over |= inspector || feedback || context;
         (actions, over, menu)
     }
     fn toolbar(
@@ -112,6 +171,9 @@ impl PdLabApp {
     ) -> (bool, bool) {
         let mut menu = false;
         let bar = egui::TopBottomPanel::top("world_bar").show(ctx, |ui| {
+            if s.interaction.panel.is_some() {
+                ui.disable();
+            }
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(&s.name).strong().size(18.0));
                 if developer {
@@ -153,6 +215,7 @@ impl PdLabApp {
                 }
                 ui.separator();
                 if ui.selectable_label(s.camera.pan_tool, "平移 [H]").clicked() {
+                    s.interaction.moving = None;
                     s.camera.pan_tool = !s.camera.pan_tool;
                 }
                 if ui.button("适应全图").clicked() {
@@ -165,38 +228,6 @@ impl PdLabApp {
             .pointer_hover_pos()
             .is_some_and(|p| bar.response.rect.contains(p));
         (over, menu)
-    }
-
-    fn inspector(s: &mut Session, ctx: &egui::Context, view: &WorldView) -> bool {
-        if let Some(selected) = s.selected {
-            let details = egui::Window::new("对象详情")
-                .id("world_selection".into())
-                .anchor(egui::Align2::RIGHT_BOTTOM, [-12.0, -12.0])
-                .resizable(false)
-                .collapsible(false)
-                .show(ctx, |ui| {
-                    match selected {
-                        SelectedTarget::Worker(id) => {
-                            if let Some(worker) = view.workers.iter().find(|w| w.id == id) {
-                                ui.label(&worker.name);
-                            }
-                        }
-                        SelectedTarget::Station(id) => {
-                            if let Some(station) = view.stations.iter().find(|v| v.id == id) {
-                                ui.label(&station.name);
-                            }
-                        }
-                    }
-                    if ui.button("关闭").clicked() {
-                        s.selected = None;
-                    }
-                });
-            return details.is_some_and(|w| {
-                ctx.pointer_hover_pos()
-                    .is_some_and(|p| w.response.rect.contains(p))
-            });
-        }
-        false
     }
 
     pub(super) fn dispatch(

@@ -1,0 +1,378 @@
+use super::{
+    SelectedTarget as Target, Session,
+    command_provider::{Draft, options},
+    targeting::Context,
+};
+use eframe::egui::{self, Align2, Color32};
+use sim_core::{ProcessStage, WorkerId, WorldView};
+
+fn actor_picker(ui: &mut egui::Ui, view: &WorldView, actor: &mut Option<WorkerId>) {
+    let text = actor
+        .and_then(|w| Target::Worker(w).name(view))
+        .unwrap_or_else(|| "选择执行者…".into());
+    egui::ComboBox::from_id_salt("command_actor")
+        .selected_text(text)
+        .show_ui(ui, |ui| {
+            for w in &view.workers {
+                ui.selectable_value(actor, Some(w.id), &w.name);
+            }
+        });
+}
+
+impl Session {
+    pub(super) fn inspector(
+        &mut self,
+        ctx: &egui::Context,
+        v: &WorldView,
+        generation: u64,
+        now: f64,
+    ) -> bool {
+        let Some(target) = self.selected.clone() else {
+            return false;
+        };
+        let Some(name) = target.name(v) else {
+            self.select(None, false, now);
+            self.interaction.feedback = "所选对象已离开当前世界".into();
+            return false;
+        };
+        let win = egui::Window::new("对象详情")
+            .id("world_selection".into())
+            .anchor(Align2::RIGHT_BOTTOM, [-12., -12.])
+            .default_width(236.)
+            .max_width(290.)
+            .enabled(self.interaction.panel.is_none())
+            .resizable(false)
+            .collapsible(false)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.strong(&name);
+                    if ui.small_button("关闭").clicked() {
+                        self.select(None, false, now);
+                    }
+                });
+                egui::ScrollArea::vertical()
+                    .max_height((ctx.screen_rect().height() * 0.52).max(160.))
+                    .show(ui, |ui| {
+                        self.details(ui, v, &target, now);
+                        if let Target::Workers(_) = target {
+                            ui.label("需要执行动作时，请单选一名人员。");
+                            return;
+                        }
+                        let actor = match target {
+                            Target::Worker(id) => {
+                                if ui.button("选择移动目的地").clicked() {
+                                    self.camera.pan_tool = false;
+                                    self.interaction.panel = None;
+                                    self.interaction.moving = Some((generation, id));
+                                }
+                                ui.label("右键样品、储位或设备可查看可执行的操作。");
+                                Some(id)
+                            }
+                            _ => {
+                                ui.horizontal(|ui| {
+                                    ui.label("执行者");
+                                    actor_picker(ui, v, &mut self.interaction.inspector_actor);
+                                });
+                                self.interaction.inspector_actor
+                            }
+                        };
+                        let drafts = options(v, &self.world, generation, actor, &target);
+                        if let Some(d) = self.buttons(ui, v, generation, &drafts) {
+                            self.submit_draft(d, generation);
+                        }
+                        if let Some(pos) = target.position(v, false)
+                            && let Some(room) = v.room_at(pos)
+                            && !matches!(target, Target::Room(_))
+                            && ui
+                                .small_button(format!("所在房间 · {}", room.name))
+                                .clicked()
+                        {
+                            self.select(Some(Target::Room(room.id)), false, now);
+                        }
+                    });
+            });
+        win.is_some_and(|w| {
+            ctx.pointer_hover_pos()
+                .is_some_and(|p| w.response.rect.contains(p))
+        })
+    }
+
+    fn buttons(
+        &self,
+        ui: &mut egui::Ui,
+        v: &WorldView,
+        generation: u64,
+        drafts: &[Draft],
+    ) -> Option<Draft> {
+        for draft in drafts {
+            let check = draft.check(&self.world, v, generation);
+            if ui
+                .add_enabled(check.is_ok(), egui::Button::new(&draft.title))
+                .clicked()
+            {
+                return Some(draft.clone());
+            }
+            if let Err(reason) = check {
+                ui.colored_label(crate::theme::WARN_YELLOW, reason);
+            }
+        }
+        None
+    }
+
+    fn related(&mut self, ui: &mut egui::Ui, v: &WorldView, target: Target, now: f64) {
+        if let Some(name) = target.name(v)
+            && ui.small_button(name).clicked()
+        {
+            self.select(Some(target), false, now);
+        }
+    }
+
+    fn details(&mut self, ui: &mut egui::Ui, v: &WorldView, target: &Target, now: f64) {
+        match target {
+            Target::Worker(id) => {
+                if let Some(w) = v.workers.iter().find(|w| w.id == *id) {
+                    ui.label(format!(
+                        "位置 ({}, {}) · {}",
+                        w.pos.x,
+                        w.pos.y,
+                        if w.moving {
+                            "移动中"
+                        } else if w.busy {
+                            "作业中"
+                        } else {
+                            "空闲"
+                        }
+                    ));
+                    if let Some(job) = w.active_job_id {
+                        if w.moving {
+                            ui.label(format!(
+                                "作业 {job} · 路径剩余 {} 格",
+                                w.path_remaining.len()
+                            ));
+                        } else {
+                            ui.label(format!(
+                                "作业 {job} · 本步操作剩余 {} 拍",
+                                w.ticks_remaining
+                            ));
+                        }
+                    }
+                    if !w.carried_samples.is_empty() {
+                        ui.label("随身样品");
+                    }
+                    for id in &w.carried_samples {
+                        self.related(ui, v, Target::Sample(*id), now);
+                    }
+                }
+            }
+            Target::Station(id) => {
+                if let Some(st) = v.stations.iter().find(|st| st.id == *id) {
+                    self.station_details(ui, v, st, now);
+                }
+            }
+            Target::Slot(id) => {
+                if let Some(s) = v.storage_slots.iter().find(|s| s.id == *id) {
+                    ui.label(format!(
+                        "取放位 ({}, {})",
+                        s.interaction_pos.x, s.interaction_pos.y
+                    ));
+                    if let Some(id) = s.occupant {
+                        ui.label("架上样品");
+                        self.related(ui, v, Target::Sample(id), now);
+                    } else {
+                        ui.label("储位空闲");
+                    }
+                }
+            }
+            Target::Sample(id) => {
+                if let Some(s) = v.samples.iter().find(|s| s.id == *id) {
+                    ui.label("当前位置");
+                    self.related(ui, v, Target::from_location(s.location), now);
+                    ui.label(format!("已完成 {} 道设备处理", s.completed_stations.len()));
+                    if s.thermally_compromised {
+                        ui.label("样品已失活");
+                    }
+                }
+            }
+            Target::Workers(ids) => {
+                for w in v.workers.iter().filter(|w| ids.contains(&w.id)) {
+                    ui.label(format!(
+                        "{} · ({}, {}) · {}",
+                        w.name,
+                        w.pos.x,
+                        w.pos.y,
+                        if w.busy { "作业中" } else { "空闲" }
+                    ));
+                }
+            }
+            Target::Room(id) => {
+                if let Some(r) = v.rooms.iter().find(|r| r.id == *id) {
+                    ui.label(format!("洁净度 {}‰", r.cleanliness_permille));
+                }
+            }
+            Target::Door(id) => {
+                if let Some(d) = v.doors.iter().find(|d| d.id == *id) {
+                    ui.label(if d.is_open { "已开启" } else { "已关闭" });
+                }
+            }
+            Target::Cell(_) => {}
+        }
+    }
+
+    fn station_details(
+        &mut self,
+        ui: &mut egui::Ui,
+        v: &WorldView,
+        s: &sim_core::StationView,
+        now: f64,
+    ) {
+        ui.label(format!(
+            "操作位 ({}, {})",
+            s.interaction_pos.x, s.interaction_pos.y
+        ));
+        if let Some(p) = &s.process {
+            let status = match p.stage {
+                ProcessStage::Loaded => "等待启动",
+                ProcessStage::Running => "运行中",
+                ProcessStage::CompletedInChamber => "完成，等待取回",
+            };
+            ui.label(format!("{} · {status} · 余 {} 拍", p.id, p.ticks_remaining));
+            if let Some(id) = p.sample_id {
+                self.related(ui, v, Target::Sample(id), now);
+            }
+        } else {
+            ui.label(if s.service.fault {
+                "设备故障"
+            } else if s.is_busy {
+                "设备占用中"
+            } else {
+                "设备空闲"
+            });
+        }
+        if let Some(id) = s.output_sample {
+            self.related(ui, v, Target::Sample(id), now);
+        }
+    }
+    pub(super) fn context_panel(
+        &mut self,
+        ctx: &egui::Context,
+        v: &WorldView,
+        generation: u64,
+        now: f64,
+    ) -> bool {
+        let Some(mut panel) = self.interaction.panel.take() else {
+            return false;
+        };
+        let mut close = false;
+        let mut to_submit = None;
+        let size = ctx.screen_rect();
+        let pos = egui::pos2(
+            panel.anchor.x.min(size.right() - 300.).max(size.left()),
+            panel
+                .anchor
+                .y
+                .min(size.bottom() - 280.)
+                .max(size.top() + 44.),
+        );
+        let response = egui::Window::new("地图操作")
+            .id("map_context".into())
+            .fixed_pos(pos)
+            .default_width(255.)
+            .resizable(false)
+            .collapsible(false)
+            .show(ctx, |ui| {
+                if let Some(target) = panel.target.clone() {
+                    ui.strong(target.name(v).unwrap_or_else(|| "目标已失效".into()));
+                    if let Some(actor) = panel.actor.and_then(|id| Target::Worker(id).name(v)) {
+                        ui.label(format!("人员动作 · {actor}"));
+                    } else {
+                        ui.label("人员动作需要单选一名执行者。");
+                    }
+                    if let (Some(id), Some(pos)) = (panel.actor, target.position(v, true))
+                        && v.workers.iter().any(|w| w.id == id && w.pos == pos)
+                        && matches!(
+                            target,
+                            Target::Slot(_) | Target::Sample(_) | Target::Station(_)
+                        )
+                    {
+                        ui.label("人员已在操作位");
+                    }
+                    egui::ScrollArea::vertical()
+                        .max_height(size.height() * 0.42)
+                        .show(ui, |ui| {
+                            to_submit = self.buttons(ui, v, generation, &panel.drafts);
+                        });
+                    if !matches!(target, Target::Cell(_)) && ui.button("查看对象详情").clicked()
+                    {
+                        self.select(Some(target), false, now);
+                        close = true;
+                    }
+                } else {
+                    ui.label("此处有多个对象，请选择");
+                    self.choose_candidate(ui, v, generation, &mut panel, now, &mut close);
+                }
+                if ui.small_button("关闭").clicked() {
+                    close = true;
+                }
+            });
+        let over = response.is_some_and(|w| {
+            ctx.pointer_hover_pos()
+                .is_some_and(|p| w.response.rect.contains(p))
+        });
+        if let Some(d) = to_submit {
+            self.submit_draft(d, generation);
+        } else if !close && (over || !ctx.input(|i| i.pointer.any_pressed())) {
+            self.interaction.panel = Some(panel);
+        }
+        true
+    }
+
+    fn choose_candidate(
+        &mut self,
+        ui: &mut egui::Ui,
+        v: &WorldView,
+        generation: u64,
+        panel: &mut Context,
+        now: f64,
+        close: &mut bool,
+    ) {
+        for t in &panel.candidates {
+            if let Some(name) = t.name(v)
+                && ui.button(name).clicked()
+            {
+                if panel.selecting {
+                    self.select(Some(t.clone()), panel.shift, now);
+                    *close = true;
+                } else {
+                    panel.drafts = options(v, &self.world, generation, panel.actor, t);
+                    panel.target = Some(t.clone());
+                }
+                break;
+            }
+        }
+    }
+
+    pub(super) fn message_bar(&mut self, ctx: &egui::Context, view: &WorldView) -> bool {
+        let text = if self.interaction.moving.is_some() {
+            "选择移动目的地 · 左键确认，右键或 Esc 取消"
+        } else {
+            &self.interaction.feedback
+        };
+        if text.is_empty() {
+            return false;
+        }
+        let r = egui::Area::new("action_feedback".into())
+            .anchor(Align2::LEFT_BOTTOM, [10., -12.])
+            .show(ctx, |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    ui.set_max_width(420.);
+                    ui.colored_label(Color32::WHITE, text);
+                    if let Some(event) = view.physical_events.last() {
+                        let (event_text, col) = crate::hud::format_physical_event_cn(event);
+                        ui.colored_label(col, format!("第 {} 拍 · {event_text}", event.tick.0));
+                    }
+                });
+            });
+        ctx.pointer_hover_pos()
+            .is_some_and(|p| r.response.rect.contains(p))
+    }
+}

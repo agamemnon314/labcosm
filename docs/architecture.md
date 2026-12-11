@@ -112,3 +112,11 @@ flowchart TD
 | 开发显示 | 普通运行与限期保留的旧 HUD 共用 Session、时钟与选择。Windows F12 帧采集仅在设置 LABCOSM_CAPTURE_DIR 后启用，读取渲染结果供 GUI 验收。 |
 
 UX1 没有新增 Core 持久字段。外层会话存储在 UX3 接入。
+
+## 地图选择与物理命令（UX2）
+
+| 状态 | 所有者及写入时刻 |
+| --- | --- |
+| 当前对象或人员集合 | Session 的 selected 按稳定实体 ID 表达选择。地图命中、对象详情、旧 HUD 与绘制共用此值。相机由显式定位改变。 |
+| 目标、上下文与操作员 | Session 的 Interaction 持有尚未完成的目标选择、手势起点、详情页明确指定的人员及当前上下文。右键冻结打开时的目标、执行者及可提交意图。选中另一对象清除旧详情操作员，新会话有独立交互状态。 |
+| 准入与执行 | command_provider 生成带会话代次的具体 Draft。Session 提交前再检查 Core 的 check_action、check_selection 或人员当前作业。过程、占用和物料唯一位置仍由 Core 写入，完成从 WorldView 的状态与事件读取。 |

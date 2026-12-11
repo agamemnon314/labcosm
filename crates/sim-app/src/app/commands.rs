@@ -1,9 +1,6 @@
+use super::SelectedTarget;
 use super::Session;
-use crate::tween::SelectedTarget;
-use sim_core::{
-    BatchOrderDef, BatchOrderId, Command, CommandOutcome, FollowupStep, SopId, TaskStatus,
-    WorldView,
-};
+use sim_core::{BatchOrderDef, BatchOrderId, Command, CommandOutcome, SopId, WorldView};
 
 impl Session {
     pub(super) fn run_command(&mut self, cmd: Command, now_secs: f64) {
@@ -12,7 +9,7 @@ impl Session {
         self.visuals.push_toast(toast.0, toast.1, now_secs, false);
     }
 
-    fn command_toast(outcome: CommandOutcome) -> (String, bool) {
+    pub(super) fn command_toast(outcome: CommandOutcome) -> (String, bool) {
         match outcome {
             CommandOutcome::StopAtSafePoint { job_id } => {
                 (format!("{job_id} 正在等待安全停止位置"), false)
@@ -110,39 +107,6 @@ impl Session {
         }
     }
 
-    pub(super) fn cancel_most_relevant(&mut self, view: &WorldView, now_secs: f64) {
-        if let Some(t) = view.tasks.iter().find(|t| {
-            !t.cancel_requested
-                && matches!(
-                    t.status,
-                    TaskStatus::InProgress { .. }
-                        | TaskStatus::AutonomousRunning { .. }
-                        | TaskStatus::HoldingForEndGate { .. }
-                        | TaskStatus::AwaitingUnload { .. }
-                )
-        }) {
-            self.run_command(Command::CancelTask { task_id: t.id }, now_secs);
-            return;
-        }
-        if let Some(t) = view.tasks.iter().find(|t| {
-            !t.cancel_requested
-                && matches!(t.status, TaskStatus::Pending | TaskStatus::Suspended { .. })
-        }) {
-            self.run_command(Command::CancelTask { task_id: t.id }, now_secs);
-            return;
-        }
-        if let Some(jid) = view.workers.iter().find_map(|w| w.active_job_id) {
-            self.run_command(Command::CancelJob { job_id: jid }, now_secs);
-            return;
-        }
-        self.visuals.push_toast(
-            "当前无进行中或待办中的可取消任务".to_owned(),
-            true,
-            now_secs,
-            false,
-        );
-    }
-
     pub(super) fn enqueue_station_check(&mut self, autonomous: bool, now_secs: f64) {
         let Some(SelectedTarget::Station(station_id)) = self.selected else {
             self.visuals
@@ -165,30 +129,36 @@ impl Session {
         self.run_command(cmd, now_secs);
     }
 
-    pub(super) fn enqueue_sample_process(&mut self, view: &WorldView, now_secs: f64) {
-        let chosen = view
-            .samples
-            .iter()
-            .find(|s| s.owner_task.is_none())
-            .or_else(|| view.samples.first());
-        let Some(smp) = chosen else {
-            self.visuals
-                .push_toast("当前场景未配置物理样本".to_owned(), true, now_secs, false);
+    pub(super) fn enqueue_sample_process(
+        &mut self,
+        view: &WorldView,
+        station_id: sim_core::StationId,
+        sample_id: sim_core::SampleId,
+        next: Option<sim_core::StationId>,
+        now_secs: f64,
+    ) {
+        let Some(st1) = view.stations.iter().find(|s| s.id == station_id) else {
             return;
         };
-        let st1 = &view.station;
-        let followup = view.stations.get(1).map(|st2| FollowupStep {
-            station_id: st2.id,
-            load_ticks: st2.default_auto_setup_ticks,
-            auto_ticks: st2.default_auto_run_ticks,
-            unload_ticks: 1,
-            reagent_cost: 0,
-        });
+        let followup = if let Some(id) = next {
+            let Some(st) = view.stations.iter().find(|st| st.id == id) else {
+                return;
+            };
+            Some(sim_core::FollowupStep {
+                station_id: id,
+                load_ticks: st.default_auto_setup_ticks,
+                auto_ticks: st.default_auto_run_ticks,
+                unload_ticks: 1,
+                reagent_cost: 0,
+            })
+        } else {
+            None
+        };
         let reagent_cost = u32::from(view.reagent.is_some());
         self.run_command(
             Command::EnqueueSampleProcess {
                 station_id: st1.id,
-                sample_id: smp.id,
+                sample_id,
                 assigned_worker: None,
                 load_ticks: Some(st1.default_auto_setup_ticks),
                 auto_ticks: Some(st1.default_auto_run_ticks),
@@ -222,6 +192,7 @@ impl Session {
         &mut self,
         view: &WorldView,
         sop_id: SopId,
+        chosen: Vec<sim_core::SampleId>,
         now_secs: f64,
     ) {
         let Some(sop) = view.sops.iter().find(|s| s.id == sop_id) else {
@@ -229,27 +200,9 @@ impl Session {
                 .push_toast(format!("未找到标准工艺 {sop_id}"), true, now_secs, false);
             return;
         };
-        let mut chosen = Vec::with_capacity(sop.sample_slots);
-        for s in &view.samples {
-            if !s.thermally_compromised && s.owner_task.is_none() && chosen.len() < sop.sample_slots
-            {
-                chosen.push(s.id);
-            }
-        }
-        for s in &view.samples {
-            if !s.thermally_compromised
-                && !chosen.contains(&s.id)
-                && chosen.len() < sop.sample_slots
-            {
-                chosen.push(s.id);
-            }
-        }
-        if chosen.len() < sop.sample_slots {
+        if chosen.len() != sop.sample_slots {
             self.visuals.push_toast(
-                format!(
-                    "{} 需要 {} 个未失活样本，当前不足",
-                    sop.id, sop.sample_slots
-                ),
+                format!("请选择 {} 份样品", sop.sample_slots),
                 true,
                 now_secs,
                 false,
