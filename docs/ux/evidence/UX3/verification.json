@@ -1,0 +1,21 @@
+{
+  "saved_tick": 1,
+  "latest_tick": 2,
+  "job": 1,
+  "position": {
+    "x": 2,
+    "y": 3
+  },
+  "remaining_steps": 7,
+  "sample": {
+    "kind": "storage_slot",
+    "slot_id": 1
+  },
+  "control": "manual",
+  "old_storage_sha256": "3184e42fff27f599ba69d1d139f712854877b4f0f0df130389e533128c0af1db",
+  "interrupted_storage_sha256": "3184e42fff27f599ba69d1d139f712854877b4f0f0df130389e533128c0af1db",
+  "export_snapshot_match": true,
+  "newest_export_match": true,
+  "delete_cancel_unchanged": true,
+  "delete_preserved_other_slot": true
+}
