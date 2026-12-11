@@ -53,7 +53,7 @@
       "accepted_code_commit": "0183b71af2a6e9d8729bda484bb08c28702b4700"
     },
     "UX6": {
-      "status": "active",
+      "status": "ready_for_review",
       "review_receipt": null,
       "accepted_code_commit": null
     },
@@ -64,9 +64,87 @@
     }
   },
   "stage_base_commit": "b19da21a3957333e519166c4403b1ee87f926ae8",
-  "candidate_code_commit": null,
-  "verified_code_commit": null,
-  "evidence": [],
+  "candidate_code_commit": "de6b14ec47507d19ae031865187be30be8ad4d2b",
+  "verified_code_commit": "de6b14ec47507d19ae031865187be30be8ad4d2b",
+  "evidence": [
+    {
+      "check": "state-tests",
+      "code_commit": "de6b14ec47507d19ae031865187be30be8ad4d2b",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX6/state-tests.md",
+      "sha256": "18bcd07b4e4662635d8f689c858b419f957e5cfade084602d941359b689f905a"
+    },
+    {
+      "check": "architecture",
+      "code_commit": "de6b14ec47507d19ae031865187be30be8ad4d2b",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX6/architecture.md",
+      "sha256": "ae09bf17ed8a915b205a93b9c8b80abe5525d1666a65bc9f456ef6a4e41d37ed"
+    },
+    {
+      "check": "candidate-ci",
+      "code_commit": "de6b14ec47507d19ae031865187be30be8ad4d2b",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX6/candidate-ci.md",
+      "sha256": "941019d17227b186b823a41280e630e33fc79d194a8888643986019cf6456068"
+    },
+    {
+      "check": "cleanup",
+      "code_commit": "de6b14ec47507d19ae031865187be30be8ad4d2b",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX6/cleanup.md",
+      "sha256": "71cac0d5ef2ee43ddcc588f4adcdb52514d11e737f8b14abd69239512162de10"
+    },
+    {
+      "check": "native-J06",
+      "code_commit": "de6b14ec47507d19ae031865187be30be8ad4d2b",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX6/native-J06.md",
+      "sha256": "fabdc9deb4c815bdd2fd571b46abc78cf57c6c6cb5521dc4ca64280953962c38"
+    },
+    {
+      "check": "native-J08",
+      "code_commit": "de6b14ec47507d19ae031865187be30be8ad4d2b",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX6/native-J08.md",
+      "sha256": "61b21b325b7b3a756f1e5e7a3a61a7803d1779d0befcc6775c562a3f0455351e"
+    },
+    {
+      "check": "web-J06",
+      "code_commit": "de6b14ec47507d19ae031865187be30be8ad4d2b",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX6/web-J06.md",
+      "sha256": "8d9463b51757529ce1187ffb6afac7da4f176e0998c7d8ac367df787fdafd7ec"
+    },
+    {
+      "check": "web-J08",
+      "code_commit": "de6b14ec47507d19ae031865187be30be8ad4d2b",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX6/web-J08.md",
+      "sha256": "b7e3c4fe24e34739814b263ac95b00e032fa972d168c42480a5df06c72b3eaf3"
+    },
+    {
+      "check": "manual-J02-J05",
+      "code_commit": "de6b14ec47507d19ae031865187be30be8ad4d2b",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX6/manual-J02-J05.md",
+      "sha256": "d63b5cdd392ad19e4471fdbdec9f7d0f6063830d4dba268c24349f979dae1dca"
+    },
+    {
+      "check": "developer-tools",
+      "code_commit": "de6b14ec47507d19ae031865187be30be8ad4d2b",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX6/developer-tools.md",
+      "sha256": "5d77f38df9eb427b8a53595dd20b947979bcd7064bdf7b8ca4d0cdf0dd85ba0d"
+    },
+    {
+      "check": "layout-and-session-cold-start",
+      "code_commit": "de6b14ec47507d19ae031865187be30be8ad4d2b",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX6/layout-and-session-cold-start.md",
+      "sha256": "791095572055225e453877d1d56cd52fc04bfe1ee8b3e8e87bf483d6886b078b"
+    }
+  ],
   "blockers": [],
   "temporary_adapters": [
     {
@@ -79,14 +157,13 @@
     }
   ],
   "remaining": [
-    "核验布局草稿、只读预览与开发工具的所有者，完成 UX6 设计和实现",
-    "双端实测及独立评审"
+    "UX6 独立评审"
   ],
-  "next_action": "核验布局草稿、只读预览与开发工具的所有者，完成 UX6 设计和实现",
+  "next_action": "独立核对候选与实际双端证据。",
   "review": {
     "status": "pending",
     "reviewer": null,
     "receipt": null,
-    "evidence_code_commit": null
+    "evidence_code_commit": "de6b14ec47507d19ae031865187be30be8ad4d2b"
   }
 }
