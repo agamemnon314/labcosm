@@ -104,6 +104,7 @@ impl MapEditor {
     pub(super) fn scenario(&self) -> &ScenarioDef {
         &self.plan
     }
+
     pub(super) fn run_error(&mut self, error: String) {
         self.message(Err(error));
     }
@@ -300,7 +301,19 @@ impl MapEditor {
         self.replace(next)
     }
 
+    pub(super) fn has_overlay(&self) -> bool {
+        self.transfer.is_some()
+    }
+
+    pub(super) fn cancel_overlay(&mut self) -> bool {
+        self.transfer.take().is_some()
+    }
+
     pub(super) fn show(&mut self, ctx: &egui::Context, active: &ScenarioDef) -> MapAction {
+        if self.transfer.is_some() {
+            self.transfer_dialog(ctx);
+            return MapAction::Stay;
+        }
         let action = self.header(ctx);
         self.sidebar(ctx, active);
         self.canvas(ctx);

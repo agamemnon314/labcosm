@@ -7,6 +7,9 @@ pub struct MapCamera {
     pub pan_cells: Vec2,
     pub zoom: f32,
     target_pan_cells: Option<Vec2>,
+    fitted_cell: Option<f32>,
+    pub(crate) pan_tool: bool,
+    drag: Option<(egui::PointerButton, Pos2)>,
 }
 
 impl Default for MapCamera {
@@ -15,6 +18,9 @@ impl Default for MapCamera {
             pan_cells: Vec2::ZERO,
             zoom: 1.0_f32,
             target_pan_cells: None,
+            fitted_cell: None,
+            pan_tool: false,
+            drag: None,
         }
     }
 }
@@ -101,23 +107,32 @@ impl MapCamera {
         self.focus_world_pos(Vec2::new(pos.x as f32 + 0.5, pos.y as f32 + 0.5), room);
     }
 
-    #[must_use]
-    pub fn safe_viewport_rect(screen_rect: Rect, drawer_open: bool) -> Rect {
-        let top_pad = 104.0_f32;
-        let bottom_pad = 104.0_f32;
-        let left_pad = if screen_rect.width() >= 1180.0_f32 {
-            if drawer_open { 406.0_f32 } else { 320.0_f32 }
-        } else {
-            24.0_f32
-        };
-        let right_pad = 24.0_f32;
+    pub fn fit_next_frame(&mut self) {
+        self.fitted_cell = None;
+        self.reset_instant();
+    }
+
+    pub(crate) fn world_viewport(screen: Rect) -> Rect {
         Rect::from_min_max(
-            Pos2::new(screen_rect.left() + left_pad, screen_rect.top() + top_pad),
-            Pos2::new(
-                (screen_rect.right() - right_pad).max(screen_rect.left() + left_pad + 160.0),
-                (screen_rect.bottom() - bottom_pad).max(screen_rect.top() + top_pad + 140.0),
-            ),
+            screen.min + Vec2::new(16.0, 62.0),
+            screen.max - Vec2::splat(16.0),
         )
+    }
+
+    pub(crate) fn fit_if_needed(&mut self, rect: Rect, room: RoomRect) {
+        self.fitted_cell
+            .get_or_insert_with(|| Self::fit_size(rect, room));
+    }
+
+    fn fit_size(rect: Rect, room: RoomRect) -> f32 {
+        (rect.width() / (room.width as f32 + 2.2))
+            .min(rect.height() / (room.height as f32 + 2.2))
+            .clamp(0.01, 92.0)
+    }
+
+    #[must_use]
+    pub fn safe_viewport_rect(screen: Rect, _drawer_open: bool) -> Rect {
+        Self::world_viewport(screen)
     }
 
     #[must_use]
@@ -133,11 +148,9 @@ impl MapCamera {
     #[must_use]
     pub fn projection_in(&self, viewport: Rect, room: RoomRect) -> CameraProjection {
         // Include 1-cell architectural exterior wall ring (+2 tiles horizontally & vertically)
-        let total_cols = room.width as f32 + 2.2_f32;
-        let total_rows = room.height as f32 + 2.2_f32;
-        let base_cell = (viewport.width() / total_cols)
-            .min(viewport.height() / total_rows)
-            .clamp(0.01_f32, 92.0_f32);
+        let base_cell = self
+            .fitted_cell
+            .unwrap_or_else(|| Self::fit_size(viewport, room));
         let cell_px = (base_cell * self.zoom).clamp((base_cell * Self::MIN_ZOOM).min(12.0), 168.0);
 
         let room_center_px = Vec2::new(
@@ -194,7 +207,10 @@ impl MapCamera {
             }
         }
 
-        if !ctx.wants_keyboard_input() {
+        if !ctx.wants_keyboard_input()
+            && !ctx.memory(|m| m.any_popup_open())
+            && ctx.input(|i| i.focused)
+        {
             let mut key_dir = Vec2::ZERO;
             ctx.input(|i| {
                 if i.key_down(Key::W) || i.key_down(Key::ArrowUp) {
@@ -210,7 +226,7 @@ impl MapCamera {
                     key_dir.x += 1.0_f32;
                 }
                 if i.key_pressed(Key::Home) {
-                    self.reset();
+                    self.fit_next_frame();
                 }
             });
             if key_dir != Vec2::ZERO {
@@ -220,24 +236,16 @@ impl MapCamera {
             }
         }
 
+        let pre_proj = self.projection_in(viewport, room);
+        let delta = self.pan_delta(ctx, viewport, pointer_over_hud, primary_drag);
+        if delta != Vec2::ZERO {
+            self.target_pan_cells = None;
+            self.pan_cells -= delta / pre_proj.cell_px;
+            animating = true;
+        }
         if !pointer_over_hud {
-            let pre_proj = self.projection_in(viewport, room);
-            let (scroll_y, pointer_pos, drag_delta, mid_or_right_drag) = ctx.input(|i| {
-                let mid = i.pointer.button_down(egui::PointerButton::Middle)
-                    || i.pointer.button_down(egui::PointerButton::Secondary);
-                (
-                    i.smooth_scroll_delta.y,
-                    i.pointer.hover_pos(),
-                    i.pointer.delta(),
-                    mid,
-                )
-            });
-
-            if (primary_drag || mid_or_right_drag) && drag_delta != Vec2::ZERO {
-                self.target_pan_cells = None;
-                self.pan_cells -= drag_delta / pre_proj.cell_px;
-            }
-
+            let (scroll_y, pointer_pos) =
+                ctx.input(|i| (i.smooth_scroll_delta.y, i.pointer.hover_pos()));
             // Zoom-to-mouse compensation matching `Verse.CameraDriver.RootSize`
             if scroll_y.abs() > 0.1_f32 {
                 let factor = (1.0_f32 + scroll_y * 0.0014_f32).clamp(0.8_f32, 1.25_f32);
@@ -263,5 +271,65 @@ impl MapCamera {
         self.pan_cells.y = self.pan_cells.y.clamp(-max_pan_y, max_pan_y);
 
         animating
+    }
+    pub(crate) fn cancel_drag(&mut self) {
+        self.drag = None;
+    }
+
+    /// Process press, motion and release in order, including gestures delivered in one frame.
+    fn pan_delta(
+        &mut self,
+        ctx: &egui::Context,
+        viewport: Rect,
+        over_hud: bool,
+        primary: bool,
+    ) -> Vec2 {
+        ctx.input(|input| {
+            if !input.focused {
+                self.drag = None;
+                return Vec2::ZERO;
+            }
+            let mut delta = Vec2::ZERO;
+            for event in &input.events {
+                match *event {
+                    egui::Event::PointerButton {
+                        pos,
+                        button,
+                        pressed: true,
+                        ..
+                    } if !over_hud
+                        && viewport.contains(pos)
+                        && (button == egui::PointerButton::Middle
+                            || primary && button == egui::PointerButton::Primary) =>
+                    {
+                        self.drag = Some((button, pos));
+                    }
+                    egui::Event::PointerMoved(pos) => {
+                        if let Some((_, last)) = &mut self.drag {
+                            delta += pos - *last;
+                            *last = pos;
+                        }
+                    }
+                    egui::Event::PointerButton {
+                        pos,
+                        button,
+                        pressed: false,
+                        ..
+                    } => {
+                        if let Some((held, last)) = self.drag
+                            && held == button
+                        {
+                            delta += pos - last;
+                            self.drag = None;
+                        }
+                    }
+                    egui::Event::PointerGone | egui::Event::WindowFocused(false) => {
+                        self.drag = None
+                    }
+                    _ => {}
+                }
+            }
+            delta
+        })
     }
 }

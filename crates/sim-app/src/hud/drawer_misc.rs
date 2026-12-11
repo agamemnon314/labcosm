@@ -152,10 +152,7 @@ pub(super) fn render_dispatch_drawer(
     selected: SelectedTarget,
     actions: &mut Vec<HudAction>,
 ) {
-    let is_scripted_preset = matches!(
-        preset,
-        ScenarioPreset::S17Physical | ScenarioPreset::S20Facilities
-    );
+    let is_scripted_preset = preset.supports_demo();
     if is_scripted_preset || !view.has_workflow {
         render_physical_dispatch_panel(
             ui,

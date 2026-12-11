@@ -1,5 +1,6 @@
 use super::MainDrawer;
 use super::widgets::track_rect;
+use crate::app::input::InputRouter;
 use crate::art::{GizmoIcon, draw_gizmo_icon};
 use crate::theme::{
     self, AMBER_BRIGHT, AMBER_DARK_BG, AUTO_CYAN, GIZMO_BG, GIZMO_HOVER, SLATE_BORDER, TEXT_MUTED,
@@ -17,7 +18,6 @@ pub(super) fn render_dock_bar(
     open_drawer: &mut Option<MainDrawer>,
     pointer_over_hud: &mut bool,
 ) {
-    let kb_free = !ctx.wants_keyboard_input();
     for (key, drawer) in [
         (Key::F1, MainDrawer::Tasks),
         (Key::F2, MainDrawer::Schedule),
@@ -25,7 +25,7 @@ pub(super) fn render_dock_bar(
         (Key::F4, MainDrawer::Logs),
         (Key::F6, MainDrawer::Dispatch),
     ] {
-        if kb_free && ctx.input(|i| i.key_pressed(key)) {
+        if InputRouter::key(ctx, key) {
             *open_drawer = if *open_drawer == Some(drawer) {
                 None
             } else {

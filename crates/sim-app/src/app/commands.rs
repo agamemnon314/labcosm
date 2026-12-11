@@ -1,23 +1,13 @@
-use super::PdLabApp;
+use super::Session;
 use crate::tween::SelectedTarget;
 use sim_core::{
     BatchOrderDef, BatchOrderId, Command, CommandOutcome, FollowupStep, SopId, TaskStatus,
     WorldView,
 };
 
-impl PdLabApp {
-    pub(super) fn run_command(&mut self, cmd: Command, unpause_on_accept: bool, now_secs: f64) {
+impl Session {
+    pub(super) fn run_command(&mut self, cmd: Command, now_secs: f64) {
         let outcome = self.world.apply_command(cmd);
-        if unpause_on_accept
-            && matches!(
-                outcome,
-                CommandOutcome::Accepted { .. }
-                    | CommandOutcome::TaskEnqueued { .. }
-                    | CommandOutcome::TaskGraphEnqueued { .. }
-            )
-        {
-            self.world.set_paused(false);
-        }
         let toast = Self::command_toast(outcome);
         self.visuals.push_toast(toast.0, toast.1, now_secs, false);
     }
@@ -131,18 +121,18 @@ impl PdLabApp {
                         | TaskStatus::AwaitingUnload { .. }
                 )
         }) {
-            self.run_command(Command::CancelTask { task_id: t.id }, false, now_secs);
+            self.run_command(Command::CancelTask { task_id: t.id }, now_secs);
             return;
         }
         if let Some(t) = view.tasks.iter().find(|t| {
             !t.cancel_requested
                 && matches!(t.status, TaskStatus::Pending | TaskStatus::Suspended { .. })
         }) {
-            self.run_command(Command::CancelTask { task_id: t.id }, false, now_secs);
+            self.run_command(Command::CancelTask { task_id: t.id }, now_secs);
             return;
         }
         if let Some(jid) = view.workers.iter().find_map(|w| w.active_job_id) {
-            self.run_command(Command::CancelJob { job_id: jid }, false, now_secs);
+            self.run_command(Command::CancelJob { job_id: jid }, now_secs);
             return;
         }
         self.visuals.push_toast(
@@ -153,30 +143,11 @@ impl PdLabApp {
         );
     }
 
-    pub(super) fn reset_world(&mut self, now_secs: f64) {
-        self.world = super::physical_demo::assemble(self.preset, self.scenario.clone())
-            .expect("valid scenario");
-        self.tasks_ui.selected_task = None;
-        self.tasks_ui.hovered_task = None;
-        let view = self.world.view();
-        self.visuals.reset_from_view(&view, now_secs, false);
-        self.visuals.push_toast(
-            "场景已重置到 t=0 初始状态（已暂停）".to_owned(),
-            false,
-            now_secs,
-            false,
-        );
-    }
-
-    pub(super) fn enqueue_station_check(
-        &mut self,
-        view: &WorldView,
-        autonomous: bool,
-        now_secs: f64,
-    ) {
-        let station_id = match self.selected {
-            SelectedTarget::Station(sid) => sid,
-            SelectedTarget::Worker(_) => view.station.id,
+    pub(super) fn enqueue_station_check(&mut self, autonomous: bool, now_secs: f64) {
+        let Some(SelectedTarget::Station(station_id)) = self.selected else {
+            self.visuals
+                .push_toast("请选择要检查的设备".into(), true, now_secs, false);
+            return;
         };
         let cmd = if autonomous {
             Command::EnqueueAutonomousSelfCheck {
@@ -191,7 +162,7 @@ impl PdLabApp {
                 duration_ticks: None,
             }
         };
-        self.run_command(cmd, true, now_secs);
+        self.run_command(cmd, now_secs);
     }
 
     pub(super) fn enqueue_sample_process(&mut self, view: &WorldView, now_secs: f64) {
@@ -225,7 +196,6 @@ impl PdLabApp {
                 reagent_cost,
                 followup,
             },
-            true,
             now_secs,
         );
     }
@@ -244,32 +214,6 @@ impl PdLabApp {
             Err(e) => {
                 self.visuals
                     .push_toast(format!("保存快照失败：{e}"), true, now_secs, false);
-            }
-        }
-    }
-
-    pub(super) fn quick_load_snapshot(&mut self, now_secs: f64) {
-        let Some(snap_json) = &self.saved_snapshot_json else {
-            return;
-        };
-        match self.world.try_replace_from_snapshot_json(snap_json) {
-            Ok(()) => {
-                let restored = self.world.view();
-                self.visuals.reset_from_view(&restored, now_secs, false);
-                self.visuals.push_toast(
-                    format!("已从快照恢复至 t={}", restored.now_tick.0),
-                    false,
-                    now_secs,
-                    false,
-                );
-            }
-            Err(e) => {
-                self.visuals.push_toast(
-                    format!("快照校验失败（原世界不受影响）：{e}"),
-                    true,
-                    now_secs,
-                    false,
-                );
             }
         }
     }
@@ -322,6 +266,6 @@ impl PdLabApp {
             due_tick: None,
             priority_offset: 0,
         };
-        self.run_command(Command::SubmitBatchOrder { order }, true, now_secs);
+        self.run_command(Command::SubmitBatchOrder { order }, now_secs);
     }
 }

@@ -3,7 +3,7 @@ use crate::camera::{CameraProjection, MapCamera};
 use crate::hud::TasksUiState;
 use crate::theme::SLATE_BG;
 use crate::tween::{SelectedTarget, VisualStateTracker};
-use eframe::egui::{self, Painter, PointerButton, Rect, Sense};
+use eframe::egui::{self, Painter, Rect, Sense};
 use sim_core::{GridPos, WorldView};
 
 pub(super) enum CanvasViewport {
@@ -39,17 +39,18 @@ impl WorldCanvas<'_> {
                 let rect = ui.available_rect_before_wrap();
                 let sense = match space {
                     CanvasViewport::Editor => Sense::click_and_drag(),
-                    CanvasViewport::Simulation { .. } => Sense::click(),
+                    CanvasViewport::Simulation { .. } => Sense::click_and_drag(),
                 };
                 let response = ui.allocate_rect(rect, sense);
                 let (viewport, blocked, primary_drag) = match space {
                     CanvasViewport::Simulation { viewport, over_hud } => {
-                        (viewport, over_hud, false)
+                        camera.fit_if_needed(viewport, self.view.room);
+                        (viewport, over_hud, camera.pan_tool)
                     }
                     CanvasViewport::Editor => (
                         rect,
                         !response.contains_pointer() && !response.dragged(),
-                        response.dragged_by(PointerButton::Primary),
+                        true,
                     ),
                 };
                 let dt = ctx.input(|i| i.stable_dt.min(0.25));

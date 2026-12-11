@@ -1,5 +1,6 @@
 use super::HudAction;
 use super::widgets::track_rect;
+use crate::app::input::InputRouter;
 use crate::art;
 use crate::theme::{
     self, AMBER_BRIGHT, AMBER_DARK_BG, GIZMO_BG, OK_GREEN, SLATE_BORDER, TEXT_PRIMARY, WARN_YELLOW,
@@ -19,11 +20,10 @@ pub(super) fn render_time_controls(
     actions: &mut Vec<HudAction>,
     pointer_over_hud: &mut bool,
 ) {
-    let kb_free = !ctx.wants_keyboard_input();
-    if kb_free && ctx.input(|i| i.key_pressed(Key::Period)) {
+    if InputRouter::key(ctx, Key::Period) {
         actions.push(HudAction::StepOne);
     }
-    if kb_free && ctx.input(|i| i.key_pressed(Key::CloseBracket)) {
+    if InputRouter::key(ctx, Key::CloseBracket) {
         actions.push(HudAction::StepFive);
     }
 

@@ -101,3 +101,14 @@ flowchart TD
 - **单文件行数上限**：`crates/**/*.rs` 任意文件 **`≤ 600` 行**（包括测试、示例与二进制入口）。
 - **单函数行数上限**：所有 crate 启用 `#![warn(clippy::too_many_lines)]` 配合 `-D warnings`，**`≤ 100` 行**。
 - **静态架构脚本与自测**：`python3 scripts/check-architecture.py --enforce`（必须 **0 违规、0 白名单**）与 `python3 scripts/research/test-physical-architecture.py`。
+
+## 客户端会话与输入（UX1）
+
+| 状态 | 唯一写入者与边界 |
+| --- | --- |
+| 活动会话、候选、会话代次、菜单和布局路由 | PdLabApp 验证候选，确认后通过 replace_session 一次安装。Session 拥有 World、来源、运行名称、控制 recipe、时间倍率和上一帧时刻。待确认候选不执行 tick。 |
+| 时间 | Core 的 paused 保留玩家意图；Session::advance 只在可见运行页推进。进入菜单、编辑、后台或新会话时清除计时基准，恢复首帧耗时为零。 |
+| 输入、选择与相机 | InputRouter 记录指针手势的起点是否被界面消费，最高菜单持有输入。Session 只有一个可空选择，MapCamera 持有世界中心偏移、缩放、首次适配的格子尺寸和平移工具。绘制与点选共用投影。 |
+| 开发显示 | 普通运行与限期保留的旧 HUD 共用 Session、时钟与选择。Windows F12 帧采集仅在设置 LABCOSM_CAPTURE_DIR 后启用，读取渲染结果供 GUI 验收。 |
+
+UX1 没有新增 Core 持久字段。外层会话存储在 UX3 接入。

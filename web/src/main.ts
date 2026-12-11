@@ -40,6 +40,9 @@ async function boot(): Promise<void> {
     const [, fontBytes] = await Promise.all([initSimApp(), loadCjkFontBytes()]);
     const handle = new WebHandle();
     await handle.start(canvas, fontBytes);
+    const visibilityChanged = () => handle.set_page_hidden(document.hidden);
+    document.addEventListener("visibilitychange", visibilityChanged);
+    visibilityChanged();
     if (handle.has_panicked()) {
       showFatalError("仿真前端运行时发生异常", handle.panic_message() ?? "Unknown panic");
     }

@@ -14,6 +14,7 @@ mod top_bar;
 mod widgets;
 
 pub use presets::ScenarioPreset;
+pub(crate) use top_bar::developer_presets;
 
 use self::colonist_bar::render_colonist_bar;
 use self::dock_bar::render_dock_bar;
@@ -30,7 +31,7 @@ use crate::theme::{
     TEXT_PRIMARY,
 };
 use crate::tween::{SelectedTarget, VisualStateTracker};
-use eframe::egui::{self, Key, Margin, Pos2, Rect, Rounding, Stroke, Vec2};
+use eframe::egui::{self, Margin, Pos2, Rect, Rounding, Stroke, Vec2};
 use sim_core::{
     DispatchPolicy, GridPos, PhysicalAction, ReagentId, RoomId, SampleId, SopId, StationId, TaskId,
     WorkerId, WorldIntervention, WorldView,
@@ -135,10 +136,6 @@ pub fn render_rimworld_hud(
     let screen = ctx.screen_rect();
     let pointer = ctx.input(|i| i.pointer.hover_pos());
     let mut pointer_over_hud = false;
-
-    if !ctx.wants_keyboard_input() && ctx.input(|i| i.key_pressed(Key::Escape)) {
-        *open_drawer = None;
-    }
 
     render_pause_outline(ctx, screen, view.paused);
     render_top_bars(

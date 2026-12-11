@@ -1,6 +1,7 @@
 use super::HudAction;
 use super::presets::ScenarioPreset;
 use super::widgets::track_rect;
+use crate::app::input::InputRouter;
 use crate::art::{GizmoIcon, draw_gizmo_icon};
 use crate::platform::can_quit_app;
 use crate::theme::{
@@ -69,7 +70,7 @@ pub(super) fn render_top_bars(
     render_toast_stack(ctx, visuals, now_secs);
 }
 
-fn render_preset_combo(
+pub(crate) fn developer_presets(
     ui: &mut egui::Ui,
     view: &WorldView,
     preset: ScenarioPreset,
@@ -122,7 +123,7 @@ fn render_top_telemetry_row(
     actions: &mut Vec<HudAction>,
 ) {
     ui.horizontal(|ui| {
-        render_preset_combo(ui, view, preset, actions);
+        developer_presets(ui, view, preset, actions);
         ui.separator();
         if view.has_workflow {
             let active_cnt = view
@@ -165,10 +166,7 @@ fn render_top_telemetry_row(
                     .color(AUTO_CYAN),
             );
         }
-        if matches!(
-            preset,
-            ScenarioPreset::S17Physical | ScenarioPreset::S20Facilities
-        ) {
+        if preset.supports_demo() {
             let lbl = if demo_script_enabled {
                 "脚本演示"
             } else {
@@ -212,17 +210,12 @@ fn render_system_toolbar(
     actions: &mut Vec<HudAction>,
     pointer_over_hud: &mut bool,
 ) {
-    let kb_free = !ctx.wants_keyboard_input();
-    if kb_free && ctx.input(|i| i.key_pressed(Key::F5)) {
+    if !cfg!(target_arch = "wasm32") && InputRouter::key(ctx, Key::F5) {
         actions.push(HudAction::QuickSaveSnapshot);
     }
-    if kb_free && has_snapshot && ctx.input(|i| i.key_pressed(Key::F9)) {
+    if !cfg!(target_arch = "wasm32") && has_snapshot && InputRouter::key(ctx, Key::F9) {
         actions.push(HudAction::QuickLoadSnapshot);
     }
-    if kb_free && ctx.input(|i| i.key_pressed(Key::R)) {
-        actions.push(HudAction::ResetWorld);
-    }
-
     let area = egui::Area::new(egui::Id::new("hud_top_right"))
         .anchor(egui::Align2::RIGHT_TOP, Vec2::new(-12.0_f32, 10.0_f32))
         .order(egui::Order::Middle)
@@ -235,23 +228,23 @@ fn render_system_toolbar(
                         if sys_icon_button(
                             ui,
                             GizmoIcon::SaveSnapshot,
-                            "存档",
-                            Some("F5"),
+                            "开发快照",
+                            (!cfg!(target_arch = "wasm32")).then_some("F5"),
                             true,
-                            "保存当前完整状态快照（可恢复路径、自动读秒与库存）",
+                            "在本次运行的内存中保留一个开发快照",
                         ) {
                             actions.push(HudAction::QuickSaveSnapshot);
                         }
                         if sys_icon_button(
                             ui,
                             GizmoIcon::LoadSnapshot,
-                            "读档",
-                            Some("F9"),
+                            "恢复快照",
+                            (!cfg!(target_arch = "wasm32")).then_some("F9"),
                             has_snapshot,
                             if has_snapshot {
                                 "从最近一次保存的快照恢复并继续"
                             } else {
-                                "尚未保存快照（请先点击「存档 [F5]」）"
+                                "本次运行尚无开发快照"
                             },
                         ) {
                             actions.push(HudAction::QuickLoadSnapshot);
@@ -260,7 +253,7 @@ fn render_system_toolbar(
                             ui,
                             GizmoIcon::ResetScene,
                             "重置",
-                            Some("R"),
+                            None,
                             true,
                             "清空当前运行并重置至预设初始状态",
                         ) {

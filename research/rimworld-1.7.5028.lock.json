@@ -457,12 +457,14 @@
     {
       "path": "RimWorld/MapInterface.cs",
       "stages": [
-        "UI1"
+        "UI1",
+        "UX1"
       ],
       "symbols_reviewed": [
         "CameraDriver",
         "MapInterface",
         "MouseoverReadout",
+        "RimWorld.MapInterface.Notify_SwitchedMap",
         "SelectionDrawer"
       ],
       "bytes": 6557,
@@ -1092,11 +1094,13 @@
     {
       "path": "Verse/CameraDriver.cs",
       "stages": [
-        "UI1"
+        "UI1",
+        "UX1"
       ],
       "symbols_reviewed": [
         "CameraDriver",
-        "MainTabWindow_Inspect"
+        "MainTabWindow_Inspect",
+        "Verse.CameraDriver.SetRootPosAndSize"
       ],
       "bytes": 16382,
       "lines": 598,
@@ -1603,7 +1607,8 @@
       "stages": [
         "S1",
         "S20.9",
-        "S7"
+        "S7",
+        "UX1"
       ],
       "symbols_reviewed": [
         "DoSingleTick",
@@ -1612,7 +1617,9 @@
         "TickManager.DoSingleTick",
         "TickManager.TickManagerUpdate",
         "TickManager.TicksGame",
-        "Verse.TickManager.DoSingleTick"
+        "Verse.TickManager.DoSingleTick",
+        "Verse.TickManager.Paused",
+        "Verse.TickManager.TickManagerUpdate"
       ],
       "bytes": 10910,
       "lines": 527,
@@ -1649,10 +1656,12 @@
     {
       "path": "Verse/WindowStack.cs",
       "stages": [
-        "UX0"
+        "UX0",
+        "UX1"
       ],
       "symbols_reviewed": [
-        "Verse.WindowStack.Notify_PressedCancel"
+        "Verse.WindowStack.Notify_PressedCancel",
+        "Verse.WindowStack.WindowsForcePause"
       ],
       "bytes": 14493,
       "lines": 651,
@@ -3070,6 +3079,81 @@
       "caller": "WindowStack.HandleEventsHighPriority:193",
       "failure_path": "Windows that cannot receive input are skipped.",
       "pd_design_decision": "UX-C03 J08: consume Escape at exactly one modal layer."
+    },
+    {
+      "stage": "UX1",
+      "kind": "decompiled",
+      "file": "RimWorld/MapInterface.cs",
+      "method": "RimWorld.MapInterface.Notify_SwitchedMap",
+      "lines": [
+        190,
+        214
+      ],
+      "sha256": "f96a0098b60ab744db34034ee1ca481021f5d8437c0fc5f2021b2ce79976b75c",
+      "observed_behavior": "Selection, drag and targeting are cleared when switching map.",
+      "caller": "Verse.Game:147",
+      "failure_path": "Camera memory is applied only when a new map exists.",
+      "pd_design_decision": "C01 J01: replacing a session invalidates all transient input."
+    },
+    {
+      "stage": "UX1",
+      "kind": "decompiled",
+      "file": "Verse/CameraDriver.cs",
+      "method": "Verse.CameraDriver.SetRootPosAndSize",
+      "lines": [
+        560,
+        569
+      ],
+      "sha256": "63c1eaf5db05e295656b0d030b567f664f91efb2c68e8fc8c41652f4f659b501",
+      "observed_behavior": "Explicitly sets camera position and size and clears motion state.",
+      "caller": "MapInterface.Notify_SwitchedMap:212",
+      "failure_path": "Application of camera state is deferred.",
+      "pd_design_decision": "C04 J08: keep center and scale independent of panel visibility."
+    },
+    {
+      "stage": "UX1",
+      "kind": "decompiled",
+      "file": "Verse/TickManager.cs",
+      "method": "Verse.TickManager.Paused",
+      "lines": [
+        134,
+        144
+      ],
+      "sha256": "2ef5c0e7c3b994d1f261ed665734f52ee44cd42d299b9f02dd1057d66237439f",
+      "observed_behavior": "Pausing by the user speed or a forced pause prevents normal progression.",
+      "caller": "TickManagerUpdate:325",
+      "failure_path": "A nonpaused speed can still be force-paused.",
+      "pd_design_decision": "C07 J01: keep user intent when the session menu closes."
+    },
+    {
+      "stage": "UX1",
+      "kind": "decompiled",
+      "file": "Verse/TickManager.cs",
+      "method": "Verse.TickManager.TickManagerUpdate",
+      "lines": [
+        322,
+        359
+      ],
+      "sha256": "2ef5c0e7c3b994d1f261ed665734f52ee44cd42d299b9f02dd1057d66237439f",
+      "observed_behavior": "Pause is checked before accumulating time for normal updates.",
+      "caller": "Verse.Game.UpdatePlay:670",
+      "failure_path": "The tick loop can exit on pause or budget.",
+      "pd_design_decision": "C07 J08: reset host time after suspension without replaying elapsed wall time."
+    },
+    {
+      "stage": "UX1",
+      "kind": "decompiled",
+      "file": "Verse/WindowStack.cs",
+      "method": "Verse.WindowStack.WindowsForcePause",
+      "lines": [
+        45,
+        58
+      ],
+      "sha256": "05c78872a4e9f10e43a05221b0fd2933bdaf1659f378ad71f0ae6839beaf2514",
+      "observed_behavior": "The window stack checks whether any window forces pause.",
+      "caller": "TickManager.ForcePaused:150",
+      "failure_path": "With no forcing window the predicate is false.",
+      "pd_design_decision": "C07 J01: closing a modal removes only its own blocker."
     }
   ]
 }

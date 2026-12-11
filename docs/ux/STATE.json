@@ -4,7 +4,7 @@
   "contract_version": "1.0.0-proposed",
   "reference_base_commit": "cba10eccd77aa522d1568504ee6f8f56f1e6b8ea",
   "adopted_policy_commit": "7069af5f69f27dff43ae0cdaf8a52205045b71db",
-  "active_stage": null,
+  "active_stage": "UX1",
   "next_stage": "UX1",
   "authorization": {
     "mode": "bounded_batch",
@@ -28,7 +28,7 @@
       "accepted_code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e"
     },
     "UX1": {
-      "status": "planned",
+      "status": "verifying",
       "review_receipt": null,
       "accepted_code_commit": null
     },
@@ -63,63 +63,30 @@
       "accepted_code_commit": null
     }
   },
-  "stage_base_commit": "279f59a014f12568fc02a58451bb8e8398f8e71d",
-  "candidate_code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e",
-  "verified_code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e",
-  "evidence": [
+  "stage_base_commit": "70f69c843e73acd77a9e63d597693f534f141363",
+  "candidate_code_commit": null,
+  "verified_code_commit": null,
+  "evidence": [],
+  "blockers": [],
+  "temporary_adapters": [
     {
-      "check": "inventory",
-      "result": "passed",
-      "path": "docs/ux/evidence/UX0/inventory.md",
-      "sha256": "15647da522a14cb887f3dd1c75b81f905bfadb9180ef490304b5396b2051a4b7",
-      "code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e"
-    },
-    {
-      "check": "capabilities",
-      "result": "passed",
-      "path": "docs/ux/evidence/UX0/capabilities.md",
-      "sha256": "298ab142d526f1df88781e4beb8a9e7248e1eece11998b1296a509cb2e3eaadb",
-      "code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e"
-    },
-    {
-      "check": "reference",
-      "result": "passed",
-      "path": "docs/ux/evidence/UX0/reference.md",
-      "sha256": "71d5bd6de3befdb26ac6dd0cbd287558f464713cf4cff3a34316137462613d5c",
-      "code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e"
-    },
-    {
-      "check": "gui-baseline",
-      "result": "passed",
-      "path": "docs/ux/evidence/UX0/gui-baseline.md",
-      "sha256": "2061024923ce91ed16a0178044000b31d01c710dc3ff0f378efc6244ef2816f9",
-      "code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e"
-    },
-    {
-      "check": "guard-tests",
-      "result": "passed",
-      "path": "docs/ux/evidence/UX0/guard-tests.md",
-      "sha256": "13f98522b44269f1902b9aac467fdf86705d7ab2965652bdb191e962e57d9778",
-      "code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e"
-    },
-    {
-      "check": "existing-gates",
-      "result": "passed",
-      "path": "docs/ux/evidence/UX0/existing-gates.md",
-      "sha256": "9c0a73cfe489d6d39186d05a573e122d58dac0823a1fa07525f2efd7d7775a9d",
-      "code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e"
+      "name": "M01",
+      "owner": "sim-app shell",
+      "purpose": "复核旧开发入口，复用同一 Session 与选择",
+      "introduced_in": "UX1",
+      "remove_by": "UX7",
+      "exit_assertion": "删除旧 HUD 的渲染入口和切换开关"
     }
   ],
-  "blockers": [],
-  "temporary_adapters": [],
   "remaining": [
-    "UX1–UX7 按阶段卡逐项实施与独立验收"
+    "候选全量 CI、原生和 Web 的 J01/J08 证据",
+    "独立审查"
   ],
-  "next_action": "核对可信回执并激活 UX1",
+  "next_action": "在 UX1 候选上运行完整 CI 和双端 J01/J08，独立复验交互。",
   "review": {
-    "status": "accepted",
-    "reviewer": "Codex independent reviewer (ux0_review)",
-    "receipt": "docs/ux/reviews/UX0.json",
-    "evidence_code_commit": "8569d78acb80fdda0b385eaac2614e09a612cf3e"
+    "status": "pending",
+    "reviewer": null,
+    "receipt": null,
+    "evidence_code_commit": null
   }
 }

@@ -1,4 +1,4 @@
-use super::{PdLabApp, ScenarioPreset};
+use super::{ScenarioPreset, Session};
 use sim_core::{Command, PhysicalAction, World};
 
 pub(super) fn assemble(
@@ -21,7 +21,7 @@ pub(super) fn assemble(
     }
 }
 
-impl PdLabApp {
+impl Session {
     pub(super) fn step_demo(&mut self, ticks: u64) {
         for _ in 0..ticks {
             if self.demo_script_enabled {

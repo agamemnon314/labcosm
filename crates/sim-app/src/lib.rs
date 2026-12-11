@@ -45,6 +45,13 @@ mod wasm_entry {
         }
 
         #[wasm_bindgen]
+        pub fn set_page_hidden(&self, hidden: bool) {
+            if let Some(mut app) = self.runner.app_mut::<PdLabApp>() {
+                app.set_hidden(hidden);
+            }
+        }
+
+        #[wasm_bindgen]
         pub fn destroy(&self) {
             self.runner.destroy();
         }

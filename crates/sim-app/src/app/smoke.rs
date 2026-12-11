@@ -288,7 +288,12 @@ pub(super) fn configure_smoke_mode(
 ) {
     let mode = smoke_preset.as_deref().unwrap_or("s12");
     let spec = spec_for_mode(mode);
-    app.select_preset(spec.preset, now);
+    let scene = spec.preset.load_scenario();
+    let name = scene.title.clone();
+    let session =
+        super::Session::build(spec.preset, scene, name, now).expect("valid smoke fixture");
+    app.replace_session(session);
+    app.developer = true;
     if matches!(
         mode,
         "facility_map" | "facility_map_upstream" | "facility_map_g032"
@@ -304,29 +309,32 @@ pub(super) fn configure_smoke_mode(
         if mode == "facility_map_g032" {
             editor.focus_room(sim_core::RoomId(5));
         }
-        app.map_editor = Some(editor);
-        app.showing_map = true;
+        app.editor = Some(editor);
+        app.page = super::Page::Editor;
     }
+    let session = app.active.as_mut().expect("configured smoke session");
+    session.demo_script_enabled = true;
     if spec.enqueue_manual_first {
-        let _ = app.world.apply_command(Command::EnqueueManualCheck {
-            station_id: app.scenario.station.id,
+        let _ = session.world.apply_command(Command::EnqueueManualCheck {
+            station_id: session.scenario.station.id,
             duration_ticks: None,
         });
     }
-    app.step_demo(spec.advance_ticks);
-    app.world.set_paused(true);
-    app.selected = if spec.select_worker_1 {
-        SelectedTarget::Worker(app.scenario.worker.id)
+    session.step_demo(spec.advance_ticks);
+    session.world.set_paused(true);
+    session.selected = Some(if spec.select_worker_1 {
+        SelectedTarget::Worker(session.scenario.worker.id)
     } else {
-        SelectedTarget::Station(app.scenario.station.id)
-    };
-    app.open_drawer = spec.open_drawer;
-    app.visuals.toasts.clear();
-    app.visuals
+        SelectedTarget::Station(session.scenario.station.id)
+    });
+    session.open_drawer = spec.open_drawer;
+    session.visuals.toasts.clear();
+    session
+        .visuals
         .push_toast(spec.toast.to_owned(), false, now, true);
 
-    let view = app.world.view();
-    app.visuals.reset_from_view(&view, now, true);
+    let view = session.world.view();
+    session.visuals.reset_from_view(&view, now, true);
     app.smoke = Some(SmokeRunner {
         out_dir: dir,
         file_name: spec.file_name.to_owned(),
@@ -361,6 +369,42 @@ pub(super) fn tick_smoke_capture(app: &mut PdLabApp, ctx: &egui::Context) {
         }
     }
     ctx.request_repaint();
+}
+
+/// Read-only framebuffer evidence for interactive native tests. F12 never changes the session.
+pub(super) struct FrameCapture {
+    directory: PathBuf,
+    sequence: u32,
+}
+
+impl FrameCapture {
+    pub(super) fn new(directory: std::ffi::OsString) -> Self {
+        Self {
+            directory: directory.into(),
+            sequence: 0,
+        }
+    }
+
+    pub(super) fn poll(&mut self, ctx: &egui::Context) {
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F12)) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot);
+            ctx.request_repaint();
+        }
+        if let Some(image) = ctx.input(|i| {
+            i.events.iter().find_map(|ev| match ev {
+                egui::Event::Screenshot { image, .. } => Some(image.clone()),
+                _ => None,
+            })
+        }) {
+            self.sequence += 1;
+            let path = self
+                .directory
+                .join(format!("frame-{:03}.png", self.sequence));
+            if let Err(error) = save_png(&path, &image) {
+                eprintln!("capture {}: {error}", path.display());
+            }
+        }
+    }
 }
 
 fn save_png(path: &Path, image: &egui::ColorImage) -> Result<(), String> {
