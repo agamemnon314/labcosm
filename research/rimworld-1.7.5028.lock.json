@@ -20,6 +20,19 @@
   },
   "audited_decompiled_files": [
     {
+      "path": "RimWorld/AlertsReadout.cs",
+      "stages": [
+        "UX0"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.AlertsReadout.CheckAddOrRemoveAlert"
+      ],
+      "bytes": 9134,
+      "lines": 334,
+      "sha256": "33952e6278899ab51b33fbbf93bb38ba889495112fcb6c261026048c6fd860d6",
+      "git_blob_sha1": "f245373a46a8650173070bf208ff89e62a24ac5e"
+    },
+    {
       "path": "RimWorld/BillStack.cs",
       "stages": [
         "S11.1",
@@ -282,6 +295,19 @@
       "lines": 689,
       "sha256": "7e2b47ca141872697b6439be6616ecb229c733e23e733325864ea58c649e7b0d",
       "git_blob_sha1": "4c1cbdd1a258734b7aea32874e49dd924a2a1180"
+    },
+    {
+      "path": "RimWorld/FloatMenuMakerMap.cs",
+      "stages": [
+        "UX0"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.FloatMenuMakerMap.GetOptions"
+      ],
+      "bytes": 4900,
+      "lines": 186,
+      "sha256": "6690f62e103994487a7ae4b6d7378a7bcd85a111d62f457a65ce1d57aebe12c8",
+      "git_blob_sha1": "13e7fbfecca4a56c18af47ce68d27ee1d183c19a"
     },
     {
       "path": "RimWorld/FormingState.cs",
@@ -573,6 +599,19 @@
       "git_blob_sha1": "15d41f0913e37356abce06a3fa834b2b099d4690"
     },
     {
+      "path": "RimWorld/Selector.cs",
+      "stages": [
+        "UX0"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.Selector.HandleMapClicks"
+      ],
+      "bytes": 19227,
+      "lines": 832,
+      "sha256": "38487bfbf160d558953dc716eed6459cd37190b5d6b3552c034255392209fcf7",
+      "git_blob_sha1": "0c9c599ddb7a5901398066ca9ebe59704087c833"
+    },
+    {
       "path": "RimWorld/SkillRecord.cs",
       "stages": [
         "S17.6",
@@ -600,6 +639,19 @@
       "lines": 47,
       "sha256": "602af1ded76ba82970c5c8830882f770653aab5c590abd6f969d8b5066028068",
       "git_blob_sha1": "a03ec607db624898b63531d6cfdfa3e96ec65bc6"
+    },
+    {
+      "path": "RimWorld/Targeter.cs",
+      "stages": [
+        "UX0"
+      ],
+      "symbols_reviewed": [
+        "RimWorld.Targeter.ProcessInputEvents"
+      ],
+      "bytes": 14326,
+      "lines": 471,
+      "sha256": "f0cf1772c980adc5cf1585bda18296b3ea0a60b763b3ceedc9546fa732e502c6",
+      "git_blob_sha1": "53c74cf24c4feca4f63300ffd27a037fb53663a3"
     },
     {
       "path": "RimWorld/TimeControls.cs",
@@ -1082,7 +1134,8 @@
     {
       "path": "Verse/GameDataSaveLoader.cs",
       "stages": [
-        "S7"
+        "S7",
+        "UX0"
       ],
       "symbols_reviewed": [
         "GameDataSaveLoader",
@@ -1592,6 +1645,19 @@
       "lines": 8,
       "sha256": "ecae49009b454851f4741e83649d183a0ef2fea3bf40f28cd8c2d51ed3254e3f",
       "git_blob_sha1": "886403772a28a7eb1e523fc64e031f6bf23e3b2a"
+    },
+    {
+      "path": "Verse/WindowStack.cs",
+      "stages": [
+        "UX0"
+      ],
+      "symbols_reviewed": [
+        "Verse.WindowStack.Notify_PressedCancel"
+      ],
+      "bytes": 14493,
+      "lines": 651,
+      "sha256": "05c78872a4e9f10e43a05221b0fd2933bdaf1659f378ad71f0ae6839beaf2514",
+      "git_blob_sha1": "93ae12cc8dae9623271413bb1d0373cadb2294bf"
     }
   ],
   "audited_official_source_files": [
@@ -2914,6 +2980,96 @@
       "caller": "PawnRenderUtility.DrawCarriedThing",
       "failure_path": "When pawn facing is North, carried depth lowers behind body instead of occluding head.",
       "pd_design_decision": "Position CarryTray offset by pawn Rot4 facing and draw typed ContainerKind glyphs for carried samples/reagents."
+    },
+    {
+      "stage": "UX0",
+      "kind": "decompiled",
+      "file": "RimWorld/AlertsReadout.cs",
+      "method": "RimWorld.AlertsReadout.CheckAddOrRemoveAlert",
+      "lines": [
+        253,
+        276
+      ],
+      "sha256": "33952e6278899ab51b33fbbf93bb38ba889495112fcb6c261026048c6fd860d6",
+      "observed_behavior": "Recalculates eligibility, adds and notifies on first activation, removes on resolution.",
+      "caller": "AlertsReadoutUpdate:110",
+      "failure_path": "An already active alert is not added twice.",
+      "pd_design_decision": "UX-C10 J05: separate acknowledgement and resolution; deduplicate by condition and target."
+    },
+    {
+      "stage": "UX0",
+      "kind": "decompiled",
+      "file": "RimWorld/FloatMenuMakerMap.cs",
+      "method": "RimWorld.FloatMenuMakerMap.GetOptions",
+      "lines": [
+        27,
+        71
+      ],
+      "sha256": "6690f62e103994487a7ae4b6d7378a7bcd85a111d62f457a65ce1d57aebe12c8",
+      "observed_behavior": "Selection, click position and current map form the context for option providers.",
+      "caller": "Selector.HandleMapClicks:204",
+      "failure_path": "Out-of-bounds requests return no options.",
+      "pd_design_decision": "UX-C05 J02: share one command draft and recheck on submit without substituting another actor."
+    },
+    {
+      "stage": "UX0",
+      "kind": "decompiled",
+      "file": "RimWorld/Selector.cs",
+      "method": "RimWorld.Selector.HandleMapClicks",
+      "lines": [
+        181,
+        267
+      ],
+      "sha256": "38487bfbf160d558953dc716eed6459cd37190b5d6b3552c034255392209fcf7",
+      "observed_behavior": "Left release differentiates a click from a drag selection. Right press forwards selected pawns and click position.",
+      "caller": "SelectorOnGUI:161",
+      "failure_path": "An empty pawn selection skips the context branch.",
+      "pd_design_decision": "UX-C02 J02/J08: preserve the explicit actor, multiple selection is read-only, never auto-submit."
+    },
+    {
+      "stage": "UX0",
+      "kind": "decompiled",
+      "file": "RimWorld/Targeter.cs",
+      "method": "RimWorld.Targeter.ProcessInputEvents",
+      "lines": [
+        189,
+        259
+      ],
+      "sha256": "f0cf1772c980adc5cf1585bda18296b3ea0a60b763b3ceedc9546fa732e502c6",
+      "observed_behavior": "Right button or cancel ends targeting and consumes the event.",
+      "caller": "MapInterface:99",
+      "failure_path": "A rejected target consumes input without submitting.",
+      "pd_design_decision": "UX-C06 J02/J08: cancelling a target cannot also open a context menu."
+    },
+    {
+      "stage": "UX0",
+      "kind": "decompiled",
+      "file": "Verse/GameDataSaveLoader.cs",
+      "method": "Verse.GameDataSaveLoader.LoadGame",
+      "lines": [
+        153,
+        166
+      ],
+      "sha256": "77c7fbff97ebb99128431e6bb920a605105b6c646ab2b8f7fc3663063a0fea65",
+      "observed_behavior": "The string overload queues preload and disposes the current game.",
+      "caller": "CheckVersionAndLoadGame:149",
+      "failure_path": "Disposal precedes completion of the requested load.",
+      "pd_design_decision": "UX-C01/C08 J03/J04: retain the outgoing session through full validation of a separate candidate."
+    },
+    {
+      "stage": "UX0",
+      "kind": "decompiled",
+      "file": "Verse/WindowStack.cs",
+      "method": "Verse.WindowStack.Notify_PressedCancel",
+      "lines": [
+        260,
+        270
+      ],
+      "sha256": "05c78872a4e9f10e43a05221b0fd2933bdaf1659f378ad71f0ae6839beaf2514",
+      "observed_behavior": "Reverse traversal dispatches cancel to the first eligible receiving window and breaks.",
+      "caller": "WindowStack.HandleEventsHighPriority:193",
+      "failure_path": "Windows that cannot receive input are skipped.",
+      "pd_design_decision": "UX-C03 J08: consume Escape at exactly one modal layer."
     }
   ]
 }
