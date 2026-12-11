@@ -144,6 +144,7 @@ impl PdLabApp {
                     self.stage_candidate(Ok(candidate), false);
                 }
                 Operation::Write { slot, point, leave } => {
+                    self.detach_candidate_slot(&slot.id);
                     self.saves.rows.retain(|e| e.id != slot.id);
                     self.saves.rows.push(Entry {
                         id: slot.id.clone(),
@@ -168,11 +169,9 @@ impl PdLabApp {
                 }
                 Operation::Delete(id) => {
                     self.saves.rows.retain(|e| e.id != id);
-                    if let Some(s) = &mut self.active
-                        && s.save.slot.as_ref().is_some_and(|slot| slot.id == id)
-                    {
-                        s.save.slot = None;
-                        s.save.written = None;
+                    self.detach_candidate_slot(&id);
+                    if let Some(s) = &mut self.active {
+                        s.detach_slot(&id);
                     }
                     self.saves.notice = "已删除存档".into();
                 }
@@ -187,6 +186,12 @@ impl PdLabApp {
             }
         }
         ctx.request_repaint();
+    }
+
+    fn detach_candidate_slot(&mut self, id: &str) {
+        if let Some(Destination::Install { candidate, .. }) = &mut self.pending {
+            candidate.detach_slot(id);
+        }
     }
 
     pub(super) fn capture_save(

@@ -86,6 +86,12 @@ struct SaveGame {
 }
 
 impl Session {
+    pub(super) fn detach_slot(&mut self, id: &str) {
+        if self.save.slot.as_ref().is_some_and(|s| s.id == id) {
+            self.save.slot = None;
+            self.save.written = None;
+        }
+    }
     pub(super) fn revision(&self) -> Revision {
         Revision {
             tick: self.world.now_tick().0,

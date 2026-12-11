@@ -199,7 +199,7 @@ pub(super) fn run(req: Request) -> Answer {
             let Some(path) = choose_file(path, true)? else {
                 return Ok(None);
             };
-            publish(&path, false, |f| f.write_all(json.as_bytes()))
+            publish(&path, !cfg!(windows), |f| f.write_all(json.as_bytes()))
                 .map_err(|e| format!("导出失败：{e}"))?;
             Ok(Some(String::new()))
         }

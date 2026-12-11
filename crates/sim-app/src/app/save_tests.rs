@@ -284,3 +284,43 @@ fn failed_native_write_and_publish_preserve_old_file_and_clean_temporary_files()
     fs::remove_file(path).unwrap();
     fs::remove_dir(dir).unwrap();
 }
+
+#[test]
+fn a_candidate_loses_its_save_point_when_the_departing_world_overwrites_or_deletes_its_slot() {
+    for deleting in [false, true] {
+        let mut app = PdLabApp::default();
+        let mut first = session("原运行");
+        first.step_demo(10);
+        let meta = slot(10);
+        let bytes = first.capture(meta.clone()).unwrap();
+        let mut live = Session::from_save(&bytes, Some(&meta.id), 0.).unwrap();
+        live.step_demo(1);
+        app.replace_session(live);
+        let read = app
+            .saves
+            .begin(app.generation, Operation::Read(meta.id.clone()))
+            .unwrap();
+        finish(&mut app, read, Ok(Some(bytes)));
+        assert_eq!(app.page, Page::Confirm);
+        let op = if deleting {
+            Operation::Delete(meta.id.clone())
+        } else {
+            Operation::Write {
+                slot: slot(11),
+                point: app.active.as_ref().unwrap().revision(),
+                leave: true,
+            }
+        };
+        let ticket = app.saves.begin(app.generation, op).unwrap();
+        finish(&mut app, ticket, Ok(Some(String::new())));
+        if deleting {
+            app.discard(&egui::Context::default());
+        }
+        let restored = app.active.as_ref().unwrap();
+        assert_eq!(restored.world.now_tick().0, 10);
+        assert!(restored.is_dirty() && restored.save.slot.is_none());
+        if !deleting {
+            assert_eq!(app.saves.rows[0].slot.as_ref().unwrap().tick, 11);
+        }
+    }
+}

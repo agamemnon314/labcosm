@@ -10,6 +10,9 @@ impl PdLabApp {
     pub(super) fn open_saves(&mut self, writing: bool, ctx: &egui::Context) {
         if self.saves.pending.is_some() {
             self.error = Some("正在完成存档操作，请稍候".into());
+            if let Some(s) = &mut self.active {
+                s.interaction.feedback = "正在完成存档操作，请稍候".into();
+            }
             return;
         }
         if self.page == Page::Confirm {
@@ -193,6 +196,18 @@ impl PdLabApp {
         }
     }
     pub(super) fn main_saves(&mut self, ui: &mut egui::Ui) {
+        if self
+            .saves
+            .pending
+            .as_ref()
+            .is_some_and(|p| p.op.cancellable())
+        {
+            ui.label("正在读取存档…");
+            if ui.button("取消读取").clicked() {
+                self.saves.cancel_read();
+            }
+            return;
+        }
         if let Some(first) = self.saves.rows.first() {
             let id = first.id.clone();
             let name = first
