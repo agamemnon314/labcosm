@@ -80,6 +80,7 @@ enum Destination {
         developer: bool,
     },
     Main,
+    #[cfg(not(target_arch = "wasm32"))]
     Quit,
 }
 

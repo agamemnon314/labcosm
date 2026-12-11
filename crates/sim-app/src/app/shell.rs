@@ -70,7 +70,7 @@ impl PdLabApp {
         }
     }
 
-    pub(super) fn discard(&mut self, ctx: &egui::Context) {
+    pub(super) fn discard(&mut self, _ctx: &egui::Context) {
         match self.pending.take() {
             Some(Destination::Install {
                 candidate: session,
@@ -85,11 +85,12 @@ impl PdLabApp {
                 self.page = Page::Main;
                 self.input.clear();
             }
+            #[cfg(not(target_arch = "wasm32"))]
             Some(Destination::Quit) => {
                 self.editor = None;
                 self.active = None;
                 self.page = Page::Main;
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                _ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
             None => self.page = Page::Main,
         }
@@ -230,6 +231,7 @@ impl PdLabApp {
                 (format!("进入“{}”", candidate.name), "放弃并进入新世界")
             }
             Some(Destination::Main) => ("返回主菜单".to_owned(), "放弃并返回主菜单"),
+            #[cfg(not(target_arch = "wasm32"))]
             Some(Destination::Quit) => ("退出 Labcosm".to_owned(), "放弃并退出应用"),
             None => return,
         };
