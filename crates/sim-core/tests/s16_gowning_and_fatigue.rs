@@ -374,6 +374,7 @@ fn s16_03_non_preemptive_job_completion_cancel_unload_non_deadlock_and_validatio
         storage_condition: StorageCondition::Ambient,
     }];
     scen.samples = vec![SampleDef {
+        quantity: None,
         id: SampleId(1),
         name: "S1".to_owned(),
         home_slot: StorageSlotId(1),
@@ -526,7 +527,6 @@ fn s16_04_snapshot_v3_roundtrip_mid_gowning_mid_rest_and_tamper_reject() {
     let err = World::load_snapshot_json(&parsed.to_string()).expect_err("reject fatigue > 1000");
     assert!(err.to_string().contains("1200"));
 }
-
 #[test]
 fn s16_05_flagship_s16_json_parity_and_full_5m1e_completion() {
     let json_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))

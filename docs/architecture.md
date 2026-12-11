@@ -93,3 +93,5 @@ flowchart TD
 - **单文件行数上限**：`crates/**/*.rs` 任意文件 **`≤ 600` 行**（包括测试、示例与二进制入口）。
 - **单函数行数上限**：所有 crate 启用 `#![warn(clippy::too_many_lines)]` 配合 `-D warnings`，**`≤ 100` 行**。
 - **静态架构脚本与自测**：`python3 scripts/check-architecture.py --enforce`（必须 **0 违规、0 白名单**）与 `python3 scripts/research/test-physical-architecture.py`。
+
+S22 的容器沿用 SampleState 和 Inventory 的唯一位置。QuantityInventory 持有各容器的整数内容、份额分配器、根数量和转移记录。作业保存 BenchExecution，工位预约和人员仍复用既有驱动。

@@ -124,6 +124,8 @@ impl FinishEffect {
 /// Concrete work instance assigned to a worker (mirrors `Verse.AI.Job`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Job {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bench: Option<crate::BenchExecution>,
     #[serde(default, skip_serializing_if = "crate::job::FinishEffect::is_empty")]
     pub finish: FinishEffect,
     pub id: JobId,

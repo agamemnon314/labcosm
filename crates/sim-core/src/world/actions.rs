@@ -216,6 +216,11 @@ impl World {
             return self.check_redirect(held, sample_id, slot_id);
         }
         match *action {
+            Bench {
+                worker_id,
+                station_id,
+                operation,
+            } => self.check_bench(worker_id, station_id, operation),
             SanitizeRoom {
                 worker_id,
                 room_id,

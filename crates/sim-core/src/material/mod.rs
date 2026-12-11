@@ -1,5 +1,6 @@
 mod inventory;
 mod ledger;
+pub mod quantities;
 
 pub(crate) use inventory::Inventory;
 pub use ledger::{ReagentLedger, ReagentSupplyDef, TypedReagentSupplyDef};
@@ -101,6 +102,8 @@ pub enum SampleLocation {
 /// Declarative definition of a tracked physical sample (`S8+`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SampleDef {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quantity: Option<crate::VesselDef>,
     pub id: SampleId,
     pub name: String,
     pub home_slot: StorageSlotId,
@@ -118,6 +121,7 @@ impl Default for SampleDef {
     fn default() -> Self {
         Self {
             id: SampleId(1),
+            quantity: None,
             name: String::new(),
             home_slot: StorageSlotId(1),
             container: ContainerKind::StandardTube,

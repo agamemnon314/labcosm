@@ -52,6 +52,7 @@ pub(in crate::world) fn launch(
     debug_assert!(reserved, "batch_load::launch called while station busy");
 
     let job = Job {
+        bench: None,
         finish: Default::default(),
         environment_impact: world.admitted_impact(lead_task, Some(station_id)),
         equipment_mode: lead_task

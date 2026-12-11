@@ -22,6 +22,7 @@ impl World {
         self.validate_mount()?;
         self.validate_physical_extensions()?;
         self.validate_finish_effects()?;
+        self.validate_bench_state()?;
         let ids = self.validate_structure_invariants()?;
         self.validate_path_invariants()?;
         let paused = self.wf_paused_jobs();

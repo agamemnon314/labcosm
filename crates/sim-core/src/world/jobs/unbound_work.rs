@@ -73,6 +73,7 @@ fn launch_with_reagents(
     });
 
     let job = Job {
+        bench: None,
         finish: if consume_reagents {
             world.admitted_finish(Some(task_id), None)
         } else {

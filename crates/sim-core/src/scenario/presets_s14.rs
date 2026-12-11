@@ -395,6 +395,7 @@ impl ScenarioDef {
             storage_condition: StorageCondition::Cold4C,
         }];
         let samples = vec![SampleDef {
+            quantity: None,
             id: SampleId(1),
             name: "96孔板 SEED-01".to_owned(),
             home_slot: StorageSlotId(1),

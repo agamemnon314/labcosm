@@ -26,6 +26,20 @@ fn build_toil(
     use PhysicalAction::*;
     let mut toil = basic_action_toil();
     let (worker_id, sample, station) = match action {
+        Bench {
+            worker_id,
+            station_id,
+            ..
+        } => {
+            toil.debug_name = "BenchOperation".into();
+            toil.default_duration = world.stations[world.station_idx(station_id).unwrap()]
+                .equipment
+                .bench
+                .unwrap()
+                .duration
+                .get();
+            (worker_id, None, Some(station_id))
+        }
         Maintain {
             station_id,
             operator,
@@ -168,6 +182,14 @@ pub(in crate::world) fn launch_with_effect(
         world.nav.path_ticks(&steps)
     });
     let job = Job {
+        bench: match action {
+            PhysicalAction::Bench {
+                operation,
+                station_id,
+                ..
+            } => Some(world.begin_bench(operation, station_id, now)),
+            _ => None,
+        },
         finish,
         environment_impact: if let PhysicalAction::SanitizeRoom { room_id, .. } = action {
             crate::EnvironmentImpact::SanitizesRoom(room_id)
@@ -240,6 +262,9 @@ pub(super) fn on_end(
     was_moving: bool,
     now: SimTick,
 ) {
+    if let Some(exec) = job.bench {
+        world.end_bench(exec, condition, now);
+    }
     if let Some(i) = job.target_station.and_then(|id| world.station_idx(id))
         && world.stations[i]
             .service_state

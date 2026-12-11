@@ -9,6 +9,7 @@ pub use interlocks::{GatePhase, InterlockView};
 pub(super) mod assign;
 mod batch_exec;
 mod batch_tick;
+mod bench;
 mod cancel;
 pub mod command;
 mod coop;
@@ -109,6 +110,11 @@ pub struct UnattendedUnboundRun {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct World {
+    #[serde(
+        default,
+        skip_serializing_if = "crate::material::quantities::QuantityInventory::is_empty"
+    )]
+    quantities: crate::material::quantities::QuantityInventory,
     pub(super) scenario_id: String,
     pub(super) scenario_title: String,
     pub(super) room: RoomRect,
@@ -302,6 +308,13 @@ impl World {
             .is_some_and(|d| d.holding_for_recovery)
         {
             return self.resume_recovery(w_idx, now, out, defer_job_end);
+        }
+        if let Some(exec) = self.workers[w_idx].cur_job.as_ref().and_then(|j| j.bench)
+            && self
+                .station_idx(exec.station)
+                .is_some_and(|i| !self.stations[i].can_run())
+        {
+            return false;
         }
         let cur_paused = self.workers[w_idx]
             .cur_job

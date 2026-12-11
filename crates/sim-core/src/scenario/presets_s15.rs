@@ -388,6 +388,7 @@ impl ScenarioDef {
         ];
         let samples = vec![
             SampleDef {
+                quantity: None,
                 id: SampleId(1),
                 name: "冻存管 LOT-A".to_owned(),
                 home_slot: StorageSlotId(1),
@@ -397,6 +398,7 @@ impl ScenarioDef {
                 container_protection: None,
             },
             SampleDef {
+                quantity: None,
                 id: SampleId(2),
                 name: "冻存管 LOT-B".to_owned(),
                 home_slot: StorageSlotId(2),

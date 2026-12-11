@@ -65,6 +65,7 @@ impl World {
             consumes,
         );
         let job = Job {
+            bench: None,
             finish,
             environment_impact,
             equipment_mode,

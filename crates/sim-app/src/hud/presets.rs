@@ -3,6 +3,7 @@ use sim_core::ScenarioDef;
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ScenarioPreset {
     FacilityMap,
+    S22Quantities,
     S21Recovery,
     S21EffectBoundary,
     S20Facilities,
@@ -30,8 +31,9 @@ pub enum ScenarioPreset {
 }
 
 impl ScenarioPreset {
-    pub const FLAGSHIP: [Self; 14] = [
+    pub const FLAGSHIP: [Self; 15] = [
         Self::FacilityMap,
+        Self::S22Quantities,
         Self::S21Recovery,
         Self::S21EffectBoundary,
         Self::S20Facilities,
@@ -65,6 +67,7 @@ impl ScenarioPreset {
     pub fn label(self) -> &'static str {
         match self {
             Self::S21Recovery => "S21.2 暴露优先与现场维修",
+            Self::S22Quantities => "S22 分样与测量",
             Self::FacilityMap => "NIBRT 中试厂 · 整厂平面图",
             Self::S21EffectBoundary => "S21.1 清洗完工与订单确认",
             Self::S20Facilities => "S20 断供、维修与互锁气闸",
@@ -97,6 +100,10 @@ impl ScenarioPreset {
         match self {
             Self::S21Recovery => serde_json::from_str(include_str!(
                 "../../../../scenarios/demos/s21_2_local_recovery.json"
+            ))
+            .expect("checked scenario"),
+            Self::S22Quantities => serde_json::from_str(include_str!(
+                "../../../../scenarios/demos/s22_quantities.json"
             ))
             .expect("checked scenario"),
             Self::FacilityMap => crate::app::maps::pilot_plant(),

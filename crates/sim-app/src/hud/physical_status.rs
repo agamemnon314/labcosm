@@ -17,6 +17,8 @@ pub(super) fn format_action_category_cn(cat: ActionCategory) -> &'static str {
 #[must_use]
 pub(super) fn format_action_block_cn(reason: ActionBlock) -> &'static str {
     match reason {
+        ActionBlock::InvalidQuantity => "物料数量无效",
+        ActionBlock::ContainerCapacity => "容器容量不足",
         ActionBlock::MissingSkill => "缺少所需专业技能",
         ActionBlock::InstitutionalCredential => "缺少有效资质授权或已过期",
         ActionBlock::RoleMismatch => "操作角色或协同见证人冲突",

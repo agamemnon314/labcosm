@@ -153,6 +153,7 @@ impl World {
             action: ToilAction::None,
         });
         let job = Job {
+            bench: None,
             finish: self.admitted_finish(task_id, Some(station_id)),
             environment_impact: self.admitted_impact(task_id, Some(station_id)),
             equipment_mode: None,

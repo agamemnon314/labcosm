@@ -1,11 +1,17 @@
 #![forbid(unsafe_code)]
 #![warn(clippy::too_many_lines)]
 
+mod aliquot_demo;
 pub mod catalog;
 pub mod environment;
 pub mod ids;
 pub mod job;
 pub mod material;
+pub use aliquot_demo::aliquot_demo_action;
+pub use material::quantities::{
+    BenchAction, BenchDef, BenchExecution, BenchKind, ContainerView, PortionId, QuantityView,
+    VesselDef,
+};
 pub mod record;
 pub mod reservation;
 pub mod scenario;

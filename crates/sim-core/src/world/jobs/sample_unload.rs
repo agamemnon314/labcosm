@@ -84,6 +84,7 @@ pub(super) fn launch(
     ];
 
     let job = Job {
+        bench: None,
         finish: Default::default(),
         environment_impact: crate::EnvironmentImpact::ShedsParticles,
         equipment_mode: None,

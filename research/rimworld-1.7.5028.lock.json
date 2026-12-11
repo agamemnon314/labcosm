@@ -1478,9 +1478,11 @@
       "stages": [
         "S1",
         "S10.3",
-        "S2"
+        "S2",
+        "S22.1"
       ],
       "symbols_reviewed": [
+        "SplitOff",
         "Thing.DoTick",
         "Verse.Thing.InteractionCell",
         "holdingOwner"
@@ -2670,6 +2672,21 @@
       "caller": "Local ILSpy method inspection",
       "failure_path": "Only the audited method and its guards are evidence.",
       "pd_design_decision": "Keep fatigue in the body and allow the host controller to select a reachable rest destination."
+    },
+    {
+      "stage": "S22.1",
+      "kind": "decompiled",
+      "file": "Verse/Thing.cs",
+      "method": "SplitOff",
+      "lines": [
+        1604,
+        1636
+      ],
+      "sha256": "f1ef21de415fed5cb2c728e89b9ce4f468747de36a3139c42abe2cb2ba66c3d9",
+      "observed_behavior": "SplitOff validates the requested count and distinguishes whole-stack and partial splits.",
+      "caller": "Local ILSpy method inspection",
+      "failure_path": "Only the audited method and its guards are evidence.",
+      "pd_design_decision": "Preserve integer quantities and allocate a child identity at physical transfer."
     },
     {
       "stage": "S3",

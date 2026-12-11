@@ -121,6 +121,8 @@ pub struct ObservedWorkerPresence {
 /// Observation available to a worker. Off-room non-networked equipment and business orders are excluded.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkerObservation {
+    #[serde(default, skip_serializing_if = "crate::QuantityView::is_empty")]
+    pub quantities: crate::QuantityView,
     pub tick: SimTick,
     pub worker: WorkerView,
     pub room: Option<crate::RoomId>,

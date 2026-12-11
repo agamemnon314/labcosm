@@ -151,6 +151,7 @@ fn s13_materials() -> (
     ];
     let samples = vec![
         SampleDef {
+            quantity: None,
             id: SampleId(1),
             name: "96孔板 SEED-01".to_owned(),
             home_slot: StorageSlotId(1),
@@ -160,6 +161,7 @@ fn s13_materials() -> (
             container_protection: None,
         },
         SampleDef {
+            quantity: None,
             id: SampleId(2),
             name: "洗脱液 ELU-02".to_owned(),
             home_slot: StorageSlotId(2),

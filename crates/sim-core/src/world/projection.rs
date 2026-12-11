@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 /// Includes actual execution identities, custody, clocks and ordered events. No order metadata.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PhysicalProjection {
+    #[serde(default, skip_serializing_if = "crate::QuantityView::is_empty")]
+    pub quantities: crate::QuantityView,
     pub tick: SimTick,
     pub next_process_id: u64,
     pub next_job_id: u64,
@@ -44,6 +46,7 @@ impl World {
             .collect();
         let reservations = self.reservations.all().to_vec();
         PhysicalProjection {
+            quantities: self.quantities.view(|_| true),
             next_process_id: self.ids.next_process_id,
             next_job_id: self.ids.next_job_id,
             room_capabilities: self.room_capabilities(),
@@ -303,7 +306,11 @@ impl World {
             .filter(|c| room.is_some_and(|rid| c.room == rid))
             .collect();
         let adjacent_doors = self.observe_local_doors(worker, worker_room);
+        let quantities = self
+            .quantities
+            .view(|id| visible_samples.iter().any(|s| s.sample_id == id));
         Some(WorkerObservation {
+            quantities,
             tick: self.now_tick(),
             worker: self.project_worker_with(worker, false),
             room,

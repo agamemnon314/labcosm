@@ -135,6 +135,7 @@ pub(super) fn launch_for_tasks(
         Inventory::claim_for_job(&mut world.samples, sample_id, job_id);
     }
     let job = Job {
+        bench: None,
         finish: Default::default(),
         environment_impact: crate::EnvironmentImpact::Neutral,
         equipment_mode: None,

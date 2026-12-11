@@ -191,6 +191,10 @@ impl World {
         })?;
 
         let mut world = Self {
+            quantities: crate::material::quantities::QuantityInventory::from_samples(
+                &scenario.samples,
+            )
+            .map_err(|reason| ScenarioError::InvalidTaskGraph { reason })?,
             scenario_id: scenario.id,
             scenario_title: scenario.title,
             room: scenario.room,
