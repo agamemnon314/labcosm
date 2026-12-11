@@ -20,12 +20,19 @@ pub(super) struct WorldCanvas<'a> {
     pub subtick: f32,
 }
 
+pub(super) enum MapGesture {
+    Click(MapClick),
+    SelectWorkers {
+        ids: Vec<sim_core::WorkerId>,
+        shift: bool,
+    },
+}
+
 pub(super) struct MapClick {
     pub cell: GridPos,
     pub pos: egui::Pos2,
     pub targets: Vec<super::SelectedTarget>,
     pub secondary: bool,
-    pub boxed: Option<Vec<sim_core::WorkerId>>,
     pub shift: bool,
 }
 
@@ -37,7 +44,10 @@ impl WorldCanvas<'_> {
         space: CanvasViewport,
         overlay: impl FnOnce(&Painter, &CameraProjection, GridPos),
     ) -> Option<MapClick> {
-        self.show_with_input(ctx, camera, space, None, false, overlay)
+        match self.show_with_input(ctx, camera, space, None, false, overlay)? {
+            MapGesture::Click(click) => Some(click),
+            MapGesture::SelectWorkers { .. } => None,
+        }
     }
 
     pub fn show_with_input(
@@ -45,10 +55,10 @@ impl WorldCanvas<'_> {
         ctx: &egui::Context,
         camera: &mut MapCamera,
         space: CanvasViewport,
-        drag_start: Option<egui::Pos2>,
+        selection_box: Option<super::targeting::SelectionBox>,
         keyboard_blocked: bool,
         overlay: impl FnOnce(&Painter, &CameraProjection, GridPos),
-    ) -> Option<MapClick> {
+    ) -> Option<MapGesture> {
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(SLATE_BG))
             .show(ctx, |ui| {
@@ -92,50 +102,45 @@ impl WorldCanvas<'_> {
                 if blocked {
                     return None;
                 }
-                let select_box =
-                    matches!(space, CanvasViewport::Simulation { .. }) && !primary_drag;
-                let dragging = select_box
-                    && (response.dragged_by(egui::PointerButton::Primary)
-                        || response.drag_stopped_by(egui::PointerButton::Primary));
-                let pos = response.interact_pointer_pos()?;
-                let mut boxed = None;
-                if dragging && let Some(origin) = drag_start {
-                    let rect = Rect::from_two_pos(origin, pos);
-                    painter.rect_stroke(rect, 0.0, (1.5, crate::theme::INFO_BLUE));
-                    if response.drag_stopped_by(egui::PointerButton::Primary) {
-                        boxed = Some(
-                            self.view
-                                .workers
-                                .iter()
-                                .filter(|w| {
-                                    rect.contains(art::worker_screen_center(
-                                        self.view,
-                                        self.visuals,
-                                        &proj,
-                                        w,
-                                    ))
-                                })
-                                .map(|w| w.id)
-                                .collect(),
-                        );
+                if let Some(selection) = selection_box {
+                    let bounds = selection.bounds;
+                    painter.rect_stroke(bounds, 0., (1.5, crate::theme::INFO_BLUE));
+                    if selection.released {
+                        let ids = self
+                            .view
+                            .workers
+                            .iter()
+                            .filter(|w| {
+                                bounds.contains(art::worker_screen_center(
+                                    self.view,
+                                    self.visuals,
+                                    &proj,
+                                    w,
+                                ))
+                            })
+                            .map(|w| w.id)
+                            .collect();
+                        return Some(MapGesture::SelectWorkers {
+                            ids,
+                            shift: ctx.input(|i| i.modifiers.shift),
+                        });
                     }
+                    return None;
                 }
                 let secondary = matches!(space, CanvasViewport::Simulation { .. })
                     && response.secondary_clicked();
-                if !response.clicked() && !secondary && boxed.is_none() {
+                if !response.clicked() && !secondary {
                     return None;
                 }
-                let cell = proj
-                    .screen_to_grid(pos)
-                    .or_else(|| boxed.as_ref().map(|_| GridPos { x: 0, y: 0 }))?;
-                Some(MapClick {
+                let pos = response.interact_pointer_pos()?;
+                let cell = proj.screen_to_grid(pos)?;
+                Some(MapGesture::Click(MapClick {
                     cell,
                     pos,
                     targets: art::hit_test::map_targets(self.view, self.visuals, &proj, pos, cell),
                     secondary,
-                    boxed,
                     shift: ctx.input(|i| i.modifiers.shift),
-                })
+                }))
             })
             .inner
     }

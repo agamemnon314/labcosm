@@ -200,3 +200,47 @@ fn outside_click_dismisses_context_without_starting_the_clock() {
     click(&mut host, &ctx, start);
     assert!(!host.active.as_ref().unwrap().world.is_paused());
 }
+
+#[test]
+fn releasing_a_single_frame_box_uses_the_original_press_and_no_click_follows() {
+    use super::targeting::Interaction;
+    use eframe::egui::{self, Event, PointerButton};
+    let mut interaction = Interaction::default();
+    let ctx = egui::Context::default();
+    let start = egui::pos2(50., 100.);
+    let end = egui::pos2(150., 160.);
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    let viewport = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(900., 700.));
+    let input = egui::RawInput {
+        events: vec![
+            button(start, true),
+            Event::PointerMoved(end),
+            button(end, false),
+        ],
+        ..Default::default()
+    };
+    let _ = ctx.run(input, |ctx| {
+        let selection = interaction
+            .selection_box(ctx, false, true, viewport)
+            .unwrap();
+        assert!(selection.released);
+        assert_eq!(selection.bounds, egui::Rect::from_two_pos(start, end));
+        assert!(interaction.box_origin.is_none());
+    });
+    let cancelled = egui::RawInput {
+        events: vec![button(start, true), Event::PointerGone, button(end, false)],
+        ..Default::default()
+    };
+    let _ = ctx.run(cancelled, |ctx| {
+        assert!(
+            interaction
+                .selection_box(ctx, false, true, viewport)
+                .is_none()
+        )
+    });
+}

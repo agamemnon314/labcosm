@@ -132,3 +132,25 @@ impl SelectedTarget {
         }
     }
 }
+
+impl SelectedTarget {
+    pub(super) fn draw_map_selection(
+        &self,
+        painter: &eframe::egui::Painter,
+        view: &WorldView,
+        visuals: &crate::tween::VisualStateTracker,
+        proj: &crate::camera::CameraProjection,
+    ) {
+        if let SelectedTarget::Workers(ids) = self {
+            for w in view.workers.iter().filter(|w| ids.contains(&w.id)) {
+                painter.circle_stroke(
+                    crate::art::worker_screen_center(view, visuals, proj, w),
+                    proj.cell_px * 0.37,
+                    (2., crate::theme::INFO_BLUE),
+                );
+            }
+        } else if let Some(p) = self.position(view, false) {
+            painter.rect_stroke(proj.cell_rect(p.x, p.y), 3., (2., crate::theme::INFO_BLUE));
+        }
+    }
+}

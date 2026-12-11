@@ -24,33 +24,71 @@ pub(super) struct Context {
     pub shift: bool,
 }
 
+pub(super) struct SelectionBox {
+    pub bounds: eframe::egui::Rect,
+    pub released: bool,
+}
+
 impl Interaction {
-    pub fn drag_origin(
+    pub fn selection_box(
         &mut self,
         ctx: &eframe::egui::Context,
         blocked: bool,
         enabled: bool,
-    ) -> Option<Pos2> {
-        ctx.input(|i| {
-            if !enabled
-                || !i.focused
-                || i.events.iter().any(|e| {
-                    matches!(
-                        e,
-                        eframe::egui::Event::PointerGone
-                            | eframe::egui::Event::WindowFocused(false)
-                    )
-                })
-            {
+        viewport: eframe::egui::Rect,
+    ) -> Option<SelectionBox> {
+        use eframe::egui::{Event, PointerButton, Rect};
+        ctx.input(|input| {
+            if !enabled || !input.focused {
                 self.box_origin = None;
-            } else if !blocked && i.pointer.primary_pressed() {
-                self.box_origin = i.pointer.press_origin().or(i.pointer.interact_pos());
+                return None;
             }
-            if i.pointer.primary_released() {
-                self.box_origin.take()
-            } else {
-                self.box_origin
+            let mut result = None;
+            for event in &input.events {
+                match *event {
+                    Event::PointerButton {
+                        button: PointerButton::Primary,
+                        pos,
+                        pressed: true,
+                        ..
+                    } => {
+                        self.box_origin = (!blocked && viewport.contains(pos)).then_some(pos);
+                    }
+                    Event::PointerButton {
+                        button: PointerButton::Primary,
+                        pos,
+                        pressed: false,
+                        ..
+                    } => {
+                        if let Some(start) = self.box_origin.take()
+                            && !blocked
+                            && viewport.contains(pos)
+                            && start.distance(pos) > 6.0
+                        {
+                            result = Some(SelectionBox {
+                                bounds: Rect::from_two_pos(start, pos),
+                                released: true,
+                            });
+                        }
+                    }
+                    Event::PointerGone | Event::WindowFocused(false) => {
+                        self.box_origin = None;
+                        result = None;
+                    }
+                    _ => {}
+                }
             }
+            if let Some(start) = self.box_origin
+                && let Some(pos) = input.pointer.interact_pos()
+                && !blocked
+                && start.distance(pos) > 6.0
+            {
+                result = Some(SelectionBox {
+                    bounds: Rect::from_two_pos(start, pos),
+                    released: false,
+                });
+            }
+            result
         })
     }
     pub fn clear(&mut self) {
@@ -132,11 +170,22 @@ impl Session {
 impl Session {
     pub(super) fn map_input(
         &mut self,
-        hit: super::world_canvas::MapClick,
+        gesture: super::world_canvas::MapGesture,
         v: &WorldView,
         generation: u64,
         now: f64,
     ) {
+        use super::world_canvas::MapGesture;
+        let hit = match gesture {
+            MapGesture::Click(click) => click,
+            MapGesture::SelectWorkers { mut ids, shift } => {
+                if shift && let Some(target) = &self.selected {
+                    ids.extend(target.worker_ids());
+                }
+                self.select(Target::workers(ids), false, now);
+                return;
+            }
+        };
         if hit.secondary && (self.interaction.moving.take().is_some() || self.camera.pan_tool) {
             self.camera.pan_tool = false;
             self.camera.cancel_drag();
@@ -146,9 +195,6 @@ impl Session {
             return;
         }
         if let Some((g, id)) = self.interaction.moving {
-            if hit.boxed.is_some() {
-                return;
-            }
             let Some(d) = move_option(v, g, id, &Target::Cell(hit.cell)) else {
                 return;
             };
@@ -159,14 +205,7 @@ impl Session {
             }
             return;
         }
-        if let Some(mut ids) = hit.boxed {
-            if hit.shift
-                && let Some(selection) = &self.selected
-            {
-                ids.extend(selection.worker_ids());
-            }
-            self.select(Target::workers(ids), false, now);
-        } else if hit.secondary {
+        if hit.secondary {
             let mut targets = hit.targets;
             if targets.is_empty() {
                 targets.push(Target::Cell(hit.cell));

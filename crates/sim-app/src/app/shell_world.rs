@@ -52,9 +52,12 @@ impl PdLabApp {
         };
         let selection = s.selected.as_ref();
         let moving = s.interaction.moving;
-        let drag = s
-            .interaction
-            .drag_origin(ctx, blocked, !s.camera.pan_tool && moving.is_none());
+        let drag = s.interaction.selection_box(
+            ctx,
+            blocked,
+            !s.camera.pan_tool && moving.is_none(),
+            viewport,
+        );
         let hit =
             canvas.show_with_input(ctx, &mut s.camera, space, drag, popup, |p, proj, cell| {
                 if let Some((generation, id)) = moving
@@ -83,18 +86,12 @@ impl PdLabApp {
         if let Some(sel) = selection
             && sel.portrait().is_none()
         {
-            let painter = ctx.layer_painter(egui::LayerId::background());
-            if let SelectedTarget::Workers(ids) = sel {
-                for w in view.workers.iter().filter(|w| ids.contains(&w.id)) {
-                    painter.circle_stroke(
-                        crate::art::worker_screen_center(&view, &s.visuals, &proj, w),
-                        proj.cell_px * 0.37,
-                        (2., theme::INFO_BLUE),
-                    );
-                }
-            } else if let Some(p) = sel.position(&view, false) {
-                painter.rect_stroke(proj.cell_rect(p.x, p.y), 3., (2., theme::INFO_BLUE));
-            }
+            sel.draw_map_selection(
+                &ctx.layer_painter(egui::LayerId::background()),
+                &view,
+                &s.visuals,
+                &proj,
+            );
         }
         if let Some(hit) = hit {
             s.map_input(hit, &view, self.generation, now);
