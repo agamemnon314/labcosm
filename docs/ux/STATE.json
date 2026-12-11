@@ -33,7 +33,7 @@
       "accepted_code_commit": "825c2ebe8251406c0c03a60b9411ac614a670c6b"
     },
     "UX2": {
-      "status": "active",
+      "status": "ready_for_review",
       "review_receipt": null,
       "accepted_code_commit": null
     },
@@ -64,9 +64,66 @@
     }
   },
   "stage_base_commit": "17a979eb42581ed223fdb925e366d9b7852276f7",
-  "candidate_code_commit": null,
-  "verified_code_commit": null,
-  "evidence": [],
+  "candidate_code_commit": "67b89ebad5f130817f82ef45d51d45199ff29f9a",
+  "verified_code_commit": "67b89ebad5f130817f82ef45d51d45199ff29f9a",
+  "evidence": [
+    {
+      "check": "state-tests",
+      "code_commit": "67b89ebad5f130817f82ef45d51d45199ff29f9a",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX2/state-tests.md",
+      "sha256": "02ef09a49df2564b599fb41e40d402ff88edb72515b3a9ccc5253748ba6d13c1"
+    },
+    {
+      "check": "architecture",
+      "code_commit": "67b89ebad5f130817f82ef45d51d45199ff29f9a",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX2/architecture.md",
+      "sha256": "cfa18feba3d909464a42a83bd2e61fda00d27958d17b608096847469bfcff31a"
+    },
+    {
+      "check": "candidate-ci",
+      "code_commit": "67b89ebad5f130817f82ef45d51d45199ff29f9a",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX2/candidate-ci.md",
+      "sha256": "e382b87d8eeafabe773746dbb0db73ebeb79d3aadd666400892661ccadd2d2d8"
+    },
+    {
+      "check": "cleanup",
+      "code_commit": "67b89ebad5f130817f82ef45d51d45199ff29f9a",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX2/cleanup.md",
+      "sha256": "046d817d5046dda49e94327940eead8057d485b8045044e97979fc276a4c0d75"
+    },
+    {
+      "check": "native-J02",
+      "code_commit": "67b89ebad5f130817f82ef45d51d45199ff29f9a",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX2/native-J02.md",
+      "sha256": "c5a8e1656ce444670edc0a4db103ab3b948a43e2fa42c3598ec3c9ca3ea5e73a"
+    },
+    {
+      "check": "native-J08",
+      "code_commit": "67b89ebad5f130817f82ef45d51d45199ff29f9a",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX2/native-J08.md",
+      "sha256": "e4f50e9e07d7b21a8b8289034835590473678eb4aa5d67a39c1d74824430e7f4"
+    },
+    {
+      "check": "web-J02",
+      "code_commit": "67b89ebad5f130817f82ef45d51d45199ff29f9a",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX2/web-J02.md",
+      "sha256": "4cb3d799b265aea20961b354ed90afb677f104633172d569e72df186cb460814"
+    },
+    {
+      "check": "web-J08",
+      "code_commit": "67b89ebad5f130817f82ef45d51d45199ff29f9a",
+      "result": "passed",
+      "path": "docs/ux/evidence/UX2/web-J08.md",
+      "sha256": "b6e932f5f73e05a844295430bb9f03819696f22340211a6d369389673cda221b"
+    }
+  ],
   "blockers": [],
   "temporary_adapters": [
     {
@@ -79,13 +136,13 @@
     }
   ],
   "remaining": [
-    "完成 UX2 地图选择与命令实现、双端实操及独立验收"
+    "UX2 独立复核与回执"
   ],
-  "next_action": "按 UX2 阶段卡推进手动样品闭环。",
+  "next_action": "独立复核双端证据并登记 UX2 评审。",
   "review": {
     "status": "pending",
     "reviewer": null,
     "receipt": null,
-    "evidence_code_commit": null
+    "evidence_code_commit": "67b89ebad5f130817f82ef45d51d45199ff29f9a"
   }
 }
