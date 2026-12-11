@@ -3,7 +3,7 @@ use super::task_dag::render_task_dag;
 use super::{TasksUiState, TasksViewMode};
 use crate::theme::{
     self, AMBER_BRIGHT, AUTO_CYAN, DANGER_RED, INFO_BLUE, OK_GREEN, TEXT_MUTED, TEXT_PRIMARY,
-    W2_CORAL, WARN_YELLOW, WORK_EMERALD,
+    WARN_YELLOW, WORK_EMERALD,
 };
 use crate::tween::SelectedTarget;
 use eframe::egui;
@@ -82,7 +82,7 @@ pub(super) fn task_names(view: &WorldView) -> HashMap<TaskId, &str> {
     name_map
 }
 
-fn render_composites_section(ui: &mut egui::Ui, view: &WorldView) {
+pub(super) fn render_composites_section(ui: &mut egui::Ui, view: &WorldView) {
     let composites: Vec<&TaskNodeView> = view
         .task_graph
         .nodes
@@ -179,7 +179,7 @@ fn render_atomic_tasks_section(
     }
 }
 
-fn render_blocks_and_wait_section(
+pub(super) fn render_blocks_and_wait_section(
     ui: &mut egui::Ui,
     view: &WorldView,
     name_map: &HashMap<TaskId, &str>,
@@ -261,15 +261,9 @@ pub(super) fn task_status_style(t: &TaskRecord) -> (&'static str, egui::Color32,
     match t.status {
         TaskStatus::Pending => ("待办排队", TEXT_MUTED, true),
         TaskStatus::Suspended { .. } => ("已挂起", WARN_YELLOW, !t.cancel_requested),
-        TaskStatus::InProgress {
-            worker_id,
-            ref co_workers,
-            ..
-        } => {
+        TaskStatus::InProgress { ref co_workers, .. } => {
             if !co_workers.is_empty() {
                 ("多人协同", WORK_EMERALD, true)
-            } else if worker_id.0 > 1 {
-                ("副手执行", W2_CORAL, true)
             } else {
                 ("人工执行", WORK_EMERALD, true)
             }

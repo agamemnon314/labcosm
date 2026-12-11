@@ -124,3 +124,106 @@ fn materials_inventory_retains_distinct_slots_and_samples_with_real_positions() 
         rack.target.position(&v, false)
     );
 }
+
+#[test]
+fn dismissing_a_filter_eats_the_click_before_the_toolbar() {
+    use egui::{Event, PointerButton, Pos2};
+    let ctx = egui::Context::default();
+    let mut starts = 0;
+    let mut button = Pos2::ZERO;
+    let mut combo = Pos2::ZERO;
+    let mut frame = |events| {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                Pos2::ZERO,
+                egui::vec2(800., 480.),
+            )),
+            events,
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| {
+            egui::TopBottomPanel::top("toolbar").show(ctx, |ui| {
+                let start = ui.button("Start");
+                button = start.rect.center();
+                starts += usize::from(start.clicked());
+            });
+            egui::Window::new("Manage")
+                .fixed_pos(egui::pos2(40., 66.))
+                .show(ctx, |ui| {
+                    combo = egui::ComboBox::from_id_salt("status")
+                        .selected_text("All")
+                        .show_ui(ui, |ui| ui.label("Idle"))
+                        .response
+                        .rect
+                        .center();
+                });
+            super::shell_world::shield_dropdown(ctx);
+        });
+        (button, combo, starts)
+    };
+    let click = |p: Pos2| {
+        [true, false].map(|pressed| {
+            vec![
+                Event::PointerMoved(p),
+                Event::PointerButton {
+                    pos: p,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Default::default(),
+                },
+            ]
+        })
+    };
+    frame(vec![]);
+    let (button, combo, _) = frame(vec![]);
+    for events in click(combo) {
+        frame(events);
+    }
+    frame(vec![]);
+    assert!(ctx.memory(|m| m.any_popup_open()));
+    for events in click(button) {
+        assert_eq!(frame(events).2, 0);
+    }
+    assert!(!ctx.memory(|m| m.any_popup_open()));
+    frame(vec![]);
+    frame(vec![]);
+    let mut started = 0;
+    for events in click(button) {
+        started = frame(events).2;
+    }
+    assert_eq!(started, 1);
+}
+
+#[test]
+fn a_new_check_reports_the_submitted_command_and_preserves_pause() {
+    let mut host = PdLabApp::default();
+    host.replace_session(room(ScenarioPreset::S16GowningFatigue));
+    let s = host.active.as_mut().unwrap();
+    let v = s.world.view();
+    let id = v.stations[1].id;
+    s.select(Some(SelectedTarget::Station(id)), false, 2.);
+    s.interaction.feedback = "移动到此处".into();
+    host.dispatch(
+        &egui::Context::default(),
+        &v,
+        hud::HudAction::EnqueueManualCheck,
+        3.,
+    );
+    let s = host.active.as_ref().unwrap();
+    let after = s.world.view();
+    let added = after
+        .tasks
+        .iter()
+        .find(|t| !v.tasks.iter().any(|old| old.id == t.id))
+        .unwrap();
+    assert_eq!(added.station_id, id);
+    assert!(matches!(added.kind, sim_core::TaskKind::ManualCheck { .. }));
+    assert!(
+        s.interaction.feedback.contains("新增待办"),
+        "{}",
+        s.interaction.feedback
+    );
+    assert!(!s.interaction.feedback.contains("移动"));
+    assert!(s.world.is_paused());
+    assert_eq!(after.now_tick, v.now_tick);
+}

@@ -359,6 +359,7 @@ impl Observation {
         s: &Session,
         v: &WorldView,
         viewport: egui::Rect,
+        over_panel: bool,
     ) -> bool {
         if !self.cleanliness {
             return false;
@@ -375,6 +376,13 @@ impl Observation {
                     });
                     let cell = ctx
                         .pointer_hover_pos()
+                        .filter(|p| {
+                            !over_panel
+                                && viewport.contains(*p)
+                                && ctx
+                                    .layer_id_at(*p)
+                                    .is_none_or(|l| l.order == egui::Order::Background)
+                        })
                         .and_then(|p| s.camera.projection_in(viewport, v.room).screen_to_grid(p));
                     if let Some(cell) = cell {
                         if let Some(r) = v.room_at(cell)

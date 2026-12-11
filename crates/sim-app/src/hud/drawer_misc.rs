@@ -187,7 +187,7 @@ pub(super) fn station_orders(
                 "新建人工检查 ({}t)",
                 target_st.default_check_duration_ticks
             ))
-            .on_hover_text("向选中设备加入一条全程人工检查任务并自动开始运行")
+            .on_hover_text("向所选设备提交全程人工检查，由现场调度安排人员")
             .clicked()
         {
             actions.push(HudAction::EnqueueManualCheck);
@@ -202,20 +202,23 @@ pub(super) fn station_orders(
         {
             actions.push(HudAction::EnqueueAutonomousCheck);
         }
-        ui.menu_button("新建样本上机", |ui| {
-            for sample in &view.samples {
-                if ui.button(&sample.name).clicked() {
-                    actions.push(HudAction::EnqueueSampleProcess(
-                        target_st.id,
-                        sample.id,
-                        None,
-                    ));
-                    ui.close_menu();
-                }
-            }
-        });
     });
-
+    if view.samples.is_empty() {
+        ui.label("现场没有样品，暂时无法创建样品处理或流转工作。");
+        return;
+    }
+    ui.menu_button("新建样本上机", |ui| {
+        for sample in &view.samples {
+            if ui.button(&sample.name).clicked() {
+                actions.push(HudAction::EnqueueSampleProcess(
+                    target_st.id,
+                    sample.id,
+                    None,
+                ));
+                ui.close_menu();
+            }
+        }
+    });
     if view.stations.len() > 1 {
         ui.menu_button("新建样本流转", |ui| {
             for sample in &view.samples {
@@ -258,6 +261,14 @@ pub(super) fn render_sop_batch_orders(
                 ));
                 let key = ui.id().with("batch-members");
                 let pass = ui.ctx().cumulative_pass_nr();
+                if view.samples.len() < sop.sample_slots {
+                    ui.label(format!(
+                        "需 {} 份样品，现场有 {} 份",
+                        sop.sample_slots,
+                        view.samples.len()
+                    ));
+                    return;
+                }
                 ui.menu_button("选择批次样品", |ui| {
                     let mut members = ui
                         .data_mut(|d| d.get_temp::<(u64, Vec<sim_core::SampleId>)>(key))

@@ -35,7 +35,7 @@ impl PdLabApp {
         if !self.developer {
             over |= self.observation.tools(ctx, s);
             over |= self.observation.window(ctx, s, &view, now, &mut actions);
-            over |= self.observation.legend(ctx, s, &view, viewport);
+            over |= self.observation.legend(ctx, s, &view, viewport, over);
         }
         if menu {
             s.interaction.clear();
@@ -43,9 +43,8 @@ impl PdLabApp {
             self.page = Page::Menu;
             return;
         }
-        let blocked = self
-            .input
-            .blocks_map(ctx, over || ctx.memory(|m| m.any_popup_open()));
+        let dropdown = shield_dropdown(ctx);
+        let blocked = self.input.blocks_map(ctx, over || dropdown);
         Self::map_frame(
             s,
             ctx,
@@ -298,8 +297,46 @@ impl PdLabApp {
                 self.page = Page::Editor;
             }
             HudAction::QuitApp => self.request(Destination::Quit),
+            work @ (HudAction::EnqueueManualCheck
+            | HudAction::EnqueueAutonomousCheck
+            | HudAction::EnqueueSampleProcess(..)
+            | HudAction::EnqueueRoomSanitize(_)
+            | HudAction::SubmitNextBatchOrder(..)
+            | HudAction::CancelTask(_)) => {
+                s.dispatch_world_action(view, work, now);
+                s.interaction.feedback = s
+                    .visuals
+                    .toasts
+                    .iter()
+                    .rev()
+                    .find(|notice| notice.created_secs == now)
+                    .map_or_else(String::new, |notice| {
+                        format!("第 {} 拍 · {}", view.now_tick.0, notice.text)
+                    });
+            }
             action => s.dispatch_world_action(view, action, now),
         }
         ctx.request_repaint();
     }
+}
+
+// egui closes a dropdown on an outside click. Keep the same click off the toolbar,
+// other modeless windows, and the map, including when the popup is closing.
+pub(super) fn shield_dropdown(ctx: &egui::Context) -> bool {
+    let open = ctx.memory(|m| {
+        m.any_popup_open()
+            || m.layer_ids()
+                .any(|layer| layer.order == egui::Order::Foreground && m.areas().is_visible(&layer))
+    });
+    if open {
+        let area = egui::Area::new("world_dropdown_backdrop".into())
+            .order(egui::Order::Middle)
+            .fixed_pos(ctx.screen_rect().min)
+            .movable(false)
+            .show(ctx, |ui| {
+                ui.allocate_exact_size(ctx.screen_rect().size(), egui::Sense::click_and_drag());
+            });
+        ctx.move_to_top(area.response.layer_id);
+    }
+    open
 }
