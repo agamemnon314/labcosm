@@ -68,7 +68,7 @@ impl MapEditor {
                         ui.close_menu();
                     }
                 });
-                if self.dirty {
+                if self.is_dirty() {
                     ui.colored_label(Color32::LIGHT_YELLOW, "未保存");
                 }
                 ui.separator();

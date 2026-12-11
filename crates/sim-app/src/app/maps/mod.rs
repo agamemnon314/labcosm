@@ -34,6 +34,7 @@ enum Tool {
 pub(super) enum MapAction {
     Stay,
     Back,
+    #[cfg(not(target_arch = "wasm32"))]
     Quit,
     Run,
 }

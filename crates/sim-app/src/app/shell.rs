@@ -351,6 +351,7 @@ impl PdLabApp {
         let editor = self.editor.as_mut().expect("editor route owns a draft");
         match editor.show(ctx, active) {
             maps::MapAction::Back => self.cancel(),
+            #[cfg(not(target_arch = "wasm32"))]
             maps::MapAction::Quit => {
                 if self.active.is_some() {
                     self.request(Destination::Quit);

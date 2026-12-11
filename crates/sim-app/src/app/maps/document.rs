@@ -39,8 +39,7 @@ pub(super) fn decode(json: &str) -> Result<ScenarioDef, String> {
 }
 
 pub(super) enum DraftIntent {
-    Back,
-    Quit,
+    Leave(MapAction),
     Open { plan: Box<ScenarioDef>, saved: bool },
 }
 
@@ -60,12 +59,13 @@ impl MapEditor {
     }
 
     pub(in crate::app) fn request_back(&mut self) -> MapAction {
-        self.request_draft(DraftIntent::Back)
+        self.request_draft(DraftIntent::Leave(MapAction::Back))
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn request_quit(&mut self) {
         self.transfer = None;
-        self.intent = Some(DraftIntent::Quit);
+        self.intent = Some(DraftIntent::Leave(MapAction::Quit));
     }
 
     pub(super) fn request_open(&mut self, plan: Result<ScenarioDef, String>, saved: bool) {
@@ -97,16 +97,12 @@ impl MapEditor {
             return MapAction::Stay;
         };
         match intent {
-            DraftIntent::Back | DraftIntent::Quit => {
+            DraftIntent::Leave(action) => {
                 if discard {
                     let plan = self.baseline.clone();
                     *self = Self::from_plan(plan);
                 }
-                if matches!(intent, DraftIntent::Quit) {
-                    MapAction::Quit
-                } else {
-                    MapAction::Back
-                }
+                action
             }
             DraftIntent::Open { plan, saved } => {
                 if saved {
