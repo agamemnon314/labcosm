@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "plan_version": "1.0.0-proposed",
+  "contract_version": "1.0.0-proposed",
+  "reference_base_commit": "cba10eccd77aa522d1568504ee6f8f56f1e6b8ea",
+  "adopted_policy_commit": null,
+  "active_stage": null,
+  "next_stage": "UX0",
+  "authorization": {
+    "mode": "plan_only",
+    "stages": [],
+    "source": null,
+    "review_policy": "stop_after_each_stage"
+  },
+  "stages": {
+    "UX0": {"status": "planned", "review_receipt": null, "accepted_code_commit": null},
+    "UX1": {"status": "planned", "review_receipt": null, "accepted_code_commit": null},
+    "UX2": {"status": "planned", "review_receipt": null, "accepted_code_commit": null},
+    "UX3": {"status": "planned", "review_receipt": null, "accepted_code_commit": null},
+    "UX4": {"status": "planned", "review_receipt": null, "accepted_code_commit": null},
+    "UX5": {"status": "planned", "review_receipt": null, "accepted_code_commit": null},
+    "UX6": {"status": "planned", "review_receipt": null, "accepted_code_commit": null},
+    "UX7": {"status": "planned", "review_receipt": null, "accepted_code_commit": null}
+  },
+  "stage_base_commit": null,
+  "candidate_code_commit": null,
+  "verified_code_commit": null,
+  "evidence": [],
+  "blockers": [],
+  "temporary_adapters": [],
+  "remaining": [
+    "获得实施 UX0 的明确指令后，核对实际 HEAD 与研究环境",
+    "按现有阶段 review 规则采纳或修订本计划",
+    "真实 GUI、持久化与新交互验证均尚未执行"
+  ],
+  "next_action": "当前只交付计划；实施获授权后，从 UX0 开始，不跳到重写 HUD",
+  "review": {
+    "status": "not_started",
+    "reviewer": null,
+    "receipt": null,
+    "evidence_code_commit": null
+  }
+}
