@@ -94,6 +94,7 @@ fn batch_task(
                 sample_flow,
             },
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks,
                 auto_ticks,
                 unload_ticks: 1,

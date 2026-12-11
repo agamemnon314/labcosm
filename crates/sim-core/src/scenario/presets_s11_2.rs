@@ -80,6 +80,7 @@ fn s11_2_centrifuge_node(id: u64, sample_id: u32, auto_ticks: u64) -> TaskNodeDe
                 },
             },
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks: 1,
                 auto_ticks,
                 unload_ticks: 1,
@@ -127,6 +128,7 @@ fn s11_2_hplc_node(id: u64, sample_id: u32) -> TaskNodeDef {
                 },
             },
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks: 1,
                 auto_ticks: 3,
                 unload_ticks: 1,
@@ -166,6 +168,7 @@ fn s11_2_cip_node() -> TaskNodeDef {
             personnel: PersonnelSpec::default(),
             material: MaterialSpec::default(),
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks: 2,
                 auto_ticks: 0,
                 unload_ticks: 0,

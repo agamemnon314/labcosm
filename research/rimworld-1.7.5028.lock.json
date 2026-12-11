@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "verified_on": "2026-12-10",
+  "verified_on": "2026-12-11",
   "purpose": "Cryptographic E1 evidence lock for local RimWorld 1.7.5028 rev893 files actually audited by PD World stages. No upstream DLLs, C#, or XML files are copied into git.",
   "game_version": "1.7.5028 rev893",
   "assemblies": [
@@ -731,6 +731,7 @@
         "S10.3",
         "S17.3",
         "S17.9-plan",
+        "S21.1",
         "S4"
       ],
       "symbols_reviewed": [
@@ -1138,6 +1139,19 @@
       "lines": 174,
       "sha256": "077469b69b7aa1426fa62be566600433ea9756c4b912fe01d91e7c2bc2139e1a",
       "git_blob_sha1": "dd5d4b8075e378b8d87a1c01a193c185bf7cc80e"
+    },
+    {
+      "path": "Verse/GenRecipe.cs",
+      "stages": [
+        "S21.1"
+      ],
+      "symbols_reviewed": [
+        "MakeRecipeProducts"
+      ],
+      "bytes": 4594,
+      "lines": 127,
+      "sha256": "45979570599bc250190f8fee73b731689bab361e2a00d0d103fbfe86a50932ef",
+      "git_blob_sha1": "556ee25b21e9b9b736c92f1172f1dbe44d6d2954"
     },
     {
       "path": "Verse/GenTemperature.cs",
@@ -2610,6 +2624,36 @@
       "caller": "TickManager",
       "failure_path": "An independently duplicated caller could diverge; this is our counterexample, not a claim about the game.",
       "pd_design_decision": "Use one interval owner in PD."
+    },
+    {
+      "stage": "S21.1",
+      "kind": "decompiled",
+      "file": "Verse.AI/JobDriver.cs",
+      "method": "EndJobWith",
+      "lines": [
+        552,
+        558
+      ],
+      "sha256": "ef859011ed623be3a4a04844d89ee094b41b161f9f9d44fef1edb20d62fe1a35",
+      "observed_behavior": "Only forwards termination for the active job of a non-destroyed pawn.",
+      "caller": "Job driver termination",
+      "failure_path": "A replaced job cannot end the new current job.",
+      "pd_design_decision": "Bind completion to the admitted execution; a later order gate consumes a receipt."
+    },
+    {
+      "stage": "S21.1",
+      "kind": "decompiled",
+      "file": "Verse/GenRecipe.cs",
+      "method": "MakeRecipeProducts",
+      "lines": [
+        9,
+        72
+      ],
+      "sha256": "45979570599bc250190f8fee73b731689bab361e2a00d0d103fbfe86a50932ef",
+      "observed_behavior": "Recipe output construction is separate from the caller handling job termination.",
+      "caller": "Recipe product iterator",
+      "failure_path": "No declared product implies no item from that product loop.",
+      "pd_design_decision": "Capture declared yields on admission and apply them at the work or machine boundary."
     },
     {
       "stage": "S3",

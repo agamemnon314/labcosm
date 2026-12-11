@@ -167,6 +167,7 @@ pub(super) fn launch(
         );
     }
     let job = Job {
+        finish: world.admitted_finish(Some(task_id), Some(station_id)),
         environment_impact: world.admitted_impact(Some(task_id), Some(station_id)),
         equipment_mode: Some(mode),
         id: job_id,

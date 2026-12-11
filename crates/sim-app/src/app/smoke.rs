@@ -57,12 +57,24 @@ fn facilities_spec() -> SmokePresetSpec {
     }
 }
 
+fn effect_boundary_spec() -> SmokePresetSpec {
+    SmokePresetSpec {
+        preset: ScenarioPreset::S21EffectBoundary,
+        advance_ticks: 5,
+        open_drawer: Some(MainDrawer::Tasks),
+        toast: "第 5 拍 · 设备再次投入使用，清洗订单等待确认",
+        file_name: "s21_1_effect_boundary.png",
+        ..physical_spec()
+    }
+}
+
 fn spec_for_mode(mode: &str) -> SmokePresetSpec {
     match mode {
         "facility_map" => facility_map_spec("five_suite_map.png"),
         "facility_map_upstream" => facility_map_spec("nibrt_upstream.png"),
         "facility_map_g032" => facility_map_spec("nibrt_g032.png"),
         "facility_map_live" => facility_map_spec("five_suite_live.png"),
+        "s21" => effect_boundary_spec(),
         "s20" => facilities_spec(),
         "s17" => physical_spec(),
         "s16" => SmokePresetSpec {

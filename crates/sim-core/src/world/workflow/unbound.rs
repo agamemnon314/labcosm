@@ -11,7 +11,7 @@ impl World {
             .iter_mut()
             .enumerate()
         {
-            if now <= run.started_tick {
+            if now <= run.started_tick || run.ticks_remaining == 0 {
                 continue;
             }
             run.ticks_remaining = run.ticks_remaining.saturating_sub(1);
@@ -20,14 +20,18 @@ impl World {
             }
         }
         for i in finished.into_iter().rev() {
-            let run = self.expect_wf_mut().unattended_unbound.remove(i);
+            let mut run = self.expect_wf_mut().unattended_unbound.remove(i);
             let Some(t_idx) = self.expect_wf().tasks.index_of(run.task_id) else {
                 continue;
             };
+            let products = std::mem::take(&mut run.products);
+            self.apply_products(&products, now);
+            if let crate::EnvironmentImpact::SanitizesRoom(room) = run.environment_impact {
+                self.sanitize_with_receipt(room, &products.receipt, now);
+                run.environment_impact = crate::EnvironmentImpact::Neutral;
+            }
             match eval_end_gates(&self.expect_wf().tasks, run.task_id, now) {
                 GateOutcome::Open { soft_penalty_milli } => {
-                    self.commit_task_produces(Some(run.task_id), now);
-                    let _ = self.commit_room_impact(run.task_id, run.environment_impact, now);
                     self.expect_wf_mut().tasks.mark_completed(
                         t_idx,
                         WorkerId(0),

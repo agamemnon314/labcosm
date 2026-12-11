@@ -8,6 +8,16 @@
 
 ---
 
+## S21.1 完工边界（当前快照 V8）
+
+| 持久状态 | 单一写入方 | 读取与释放 |
+| --- | --- | --- |
+| `Job.finish`、设备／批成员的 `products`、无人计时的 `products` | 准入时从操作参数构造，设备装载和班组交接只转移已准入的数据 | `world/finish_effect.rs` 在手工作业完工时取走效果。单设备及每个批成员在物理完工边界提交。订单确认不能写入试剂、洁净度或设备周期 |
+| `WorkflowRuntime.work_receipts` | `world/workflow/work_receipts.rs` 独写；撤单和失效通过其清理方法处理 | 已释放作业按原执行身份等待订单确认，凭据记录物理完工时间。任务节点另记确认时间。明确要求 `time.watch_until_confirmation` 的人员继续占用并计费 |
+| `UnattendedUnboundRun.ticks_remaining` 与完工效果 | 无人作业计时器 | 只在归零时提交。等待订单结束窗期间保留已完成记录，不再重复推进 |
+
+`DeclaredYield.receipt` 是显示用标签。它不参与物理判断；历史试剂日志仍可按订单查看。V8 先校验版本，再解析、校验活动执行与待确认凭据。V7 由 `physical-core-v1.0.0` 读取。[阶段卡与复现入口](stages/S21.1-operation-effects.md)
+
 ## 一、四层单向依赖模型（严格向下依赖）
 
 ```mermaid

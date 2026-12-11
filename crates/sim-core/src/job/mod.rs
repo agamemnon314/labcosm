@@ -109,9 +109,23 @@ pub enum JobCondition {
     Preempted,
 }
 
+/// Physical consequences fixed when the execution is admitted.
+#[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FinishEffect {
+    pub products: crate::material::DeclaredYield,
+    pub room: Option<crate::RoomId>,
+    pub cycle: Option<(crate::FacilityRole, Option<crate::FamilyId>)>,
+}
+impl FinishEffect {
+    pub fn is_empty(&self) -> bool {
+        self.products.is_empty() && self.room.is_none() && self.cycle.is_none()
+    }
+}
 /// Concrete work instance assigned to a worker (mirrors `Verse.AI.Job`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Job {
+    #[serde(default, skip_serializing_if = "crate::job::FinishEffect::is_empty")]
+    pub finish: FinishEffect,
     pub id: JobId,
     pub kind: JobKind,
     pub target_station: Option<StationId>,

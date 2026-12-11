@@ -8,6 +8,42 @@ pub mod settlement_fixture;
 use settlement_fixture::*;
 
 #[test]
+fn zero_output_capacity_does_not_defer_or_repeat_the_admitted_yield() {
+    let mut sc = gated_scene(PrecedenceKind::EndToEnd, 15, None);
+    sc.station.equipment.output_capacity = Some(0);
+    let quantities: ScenarioDef = serde_json::from_str(include_str!(
+        "../../../scenarios/demos/s21_1_effect_boundary.json"
+    ))
+    .unwrap();
+    sc.reagents = quantities.reagents;
+    let TaskNodeDef::Atomic { spec, .. } = &mut sc.task_graph.as_mut().unwrap().nodes[0] else {
+        panic!("sample operation")
+    };
+    spec.material.produces = vec![ReagentAmount {
+        reagent_id: ReagentId(1),
+        amount: 2,
+    }];
+    let mut w = World::new(sc).unwrap();
+    w.advance_to(SimTick(7)).unwrap();
+    assert_eq!(w.view().reagent_catalog[0].total_produced, 0);
+    w.step_tick();
+    assert_eq!(
+        w.view().samples[0].location,
+        SampleLocation::InsideStation { station_id: E }
+    );
+    assert!(w.view().station.output_samples.is_empty());
+    assert_eq!(w.view().reagent_catalog[0].total_produced, 2);
+    assert!(!matches!(status(&w), TaskStatus::Completed { .. }));
+    let mut restored = World::load_snapshot(w.save_snapshot()).unwrap();
+    for _ in 8..25 {
+        w.step_tick();
+        restored.step_tick();
+        assert_eq!(w.save_snapshot(), restored.save_snapshot());
+        assert_eq!(w.view().reagent_catalog[0].total_produced, 2);
+    }
+}
+
+#[test]
 fn only_the_order_waits_and_all_three_projections_match() {
     let sc = ScenarioDef::s17_physical();
     let mut direct = World::new_physical_only(sc.clone().split().0).unwrap();

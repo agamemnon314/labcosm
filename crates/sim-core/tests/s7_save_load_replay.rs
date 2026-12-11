@@ -1,5 +1,5 @@
 use sim_core::{
-    Command, RecordedCommand, SNAPSHOT_SCHEMA_V6, SNAPSHOT_SCHEMA_V7, ScenarioDef, SimTick,
+    Command, RecordedCommand, SNAPSHOT_SCHEMA_V6, SNAPSHOT_SCHEMA_V8, ScenarioDef, SimTick,
     SnapshotError, TaskStatus, WorkerId, World, WorldSnapshot,
 };
 
@@ -101,7 +101,7 @@ fn s7_04_corrupt_or_wrong_schema_snapshot_rejected_without_mutating_running_worl
     assert!(matches!(
         err_schema,
         SnapshotError::UnsupportedSchema {
-            expected: SNAPSHOT_SCHEMA_V7,
+            expected: SNAPSHOT_SCHEMA_V8,
             ..
         }
     ));
@@ -113,7 +113,7 @@ fn s7_04_corrupt_or_wrong_schema_snapshot_rejected_without_mutating_running_worl
     assert!(matches!(
         world.try_replace_from_snapshot_json(&v6_json),
         Err(SnapshotError::UnsupportedSchema {
-            expected: SNAPSHOT_SCHEMA_V7,
+            expected: SNAPSHOT_SCHEMA_V8,
             ..
         })
     ));

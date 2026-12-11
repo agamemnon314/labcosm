@@ -24,6 +24,7 @@ impl World {
         {
             return Some(0);
         }
+        let manual = job.kind.supports_preempt_resume();
         let job_id = job.id;
         let station_id = job.target_station;
         let Some(task_id) = self.wf_job_task(job_id) else {
@@ -41,8 +42,15 @@ impl World {
         if cancel_req {
             return Some(0);
         }
+        if manual {
+            self.finish_worker_effect(w_idx, now);
+        }
         match eval_end_gates(&self.expect_wf().tasks, task_id, now) {
             GateOutcome::Open { soft_penalty_milli } => Some(soft_penalty_milli),
+            GateOutcome::Wait(_) if manual && !self.needs_end_watch(task_id) => {
+                self.release_to_confirmation(t_idx, task_id, w_idx, now);
+                None
+            }
             GateOutcome::Wait(_) => {
                 let worker_id = self.workers[w_idx].id;
                 self.wf_set_job_holding_end_gate(job_id, true);
@@ -223,6 +231,7 @@ impl World {
         kind: crate::task::PrecedenceKind,
         now: SimTick,
     ) {
+        self.discard_work_receipt(task_id);
         if let Some(wid) = worker_id
             && let Some(w_idx) = self.worker_idx(wid)
         {
@@ -251,6 +260,9 @@ impl World {
         soft_penalty_milli: i64,
         now: SimTick,
     ) {
+        if self.confirm_finished_work(t_idx, task_id, soft_penalty_milli, now) {
+            return;
+        }
         if let Some(wid) = worker_id
             && let Some(w_idx) = self.worker_idx(wid)
         {
@@ -269,7 +281,7 @@ impl World {
             .position(|r| r.task_id == task_id)
         {
             let run = self.expect_wf_mut().unattended_unbound.remove(pos);
-            self.commit_task_produces(Some(task_id), now);
+
             self.expect_wf_mut().tasks.mark_completed(
                 t_idx,
                 WorkerId(0),

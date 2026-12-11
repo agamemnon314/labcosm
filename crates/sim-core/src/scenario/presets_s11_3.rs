@@ -147,6 +147,7 @@ fn flagship_prep_node() -> TaskNodeDef {
                 sample_flow: SampleFlowSpec::None,
             },
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks: 2,
                 auto_ticks: 0,
                 unload_ticks: 0,
@@ -203,6 +204,7 @@ fn flagship_centrifuge_nodes() -> Vec<TaskNodeDef> {
                     },
                 },
                 time: TimeSpec {
+                    watch_until_confirmation: false,
                     work_ticks: 1,
                     auto_ticks: 4,
                     unload_ticks: 1,
@@ -261,6 +263,7 @@ fn flagship_akta_cip_nodes() -> Vec<TaskNodeDef> {
                     },
                 },
                 time: TimeSpec {
+                    watch_until_confirmation: false,
                     work_ticks: 1,
                     auto_ticks: 2,
                     unload_ticks: 1,
@@ -302,6 +305,7 @@ fn flagship_akta_cip_nodes() -> Vec<TaskNodeDef> {
             },
             material: MaterialSpec::default(),
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks: 2,
                 auto_ticks: 0,
                 unload_ticks: 0,
@@ -360,6 +364,7 @@ fn flagship_uplc_and_report_nodes() -> Vec<TaskNodeDef> {
                     },
                 },
                 time: TimeSpec {
+                    watch_until_confirmation: false,
                     work_ticks: 1,
                     auto_ticks: 2,
                     unload_ticks: 1,
@@ -399,6 +404,7 @@ fn flagship_uplc_and_report_nodes() -> Vec<TaskNodeDef> {
             },
             material: MaterialSpec::default(),
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks: 18,
                 auto_ticks: 0,
                 unload_ticks: 0,

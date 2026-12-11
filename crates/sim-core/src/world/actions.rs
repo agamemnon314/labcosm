@@ -398,18 +398,36 @@ impl World {
         }
     }
     pub(super) fn submit_action(&mut self, action: PhysicalAction) -> CommandOutcome {
-        self.submit_action_mode(action, false)
+        self.submit_action_mode(action, false, Default::default())
     }
     pub(in crate::world) fn submit_action_from_route(
         &mut self,
         action: PhysicalAction,
     ) -> CommandOutcome {
-        self.submit_action_mode(action, true)
+        self.submit_action_mode(action, true, Default::default())
+    }
+    pub(in crate::world) fn admit_load_with_effect(
+        &mut self,
+        worker_id: crate::WorkerId,
+        sample_id: SampleId,
+        station_id: StationId,
+        effect: crate::FinishEffect,
+    ) -> CommandOutcome {
+        self.submit_action_mode(
+            PhysicalAction::LoadChamber {
+                worker_id,
+                sample_id,
+                station_id,
+            },
+            true,
+            effect,
+        )
     }
     fn submit_action_mode(
         &mut self,
         action: PhysicalAction,
         allow_versioned_load: bool,
+        effect: crate::FinishEffect,
     ) -> CommandOutcome {
         if let Err(reason) = self.check_action_mode(&action, allow_versioned_load) {
             return CommandOutcome::Rejected {
@@ -484,7 +502,7 @@ impl World {
             );
             return CommandOutcome::ProcessStarted { process_id };
         }
-        super::jobs::physical_sample::launch(self, action)
+        super::jobs::physical_sample::launch_with_effect(self, action, effect)
     }
 }
 

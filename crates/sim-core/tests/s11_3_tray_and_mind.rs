@@ -69,6 +69,7 @@ fn carry_tray_scenario(tray_capacity: u32) -> ScenarioDef {
                     },
                 },
                 time: TimeSpec {
+                    watch_until_confirmation: false,
                     work_ticks: 1,
                     auto_ticks: 3,
                     unload_ticks: 1,

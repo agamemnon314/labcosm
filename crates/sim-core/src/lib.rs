@@ -34,15 +34,15 @@ pub use ids::{
     UniqueIdsManager, WorkerId,
 };
 pub use job::{
-    DispatchPolicy, Job, JobCondition, JobDriver, JobLease, PREEMPT_HYSTERESIS, PawnPather,
-    TOIL_AUTONOMOUS_SETUP, TOIL_CONSUME_REAGENT, TOIL_GOTO_HOME_SLOT, TOIL_GOTO_INTERACTION,
-    TOIL_GOTO_REAGENT, TOIL_GOTO_SAMPLE, TOIL_LOAD_SAMPLE, TOIL_MANUAL_CHECK, TOIL_PICKUP_REAGENT,
-    TOIL_PICKUP_SAMPLE, TOIL_PLACE_SAMPLE, TOIL_RETURN_REAGENT, TOIL_UNBOUND_WORK,
-    TOIL_UNLOAD_SAMPLE, Toil, ToilAction, ToilCompleteMode, UNLOAD_ATTENTION_PERMILLE,
-    UNLOAD_UTILITY,
+    DispatchPolicy, FinishEffect, Job, JobCondition, JobDriver, JobLease, PREEMPT_HYSTERESIS,
+    PawnPather, TOIL_AUTONOMOUS_SETUP, TOIL_CONSUME_REAGENT, TOIL_GOTO_HOME_SLOT,
+    TOIL_GOTO_INTERACTION, TOIL_GOTO_REAGENT, TOIL_GOTO_SAMPLE, TOIL_LOAD_SAMPLE,
+    TOIL_MANUAL_CHECK, TOIL_PICKUP_REAGENT, TOIL_PICKUP_SAMPLE, TOIL_PLACE_SAMPLE,
+    TOIL_RETURN_REAGENT, TOIL_UNBOUND_WORK, TOIL_UNLOAD_SAMPLE, Toil, ToilAction, ToilCompleteMode,
+    UNLOAD_ATTENTION_PERMILLE, UNLOAD_UTILITY,
 };
 pub use material::{
-    FollowupStep, MaterialClaim, ProtectionSource, ReagentLedger, ReagentLedgerView,
+    DeclaredYield, FollowupStep, MaterialClaim, ProtectionSource, ReagentLedger, ReagentLedgerView,
     ReagentSupplyDef, SampleDef, SampleLocation, SampleState, StorageSlotDef, StorageSlotState,
     StorageSlotView, TypedReagentLedgerView, TypedReagentSupplyDef,
 };
@@ -59,7 +59,8 @@ pub use scenario::{
     WorkflowScenarioOverlay,
 };
 pub use snapshot::{
-    SNAPSHOT_SCHEMA_V3, SNAPSHOT_SCHEMA_V5, SNAPSHOT_SCHEMA_V6, SNAPSHOT_SCHEMA_V7, SnapshotError,
+    SNAPSHOT_SCHEMA_V3, SNAPSHOT_SCHEMA_V5, SNAPSHOT_SCHEMA_V6, SNAPSHOT_SCHEMA_V7,
+    SNAPSHOT_SCHEMA_V8, SnapshotError,
 };
 pub use spatial::{IMPASSABLE_COST, NavigationGrid, SearchWorkspace, find_shortest_path};
 pub use station::{

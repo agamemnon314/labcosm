@@ -1,7 +1,7 @@
 use sim_core::{
     AtomicTaskSpec, BatchDemand, BatchProcessMode, CostSpec, FacilityRole, FacilitySpec,
     FacilityTarget, FamilyId, GridPos, InterruptPolicy, MachineState, MaterialSpec, PersonnelSpec,
-    RoomRect, SCENARIO_SCHEMA_S11, SNAPSHOT_SCHEMA_V7, SampleDef, SampleFlowSpec, SampleId,
+    RoomRect, SCENARIO_SCHEMA_S11, SNAPSHOT_SCHEMA_V8, SampleDef, SampleFlowSpec, SampleId,
     ScenarioDef, SimTick, SkillMask, SnapshotError, StationBatchSpec, StationDef,
     StationHoldPolicy, StationId, StorageSlotDef, StorageSlotId, TaskBlockReason, TaskGraphDef,
     TaskId, TaskNodeDef, TaskNodeView, TaskStatus, TimeSpec, WorkerDef, WorkerId, World, WorldView,
@@ -95,6 +95,7 @@ fn batch_task(
                 sample_flow,
             },
             time: TimeSpec {
+                watch_until_confirmation: false,
                 work_ticks,
                 auto_ticks,
                 unload_ticks: 1,
@@ -436,7 +437,7 @@ fn s11_2_05_mid_batch_snapshot_v3_roundtrip_and_tamper_rejection() {
     assert!(continuous.view().station.active_batch.is_some());
 
     let snap = continuous.save_snapshot_json().unwrap();
-    assert!(snap.contains(SNAPSHOT_SCHEMA_V7));
+    assert!(snap.contains(SNAPSHOT_SCHEMA_V8));
 
     let mut restored = World::load_snapshot_json(&snap).unwrap();
     continuous.advance_to(SimTick(90)).unwrap();

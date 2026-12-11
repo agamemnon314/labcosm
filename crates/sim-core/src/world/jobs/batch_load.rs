@@ -52,6 +52,7 @@ pub(in crate::world) fn launch(
     debug_assert!(reserved, "batch_load::launch called while station busy");
 
     let job = Job {
+        finish: Default::default(),
         environment_impact: world.admitted_impact(lead_task, Some(station_id)),
         equipment_mode: lead_task
             .map(|t| world.admitted_mode(t, setup_ticks, batch_members[0].total_auto_ticks, 0)),
@@ -110,6 +111,7 @@ fn collect_batch_launch_members(
         {
             paired_members.push((
                 BatchMemberRun {
+                    products: world.admitted_finish(Some(tid), None).products,
                     units: spec.facility.batch.units.max(1),
                     sample_id: match spec.material.sample_flow {
                         SampleFlowSpec::Single { sample_id, .. } => Some(sample_id),

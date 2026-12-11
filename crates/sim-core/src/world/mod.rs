@@ -24,6 +24,7 @@ mod enqueue;
 mod enqueue_graph;
 mod env_exec;
 mod ergo_exec;
+mod finish_effect;
 mod intervention;
 mod invariants;
 mod jobs;
@@ -89,6 +90,11 @@ impl PartialEq for ScratchSearchWorkspace {
 /// Active timer for an unattended (`worker_count == 0`) unbound atomic task (`S11.1+`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnattendedUnboundRun {
+    #[serde(
+        default,
+        skip_serializing_if = "crate::material::DeclaredYield::is_empty"
+    )]
+    pub products: crate::material::DeclaredYield,
     pub task_id: TaskId,
     pub started_tick: SimTick,
     pub ticks_remaining: u64,

@@ -163,6 +163,7 @@ fn spec_from_legacy_kind(station_id: StationId, kind: &TaskKind) -> AtomicTaskSp
             sample_flow,
         },
         time: TimeSpec {
+            watch_until_confirmation: false,
             work_ticks,
             auto_ticks,
             unload_ticks,

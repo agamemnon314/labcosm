@@ -68,6 +68,7 @@ impl World {
     }
 
     fn advance_batch(&mut self, i: usize, now: SimTick) -> (bool, Option<BatchCompletionLog>) {
+        let mut products = Vec::new();
         let station = self.stations[i].id;
         let monitored = self.monitoring_admits(i);
         let st = &mut self.stations[i];
@@ -83,6 +84,9 @@ impl World {
             let current = batch.cur_member_idx;
             for (member, m) in batch.members.iter().enumerate() {
                 if m.ticks_remaining == 1 && (!serial || current == member) {
+                    if !m.products.is_empty() {
+                        products.push(m.products.clone());
+                    }
                     self.physical_events.push(
                         now,
                         PhysicalEventKind::BatchMemberCompleted {
@@ -122,6 +126,9 @@ impl World {
                 availability: AvailabilityMode::ItemAvailability
             }
         );
+        for yield_spec in products {
+            self.apply_products(&yield_spec, now);
+        }
         if !done && !item {
             return (false, None);
         }

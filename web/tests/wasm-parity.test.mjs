@@ -542,3 +542,18 @@ test("S20 checked operations, interlocked passage and passive exposure survive n
     }
   } finally { world.free(); }
 });
+
+test("S21.1 physical production and administrative confirmation match the native runner", () => {
+  const file = "scenarios/demos/s21_1_effect_boundary.json";
+  const w = new WasmWorld(fs.readFileSync(path.join(repoDir, file), "utf8"));
+  try {
+    for (const tick of [3, 4, 5, 8]) {
+      w.advance_to(tick);
+      const v = JSON.parse(w.view_json());
+      const native = runCli(["run", file, "--until-tick", String(tick)]);
+      assert.deepEqual(v, native.view);
+      assert.equal(w.state_digest(), native.state_digest);
+      assert.equal(v.reagent_catalog[0].total_produced, tick < 4 ? 0 : 1);
+    }
+  } finally { w.free(); }
+});

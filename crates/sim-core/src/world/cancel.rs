@@ -221,6 +221,7 @@ impl World {
         station_id: Option<StationId>,
         now: crate::time::SimTick,
     ) -> CommandOutcome {
+        self.discard_work_receipt(task_id);
         if station_id.is_some() {
             self.discard_settlement(task_id);
         } else {

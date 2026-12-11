@@ -95,6 +95,7 @@ pub(super) fn on_end(
         );
         world.stations[st_idx].stage_load(
             ProcessRun {
+                products: job.finish.products,
                 operation: None,
                 environment_impact: job.environment_impact,
                 id: process_id,

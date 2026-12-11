@@ -48,7 +48,6 @@ pub(super) fn on_end(
     if let Some(task_id) = job_task
         && let Some(t_idx) = world.expect_wf().tasks.index_of(task_id)
     {
-        world.commit_task_produces(Some(task_id), now);
         world.expect_wf_mut().tasks.mark_completed(
             t_idx,
             worker_id,
@@ -60,31 +59,6 @@ pub(super) fn on_end(
     let station_id = job.target_station.expect("ManualCheck requires station");
     let st_idx = world.station_idx(station_id).expect("valid station");
     let st_name = world.stations[st_idx].name.clone();
-    if let Some(tid) = job_task
-        && let Some(crate::task::TaskNode::Atomic { spec, .. }) =
-            world.wf().and_then(|wf| wf.tasks.find_node(tid)).cloned()
-    {
-        if spec.facility.role == crate::task::FacilityRole::RoomSanitize {
-            world.commit_room_impact(tid, job.environment_impact, now);
-        } else if spec.facility.role == crate::task::FacilityRole::CleanInPlace {
-            crate::task::BatchController::complete_cip(&mut world.stations[st_idx].machine_state);
-            world.logs.record(
-                now,
-                "cip_complete",
-                format!("{st_name}({station_id}) CIP 清洗完成，已恢复 CleanReady"),
-            );
-        } else if spec.facility.family_id.is_some()
-            || world.stations[st_idx].batch_spec.max_cycles_before_cip > 0
-        {
-            let max_c = world.stations[st_idx].batch_spec.max_cycles_before_cip;
-            crate::task::BatchController::record_cycles_completed(
-                max_c,
-                &mut world.stations[st_idx].machine_state,
-                spec.facility.family_id,
-                1,
-            );
-        }
-    }
     world.completions.push(CompletionRecord {
         job_id: job.id,
         task_id: job_task,

@@ -4,7 +4,7 @@ use crate::job::{
     Job, JobDriver, JobKind, JobLease, TOIL_AUTONOMOUS_SETUP, TOIL_GOTO_INTERACTION,
     TOIL_MANUAL_CHECK, Toil, ToilAction, ToilCompleteMode,
 };
-use crate::task::{BatchController, FacilityRole, ReagentAmount, TaskNode};
+use crate::task::ReagentAmount;
 use crate::time::SimTick;
 
 impl World {
@@ -20,6 +20,7 @@ impl World {
         auto_ticks: u64,
         environment_impact: crate::EnvironmentImpact,
         equipment_mode: Option<crate::EquipmentModeSpec>,
+        finish: crate::FinishEffect,
         consumes: &[ReagentAmount],
         attention_permille: u16,
         label: Option<&str>,
@@ -64,6 +65,7 @@ impl World {
             consumes,
         );
         let job = Job {
+            finish,
             environment_impact,
             equipment_mode,
             id: job_id,
@@ -151,6 +153,11 @@ impl World {
         });
         let attention_permille = self.task_attention_permille(task_id);
         let label = task_id.map(|id| format!("[{id}]"));
+        let finish = if is_lead {
+            self.admitted_finish(task_id, Some(station_id))
+        } else {
+            Default::default()
+        };
         let job_id = self.launch_physical_coop_station_worker_job(
             w_idx,
             station_id,
@@ -161,6 +168,7 @@ impl World {
             auto_ticks,
             environment_impact,
             equipment_mode,
+            finish,
             &consumes,
             attention_permille,
             label.as_deref(),
@@ -209,32 +217,5 @@ impl World {
             action: ToilAction::None,
         });
         toils
-    }
-
-    pub(in crate::world) fn record_coop_station_cycle(&mut self, st_idx: usize, task_id: TaskId) {
-        let info = self
-            .wf()
-            .and_then(|wf| wf.tasks.find_node(task_id))
-            .and_then(|node| match node {
-                TaskNode::Atomic { spec, .. } => {
-                    Some((spec.facility.role, spec.facility.family_id))
-                }
-                TaskNode::Composite { .. } => None,
-            });
-        if let Some((role, family_id)) = info {
-            if role == FacilityRole::CleanInPlace {
-                BatchController::complete_cip(&mut self.stations[st_idx].machine_state);
-            } else if family_id.is_some()
-                || self.stations[st_idx].batch_spec.max_cycles_before_cip > 0
-            {
-                let max_c = self.stations[st_idx].batch_spec.max_cycles_before_cip;
-                BatchController::record_cycles_completed(
-                    max_c,
-                    &mut self.stations[st_idx].machine_state,
-                    family_id,
-                    1,
-                );
-            }
-        }
     }
 }

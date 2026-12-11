@@ -146,6 +146,9 @@ impl World {
                 .tasks
                 .record_material_cost(task_id, i64::from(item.amount).saturating_mul(unit_cost));
         }
+        let products = self
+            .admitted_finish(Some(task_id), resolved_station)
+            .products;
         let impact = self.admitted_impact(Some(task_id), resolved_station);
         let total_ticks = spec.nominal_min_duration();
         let expected_end = SimTick(now.0.saturating_add(total_ticks));
@@ -157,14 +160,20 @@ impl World {
             now,
             expected_end,
         );
-        if let Some(sid) = resolved_station
-            && let Some(st_idx) = self.station_idx(sid)
-        {
-            self.start_unattended_station_process(task_id, sid, st_idx, impact, total_ticks, now);
+        if let Some(st_idx) = resolved_station.and_then(|sid| self.station_idx(sid)) {
+            self.start_unattended_station_process(
+                task_id,
+                st_idx,
+                impact,
+                total_ticks,
+                products,
+                now,
+            );
         } else {
             self.expect_wf_mut()
                 .unattended_unbound
                 .push(UnattendedUnboundRun {
+                    products,
                     environment_impact: impact,
                     work_pos: match spec.facility.target {
                         crate::FacilityTarget::Unbound { work_pos } => work_pos,
@@ -186,12 +195,13 @@ impl World {
     fn start_unattended_station_process(
         &mut self,
         task_id: TaskId,
-        sid: crate::StationId,
         st_idx: usize,
         impact: crate::EnvironmentImpact,
         total_ticks: u64,
+        products: crate::material::DeclaredYield,
         now: SimTick,
     ) {
+        let sid = self.stations[st_idx].id;
         let st_name = self.stations[st_idx].name.clone();
         let process_id = self.ids.alloc_process_id();
         let mode = self.admitted_mode(task_id, 0, total_ticks, 0);
@@ -214,6 +224,7 @@ impl World {
         );
         self.stations[st_idx].stage_load(
             ProcessRun {
+                products,
                 operation: None,
                 environment_impact: impact,
                 id: process_id,

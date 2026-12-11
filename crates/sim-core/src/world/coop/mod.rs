@@ -228,6 +228,7 @@ impl World {
                     0,
                     crate::EnvironmentImpact::ShedsParticles,
                     None,
+                    Default::default(),
                     &[],
                     1000,
                     None,

@@ -236,7 +236,7 @@ fn cancelled_chamber_transfer_preserves_current_container() {
 fn v5_refuses_corrupted_process_or_custody_and_rejects_v3_before_body_decode() {
     let w = until(6);
     let snapshot = serde_json::to_value(w.save_snapshot()).unwrap();
-    assert_eq!(snapshot["schema_version"], SNAPSHOT_SCHEMA_V7);
+    assert_eq!(snapshot["schema_version"], SNAPSHOT_SCHEMA_V8);
     for (ptr, value) in [
         (
             "/world/stations/0/autonomous_process/id",

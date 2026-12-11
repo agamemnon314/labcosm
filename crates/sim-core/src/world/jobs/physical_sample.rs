@@ -125,6 +125,14 @@ fn build_toil(
 }
 
 pub(in crate::world) fn launch(world: &mut World, action: PhysicalAction) -> CommandOutcome {
+    launch_with_effect(world, action, Default::default())
+}
+
+pub(in crate::world) fn launch_with_effect(
+    world: &mut World,
+    action: PhysicalAction,
+    finish: crate::FinishEffect,
+) -> CommandOutcome {
     let (mut toil, worker_id, sample, station) = build_toil(world, action);
     let w = world.worker_idx(worker_id).expect("checked worker");
     let now = world.now_tick();
@@ -160,6 +168,7 @@ pub(in crate::world) fn launch(world: &mut World, action: PhysicalAction) -> Com
         world.nav.path_ticks(&steps)
     });
     let job = Job {
+        finish,
         environment_impact: if let PhysicalAction::SanitizeRoom { room_id, .. } = action {
             crate::EnvironmentImpact::SanitizesRoom(room_id)
         } else if station.is_some() {
@@ -294,6 +303,7 @@ impl World {
         let station = self.stations[index].id;
         self.stations[index].stage_load(
             ProcessRun {
+                products: job.finish.products.clone(),
                 operation: None,
                 environment_impact: job.environment_impact,
                 id: process,

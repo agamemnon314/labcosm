@@ -9,6 +9,17 @@ use crate::ids::{ReagentId, SampleId, StationId, StorageSlotId, WorkerId};
 use crate::scenario::GridPos;
 use serde::{Deserialize, Serialize};
 
+/// Optional receipt text is diagnostic only and never participates in admission or settlement.
+#[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeclaredYield {
+    pub amounts: Vec<crate::ReagentAmount>,
+    pub receipt: String,
+}
+impl DeclaredYield {
+    pub fn is_empty(&self) -> bool {
+        self.amounts.is_empty() && self.receipt.is_empty()
+    }
+}
 /// Typed reagent quantity for consumption or production.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReagentAmount {

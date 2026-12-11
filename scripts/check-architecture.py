@@ -259,6 +259,7 @@ def check_r2_single_writer(
             ("worker/training.rs", r"\.(?:courses|credentials)\s*\.push\(", "training records"),
             ("station/service.rs", r"\.(?:spare_committed|fault|worked)\s*=(?!=)", "maintenance"),
             ("material/inventory.rs", r"\.last_process\s*=(?!=)", "material provenance"),
+            ("world/workflow/work_receipts.rs", r"\.work_receipts\s*\.\s*(?:insert|remove|clear|retain)\(", "completed work receipts"),
             ("world/facilities.rs", r"\.reserve_left\s*=(?!=)", "room reserve"),
         ):
             if not rel.endswith("/" + owner) and "/scenario/" not in rel and re.search(pattern, line):
@@ -367,6 +368,7 @@ PURE_PHYSICAL_PREFIXES = (
     "crates/sim-core/src/world/coop/",
 )
 PURE_PHYSICAL_FILES = {
+    "crates/sim-core/src/world/finish_effect.rs",
     "crates/sim-core/src/worker.rs",
     "crates/sim-core/src/material.rs",
     "crates/sim-core/src/job/driver.rs",

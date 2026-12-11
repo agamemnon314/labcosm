@@ -53,6 +53,11 @@ pub enum ProcessStage {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProcessRun {
+    #[serde(
+        default,
+        skip_serializing_if = "crate::material::DeclaredYield::is_empty"
+    )]
+    pub products: crate::material::DeclaredYield,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operation: Option<crate::OperationDef>,
     pub id: ProcessId,
