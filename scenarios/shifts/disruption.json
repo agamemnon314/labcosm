@@ -1,0 +1,91 @@
+{
+  "version": "shift-v1",
+  "id": "disruption",
+  "world": "pair.json",
+  "horizon": 24,
+  "people": {
+    "1": {
+      "prefer": 1,
+      "responsibility": 20,
+      "help": 140
+    },
+    "2": {
+      "prefer": 1,
+      "responsibility": 20,
+      "help": 100
+    }
+  },
+  "work": [
+    {
+      "id": "normal",
+      "source": "personal",
+      "owner": 1,
+      "known": 0,
+      "arrival": 0,
+      "release": 0,
+      "due": 7,
+      "choices": [
+        [
+          1,
+          1,
+          4
+        ],
+        [
+          2,
+          2,
+          7
+        ]
+      ]
+    },
+    {
+      "id": "urgent",
+      "source": "personal",
+      "owner": 1,
+      "known": 1,
+      "arrival": 1,
+      "release": 2,
+      "due": 10,
+      "choices": [
+        [
+          1,
+          1,
+          2
+        ]
+      ]
+    },
+    {
+      "id": "extra",
+      "source": "personal",
+      "owner": 1,
+      "known": 1,
+      "arrival": 1,
+      "release": 1,
+      "due": 17,
+      "choices": [
+        [
+          1,
+          1,
+          2
+        ],
+        [
+          2,
+          2,
+          2
+        ]
+      ]
+    }
+  ],
+  "events": [
+    {
+      "tick": 1,
+      "kind": "fault",
+      "station": 1
+    },
+    {
+      "tick": 1,
+      "kind": "away",
+      "worker": 1,
+      "until": 6
+    }
+  ]
+}

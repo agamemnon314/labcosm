@@ -1,0 +1,51 @@
+{
+  "version": "shift-v1",
+  "id": "cancel",
+  "world": "solo.json",
+  "horizon": 10,
+  "people": {
+    "1": {
+      "prefer": 1,
+      "responsibility": 20,
+      "help": 140
+    }
+  },
+  "work": [
+    {
+      "id": "one",
+      "source": "personal",
+      "owner": 1,
+      "known": 0,
+      "arrival": 0,
+      "release": 0,
+      "due": 4,
+      "choices": [
+        [
+          1,
+          1,
+          4
+        ]
+      ],
+      "confirm": 0
+    },
+    {
+      "id": "two",
+      "source": "personal",
+      "owner": 1,
+      "known": 0,
+      "arrival": 0,
+      "release": 4,
+      "due": 8,
+      "choices": [
+        [
+          1,
+          1,
+          4
+        ]
+      ],
+      "confirm": 0,
+      "interruptible": true
+    }
+  ],
+  "events": []
+}
