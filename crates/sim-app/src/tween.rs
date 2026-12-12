@@ -112,49 +112,48 @@ fn nearest_station_footprint_cell(st: &StationView, from: GridPos) -> GridPos {
         .unwrap_or(st.footprint_pos)
 }
 
-fn desired_facing(w: &WorkerView, view: &WorldView) -> Rot4 {
+pub(crate) fn waiting(view: &WorldView, w: &WorkerView) -> bool {
+    w.recovery.is_some() || view.wait_queue.iter().any(|r| r.worker_id == w.id)
+}
+
+pub(crate) fn walking(w: &WorkerView) -> bool {
+    w.moving
+        && w.airlock_ticks_left == 0
+        && w.gowning_ticks_left == 0
+        && !w.path_remaining.is_empty()
+}
+
+fn desired_facing(w: &WorkerView, view: &WorldView, idle: Rot4) -> Rot4 {
     if w.moving
         && let Some(next) = w.path_remaining.first()
         && let Some(rot) = Rot4::from_delta(next.x - w.pos.x, next.y - w.pos.y)
     {
         return rot;
     }
-    if w.busy {
-        if let Some(st) = view.stations.iter().find(|s| {
-            s.has_interaction_spot(w.pos)
-                || s.occupied_by.is_some_and(|o| o.worker_id == w.id)
-                || view
-                    .reservations
-                    .iter()
-                    .any(|r| r.station_id == s.id && r.claimant == w.id)
-        }) {
-            let target_cell = nearest_station_footprint_cell(st, w.pos);
-            if let Some(rot) = Rot4::from_delta(target_cell.x - w.pos.x, target_cell.y - w.pos.y) {
-                return rot;
-            }
-        }
-        if let Some(slot) = view
-            .storage_slots
-            .iter()
-            .find(|sl| sl.interaction_pos == w.pos)
-            && let Some(rot) = Rot4::from_delta(slot.pos.x - w.pos.x, slot.pos.y - w.pos.y)
-        {
+    if let Some(st) = view.stations.iter().find(|s| s.has_interaction_spot(w.pos)) {
+        let target_cell = nearest_station_footprint_cell(st, w.pos);
+        if let Some(rot) = Rot4::from_delta(target_cell.x - w.pos.x, target_cell.y - w.pos.y) {
             return rot;
         }
     }
-    Rot4::South
+    if let Some(slot) = view
+        .storage_slots
+        .iter()
+        .find(|sl| sl.interaction_pos == w.pos)
+        && let Some(rot) = Rot4::from_delta(slot.pos.x - w.pos.x, slot.pos.y - w.pos.y)
+    {
+        return rot;
+    }
+    idle
 }
 
 fn collision_offset_for(w: &WorkerView, workers: &[WorkerView]) -> Vec2 {
-    let co_occupants: Vec<WorkerId> = workers
-        .iter()
-        .filter(|other| other.pos == w.pos)
-        .map(|other| other.id)
-        .collect();
-    if co_occupants.len() <= 1 {
+    let peers = workers.iter().filter(|o| o.pos == w.pos);
+    let count = peers.clone().count();
+    if count <= 1 {
         return Vec2::ZERO;
     }
-    let rank = co_occupants.iter().position(|&id| id == w.id).unwrap_or(0);
+    let rank = peers.filter(|o| o.id < w.id).count();
     if w.moving {
         let sign = if rank % 2 == 0 { 1.0_f32 } else { -1.0_f32 };
         let dir = w
@@ -166,8 +165,8 @@ fn collision_offset_for(w: &WorkerView, workers: &[WorkerView]) -> Vec2 {
         let perp = Vec2::new(-dir.y, dir.x);
         return perp * (0.16_f32 * sign);
     }
-    let angle = std::f32::consts::TAU * (rank as f32 / co_occupants.len() as f32) - 0.5_f32;
-    Vec2::new(angle.cos(), angle.sin()) * 0.22_f32
+    let angle = std::f32::consts::TAU * (rank as f32 / count as f32) - 0.25;
+    Vec2::new(angle.cos(), angle.sin()) * 0.31
 }
 
 impl VisualStateTracker {
@@ -187,7 +186,8 @@ impl VisualStateTracker {
 
         for w in &view.workers {
             let col = collision_offset_for(w, &view.workers);
-            let facing = desired_facing(w, view);
+            let idle = [Rot4::East, Rot4::South, Rot4::West, Rot4::North];
+            let facing = desired_facing(w, view, idle[w.id.0 as usize % idle.len()]);
             let lean = if w.busy && !w.moving {
                 facing.as_unit_vec() * 0.11_f32
             } else {
@@ -199,7 +199,8 @@ impl VisualStateTracker {
                 lean_offset: lean,
                 collision_offset: col,
                 facing,
-                walk_phase: 0.0_f32,
+                // Stagger the lead foot without introducing simulation state.
+                walk_phase: (w.id.0 % 11) as f32 * std::f32::consts::TAU / 11.,
                 work_phase: 0.6_f32,
             });
         }
@@ -233,7 +234,7 @@ impl VisualStateTracker {
             self.reset_from_view(view, now_secs, false);
         }
 
-        let dt = dt.clamp(0.0_f32, 0.1_f32);
+        let dt = if view.paused { 0. } else { dt.clamp(0., 0.1) };
         let station_center = station_visual_center(
             view.stations
                 .iter()
@@ -241,7 +242,9 @@ impl VisualStateTracker {
                 .unwrap_or(&view.station),
         );
         let any_human_working = self.step_pawns(view, subtick_alpha, dt);
-        self.emit_ambient_motes(view, station_center, any_human_working, now_secs);
+        if dt > 0. {
+            self.emit_ambient_motes(view, station_center, any_human_working, now_secs);
+        }
 
         for m in &mut self.motes {
             m.pos += m.vel * dt;
@@ -250,12 +253,16 @@ impl VisualStateTracker {
     }
 
     fn step_pawns(&mut self, view: &WorldView, subtick_alpha: f32, dt: f32) -> bool {
-        let spring_k = 1.0_f32 - (-18.0_f32 * dt.max(0.016_f32)).exp();
-        let lean_k = 1.0_f32 - (-10.0_f32 * dt.max(0.016_f32)).exp();
+        // Paused and manually stepped frames must show the current snapshot immediately.
+        let (spring_k, lean_k) = if view.paused {
+            (1., 1.)
+        } else {
+            (1. - (-18. * dt).exp(), 1. - (-10. * dt).exp())
+        };
         let mut any_human_working = false;
 
         for (pv, w) in self.pawns.iter_mut().zip(view.workers.iter()) {
-            let facing = desired_facing(w, view);
+            let facing = desired_facing(w, view, pv.facing);
             pv.facing = facing;
 
             let target_col = collision_offset_for(w, &view.workers);
@@ -268,9 +275,7 @@ impl VisualStateTracker {
             };
             pv.lean_offset += (target_lean - pv.lean_offset) * lean_k;
 
-            let root = if w.moving
-                && w.airlock_ticks_left == 0
-                && w.gowning_ticks_left == 0
+            let root = if walking(w)
                 && let Some(next) = w.path_remaining.first()
             {
                 let a = cell_center(w.pos);
@@ -284,10 +289,11 @@ impl VisualStateTracker {
             let delta = target - pv.tweened_pos;
             pv.tweened_pos += delta * spring_k;
 
-            if w.moving || delta.length() > 0.015_f32 {
-                pv.walk_phase = (pv.walk_phase + dt * 11.0_f32) % std::f32::consts::TAU;
-            } else {
-                pv.walk_phase *= (1.0_f32 - dt * 10.0_f32).clamp(0.0_f32, 1.0_f32);
+            // Distance drives steps. A blocked or paused worker cannot march in place.
+            if dt > 0. && walking(w) {
+                let stride = delta.dot(facing.as_unit_vec()).max(0.) * spring_k;
+                pv.walk_phase =
+                    (pv.walk_phase + stride * std::f32::consts::TAU) % std::f32::consts::TAU;
             }
 
             if w.busy && !w.moving {
@@ -385,23 +391,6 @@ impl VisualStateTracker {
 
     #[must_use]
     pub fn is_animating(&self, view: &WorldView, now_secs: f64) -> bool {
-        if !view.paused
-            || !self.motes.is_empty()
-            || view.stations.iter().any(|s| s.autonomous.is_some())
-        {
-            return true;
-        }
-        if (now_secs - self.selected_at_secs) < 0.2 {
-            return true;
-        }
-        for (pv, w) in self.pawns.iter().zip(view.workers.iter()) {
-            if w.busy || w.moving {
-                return true;
-            }
-            if (pv.tweened_pos - cell_center(w.pos)).length() > 0.008_f32 {
-                return true;
-            }
-        }
-        false
+        !view.paused || !self.motes.is_empty() || now_secs - self.selected_at_secs < 0.2
     }
 }

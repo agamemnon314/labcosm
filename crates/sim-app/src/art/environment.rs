@@ -11,34 +11,20 @@ pub(super) fn draw_room_zones_underlay(
     painter: &egui::Painter,
     proj: &CameraProjection,
     view: &WorldView,
-    now_secs: f64,
 ) {
-    if view.rooms.is_empty() {
-        return;
-    }
-    let pulse = (now_secs * 3.8).sin() as f32 * 0.5_f32 + 0.5_f32;
     for rm in view
         .rooms
         .iter()
         .filter(|r| r.kind != RoomZoneKind::Unmapped)
     {
-        let tint = zone_tint(rm.kind);
         let dirty = rm.min_cleanliness_permille > 0
             && rm.cleanliness_permille < rm.min_cleanliness_permille;
         let cap = view.room_capabilities.iter().find(|c| c.room == rm.id);
         let cap_lost = cap.is_some_and(|c| !c.supplied && c.reserve_left == 0);
-        for &c in &rm.cells {
-            let r = proj.cell_rect(c.x, c.y);
-            if tint.a() > 0 {
-                painter.rect_filled(r, 0.0, tint);
-            }
-            if dirty || cap_lost {
-                let warn_alpha = (18.0_f32 + pulse * 22.0_f32) as u8;
-                painter.rect_filled(
-                    r,
-                    0.0,
-                    Color32::from_rgba_unmultiplied(230, 88, 66, warn_alpha),
-                );
+        if dirty || cap_lost {
+            let warning = Color32::from_rgba_unmultiplied(230, 88, 66, 26);
+            for c in &rm.cells {
+                painter.rect_filled(proj.cell_rect(c.x, c.y), 0., warning);
             }
         }
         for mark in &rm.floor_markings {
@@ -62,18 +48,110 @@ pub(super) fn draw_room_zones_underlay(
                 }
             }
         }
-        draw_room_zone_badge(painter, proj, view, rm, dirty, pulse);
+        if proj.diagnostics
+            || dirty
+            || cap_lost
+            || cap.is_some_and(|c| c.fault || c.under_repair || c.supply_interrupted)
+        {
+            draw_room_zone_badge(painter, proj, view, rm, dirty);
+        }
     }
 }
 
-fn zone_tint(kind: RoomZoneKind) -> Color32 {
-    match kind {
-        RoomZoneKind::Unmapped | RoomZoneKind::GeneralLab => Color32::TRANSPARENT,
-        RoomZoneKind::AnalyticalLab => Color32::from_rgba_unmultiplied(64, 116, 151, 90),
-        RoomZoneKind::CleanroomGradeB => Color32::from_rgba_unmultiplied(190, 242, 250, 58),
-        RoomZoneKind::CleanroomGradeC => Color32::from_rgba_unmultiplied(128, 186, 232, 42),
-        RoomZoneKind::ColdStorage4C => Color32::from_rgba_unmultiplied(74, 168, 242, 66),
-        RoomZoneKind::OfficeRest => Color32::from_rgba_unmultiplied(216, 188, 138, 38),
+pub(super) fn draw_floor(
+    p: &egui::Painter,
+    proj: &CameraProjection,
+    v: &WorldView,
+    mask: &WallMask,
+) {
+    use sim_core::{GridPos, RoomZoneKind as Zone};
+    let (w, h) = (v.room.width as i32, v.room.height as i32);
+    let clip = p.clip_rect();
+    let mut zones = vec![Zone::GeneralLab; (w * h) as usize];
+    for room in &v.rooms {
+        for c in &room.cells {
+            zones[(c.y * w + c.x) as usize] = room.kind;
+        }
+    }
+    for y in 0..h {
+        for x in 0..w {
+            let r = proj.cell_rect(x, y);
+            let kind = zones[(y * w + x) as usize];
+            if kind != Zone::Unmapped && r.intersects(clip) && !mask.is_wall(x, y) {
+                tile(p, r, kind, GridPos { x, y });
+            }
+        }
+    }
+}
+
+fn tile(p: &egui::Painter, r: Rect, kind: RoomZoneKind, c: sim_core::GridPos) {
+    use sim_core::RoomZoneKind::*;
+    let ground = match kind {
+        ColdStorage4C => [82, 99, 112],
+        GeneralLab => [117, 113, 104],
+        OfficeRest => [154, 112, 74],
+        AnalyticalLab => [107, 123, 122],
+        CleanroomGradeB => [110, 131, 126],
+        CleanroomGradeC => [103, 122, 108],
+        Unmapped => return,
+    };
+    let [red, green, blue] = ground;
+    p.rect_filled(r.expand(0.4), 0., Color32::from_rgb(red, green, blue));
+    let hash = (c.x * 43 + c.y * 19 + c.x * c.y * 17).rem_euclid(13) as u8;
+    let rows = if kind == OfficeRest { 3 } else { 1 };
+    let h = r.height() / rows as f32;
+    for row in 0..rows {
+        let top = r.left_top() + Vec2::Y * h * row as f32;
+        let piece = Rect::from_min_size(top, Vec2::new(r.width(), h));
+        let grain = if rows == 1 {
+            hash
+        } else {
+            (hash + row * 7) % 26
+        };
+        p.rect_filled(piece, 0., Color32::from_black_alpha(grain));
+        p.line_segment(
+            [top, piece.right_top()],
+            (0.7, Color32::from_black_alpha(33)),
+        );
+        if r.width() >= 26. {
+            let lip = Vec2::Y * 1.1;
+            p.line_segment(
+                [top + lip, piece.right_top() + lip],
+                (0.8, Color32::from_white_alpha(14)),
+            );
+            if rows > 1 {
+                let y = 0.35 + f32::from(grain) * 0.017;
+                let a = piece.lerp_inside(Vec2::new(0.05, y));
+                p.line_segment(
+                    [a, a + Vec2::X * r.width() * (0.3 + y * 0.4)],
+                    (0.9, Color32::from_black_alpha(21)),
+                );
+            } else if kind == ColdStorage4C || kind == AnalyticalLab {
+                for x in [0.09, 0.91] {
+                    p.circle_filled(
+                        piece.lerp_inside(Vec2::new(x, 0.1)),
+                        r.width() * 0.019,
+                        Color32::from_black_alpha(65),
+                    );
+                }
+            }
+        }
+        if rows == 1 && r.width() >= 24. {
+            let join = if kind == GeneralLab { 2 } else { 1 };
+            let tone = Color32::from_black_alpha(43);
+            if c.y % join == 0 {
+                p.line_segment([top, piece.right_top()], (1.1, tone));
+            }
+            if c.x % join == 0 {
+                p.line_segment([top, piece.left_bottom()], (1.1, tone));
+            }
+        }
+        if rows == 1 || (c.x + row as i32 + c.y) % 3 == 0 {
+            p.line_segment(
+                [top, piece.left_bottom()],
+                (0.7, Color32::from_black_alpha(28)),
+            );
+        }
     }
 }
 
@@ -94,7 +172,6 @@ fn draw_room_zone_badge(
     view: &WorldView,
     rm: &RoomView,
     dirty: bool,
-    pulse: f32,
 ) {
     let Some(&first) = rm.cells.first() else {
         return;
@@ -162,7 +239,7 @@ fn draw_room_zone_badge(
     let pill = Rect::from_min_size(pos, size);
     painter.rect_filled(pill, Rounding::same(3.5_f32), NAMEPLATE_BG);
     let stroke_col = if dirty || cap_alert == Some(DANGER_RED) {
-        DANGER_RED.gamma_multiply(0.55_f32 + 0.45_f32 * pulse)
+        DANGER_RED
     } else {
         accent.gamma_multiply(0.75_f32)
     };
@@ -466,10 +543,26 @@ fn draw_standard_door(painter: &egui::Painter, cell_rect: Rect, door: &DoorView,
         Stroke::new(1.2_f32, WALL_OUTLINE),
     );
     let open_frac = if door.is_open { 0.62_f32 } else { 0.08_f32 };
-    let (leaf_a, leaf_b) = split_door_leaves(frame.shrink(2.5_f32), horizontal, open_frac);
-    let col = Color32::from_rgb(138, 152, 166);
-    painter.rect_filled(leaf_a, Rounding::same(1.0_f32), col);
-    painter.rect_filled(leaf_b, Rounding::same(1.0_f32), col);
+    let (leaf_a, leaf_b) =
+        split_door_leaves(frame.shrink((cell * 0.075).min(3.)), horizontal, open_frac);
+    for (leaf, offset) in [(leaf_a, 0.72), (leaf_b, 0.28)] {
+        painter.rect_filled(leaf, 1., Color32::from_rgb(181, 169, 133));
+        let grip = if horizontal {
+            Vec2::new(offset, 0.5)
+        } else {
+            Vec2::new(0.5, offset)
+        };
+        let size = if horizontal {
+            Vec2::new(0.13, 0.5)
+        } else {
+            Vec2::new(0.5, 0.13)
+        };
+        painter.rect_filled(
+            Rect::from_center_size(leaf.lerp_inside(grip), leaf.size() * size),
+            0.6,
+            WALL_OUTLINE,
+        );
+    }
 }
 
 fn split_door_leaves(inner: Rect, horizontal: bool, open_frac: f32) -> (Rect, Rect) {

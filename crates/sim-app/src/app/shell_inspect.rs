@@ -3,6 +3,7 @@ use super::{
     command_provider::{Draft, options},
     targeting::Context,
 };
+use crate::theme::{ActionIcon, action_tile};
 use eframe::egui::{self, Align2, Color32};
 use sim_core::{ProcessStage, WorkerId, WorldView};
 
@@ -17,6 +18,27 @@ fn actor_picker(ui: &mut egui::Ui, view: &WorldView, actor: &mut Option<WorkerId
                 ui.selectable_value(actor, Some(w.id), &w.name);
             }
         });
+}
+
+fn command_icon(d: &Draft) -> ActionIcon {
+    use sim_core::{Command, PhysicalAction as A};
+    match &d.command {
+        Command::WorkerControl { .. } => ActionIcon::Stop,
+        Command::LoadSelection { .. } => ActionIcon::Deposit,
+        Command::SubmitAction { action } => match action {
+            A::MoveWorker { .. } => ActionIcon::Move,
+            A::TakeFromRun { .. } | A::PickupSample { .. } => ActionIcon::Take,
+            A::LoadChamber { .. } | A::PlaceSample { .. } => ActionIcon::Deposit,
+            A::Maintain { .. } => ActionIcon::Service,
+            A::SanitizeRoom { .. } => ActionIcon::Clean,
+            A::Train { .. } | A::Assess { .. } => ActionIcon::Learn,
+            A::StartRun { .. } | A::StartProcess { .. } | A::StartBatchRun { .. } => {
+                ActionIcon::Run
+            }
+            _ => ActionIcon::Other,
+        },
+        _ => ActionIcon::Other,
+    }
 }
 
 impl Session {
@@ -35,71 +57,153 @@ impl Session {
             self.interaction.feedback = "所选对象已离开当前世界".into();
             return false;
         };
-        let win = egui::Window::new("对象详情")
-            .id("world_selection".into())
-            .anchor(Align2::RIGHT_BOTTOM, [-12., -12.])
-            .default_width(236.)
-            .max_width(290.)
-            .enabled(self.interaction.panel.is_none())
-            .resizable(false)
-            .collapsible(false)
+        let width = (ctx.screen_rect().width() - 220.).clamp(230., 432.);
+        let panel = egui::Area::new("world_selection".into())
+            .anchor(Align2::LEFT_BOTTOM, [0., -36.])
+            .movable(false)
             .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.strong(&name);
-                    if ui.small_button("关闭").clicked() {
-                        self.select(None, false, now);
-                    }
-                });
-                egui::ScrollArea::vertical()
-                    .max_height((ctx.screen_rect().height() * 0.52).max(160.))
+                if self.interaction.panel.is_some() {
+                    ui.disable();
+                }
+                egui::Frame::window(ui.style())
+                    .inner_margin(10.)
                     .show(ui, |ui| {
-                        self.details(ui, v, &target, now);
-                        if ui.small_button("对象历史").clicked() {
-                            self.notices.history_requested = true;
-                        }
-                        if let Target::Workers(_) = target {
-                            ui.label("需要执行动作时，请单选一名人员。");
-                            return;
-                        }
-                        let actor = match target {
-                            Target::Worker(id) => {
-                                if ui.button("选择移动目的地").clicked() {
-                                    self.camera.pan_tool = false;
-                                    self.interaction.panel = None;
-                                    self.interaction.moving = Some((generation, id));
+                        ui.set_width(width - 20.);
+                        ui.set_min_height(145.);
+                        ui.horizontal(|ui| {
+                            if let Target::Worker(id) = &target
+                                && let Some(w) = v.workers.iter().find(|w| w.id == *id)
+                            {
+                                let (r, portrait) = ui.allocate_exact_size(
+                                    egui::Vec2::splat(40.),
+                                    egui::Sense::click(),
+                                );
+                                if portrait.on_hover_text("定位到此人").clicked() {
+                                    self.camera.focus_grid_pos(w.pos, v.room);
+                                    self.camera.zoom = 2.2;
                                 }
-                                ui.label("右键样品、储位或设备可查看可执行的操作。");
-                                Some(id)
-                            }
-                            _ => {
-                                ui.horizontal(|ui| {
-                                    ui.label("执行者");
-                                    actor_picker(ui, v, &mut self.interaction.inspector_actor);
+                                self.portraits.draw(ui.painter(), r, w);
+                                ui.vertical(|ui| {
+                                    ui.strong(&name);
+                                    ui.colored_label(crate::theme::TEXT_MUTED, w.role.label_cn());
                                 });
-                                self.interaction.inspector_actor
+                            } else {
+                                ui.add_sized(
+                                    [width * 0.53, 34.],
+                                    egui::Label::new(egui::RichText::new(&name).strong().size(16.))
+                                        .truncate(),
+                                )
+                                .on_hover_text(&name);
                             }
-                        };
-                        let drafts = options(v, &self.world, generation, actor, &target);
-                        if let Some(d) = self.buttons(ui, v, generation, &drafts) {
-                            let subject = d.target.clone();
-                            self.submit_draft(d, generation);
-                            self.harvest_feedback(Some(subject), v, now);
-                        }
-                        if let Some(pos) = target.position(v, false)
-                            && let Some(room) = v.room_at(pos)
-                            && !matches!(target, Target::Room(_))
-                            && ui
-                                .small_button(format!("所在房间 · {}", room.name))
-                                .clicked()
-                        {
-                            self.select(Some(Target::Room(room.id)), false, now);
-                        }
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui.button("关闭").clicked() {
+                                        self.select(None, false, now);
+                                    }
+                                    if ui.button("历史").clicked() {
+                                        self.notices.history_requested = true;
+                                    }
+                                },
+                            );
+                        });
+                        ui.separator();
+                        egui::ScrollArea::vertical()
+                            .id_salt(&target)
+                            .max_height(91.)
+                            .show(ui, |ui| {
+                                self.details(ui, v, &target, now);
+                                if let Some(pos) = target.position(v, false)
+                                    && let Some(room) = v.room_at(pos)
+                                    && !matches!(target, Target::Room(_))
+                                    && ui
+                                        .small_button(format!("所在房间 · {}", room.name))
+                                        .clicked()
+                                {
+                                    self.select(Some(Target::Room(room.id)), false, now);
+                                }
+                            });
                     });
             });
-        win.is_some_and(|w| {
-            ctx.pointer_hover_pos()
-                .is_some_and(|p| w.response.rect.contains(p))
-        })
+        let over = |r: egui::Rect| ctx.pointer_hover_pos().is_some_and(|p| r.contains(p));
+        if self.selected.as_ref() != Some(&target) {
+            return true;
+        }
+        let grid = egui::Area::new("selection_actions".into())
+            .movable(false)
+            .anchor(Align2::LEFT_BOTTOM, [width + 6., -40.])
+            .show(ctx, |ui| {
+                if self.interaction.panel.is_some() {
+                    ui.disable();
+                }
+                ui.set_width((ctx.screen_rect().width() - width - 214.).clamp(168., 580.));
+                self.action_grid(ui, v, &target, generation, now);
+            });
+        over(panel.response.rect) || over(grid.response.rect)
+    }
+
+    fn action_grid(
+        &mut self,
+        ui: &mut egui::Ui,
+        v: &WorldView,
+        target: &Target,
+        generation: u64,
+        now: f64,
+    ) {
+        let actor = match target {
+            Target::Workers(_) => {
+                ui.label("执行动作前请单选一人");
+                return;
+            }
+            Target::Worker(id) => Some(*id),
+            Target::Door(_) | Target::Cell(_) => return,
+            _ => {
+                egui::Frame::popup(ui.style())
+                    .inner_margin(5.)
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label("执行者");
+                            actor_picker(ui, v, &mut self.interaction.inspector_actor);
+                        })
+                    });
+                self.interaction.inspector_actor
+            }
+        };
+        let drafts = options(v, &self.world, generation, actor, target);
+        let mut chosen = None;
+        egui::ScrollArea::vertical()
+            .id_salt(target)
+            .max_height(158.)
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = egui::vec2(4., 4.);
+                    if let Target::Worker(id) = target
+                        && action_tile(ui, ActionIcon::Move, "选择移动目的地")
+                            .on_hover_text("左键确定位置，右键取消")
+                            .clicked()
+                    {
+                        self.camera.pan_tool = false;
+                        self.interaction.moving = Some((generation, *id));
+                    }
+                    for d in &drafts {
+                        let check = d.check(&self.world, v, generation);
+                        let response = ui
+                            .add_enabled_ui(check.is_ok(), |ui| {
+                                action_tile(ui, command_icon(d), &d.title)
+                            })
+                            .inner;
+                        if let Err(reason) = check {
+                            response.on_disabled_hover_text(reason);
+                        } else if response.clicked() {
+                            chosen = Some(d.clone());
+                        }
+                    }
+                });
+            });
+        if let Some(d) = chosen {
+            self.submit_draft(d, generation);
+            self.harvest_feedback(Some(target.clone()), v, now);
+        }
     }
 
     fn buttons(
@@ -112,7 +216,10 @@ impl Session {
         for draft in drafts {
             let check = draft.check(&self.world, v, generation);
             if ui
-                .add_enabled(check.is_ok(), egui::Button::new(&draft.title))
+                .add_enabled(
+                    check.is_ok(),
+                    egui::Button::new(&draft.title).min_size(egui::vec2(ui.available_width(), 26.)),
+                )
                 .clicked()
             {
                 return Some(draft.clone());
@@ -238,21 +345,32 @@ impl Session {
         w: &sim_core::WorkerView,
         now: f64,
     ) {
-        ui.label(format!(
-            "位置 ({}, {}) · {}",
-            w.pos.x,
-            w.pos.y,
-            super::shell_management::worker_status(w)
-        ));
-        if w.has_ergonomics {
-            ui.label(format!("疲劳 {}‰", w.fatigue_permille));
-        }
-        if w.active_job_id.is_some() {
-            if w.moving {
-                ui.label(format!("路径剩余 {} 格", w.path_remaining.len()));
-            } else {
-                ui.label(format!("本步操作剩余 {} 拍", w.ticks_remaining));
+        ui.horizontal_wrapped(|ui| {
+            ui.label(format!(
+                "位置 ({}, {}) · {}",
+                w.pos.x,
+                w.pos.y,
+                super::shell_management::worker_status(w)
+            ));
+            if w.has_ergonomics {
+                ui.label(format!("疲劳 {}‰", w.fatigue_permille));
             }
+            if w.active_job_id.is_some() {
+                if w.moving {
+                    ui.label(format!("路径剩余 {} 格", w.path_remaining.len()));
+                } else {
+                    ui.label(format!("本步操作剩余 {} 拍", w.ticks_remaining));
+                }
+            }
+        });
+        if let Some(id) = w.carried_samples.first() {
+            ui.horizontal(|ui| {
+                ui.colored_label(
+                    crate::theme::AMBER_BRIGHT,
+                    format!("携带 {} 份", w.carried_samples.len()),
+                );
+                self.related(ui, v, Target::Sample(*id), now);
+            });
         }
         ui.collapsing("能力与随身物料", |ui| {
             if let Some(job) = w.active_job_id {
@@ -267,8 +385,7 @@ impl Session {
             if !w.has_ergonomics {
                 ui.label("疲劳模型不适用");
             }
-            ui.label(format!("携带样品 {} 份", w.carried_samples.len()));
-            for id in &w.carried_samples {
+            for id in w.carried_samples.iter().skip(1) {
                 self.related(ui, v, Target::Sample(*id), now);
             }
         });
@@ -347,6 +464,8 @@ impl Session {
         );
         let response = egui::Window::new("地图操作")
             .id("map_context".into())
+            .frame(egui::Frame::window(&ctx.style()).inner_margin(10.))
+            .title_bar(false)
             .fixed_pos(pos)
             .default_width(255.)
             .resizable(false)
@@ -440,10 +559,10 @@ impl Session {
             return false;
         };
         let r = egui::Area::new("action_feedback".into())
-            .anchor(Align2::LEFT_BOTTOM, [10., -12.])
+            .anchor(Align2::RIGHT_TOP, [-10., 12.])
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    ui.set_max_width(420.);
+                    ui.set_max_width(220.);
                     ui.colored_label(Color32::WHITE, text);
                 });
             });

@@ -4,6 +4,7 @@ use sim_core::{FootprintSize, GridPos, RoomRect};
 /// Camera projection & interactive pan/zoom controller inspired by `Verse.CameraDriver`.
 #[derive(Clone, Debug)]
 pub struct MapCamera {
+    pub(crate) diagnostics: bool,
     pub pan_cells: Vec2,
     pub zoom: f32,
     target_pan_cells: Option<Vec2>,
@@ -15,6 +16,7 @@ pub struct MapCamera {
 impl Default for MapCamera {
     fn default() -> Self {
         Self {
+            diagnostics: false,
             pan_cells: Vec2::ZERO,
             zoom: 1.0_f32,
             target_pan_cells: None,
@@ -27,6 +29,7 @@ impl Default for MapCamera {
 
 #[derive(Copy, Clone, Debug)]
 pub struct CameraProjection {
+    pub(crate) diagnostics: bool,
     pub board_origin: Pos2,
     pub cell_px: f32,
     pub room: RoomRect,
@@ -114,8 +117,8 @@ impl MapCamera {
 
     pub(crate) fn world_viewport(screen: Rect) -> Rect {
         Rect::from_min_max(
-            screen.min + Vec2::new(16.0, 62.0),
-            screen.max - Vec2::splat(16.0),
+            screen.min + Vec2::new(12.0, 116.0),
+            screen.max - Vec2::new(12.0, 103.0),
         )
     }
 
@@ -160,6 +163,7 @@ impl MapCamera {
         let board_origin = viewport.center() - room_center_px - self.pan_cells * cell_px;
 
         CameraProjection {
+            diagnostics: self.diagnostics,
             board_origin,
             cell_px,
             room,

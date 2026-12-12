@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "verified_on": "2026-12-11",
+  "verified_on": "2026-12-12",
   "purpose": "Cryptographic E1 evidence lock for local RimWorld 1.7.5028 rev893 files actually audited by PD World stages. No upstream DLLs, C#, or XML files are copied into git.",
   "game_version": "1.7.5028 rev893",
   "assemblies": [
@@ -297,18 +297,40 @@
     {
       "path": "RimWorld/ColonistBarColonistDrawer.cs",
       "stages": [
+        "AD1",
+        "AD2",
+        "AD3",
         "UI1"
       ],
       "symbols_reviewed": [
         "ColonistBarColonistDrawer",
+        "DrawColonist",
+        "DrawIcons",
         "DrawPawnLabel",
         "GenMapUI",
+        "GetPawnTextureRect",
+        "HandleClicks",
         "SelectionDrawerUtility"
       ],
       "bytes": 13937,
       "lines": 423,
       "sha256": "dbec19073abea3ae5cfc9ac355c406c418749a415ee7d4990d9b77ee412c4254",
       "git_blob_sha1": "7c513cc1d17efd1a3c2539b89d38a38f35a0c99d"
+    },
+    {
+      "path": "RimWorld/ColonistBarDrawLocsFinder.cs",
+      "stages": [
+        "AD2",
+        "AD3"
+      ],
+      "symbols_reviewed": [
+        "FindBestScale",
+        "GetAllowedRowsCountForScale"
+      ],
+      "bytes": 5347,
+      "lines": 195,
+      "sha256": "3b04159c1b219e2d6a82a5a68b87cb230bc3554816f3f929626c9d5fcdf0e1ad",
+      "git_blob_sha1": "64e94bc602627d0db5ce9d9763c4713978ba76b7"
     },
     {
       "path": "RimWorld/CompAffectedByFacilities.cs",
@@ -403,10 +425,12 @@
     {
       "path": "RimWorld/Designator_Place.cs",
       "stages": [
+        "AD1",
         "UX6"
       ],
       "symbols_reviewed": [
-        "RimWorld.Designator_Place.SelectedUpdate"
+        "RimWorld.Designator_Place.SelectedUpdate",
+        "SelectedUpdate"
       ],
       "bytes": 8111,
       "lines": 260,
@@ -482,9 +506,11 @@
     {
       "path": "RimWorld/GlobalControlsUtility.cs",
       "stages": [
+        "AD3",
         "UI1"
       ],
       "symbols_reviewed": [
+        "DoTimespeedControls",
         "GlobalControlsUtility",
         "TimeControls"
       ],
@@ -510,12 +536,15 @@
     {
       "path": "RimWorld/InspectPaneUtility.cs",
       "stages": [
+        "AD3",
         "UI1",
         "UX4"
       ],
       "symbols_reviewed": [
         "InspectPaneUtility",
         "MainTabWindow_Inspect",
+        "PaneSizeFor",
+        "PaneWidthFor",
         "RimWorld.InspectPaneUtility.InspectPaneOnGUI",
         "RimWorld.InspectPaneUtility.UpdateTabs"
       ],
@@ -631,9 +660,11 @@
     {
       "path": "RimWorld/MainButtonsRoot.cs",
       "stages": [
+        "AD3",
         "UX7"
       ],
       "symbols_reviewed": [
+        "DoButtons",
         "RimWorld.MainButtonsRoot.DoButtons",
         "RimWorld.MainButtonsRoot.MainButtonsOnGUI"
       ],
@@ -641,6 +672,32 @@
       "lines": 94,
       "sha256": "1edcf3c661d6892dbde96738e4b721ee432c25095ee5dc6232c0b43060d4e897",
       "git_blob_sha1": "6dfb80feaa890c1f8c0ba427944858fea10a3e13"
+    },
+    {
+      "path": "RimWorld/MainMenuDrawer.cs",
+      "stages": [
+        "AD3"
+      ],
+      "symbols_reviewed": [
+        "MainMenuOnGUI"
+      ],
+      "bytes": 17817,
+      "lines": 486,
+      "sha256": "d925b7206d3e4300258eb9356ebc40414d410e2b6568029d7744597c87bb3570",
+      "git_blob_sha1": "289d7e85b82b46b7a06300b1c7248e72cbf36dc7"
+    },
+    {
+      "path": "RimWorld/MainTabWindow.cs",
+      "stages": [
+        "AD3"
+      ],
+      "symbols_reviewed": [
+        "SetInitialSizeAndPosition"
+      ],
+      "bytes": 1371,
+      "lines": 64,
+      "sha256": "dabbb8154c893f2ea244b3a76b125c2c710c9d477f618bf5f9ffb5038400349b",
+      "git_blob_sha1": "d20e46bbeb5086a1bd69539d11c718da9971bf4b"
     },
     {
       "path": "RimWorld/MainTabWindow_History.cs",
@@ -868,6 +925,19 @@
       "lines": 280,
       "sha256": "a22fee2a3f23dba91ff0289885034868159c25b4cf9e21cd61842bd2840fc8b9",
       "git_blob_sha1": "022560cb4303e554b5f0c0d5681e761151b99b90"
+    },
+    {
+      "path": "RimWorld/PortraitsCache.cs",
+      "stages": [
+        "AD3"
+      ],
+      "symbols_reviewed": [
+        "Get"
+      ],
+      "bytes": 9540,
+      "lines": 288,
+      "sha256": "1e0217b2457bfd05a9608040bf884e672f7fd2e6c36d3c204ce41e5891fb5ab6",
+      "git_blob_sha1": "97ee1efe262848da84f9337a7835413baf461a94"
     },
     {
       "path": "RimWorld/RoomStatWorker_Cleanliness.cs",
@@ -1149,6 +1219,19 @@
       "lines": 212,
       "sha256": "1a773a650da7a1ed82da5d7acaf77c243d33e40c7f279a17c6159132aad34131",
       "git_blob_sha1": "f8443c8c3bd5fea8d3c5458e368cfd99615e281c"
+    },
+    {
+      "path": "Verse.AI/JobDriver_HaulToCell.cs",
+      "stages": [
+        "AD1"
+      ],
+      "symbols_reviewed": [
+        "GetReport"
+      ],
+      "bytes": 4797,
+      "lines": 157,
+      "sha256": "a851da2f9bd844c939f4bfde9706a6cf88fb4e227a313980e02df02cdd0b8513",
+      "git_blob_sha1": "eca278249735bdc108789d6b02c609f46f756866"
     },
     {
       "path": "Verse.AI/JobQueue.cs",
@@ -1454,11 +1537,13 @@
     {
       "path": "Verse/Command.cs",
       "stages": [
+        "AD3",
         "UI1"
       ],
       "symbols_reviewed": [
         "Command",
         "GizmoGridDrawer",
+        "GizmoOnGUIInt",
         "Messages"
       ],
       "bytes": 8439,
@@ -1622,6 +1707,7 @@
     {
       "path": "Verse/GenMapUI.cs",
       "stages": [
+        "AD3",
         "UI1"
       ],
       "symbols_reviewed": [
@@ -1665,10 +1751,12 @@
     {
       "path": "Verse/GizmoGridDrawer.cs",
       "stages": [
+        "AD3",
         "UI1"
       ],
       "symbols_reviewed": [
         "Command",
+        "DrawGizmoGrid",
         "GizmoGridDrawer",
         "InspectPaneUtility"
       ],
@@ -1680,16 +1768,33 @@
     {
       "path": "Verse/Graphic_Linked.cs",
       "stages": [
+        "AD1",
+        "AD2",
+        "AD3",
         "UI1"
       ],
       "symbols_reviewed": [
         "Graphic_Linked",
-        "LinkedDrawMatFrom"
+        "LinkedDrawMatFrom",
+        "Print"
       ],
       "bytes": 2200,
       "lines": 82,
       "sha256": "d214cb28bd03379dd8ec264a39d88232f6c0cb8520a885239c262e941dba6960",
       "git_blob_sha1": "2f7aa873080304d8eeaf50933173d9da68a3d135"
+    },
+    {
+      "path": "Verse/Graphic_Shadow.cs",
+      "stages": [
+        "AD3"
+      ],
+      "symbols_reviewed": [
+        "DrawWorker"
+      ],
+      "bytes": 1712,
+      "lines": 51,
+      "sha256": "e21d52cf0dde716c2519c530151de3489e3f36fa11e371ce87409174ebccf763",
+      "git_blob_sha1": "40427408d0a85ce45aceaa4e2a1b30772883cfdc"
     },
     {
       "path": "Verse/JobMaker.cs",
@@ -1858,6 +1963,35 @@
       "git_blob_sha1": "08df2e09e306ae1278861b8f880e2f4c2c6e1820"
     },
     {
+      "path": "Verse/PawnRenderNodeWorker_Carried.cs",
+      "stages": [
+        "AD1",
+        "AD2"
+      ],
+      "symbols_reviewed": [
+        "CanDrawNow",
+        "PostDraw"
+      ],
+      "bytes": 1309,
+      "lines": 46,
+      "sha256": "7ca7ac957b749cda8da675cfb19ab481ae60ea201fd8c15fdb740dd13eb328a3",
+      "git_blob_sha1": "23dc1a2ff05fd1ee8fb1e5ea8d5f21e6316b02f7"
+    },
+    {
+      "path": "Verse/PawnRenderNodeWorker_Head.cs",
+      "stages": [
+        "AD2",
+        "AD3"
+      ],
+      "symbols_reviewed": [
+        "OffsetFor"
+      ],
+      "bytes": 1648,
+      "lines": 55,
+      "sha256": "a25c77cddc6506735946db7872b448809d2ae0725b5a2cd371f03799aea6f527",
+      "git_blob_sha1": "94f88bbf39372ed54aa95833259dffb9020ad625"
+    },
+    {
       "path": "Verse/PawnRenderUtility.cs",
       "stages": [
         "UI2"
@@ -1874,11 +2008,15 @@
     {
       "path": "Verse/PawnRenderer.cs",
       "stages": [
+        "AD2",
+        "AD3",
         "UI1"
       ],
       "symbols_reviewed": [
         "CameraDriver",
         "GenDraw",
+        "GetBodyPos",
+        "ParallelGetPreRenderResults",
         "PawnRenderer"
       ],
       "bytes": 20471,
@@ -1900,6 +2038,19 @@
       "lines": 121,
       "sha256": "86da2f6edaeeff78e805cd150d421fa3d555ed78c6e3a944353ebfa8dab00ee0",
       "git_blob_sha1": "23e94a889dca8146805d76baf26df1b505e4ed9b"
+    },
+    {
+      "path": "Verse/PawnUIOverlay.cs",
+      "stages": [
+        "AD3"
+      ],
+      "symbols_reviewed": [
+        "DrawPawnGUIOverlay"
+      ],
+      "bytes": 1473,
+      "lines": 70,
+      "sha256": "a9629378ca360cf89d549e44e9e08fd01129df922ec2b83473a2780f1df0aeb6",
+      "git_blob_sha1": "cc8e4684111af0cd98ed1d369ff76a32675ea62c"
     },
     {
       "path": "Verse/Pawn_CarryTracker.cs",
@@ -2109,6 +2260,19 @@
       "git_blob_sha1": "095e0092bbf5aa0eaf3216d46cb2133111c71d11"
     },
     {
+      "path": "Verse/SectionLayer_Terrain.cs",
+      "stages": [
+        "AD3"
+      ],
+      "symbols_reviewed": [
+        "Regenerate"
+      ],
+      "bytes": 5203,
+      "lines": 143,
+      "sha256": "dc1ca70c9ba9f86b3afed506cef803bdc919844f602a486b1c8d84407074f8b5",
+      "git_blob_sha1": "eb196c38cb3d46f0a97d07ead02d0a299951e32a"
+    },
+    {
       "path": "Verse/Thing.cs",
       "stages": [
         "S1",
@@ -2245,10 +2409,12 @@
     {
       "path": "Verse/WindowStack.cs",
       "stages": [
+        "AD3",
         "UX0",
         "UX1"
       ],
       "symbols_reviewed": [
+        "GetsInput",
         "Verse.WindowStack.Notify_PressedCancel",
         "Verse.WindowStack.WindowsForcePause"
       ],
@@ -2362,6 +2528,21 @@
       "git_blob_sha1": "1272d67a93df9f6fd838962290543d43257733fd"
     },
     {
+      "path": "Data/Core/Defs/PawnRenderTreeDefs/PawnRenderTreeDefs.xml",
+      "stages": [
+        "AD1",
+        "AD2",
+        "AD3"
+      ],
+      "symbols_reviewed": [
+        "Humanlike"
+      ],
+      "bytes": 9728,
+      "lines": 230,
+      "sha256": "7d0abbecc5e92b37124ff729f31a9387f047d436f26b97f6a31fd4daa550cfde",
+      "git_blob_sha1": "d9a385f5408caab825c5427c473e64aab9c24409"
+    },
+    {
       "path": "Data/Core/Defs/Rooms/RoomStats.xml",
       "stages": [
         "S14"
@@ -2377,6 +2558,7 @@
     {
       "path": "Data/Core/Defs/ThingDefs_Buildings/Buildings_Base.xml",
       "stages": [
+        "AD2",
         "S17.1",
         "S17.8",
         "S19-plan",
@@ -2393,6 +2575,7 @@
     {
       "path": "Data/Core/Defs/ThingDefs_Buildings/Buildings_Production.xml",
       "stages": [
+        "AD2",
         "S13",
         "S17.1",
         "S17.8",
@@ -2402,7 +2585,8 @@
       "symbols_reviewed": [
         "BenchBase",
         "ElectricStove",
-        "FermentingBarrel"
+        "FermentingBarrel",
+        "HiTechResearchBench"
       ],
       "bytes": 69530,
       "lines": 1867,
@@ -2439,6 +2623,501 @@
     }
   ],
   "evidence_claims": [
+    {
+      "stage": "AD1",
+      "kind": "decompiled",
+      "file": "RimWorld/ColonistBarColonistDrawer.cs",
+      "method": "HandleClicks",
+      "lines": [
+        207,
+        219
+      ],
+      "sha256": "dbec19073abea3ae5cfc9ac355c406c418749a415ee7d4990d9b77ee412c4254",
+      "observed_behavior": "双击定位对象。",
+      "caller": "RimWorld.ColonistBar.ColonistBarOnGUI",
+      "failure_path": "单击不执行双击跳转。",
+      "pd_design_decision": "选中与跟随分开。"
+    },
+    {
+      "stage": "AD1",
+      "kind": "decompiled",
+      "file": "RimWorld/Designator_Place.cs",
+      "method": "SelectedUpdate",
+      "lines": [
+        134,
+        163
+      ],
+      "sha256": "c3c1a6b90272fc7b2167b417f79b1725d30de26792c123d5dbaae44ecbbec649",
+      "observed_behavior": "根据放置判定画预览并显示交互格。",
+      "caller": "RimWorld.Designator_Build.SelectedUpdate",
+      "failure_path": "离开地图或在信息区时跳过预览。",
+      "pd_design_decision": "设备机身与站位分开表达。"
+    },
+    {
+      "stage": "AD1",
+      "kind": "decompiled",
+      "file": "Verse.AI/JobDriver_HaulToCell.cs",
+      "method": "GetReport",
+      "lines": [
+        27,
+        54
+      ],
+      "sha256": "a851da2f9bd844c939f4bfde9706a6cf88fb4e227a313980e02df02cdd0b8513",
+      "observed_behavior": "优先读取手中物品，存在目标时可回退读取目标。",
+      "caller": "Verse.Pawn.GetJobReport",
+      "failure_path": "目标缺失则使用未知对象。",
+      "pd_design_decision": "仅用实际持有关系绘制托盘。"
+    },
+    {
+      "stage": "AD1",
+      "kind": "decompiled",
+      "file": "Verse/Graphic_Linked.cs",
+      "method": "LinkedDrawMatFrom",
+      "lines": [
+        49,
+        64
+      ],
+      "sha256": "d214cb28bd03379dd8ec264a39d88232f6c0cb8520a885239c262e941dba6960",
+      "observed_behavior": "以四邻连通情况选择图块。",
+      "caller": "Verse.Graphic_Linked.MatSingleFor",
+      "failure_path": "不连通的邻格不加入索引。",
+      "pd_design_decision": "边墙由邻接生成，门单列。"
+    },
+    {
+      "stage": "AD1",
+      "kind": "decompiled",
+      "file": "Verse/PawnRenderNodeWorker_Carried.cs",
+      "method": "PostDraw",
+      "lines": [
+        33,
+        45
+      ],
+      "sha256": "7ca7ac957b749cda8da675cfb19ab481ae60ea201fd8c15fdb740dd13eb328a3",
+      "observed_behavior": "从 carryTracker 获取携带物后绘制。",
+      "caller": "Verse.PawnRenderTree.Draw",
+      "failure_path": "无持有物时转入附加绘制分支。",
+      "pd_design_decision": "头像和持物层独立。"
+    },
+    {
+      "stage": "AD2",
+      "kind": "decompiled",
+      "file": "RimWorld/ColonistBarColonistDrawer.cs",
+      "method": "HandleClicks",
+      "lines": [
+        207,
+        219
+      ],
+      "sha256": "dbec19073abea3ae5cfc9ac355c406c418749a415ee7d4990d9b77ee412c4254",
+      "observed_behavior": "Double clicking an entry consumes the input and calls CameraJumper.",
+      "caller": "ColonistBar.ColonistBarOnGUI:174",
+      "failure_path": "Ordinary clicks do not take the camera jump branch.",
+      "pd_design_decision": "Keep single select and double focus separate. Route selection through Session."
+    },
+    {
+      "stage": "AD2",
+      "kind": "decompiled",
+      "file": "RimWorld/ColonistBarDrawLocsFinder.cs",
+      "method": "FindBestScale",
+      "lines": [
+        65,
+        105
+      ],
+      "sha256": "3b04159c1b219e2d6a82a5a68b87cb230bc3554816f3f929626c9d5fcdf0e1ad",
+      "observed_behavior": "Group spacing is removed from available width, then each group is tested for row fit.",
+      "caller": "ColonistBarDrawLocsFinder.CalculateDrawLocs:30",
+      "failure_path": "Retry at 95 percent scale if group allocation or rows fail.",
+      "pd_design_decision": "Collapse by team first. Size the six groups from the available width, retaining individual hit targets."
+    },
+    {
+      "stage": "AD2",
+      "kind": "decompiled",
+      "file": "Verse/Graphic_Linked.cs",
+      "method": "LinkedDrawMatFrom",
+      "lines": [
+        49,
+        64
+      ],
+      "sha256": "d214cb28bd03379dd8ec264a39d88232f6c0cb8520a885239c262e941dba6960",
+      "observed_behavior": "Four cardinal checks select a material through a link mask.",
+      "caller": "Graphic_Linked.Print lines 34-42",
+      "failure_path": "No link contributes no bit for that side.",
+      "pd_design_decision": "Use adjacent obstacle cells to join wall trims. Leave door cells to DoorView."
+    },
+    {
+      "stage": "AD2",
+      "kind": "decompiled",
+      "file": "Verse/PawnRenderNodeWorker_Carried.cs",
+      "method": "PostDraw",
+      "lines": [
+        33,
+        45
+      ],
+      "sha256": "7ca7ac957b749cda8da675cfb19ab481ae60ea201fd8c15fdb740dd13eb328a3",
+      "observed_behavior": "A carried object gets its own drawing offset from the pawn transform.",
+      "caller": "Humanlike render tree carried node after CanDrawNow (8-19)",
+      "failure_path": "Absent cargo takes the extras branch. Portrait is excluded by CanDrawNow.",
+      "pd_design_decision": "Project carried samples at the hand only while held. Use output and process state for machine art."
+    },
+    {
+      "stage": "AD2",
+      "kind": "decompiled",
+      "file": "Verse/PawnRenderNodeWorker_Head.cs",
+      "method": "OffsetFor",
+      "lines": [
+        16,
+        36
+      ],
+      "sha256": "a25c77cddc6506735946db7872b448809d2ae0725b5a2cd371f03799aea6f527",
+      "observed_behavior": "Head position includes BaseHeadOffsetAt for the supplied facing.",
+      "caller": "PawnRenderNodeWorker_Head.OffsetFor -> BaseHeadOffsetAt",
+      "failure_path": "Narrow head and swimming adjustments are conditional, outside this slice.",
+      "pd_design_decision": "Share a direction-sensitive head drawing in the portrait and on the floor."
+    },
+    {
+      "stage": "AD2",
+      "kind": "decompiled",
+      "file": "Verse/PawnRenderer.cs",
+      "method": "ParallelGetPreRenderResults",
+      "lines": [
+        303,
+        341
+      ],
+      "sha256": "5af1f0173800d5b8ad265d5ff010fb3fbaf275481752196357bac0bcd9f0a77b",
+      "observed_behavior": "Standing body angle is zero with bodyFacing passed separately into GetDrawParms.",
+      "caller": "PawnRenderer.ParallelGetPreRenderResults -> GetDrawParms",
+      "failure_path": "Non-standing posture can use BodyAngle and LayingFacing, outside this slice.",
+      "pd_design_decision": "Keep upright 2D silhouettes while facing determines profile, hands and feet."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "RimWorld/ColonistBarColonistDrawer.cs",
+      "method": "DrawColonist",
+      "lines": [
+        86,
+        163
+      ],
+      "sha256": "dbec19073abea3ae5cfc9ac355c406c418749a415ee7d4990d9b77ee412c4254",
+      "observed_behavior": "The portrait uses south orientation with separate selection and status painting.",
+      "caller": "ColonistBarOnGUI",
+      "failure_path": "Portrait rendering varies by state.",
+      "pd_design_decision": "Cache the appearance only."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "RimWorld/ColonistBarColonistDrawer.cs",
+      "method": "GetPawnTextureRect",
+      "lines": [
+        270,
+        276
+      ],
+      "sha256": "dbec19073abea3ae5cfc9ac355c406c418749a415ee7d4990d9b77ee412c4254",
+      "observed_behavior": "Texture placement accounts for both portrait and slot height.",
+      "caller": "GetPawnTextureRect",
+      "failure_path": "Drawing bounds need not equal the slot.",
+      "pd_design_decision": "Give hair headroom without changing hit ownership."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "RimWorld/ColonistBarColonistDrawer.cs",
+      "method": "DrawIcons",
+      "lines": [
+        278,
+        396
+      ],
+      "sha256": "dbec19073abea3ae5cfc9ac355c406c418749a415ee7d4990d9b77ee412c4254",
+      "observed_behavior": "State icons are collected and fit to a bounded area.",
+      "caller": "DrawIcons",
+      "failure_path": "Competing states share the allotted space.",
+      "pd_design_decision": "Prioritize waiting, cargo and work in one corner."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "RimWorld/ColonistBarDrawLocsFinder.cs",
+      "method": "FindBestScale",
+      "lines": [
+        65,
+        105
+      ],
+      "sha256": "3b04159c1b219e2d6a82a5a68b87cb230bc3554816f3f929626c9d5fcdf0e1ad",
+      "observed_behavior": "Allocates room for gaps and tests groups against permitted rows.",
+      "caller": "CalculateDrawLocs",
+      "failure_path": "A scale that fails row limits is reduced.",
+      "pd_design_decision": "Use single lab roster with dynamic scale."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "RimWorld/ColonistBarDrawLocsFinder.cs",
+      "method": "GetAllowedRowsCountForScale",
+      "lines": [
+        132,
+        143
+      ],
+      "sha256": "3b04159c1b219e2d6a82a5a68b87cb230bc3554816f3f929626c9d5fcdf0e1ad",
+      "observed_behavior": "The row cap depends on two scale thresholds.",
+      "caller": "FindBestScale",
+      "failure_path": "Scales up to the lower threshold allow three rows.",
+      "pd_design_decision": "Test dense layouts at both thresholds."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "RimWorld/GlobalControlsUtility.cs",
+      "method": "DoTimespeedControls",
+      "lines": [
+        20,
+        28
+      ],
+      "sha256": "2a3ac8ae626affdbef3a4a915965b5af4b7f28ddbb912323ceaee995b0fad3af",
+      "observed_behavior": "Time controls reserve a narrow right-aligned band.",
+      "caller": "GlobalControlsUtility",
+      "failure_path": "Time control width is capped.",
+      "pd_design_decision": "Keep session clock controls together."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "RimWorld/InspectPaneUtility.cs",
+      "method": "PaneWidthFor",
+      "lines": [
+        37,
+        69
+      ],
+      "sha256": "d2a018314e2ad0a9bc569f7acb60c903422ae0b3b478ed4f399fe0b5cbd3394c",
+      "observed_behavior": "Base width covers at least six tab slots.",
+      "caller": "PaneSizeFor",
+      "failure_path": "Null pane returns the minimum width.",
+      "pd_design_decision": "Use 432 logical units at standard width."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "RimWorld/InspectPaneUtility.cs",
+      "method": "PaneSizeFor",
+      "lines": [
+        71,
+        74
+      ],
+      "sha256": "d2a018314e2ad0a9bc569f7acb60c903422ae0b3b478ed4f399fe0b5cbd3394c",
+      "observed_behavior": "The compact inspector uses a standard height.",
+      "caller": "RequestedTabSize",
+      "failure_path": "Width is calculated from visible tabs.",
+      "pd_design_decision": "Keep detail scrolling independent of the map."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "RimWorld/MainButtonsRoot.cs",
+      "method": "DoButtons",
+      "lines": [
+        64,
+        93
+      ],
+      "sha256": "1edcf3c661d6892dbde96738e4b721ee432c25095ee5dc6232c0b43060d4e897",
+      "observed_behavior": "The command strip partitions horizontal space against the bottom edge.",
+      "caller": "MainButtonsOnGUI",
+      "failure_path": "Only visible controls get space.",
+      "pd_design_decision": "Route sections through one dock."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "RimWorld/MainMenuDrawer.cs",
+      "method": "MainMenuOnGUI",
+      "lines": [
+        81,
+        118
+      ],
+      "sha256": "d925b7206d3e4300258eb9356ebc40414d410e2b6568029d7744597c87bb3570",
+      "observed_behavior": "Title and controls use right-aligned rectangles.",
+      "caller": "Root_Entry",
+      "failure_path": "Narrow screens receive compact placement.",
+      "pd_design_decision": "Right align the launch menu and center modal tasks."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "RimWorld/MainTabWindow.cs",
+      "method": "SetInitialSizeAndPosition",
+      "lines": [
+        42,
+        54
+      ],
+      "sha256": "dabbb8154c893f2ea244b3a76b125c2c710c9d477f618bf5f9ffb5038400349b",
+      "observed_behavior": "Tabs are placed above the bottom buttons at the selected edge.",
+      "caller": "MainTabWindow_Inspect",
+      "failure_path": "Right-anchored tabs use the other edge.",
+      "pd_design_decision": "Anchor the selection pane to the lower left."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "RimWorld/PortraitsCache.cs",
+      "method": "Get",
+      "lines": [
+        136,
+        167
+      ],
+      "sha256": "1e0217b2457bfd05a9608040bf884e672f7fd2e6c36d3c204ce41e5891fb5ab6",
+      "observed_behavior": "Render arguments participate in a per-pawn cache.",
+      "caller": "DrawColonist",
+      "failure_path": "A missing cache entry needs rendering.",
+      "pd_design_decision": "Reuse local portrait meshes in each session."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "Verse/Command.cs",
+      "method": "GizmoOnGUIInt",
+      "lines": [
+        107,
+        249
+      ],
+      "sha256": "cbe477a903885d1ea19c551d77f8fde6a833a727ac8b9cd792cf0f8235af8264",
+      "observed_behavior": "An icon and caption are painted separately, and disabled commands have a reason.",
+      "caller": "GizmoOnGUI",
+      "failure_path": "Disabled commands do not execute.",
+      "pd_design_decision": "Use semantic action glyphs over checked buttons; retain reasons."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "Verse/GenMapUI.cs",
+      "method": "DrawPawnLabel",
+      "lines": [
+        96,
+        132
+      ],
+      "sha256": "077469b69b7aa1426fa62be566600433ea9756c4b912fe01d91e7c2bc2139e1a",
+      "observed_behavior": "Measured pawn names, backing and text colour are separate passes.",
+      "caller": "DrawPawnLabel",
+      "failure_path": "Name width can be truncated.",
+      "pd_design_decision": "Measure localized names and resolve overlaps in screen space."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "Verse/GizmoGridDrawer.cs",
+      "method": "DrawGizmoGrid",
+      "lines": [
+        138,
+        299
+      ],
+      "sha256": "786672e0de87be366333bf1ede633382e3a650785440227fbcc65b3b23fa4427",
+      "observed_behavior": "Commands have a grid layout and interaction processing.",
+      "caller": "DrawGizmoGridFor",
+      "failure_path": "Commands consume their own input.",
+      "pd_design_decision": "Expose checked operations next to selection."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "Verse/Graphic_Linked.cs",
+      "method": "LinkedDrawMatFrom",
+      "lines": [
+        49,
+        64
+      ],
+      "sha256": "d214cb28bd03379dd8ec264a39d88232f6c0cb8520a885239c262e941dba6960",
+      "observed_behavior": "Cardinal adjacency determines linked appearance.",
+      "caller": "Graphic_Linked",
+      "failure_path": "Missing neighbors omit link bits.",
+      "pd_design_decision": "Join contiguous wall spans while preserving door positions."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "Verse/Graphic_Shadow.cs",
+      "method": "DrawWorker",
+      "lines": [
+        30,
+        38
+      ],
+      "sha256": "e21d52cf0dde716c2519c530151de3489e3f36fa11e371ce87409174ebccf763",
+      "observed_behavior": "A shadow is a distinct offset draw with conditional visibility.",
+      "caller": "DrawWorker",
+      "failure_path": "Roof and biome rules can suppress that draw.",
+      "pd_design_decision": "Use only fixed contact silhouettes, no sunlight simulation."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "Verse/PawnRenderNodeWorker_Head.cs",
+      "method": "OffsetFor",
+      "lines": [
+        16,
+        36
+      ],
+      "sha256": "a25c77cddc6506735946db7872b448809d2ae0725b5a2cd371f03799aea6f527",
+      "observed_behavior": "Head offset consults facing and horizontal crown shape.",
+      "caller": "OffsetFor",
+      "failure_path": "Horizontal adjustment depends on head type.",
+      "pd_design_decision": "Pivot side views at neck and project profile forward."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "Verse/PawnRenderer.cs",
+      "method": "ParallelGetPreRenderResults",
+      "lines": [
+        303,
+        341
+      ],
+      "sha256": "5af1f0173800d5b8ad265d5ff010fb3fbaf275481752196357bac0bcd9f0a77b",
+      "observed_behavior": "Position and facing are passed separately for standing characters.",
+      "caller": "PawnRenderer",
+      "failure_path": "Non-standing postures can change angle.",
+      "pd_design_decision": "Use four views with upright head and garment."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "Verse/PawnUIOverlay.cs",
+      "method": "DrawPawnGUIOverlay",
+      "lines": [
+        24,
+        69
+      ],
+      "sha256": "a9629378ca360cf89d549e44e9e08fd01129df922ec2b83473a2780f1df0aeb6",
+      "observed_behavior": "Labels are submitted by the pawn overlay at a pawn-relative position.",
+      "caller": "DrawPawnGUIOverlay",
+      "failure_path": "Hidden labels are skipped.",
+      "pd_design_decision": "Keep names visible in regular close views, cull collisions."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "Verse/SectionLayer_Terrain.cs",
+      "method": "Regenerate",
+      "lines": [
+        38,
+        94
+      ],
+      "sha256": "dc1ca70c9ba9f86b3afed506cef803bdc919844f602a486b1c8d84407074f8b5",
+      "observed_behavior": "Terrain uses cells and material-dependent rendering.",
+      "caller": "MapDrawer",
+      "failure_path": "Non-rendered terrain uses mask material.",
+      "pd_design_decision": "Use zone-specific flat surface treatments."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "Verse/WindowStack.cs",
+      "method": "GetsInput",
+      "lines": [
+        342,
+        356
+      ],
+      "sha256": "05c78872a4e9f10e43a05221b0fd2933bdaf1659f378ad71f0ae6839beaf2514",
+      "observed_behavior": "Window focus and stack position gate input.",
+      "caller": "WindowStack",
+      "failure_path": "A higher window can capture input.",
+      "pd_design_decision": "Keep existing input owner and shield background controls."
+    },
     {
       "stage": "S1",
       "kind": "decompiled",

@@ -1,8 +1,15 @@
 use crate::theme::{W1_TEAL, W2_CORAL, WORK_EMERALD};
 use eframe::egui::Color32;
-use sim_core::WorkerId;
+use sim_core::{WorkerRole, WorkerView};
 
 pub(super) const WARN_YELLOW_BG_SOLID: Color32 = Color32::from_rgb(56, 38, 12);
+
+pub(super) const INK: Color32 = Color32::from_rgb(24, 34, 39);
+pub(super) const RIM: Color32 = Color32::from_rgb(70, 77, 76);
+pub(super) const BONE: Color32 = Color32::from_rgb(219, 207, 181);
+pub(super) const LIT: Color32 = Color32::from_rgb(253, 238, 202);
+pub(super) const TEAL: Color32 = Color32::from_rgb(52, 82, 85);
+pub(super) const BRASS: Color32 = Color32::from_rgb(184, 130, 77);
 
 #[derive(Copy, Clone, Debug)]
 pub(super) struct WorkerPalette {
@@ -13,35 +20,44 @@ pub(super) struct WorkerPalette {
     pub accent_glow: Color32,
 }
 
-pub(super) fn palette_for(worker_id: WorkerId) -> WorkerPalette {
-    match (worker_id.0.saturating_sub(1)) % 4 {
-        0 => WorkerPalette {
-            trim: Color32::from_rgb(22, 146, 174),
-            coat: Color32::from_rgb(241, 247, 252),
-            hair: Color32::from_rgb(42, 48, 60),
-            skin: Color32::from_rgb(235, 196, 166),
-            accent_glow: W1_TEAL,
-        },
-        1 => WorkerPalette {
-            trim: Color32::from_rgb(228, 108, 40),
-            coat: Color32::from_rgb(248, 241, 232),
-            hair: Color32::from_rgb(138, 62, 34),
-            skin: Color32::from_rgb(238, 198, 168),
-            accent_glow: W2_CORAL,
-        },
-        2 => WorkerPalette {
-            trim: Color32::from_rgb(38, 168, 112),
-            coat: Color32::from_rgb(238, 248, 243),
-            hair: Color32::from_rgb(64, 44, 34),
-            skin: Color32::from_rgb(232, 194, 164),
-            accent_glow: WORK_EMERALD,
-        },
-        _ => WorkerPalette {
-            trim: Color32::from_rgb(124, 92, 218),
-            coat: Color32::from_rgb(243, 240, 252),
-            hair: Color32::from_rgb(52, 48, 72),
-            skin: Color32::from_rgb(236, 198, 170),
-            accent_glow: Color32::from_rgb(167, 139, 250),
-        },
+pub(super) fn palette_for(w: &WorkerView) -> WorkerPalette {
+    use WorkerRole::*;
+    let (coat, trim) = match w.role {
+        PurificationSpecialist => ([232, 225, 205], [44, 105, 108]),
+        QcAnalyst => ([198, 216, 218], [54, 86, 108]),
+        ProcessEngineer => ([203, 178, 129], [116, 77, 42]),
+        LabTechnician => ([105, 141, 136], [35, 69, 72]),
+        Generalist => ([100, 123, 149], [48, 60, 78]),
+    };
+    let n = w.id.0 as usize;
+    let hair = [
+        [104, 66, 45],
+        [48, 37, 35],
+        [64, 47, 42],
+        [35, 40, 49],
+        [147, 125, 105],
+        [78, 58, 46],
+        [126, 72, 46],
+    ];
+    let skin = [
+        [187, 125, 88],
+        [235, 181, 135],
+        [224, 163, 115],
+        [240, 193, 156],
+        [174, 110, 73],
+        [216, 170, 135],
+    ];
+    let rgb = |[r, g, b]: [u8; 3]| Color32::from_rgb(r, g, b);
+    WorkerPalette {
+        coat: rgb(coat),
+        trim: rgb(trim),
+        hair: rgb(hair[n % hair.len()]),
+        skin: rgb(skin[n % skin.len()]),
+        accent_glow: [
+            W1_TEAL,
+            W2_CORAL,
+            WORK_EMERALD,
+            Color32::from_rgb(167, 139, 250),
+        ][n.wrapping_sub(1) % 4],
     }
 }

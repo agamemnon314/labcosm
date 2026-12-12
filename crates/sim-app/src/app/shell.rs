@@ -2,7 +2,7 @@ use super::*;
 use crate::art;
 use eframe::egui::{Color32, RichText, Vec2};
 
-const SCENES: [(ScenarioPreset, &str, &str); 2] = [
+const SCENES: [(ScenarioPreset, &str, &str); 3] = [
     (
         ScenarioPreset::S17Physical,
         "样品处理室",
@@ -13,9 +13,32 @@ const SCENES: [(ScenarioPreset, &str, &str); 2] = [
         "洁净车间",
         "在多个房间观察人员、设备、样品与正在执行的工作。",
     ),
+    (
+        ScenarioPreset::NightShift,
+        "松川研究所 · 夜班",
+        "60 人的多室研究所。由调度器分派样品处理与设备检查。",
+    ),
 ];
 
 impl PdLabApp {
+    /// Launch one of the normal catalog entries using the same session as the menu.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn run_scene(&mut self, id: &str, now: f64) -> Result<(), String> {
+        if self.active.is_some() {
+            return Err("不能同时启动场景和截图预设".into());
+        }
+        for (preset, name, _) in SCENES {
+            let scene = preset.try_load_scenario().map_err(|e| e.to_string())?;
+            if scene.id == id {
+                let mut session = Session::build(preset, scene, name.into(), now)?;
+                session.world.set_paused(false);
+                self.replace_session(session);
+                return Ok(());
+            }
+        }
+        Err(format!("场景目录中没有 {id}"))
+    }
+
     pub(super) fn request(&mut self, to: Destination) {
         if self
             .saves
@@ -137,6 +160,9 @@ impl PdLabApp {
         let rect = ctx.screen_rect();
         let painter = ctx.layer_painter(egui::LayerId::background());
         painter.rect_filled(rect, 0.0, theme::SLATE_BG);
+        if self.active.is_none() {
+            theme::draw_title_field(&painter, rect);
+        }
         if let Some(s) = &self.active {
             let view = s.world.view();
             let proj = s
@@ -168,10 +194,20 @@ impl PdLabApp {
             _ => return,
         }
         .to_owned();
-        let max_width = (ctx.screen_rect().width() - 48.0).clamp(220.0, 460.0);
+        let launch = self.page == Page::Main && ctx.screen_rect().width() >= 780.;
+        let (anchor, offset) = if launch {
+            (
+                egui::Align2::RIGHT_CENTER,
+                egui::vec2(-ctx.screen_rect().width() * 0.08, 0.),
+            )
+        } else {
+            (egui::Align2::CENTER_CENTER, Vec2::ZERO)
+        };
+        let max_width =
+            (ctx.screen_rect().width() - 48.0).clamp(220.0, if launch { 314. } else { 460. });
         egui::Window::new(&title)
             .id(egui::Id::new("application_menu"))
-            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            .anchor(anchor, offset)
             .resizable(false)
             .collapsible(false)
             .frame(egui::Frame::window(&ctx.style()).inner_margin(egui::Margin::same(18.0)))
@@ -191,10 +227,17 @@ impl PdLabApp {
                         ui.add_space(6.0);
                         ui.label(
                             RichText::new(title)
-                                .size(27.0)
+                                .size(if launch { 47. } else { 27. })
                                 .strong()
                                 .color(theme::TEXT_PRIMARY),
                         );
+                        if launch {
+                            ui.label(
+                                RichText::new("实 验 室 世 界")
+                                    .size(14.)
+                                    .color(theme::AMBER_BRIGHT),
+                            );
+                        }
                         ui.separator();
                         if let Some(error) = &self.error {
                             ui.colored_label(theme::DANGER_RED, error);
@@ -208,6 +251,7 @@ impl PdLabApp {
                                 if menu_button(ui, "布局编辑器") {
                                     self.open_editor();
                                 }
+                                display_settings(ui);
                                 if crate::platform::can_quit_app() && menu_button(ui, "退出应用")
                                 {
                                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -331,6 +375,7 @@ impl PdLabApp {
             }
             self.cancel();
         }
+        display_settings(ui);
         if menu_button(ui, "返回主菜单") {
             self.request(Destination::Main);
         }
@@ -370,6 +415,31 @@ impl PdLabApp {
             maps::MapAction::Stay => {}
         }
     }
+}
+
+fn display_settings(ui: &mut egui::Ui) {
+    ui.collapsing("显示设置", |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.label("界面缩放");
+            let current = ui.ctx().zoom_factor();
+            for percent in [80, 100, 125, 150] {
+                let scale = percent as f32 / 100.;
+                let enabled =
+                    scale <= 1. || ui.ctx().screen_rect().width() * current / scale >= 1024.;
+                let option = egui::SelectableLabel::new(
+                    (current - scale).abs() < 0.001,
+                    format!("{percent}%"),
+                );
+                if ui
+                    .add_enabled(enabled, option)
+                    .on_disabled_hover_text("请先增大窗口")
+                    .clicked()
+                {
+                    ui.ctx().set_zoom_factor(scale);
+                }
+            }
+        });
+    });
 }
 
 pub(super) fn menu_button(ui: &mut egui::Ui, text: &str) -> bool {

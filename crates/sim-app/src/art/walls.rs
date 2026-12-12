@@ -1,6 +1,6 @@
 use crate::camera::CameraProjection;
-use crate::theme::{WALL_CORE, WALL_FACE, WALL_OUTLINE, WALL_TOP, WORK_EMERALD};
-use eframe::egui::{self, Color32, Pos2, Rect, Rounding, Stroke, Vec2};
+use crate::theme::{WALL_CORE, WALL_FACE, WALL_OUTLINE, WALL_TOP};
+use eframe::egui::{self, Color32, Painter, Rect, Shape, vec2};
 use sim_core::WorldView;
 
 pub(super) struct WallMask {
@@ -23,10 +23,7 @@ impl WallMask {
             .any(|r| r.kind == sim_core::RoomZoneKind::Unmapped);
         for gy in -1..=h {
             for gx in -1..=w {
-                if !has_explicit_outline
-                    && (gx == -1 || gx == w || gy == -1 || gy == h)
-                    && !(gy == h && gx == 1)
-                {
+                if !has_explicit_outline && (gx == -1 || gx == w || gy == -1 || gy == h) {
                     cells[(gy + 1) as usize * stride + (gx + 1) as usize] = true;
                 }
             }
@@ -53,238 +50,244 @@ impl WallMask {
     }
 }
 
-pub(super) fn draw_wall_shadows(
-    painter: &egui::Painter,
-    proj: &CameraProjection,
-    wall_mask: &WallMask,
-    w: i32,
-    h: i32,
-    cell: f32,
-) {
-    for gy in -1..=h {
-        for gx in -1..=w {
-            if wall_mask.is_wall(gx, gy) {
-                let r = proj.cell_rect(gx, gy);
-                if gy + 1 >= 0 && gy + 1 < h && gx >= 0 && gx < w && !wall_mask.is_wall(gx, gy + 1)
-                {
-                    let s_shadow = Rect::from_min_max(
-                        Pos2::new(r.left(), r.bottom()),
-                        Pos2::new(r.right(), r.bottom() + cell * 0.24_f32),
-                    );
-                    painter.rect_filled(
-                        s_shadow,
-                        0.0,
-                        Color32::from_rgba_unmultiplied(12, 18, 26, 72),
-                    );
+// Use signed world coordinates so panning never makes surface detail swim.
+fn grain(x: i32, y: i32) -> u32 {
+    let mut k = (x as u32).wrapping_mul(0x9e37_79b9) ^ (y as u32).wrapping_mul(0x85eb_ca6b);
+    k = (k ^ (k >> 16)).wrapping_mul(0x7feb_352d);
+    k = (k ^ (k >> 15)).wrapping_mul(0x846c_a68b);
+    k ^ (k >> 16)
+}
+
+// Outside the simulated floor. No objects, cell hits or walkable tiles are added.
+pub(super) fn grounds(p: &Painter, proj: &CameraProjection) {
+    let clip = p.clip_rect();
+    let u = proj.cell_px;
+    if u < 4. || !clip.is_positive() || !clip.is_finite() {
+        return;
+    }
+    let lo = proj.screen_to_world(clip.min);
+    let hi = proj.screen_to_world(clip.max);
+    let stride = 5;
+    let left = (lo.x.floor() as i32).div_euclid(stride);
+    let top = (lo.y.floor() as i32).div_euclid(stride);
+    let right = (hi.x.ceil() as i32).div_euclid(stride) + 1;
+    let bottom = (hi.y.ceil() as i32).div_euclid(stride) + 1;
+    let mut mesh = egui::Mesh::default();
+    let pitch = (right - left + 1) as u32;
+    for y in top..=bottom {
+        for x in left..=right {
+            let k = grain(x * stride, y * stride);
+            let green = (k % 30) as u8;
+            let dry = ((k >> 8) % 25) as u8;
+            let c = Color32::from_rgb(74 + dry, 71 + green, 49 + green / 2);
+            let pos = proj.world_to_screen(vec2((x * stride) as f32, (y * stride) as f32));
+            let i = mesh.vertices.len() as u32;
+            mesh.colored_vertex(pos, c);
+            if x > left && y > top {
+                mesh.add_triangle(i - pitch - 1, i - pitch, i);
+                mesh.add_triangle(i - pitch - 1, i, i - 1);
+            }
+        }
+    }
+    p.add(mesh);
+    let w = proj.room.width as i32;
+    let h = proj.room.height as i32;
+    let step = if u < 8. {
+        4
+    } else if u < 16. {
+        2
+    } else {
+        1
+    };
+    let start = |a: f32| (a.floor() as i32 - 2).div_euclid(step as i32) * step as i32;
+    for y in (start(lo.y)..=hi.y.ceil() as i32 + 1).step_by(step) {
+        for x in (start(lo.x)..=hi.x.ceil() as i32 + 1).step_by(step) {
+            if (0..w).contains(&x) && (0..h).contains(&y) {
+                continue;
+            }
+            let k = grain(x, y);
+            let dx = (k % 97) as f32 / 97.;
+            let dy = ((k >> 8) % 89) as f32 / 89.;
+            let c = proj.world_to_screen(vec2(x as f32 + dx, y as f32 + dy));
+            let r = u;
+            p.add(Shape::ellipse_filled(
+                c,
+                vec2(0.24 + dy, 0.12 + dx * 0.5) * r,
+                Color32::from_black_alpha(12),
+            ));
+            let tuft = (k >> 16) % 27;
+            if tuft < 3 {
+                scrub(p, c, r * (0.27 + dx * 0.72), k);
+            } else if tuft < 9 {
+                for i in 0..3 {
+                    let d = vec2((i as f32 - 1.) * 0.09, -0.12 - dy * (0.36 - i as f32 * 0.1));
+                    p.line_segment([c, c + d * r], (r * 0.046, Color32::from_black_alpha(65)));
                 }
-                if gx + 1 >= 0 && gx + 1 < w && gy >= 0 && gy < h && !wall_mask.is_wall(gx + 1, gy)
-                {
-                    let e_shadow = Rect::from_min_max(
-                        Pos2::new(r.right(), r.top() + cell * 0.12_f32),
-                        Pos2::new(r.right() + cell * 0.16_f32, r.bottom()),
-                    );
-                    painter.rect_filled(
-                        e_shadow,
-                        0.0,
-                        Color32::from_rgba_unmultiplied(12, 18, 26, 48),
-                    );
-                }
+            } else {
+                let tone = Color32::from_white_alpha(7 + (k % 22) as u8);
+                p.line_segment([c, c + vec2(0.06 + dy * 0.1, -0.05) * r], (r * 0.056, tone));
             }
         }
     }
 }
 
-pub(super) fn draw_linked_walls(
-    painter: &egui::Painter,
-    proj: &CameraProjection,
-    wall_mask: &WallMask,
-    w: i32,
-    h: i32,
-) {
-    for gy in -1..=h {
-        for gx in -1..=w {
-            if wall_mask.is_wall(gx, gy) {
-                let is_interior = gx >= 0 && gx < w && gy >= 0 && gy < h;
-                draw_linked_wall_tile(
-                    painter,
-                    proj.cell_rect(gx, gy),
-                    wall_mask.is_wall(gx, gy - 1),
-                    wall_mask.is_wall(gx + 1, gy),
-                    wall_mask.is_wall(gx, gy + 1),
-                    wall_mask.is_wall(gx - 1, gy),
-                    is_interior,
+fn scrub(p: &Painter, c: egui::Pos2, u: f32, seed: u32) {
+    p.add(Shape::ellipse_filled(
+        c + vec2(0.21, 0.32) * u,
+        vec2(0.9, 0.53) * u,
+        Color32::from_black_alpha(74),
+    ));
+    let dry = seed % 3 == 1;
+    let colors = if dry {
+        [[60, 57, 29], [97, 94, 44], [132, 121, 60]]
+    } else {
+        [[35, 48, 27], [61, 76, 37], [91, 103, 55]]
+    };
+    for i in 0..7 {
+        let dir = egui::Vec2::angled(i as f32 * 1.9 + seed as u8 as f32);
+        let a = c + dir * u * (0.52 - 0.061 * i as f32);
+        let r = u * (0.29 + ((seed >> (i * 3)) & 7) as f32 * 0.025);
+        let [red, g, b] = colors[(i / 3) as usize];
+        let tint = Color32::from_rgb(red, g, b);
+        let points = (0..8)
+            .map(|j| {
+                let ray = egui::Vec2::angled(j as f32 * std::f32::consts::FRAC_PI_4);
+                a + ray * r * (0.84 + 0.08 * ((seed >> (j * 3 + i)) & 3) as f32)
+            })
+            .collect();
+        let edge = if i < 3 {
+            Color32::from_rgb(35, 39, 23)
+        } else {
+            Color32::from_black_alpha(24)
+        };
+        p.add(Shape::convex_polygon(points, tint, (u * 0.041, edge)));
+        p.line_segment(
+            [a - vec2(0.56, 0.25) * r, a - vec2(0.01, 0.64) * r],
+            (u * 0.065, Color32::from_white_alpha(32)),
+        );
+    }
+}
+
+pub(super) fn draw_linked_walls(p: &Painter, proj: &CameraProjection, mask: &WallMask) {
+    for y in -1..=mask.h {
+        for x in -1..=mask.w {
+            if !mask.is_wall(x, y) {
+                continue;
+            }
+            let r = proj.cell_rect(x, y);
+            if !p.clip_rect().intersects(r.expand(proj.cell_px * 0.35)) {
+                continue;
+            }
+            if !mask.is_wall(x, y + 1) {
+                p.rect_filled(
+                    Rect::from_min_size(r.left_bottom(), vec2(1., 0.24) * proj.cell_px),
+                    0.,
+                    Color32::from_black_alpha(62),
+                );
+            }
+            if !mask.is_wall(x + 1, y) {
+                p.rect_filled(
+                    Rect::from_min_size(r.right_top(), vec2(0.105, 1.) * proj.cell_px),
+                    0.,
+                    Color32::from_black_alpha(42),
                 );
             }
         }
     }
+    for y in -1..=mask.h {
+        for x in -1..=mask.w {
+            let r = proj.cell_rect(x, y);
+            if mask.is_wall(x, y) && r.intersects(p.clip_rect()) {
+                wall(p, r, mask, x, y);
+            }
+        }
+    }
 }
 
-fn draw_linked_wall_tile(
-    painter: &egui::Painter,
-    cell_rect: Rect,
-    link_n: bool,
-    link_e: bool,
-    link_s: bool,
-    link_w: bool,
-    is_interior: bool,
-) {
-    let core_rect = cell_rect;
-    painter.rect_filled(core_rect, 0.0, WALL_CORE);
-
-    if !link_s {
-        let face_h = (cell_rect.height() * 0.24_f32).max(6.0_f32);
-        let face_rect = Rect::from_min_max(
-            Pos2::new(core_rect.left(), core_rect.bottom() - face_h),
-            core_rect.right_bottom(),
+fn wall(p: &Painter, r: Rect, mask: &WallMask, x: i32, y: i32) {
+    let u = r.width();
+    let n = mask.is_wall(x, y - 1);
+    let s = mask.is_wall(x, y + 1);
+    let w = mask.is_wall(x - 1, y);
+    let e = mask.is_wall(x + 1, y);
+    p.rect_filled(r.expand(0.4), 0., WALL_OUTLINE);
+    let cap = Rect::from_min_max(
+        r.min
+            + vec2(
+                if w { -1. } else { u * 0.075 },
+                if n { -1. } else { u * 0.075 },
+            ),
+        r.max - vec2(if e { 0. } else { 0.075 }, if s { 0. } else { 0.075 }) * u,
+    );
+    p.rect_filled(cap, 0., WALL_FACE);
+    let cap = Rect::from_min_max(cap.min, cap.max - vec2(0., if s { 0. } else { u * 0.2 }));
+    p.rect_filled(cap, 0., WALL_CORE);
+    if !n {
+        p.line_segment(
+            [cap.left_top(), cap.right_top()],
+            ((u * 0.08).max(1.), WALL_TOP),
         );
-        painter.rect_filled(face_rect, 0.0, WALL_FACE);
-        painter.line_segment(
-            [
-                Pos2::new(face_rect.left(), face_rect.top()),
-                Pos2::new(face_rect.right(), face_rect.top()),
-            ],
-            Stroke::new(1.2_f32, WALL_OUTLINE),
-        );
-        painter.line_segment(
-            [
-                Pos2::new(face_rect.left() + 2.0_f32, face_rect.bottom() - 2.0_f32),
-                Pos2::new(face_rect.right() - 2.0_f32, face_rect.bottom() - 2.0_f32),
-            ],
-            Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(150, 170, 190, 60)),
+    }
+    if !w {
+        p.line_segment(
+            [cap.left_top(), cap.left_bottom()],
+            ((u * 0.07).max(1.), WALL_TOP),
         );
     }
 
-    draw_wall_cap_and_border(
-        painter,
-        core_rect,
-        cell_rect,
-        link_n,
-        link_e,
-        link_s,
-        link_w,
-        is_interior,
-    );
+    if !s {
+        p.line_segment([cap.left_bottom(), cap.right_bottom()], (1., WALL_OUTLINE));
+    }
+    if u > 18. {
+        if !s {
+            let inset = vec2(0., u * 0.053);
+            p.line_segment(
+                [cap.left_bottom() + inset, cap.right_bottom() + inset],
+                (u * 0.059, WALL_CORE),
+            );
+        }
+        if !e {
+            let inset = vec2(u * 0.064, 0.);
+            p.line_segment(
+                [cap.right_top() - inset, cap.right_bottom() - inset],
+                (u * 0.084, WALL_FACE),
+            );
+        }
+    }
+    if (w && e && !n && !s && x % 3 == 0) || (s && n && !w && !e && y % 3 == 0) {
+        let end = if n {
+            cap.right_top()
+        } else {
+            cap.left_bottom()
+        };
+        let axis = if n { vec2(0., 1.) } else { vec2(1., 0.) };
+        p.line_segment([cap.min, end], ((u * 0.08).max(0.8), WALL_FACE));
+        if u > 20. {
+            let edge = axis * (u * 0.065);
+            p.line_segment([cap.min + edge, end + edge], (1., WALL_TOP));
+        }
+    }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn draw_wall_cap_and_border(
-    painter: &egui::Painter,
-    core_rect: Rect,
-    cell_rect: Rect,
-    link_n: bool,
-    link_e: bool,
-    link_s: bool,
-    link_w: bool,
-    is_interior: bool,
-) {
-    let cap_inset = (cell_rect.width() * 0.08_f32).clamp(1.0_f32, 3.5_f32);
-    let south_reserve = if link_s {
-        0.0_f32
-    } else {
-        (cell_rect.height() * 0.24_f32).max(6.0_f32)
+#[test]
+fn offsite_terrain_stays_outside_the_selectable_grid() {
+    let proj = CameraProjection {
+        diagnostics: false,
+        board_origin: egui::pos2(200., 140.),
+        cell_px: 24.,
+        room: sim_core::RoomRect {
+            width: 8,
+            height: 6,
+        },
     };
-    let cap_rect = Rect::from_min_max(
-        Pos2::new(
-            if link_w {
-                core_rect.left()
-            } else {
-                core_rect.left() + cap_inset
-            },
-            if link_n {
-                core_rect.top()
-            } else {
-                core_rect.top() + cap_inset
-            },
-        ),
-        Pos2::new(
-            if link_e {
-                core_rect.right()
-            } else {
-                core_rect.right() - cap_inset
-            },
-            (core_rect.bottom() - south_reserve).max(core_rect.top() + 6.0_f32),
-        ),
-    );
-    let top_tint = if is_interior {
-        Color32::from_rgb(116, 130, 146)
-    } else {
-        WALL_TOP
-    };
-    painter.rect_filled(cap_rect, 0.0, top_tint);
-
-    if !link_n {
-        painter.line_segment(
-            [cap_rect.left_top(), cap_rect.right_top()],
-            Stroke::new(1.4_f32, Color32::from_rgba_unmultiplied(210, 224, 238, 120)),
+    for (x, y) in [(-3, 0), (2, -2), (8, 4), (5, 7)] {
+        let point = proj.cell_rect(x, y).center();
+        assert_eq!(proj.screen_to_grid(point), None);
+        let mapped = proj.screen_to_world(point);
+        assert_eq!(
+            grain(mapped.x.floor() as i32, mapped.y.floor() as i32),
+            grain(x, y)
         );
     }
-
-    let border_stroke = Stroke::new(1.6_f32, WALL_OUTLINE);
-    if !link_n {
-        painter.line_segment([core_rect.left_top(), core_rect.right_top()], border_stroke);
-    }
-    if !link_s {
-        painter.line_segment(
-            [core_rect.left_bottom(), core_rect.right_bottom()],
-            border_stroke,
-        );
-    }
-    if !link_w {
-        painter.line_segment(
-            [core_rect.left_top(), core_rect.left_bottom()],
-            border_stroke,
-        );
-    }
-    if !link_e {
-        painter.line_segment(
-            [core_rect.right_top(), core_rect.right_bottom()],
-            border_stroke,
-        );
-    }
-}
-
-pub(super) fn draw_airlock_door(painter: &egui::Painter, cell_rect: Rect, now_secs: f64) {
-    let frame_rect = cell_rect.shrink2(Vec2::new(0.0_f32, cell_rect.height() * 0.08_f32));
-    painter.rect_filled(
-        frame_rect,
-        Rounding::same(2.0),
-        Color32::from_rgb(44, 54, 66),
-    );
-    painter.rect_stroke(
-        frame_rect,
-        Rounding::same(2.0),
-        Stroke::new(1.6_f32, WALL_OUTLINE),
-    );
-
-    let gap = 1.5_f32;
-    let mid_x = frame_rect.center().x;
-    let left_leaf = Rect::from_min_max(
-        frame_rect.left_top() + Vec2::new(3.0_f32, 3.0_f32),
-        Pos2::new(mid_x - gap * 0.5_f32, frame_rect.bottom() - 3.0_f32),
-    );
-    let right_leaf = Rect::from_min_max(
-        Pos2::new(mid_x + gap * 0.5_f32, frame_rect.top() + 3.0_f32),
-        frame_rect.right_bottom() - Vec2::new(3.0_f32, 3.0_f32),
-    );
-    painter.rect_filled(
-        left_leaf,
-        Rounding::same(1.5),
-        Color32::from_rgb(86, 102, 118),
-    );
-    painter.rect_filled(
-        right_leaf,
-        Rounding::same(1.5),
-        Color32::from_rgb(86, 102, 118),
-    );
-
-    let glass = Color32::from_rgb(38, 128, 152);
-    painter.rect_filled(left_leaf.shrink2(Vec2::new(4.0_f32, 7.0_f32)), 1.0, glass);
-    painter.rect_filled(right_leaf.shrink2(Vec2::new(4.0_f32, 7.0_f32)), 1.0, glass);
-
-    let blink = ((now_secs * 2.2).sin() as f32 * 0.5_f32 + 0.5_f32) * 0.5_f32 + 0.5_f32;
-    painter.circle_filled(
-        Pos2::new(frame_rect.right() - 5.0_f32, frame_rect.top() + 5.0_f32),
-        2.3_f32,
-        WORK_EMERALD.gamma_multiply(blink),
-    );
+    assert!(proj.screen_to_grid(proj.cell_rect(0, 0).center()).is_some());
 }

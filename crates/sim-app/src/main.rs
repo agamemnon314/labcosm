@@ -161,6 +161,7 @@ fn main() -> eframe::Result<()> {
     let mut args = std::env::args().skip(1);
     let mut smoke_dir: Option<PathBuf> = None;
     let mut smoke_preset: Option<String> = None;
+    let mut run_scene = None;
     let mut export_icon_path: Option<PathBuf> = None;
     while let Some(arg) = args.next() {
         if arg == "--smoke-screenshot"
@@ -171,6 +172,8 @@ fn main() -> eframe::Result<()> {
             && let Some(preset) = args.next()
         {
             smoke_preset = Some(preset);
+        } else if arg == "--run-scene" {
+            run_scene = args.next();
         } else if arg == "--export-icon"
             && let Some(path) = args.next()
         {
@@ -219,6 +222,12 @@ fn main() -> eframe::Result<()> {
         // Keep the fallback persistence name; the viewport title is Labcosm.
         "PD Lab World",
         options,
-        Box::new(move |cc| Ok(Box::new(PdLabApp::new(cc, smoke_dir, smoke_preset, None)))),
+        Box::new(move |cc| {
+            let mut app = PdLabApp::new(cc, smoke_dir, smoke_preset, None);
+            if let Some(id) = run_scene {
+                app.run_scene(&id, cc.egui_ctx.input(|i| i.time))?;
+            }
+            Ok(Box::new(app))
+        }),
     )
 }

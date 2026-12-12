@@ -13,12 +13,11 @@ use sim_core::{
     TypedReagentLedgerView, WorldView,
 };
 
-pub(super) fn draw_interaction_mat_and_stool(
+pub(super) fn draw_interaction_mat(
     painter: &egui::Painter,
     cell_rect: Rect,
     footprint: GridPos,
     interaction: GridPos,
-    draw_stool: bool,
 ) {
     let dir = Rot4::from_delta(footprint.x - interaction.x, footprint.y - interaction.y)
         .unwrap_or(Rot4::North)
@@ -54,28 +53,6 @@ pub(super) fn draw_interaction_mat_and_stool(
     let chev_stroke = Stroke::new(1.8_f32, Color32::from_rgba_unmultiplied(96, 198, 248, 180));
     painter.line_segment([tip, tip - dir * arm + perp * arm], chev_stroke);
     painter.line_segment([tip, tip - dir * arm - perp * arm], chev_stroke);
-
-    if !draw_stool {
-        return;
-    }
-    let stool_center = cell_rect.center() - dir * (cell_rect.width() * 0.22_f32);
-    let stool_r = cell_rect.width() * 0.13_f32;
-    painter.circle_filled(
-        stool_center + Vec2::new(2.0_f32, 2.5_f32),
-        stool_r,
-        Color32::from_rgba_unmultiplied(10, 14, 20, 75),
-    );
-    painter.circle_filled(stool_center, stool_r, Color32::from_rgb(48, 60, 74));
-    painter.circle_stroke(
-        stool_center,
-        stool_r,
-        Stroke::new(1.2_f32, Color32::from_rgb(138, 154, 170)),
-    );
-    painter.circle_filled(
-        stool_center - dir * (stool_r * 0.3_f32),
-        stool_r * 0.45_f32,
-        Color32::from_rgb(70, 86, 102),
-    );
 }
 
 pub(super) fn draw_path_chevron(painter: &egui::Painter, from: Pos2, to: Pos2, color: Color32) {
@@ -113,15 +90,16 @@ pub(super) fn draw_storage_slot(
     let cell = cell_r.width();
     let rack = cell_r.shrink(cell * 0.12_f32);
 
-    let inter_c = proj
-        .cell_rect(slot.interaction_pos.x, slot.interaction_pos.y)
-        .center();
-    painter.circle_stroke(
-        inter_c,
-        cell * 0.14_f32,
-        Stroke::new(1.1_f32, INFO_BLUE.gamma_multiply(0.38_f32)),
-    );
-
+    if proj.diagnostics {
+        let inter_c = proj
+            .cell_rect(slot.interaction_pos.x, slot.interaction_pos.y)
+            .center();
+        painter.circle_stroke(
+            inter_c,
+            cell * 0.14_f32,
+            Stroke::new(1.1_f32, INFO_BLUE.gamma_multiply(0.38_f32)),
+        );
+    }
     let (cond_border, cond_tag) = storage_condition_accent(slot.storage_condition);
     let room_power_lost = slot.room_supplied
         && view.room_at(slot.pos).is_some_and(|rm| {
@@ -148,45 +126,38 @@ pub(super) fn draw_storage_slot(
     let bay = rack.shrink(cell * 0.10_f32);
     painter.rect_filled(bay, Rounding::same(3.0), Color32::from_rgb(20, 29, 40));
 
-    if let Some(sample_id) = slot.occupant {
-        let smp_opt = view.samples.iter().find(|s| s.id == sample_id);
-        let (kind, s_cond, prot) = smp_opt.map_or(
-            (ContainerKind::StandardTube, slot.storage_condition, None),
-            |s| (s.container, s.storage_condition, s.container_protection),
+    let item_rect = super::containers::case_rect(bay.center(), cell);
+    let sample = slot
+        .occupant
+        .and_then(|id| view.samples.iter().find(|s| s.id == id));
+    if slot.occupant.is_some() {
+        super::containers::draw_case(painter, item_rect, true);
+    }
+    if proj.diagnostics
+        && let Some(s) = sample
+    {
+        draw_container_glyph_protected(
+            painter,
+            item_rect.translate(Vec2::X * cell * 0.48),
+            s.container,
+            s.storage_condition,
+            s.container_protection,
         );
-        let item_rect =
-            Rect::from_center_size(bay.center(), Vec2::new(cell * 0.44_f32, cell * 0.40_f32));
-        draw_container_glyph_protected(painter, item_rect, kind, s_cond, prot);
-        let lbl_pos = Pos2::new(rack.center().x, rack.top() - 8.5_f32);
-        let lbl_bg = Rect::from_center_size(lbl_pos, Vec2::new(cell * 0.62_f32, 13.0_f32));
-        painter.rect_filled(lbl_bg, Rounding::same(2.0), NAMEPLATE_BG);
-        let compromised = smp_opt.is_some_and(|s| s.thermally_compromised);
-        painter.text(
-            lbl_pos,
-            egui::Align2::CENTER_CENTER,
-            if compromised {
-                format!("失活 {sample_id}")
-            } else {
-                format!("{sample_id}")
-            },
-            FontId::proportional(9.0),
-            if compromised {
-                DANGER_RED
-            } else {
-                AMBER_BRIGHT
-            },
+    }
+    let compromised = sample.is_some_and(|s| s.thermally_compromised);
+    if proj.diagnostics || compromised {
+        let (text, color) = match slot.occupant {
+            Some(id) if compromised => (format!("失活 {id}"), DANGER_RED),
+            Some(id) => (format!("{id}"), AMBER_BRIGHT),
+            None => (format!("空 {}", slot.id), TEXT_PRIMARY),
+        };
+        let label = painter.layout_no_wrap(text, FontId::proportional(9.), color);
+        let r = Rect::from_center_size(
+            Pos2::new(rack.center().x, rack.top() - 8.5),
+            label.size() + Vec2::new(6., 3.),
         );
-    } else {
-        let lbl_pos = Pos2::new(rack.center().x, rack.top() - 8.5_f32);
-        let lbl_bg = Rect::from_center_size(lbl_pos, Vec2::new(cell * 0.72_f32, 13.0_f32));
-        painter.rect_filled(lbl_bg, Rounding::same(2.0), NAMEPLATE_BG);
-        painter.text(
-            lbl_pos,
-            egui::Align2::CENTER_CENTER,
-            format!("空 {}", slot.id),
-            FontId::proportional(8.5),
-            TEXT_PRIMARY,
-        );
+        painter.rect_filled(r, 2., NAMEPLATE_BG);
+        painter.galley(r.center() - label.size() * 0.5, label, color);
     }
     let tag_txt = if room_power_lost {
         Some(("房供失效", DANGER_RED))
@@ -195,7 +166,9 @@ pub(super) fn draw_storage_slot(
     } else {
         cond_tag.map(|t| (t, cond_border))
     };
-    if let Some((temp, col)) = tag_txt {
+    if (proj.diagnostics || room_power_lost)
+        && let Some((temp, col)) = tag_txt
+    {
         let t_pos = Pos2::new(rack.right() - 2.0_f32, rack.bottom() - 2.0_f32);
         painter.text(
             t_pos,

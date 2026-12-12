@@ -138,6 +138,75 @@ pub(super) fn rows(v: &WorldView, section: Section) -> Vec<Row<'_>> {
     }
 }
 impl Row<'_> {
+    fn draw_entry(&self, ui: &mut egui::Ui, s: &mut Session, v: &WorldView, now: f64) {
+        let chosen = s.selected.as_ref() == Some(&self.target);
+        let w = self
+            .target
+            .worker()
+            .and_then(|id| v.workers.iter().find(|w| w.id == id));
+        let (area, response) = ui.allocate_exact_size(egui::vec2(118., 26.), egui::Sense::click());
+        let p = ui.painter();
+        if chosen || response.hovered() {
+            p.rect_filled(
+                area,
+                1.,
+                if chosen {
+                    theme::AMBER_DARK_BG
+                } else {
+                    theme::SLATE_HEADER
+                },
+            );
+        }
+        let mut text_area = area.shrink(2.);
+        if let Some(w) = w {
+            let face = egui::Rect::from_min_size(area.min, egui::Vec2::splat(25.));
+            s.portraits.draw(p, face, w);
+            text_area.min.x += 30.;
+        }
+        let color = if chosen {
+            theme::AMBER_BRIGHT
+        } else {
+            theme::TEXT_PRIMARY
+        };
+        p.with_clip_rect(text_area.intersect(p.clip_rect())).text(
+            text_area.left_center(),
+            Align2::LEFT_CENTER,
+            self.name,
+            egui::FontId::proportional(13.),
+            color,
+        );
+        response.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::WidgetType::SelectableLabel,
+                ui.is_enabled(),
+                chosen,
+                self.name,
+            )
+        });
+        if response.on_hover_text(self.name).clicked() {
+            s.select(Some(self.target.clone()), false, now);
+        }
+        ui.add_sized([74., 24.], egui::Label::new(self.status));
+        let detail = self.detail(v);
+        let r = ui
+            .add_sized([92., 24.], egui::Label::new(&detail).truncate())
+            .on_hover_text(detail)
+            .rect;
+        if let Some(w) = w.filter(|w| w.has_ergonomics) {
+            let base = r.left_bottom();
+            let length = egui::Vec2::X * r.width();
+            ui.painter()
+                .line_segment([base, base + length], (2., theme::SLATE_BORDER));
+            ui.painter().line_segment(
+                [
+                    base,
+                    base + length * (w.fatigue_permille as f32 / 1000.).clamp(0., 1.),
+                ],
+                (2., theme::AMBER),
+            );
+        }
+    }
+
     fn detail(&self, v: &WorldView) -> String {
         let pos = self.target.position(v, false);
         let detail = match self.target {
@@ -184,7 +253,12 @@ impl Table {
     }
 }
 impl Observation {
-    pub(super) fn tools(&mut self, ctx: &egui::Context, s: &mut Session) -> bool {
+    pub(super) fn tools(
+        &mut self,
+        ctx: &egui::Context,
+        s: &mut Session,
+        v: &WorldView,
+    ) -> (bool, bool, bool) {
         if std::mem::take(&mut s.notices.history_requested) {
             self.section = Section::Records;
             self.open = true;
@@ -192,45 +266,88 @@ impl Observation {
             s.notices.current_only = true;
             s.notices.filter = super::shell_notices::RecordType::All;
         }
-        let a = egui::Area::new("observation_tools".into())
-            .anchor(Align2::LEFT_TOP, [8., 36.])
+        let mut menu = false;
+        let mut fit = false;
+        let sections = [
+            Section::People,
+            Section::Machines,
+            Section::Materials,
+            Section::Work,
+            Section::Records,
+        ];
+        let count = sections.iter().filter(|t| t.available(v)).count() + 6;
+        let bar = egui::TopBottomPanel::bottom("world_bar")
+            .exact_height(35.)
+            .frame(egui::Frame::none().fill(theme::SLATE_INPUT))
             .show(ctx, |ui| {
-                egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        if s.interaction.panel.is_some() {
-                            ui.disable();
-                        }
-                        if !s.notices.active.is_empty() {
-                            let count = s.notices.active.len();
-                            if ui
-                                .button(
-                                    egui::RichText::new(format!("告警 {count}"))
-                                        .color(theme::WARN_YELLOW),
-                                )
-                                .clicked()
-                            {
+                if s.interaction.panel.is_some() {
+                    ui.disable();
+                }
+                ui.spacing_mut().item_spacing.x = 1.;
+                let width = ((ui.available_width() + 1.) / count as f32 - 1.)
+                    .floor()
+                    .max(70.);
+                egui::ScrollArea::horizontal()
+                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            let button = |ui: &mut egui::Ui, label: &str, active: bool| {
+                                let fill = if active {
+                                    theme::AMBER_DARK_BG
+                                } else {
+                                    theme::SLATE_HEADER
+                                };
+                                let text = egui::RichText::new(label).size(14.).color(if active {
+                                    theme::AMBER_BRIGHT
+                                } else {
+                                    theme::TEXT_PRIMARY
+                                });
+                                let response = ui.add_sized(
+                                    [width, 35.],
+                                    egui::Button::new(text).fill(fill).rounding(0.),
+                                );
+                                if active || response.hovered() {
+                                    ui.painter().line_segment(
+                                        [response.rect.left_top(), response.rect.right_top()],
+                                        (3., theme::AMBER_BRIGHT),
+                                    );
+                                }
+                                response.clicked()
+                            };
+                            for t in sections {
+                                let active = self.open && self.section == t;
+                                if t.available(v) && button(ui, t.label(), active) {
+                                    self.section = t;
+                                    self.open = !active;
+                                    s.interaction.clear();
+                                }
+                            }
+                            let alarms = s.notices.active.len();
+                            if button(ui, &format!("告警  {alarms}"), alarms > 0) {
                                 self.section = Section::Records;
                                 self.open = true;
                                 s.notices.tab = super::shell_notices::RecordTab::Alerts;
                                 s.interaction.clear();
                             }
-                        }
-                        if ui.selectable_label(self.open, "管理").clicked() {
-                            self.open = !self.open;
-                            s.interaction.clear();
-                        }
-                        if ui
-                            .selectable_label(self.cleanliness, "洁净度图层")
-                            .clicked()
-                        {
-                            self.cleanliness = !self.cleanliness;
-                            s.interaction.clear();
-                        }
-                    })
-                });
+                            if button(ui, "洁净度", self.cleanliness) {
+                                self.cleanliness = !self.cleanliness;
+                                s.interaction.clear();
+                            }
+                            if button(ui, "诊断标注", s.camera.diagnostics) {
+                                s.camera.diagnostics = !s.camera.diagnostics;
+                            }
+                            if button(ui, "平移 [H]", s.camera.pan_tool) {
+                                s.interaction.moving = None;
+                                s.camera.pan_tool = !s.camera.pan_tool;
+                            }
+                            fit = button(ui, "适应全图", false);
+                            menu = button(ui, "会话菜单", false);
+                        });
+                    });
             });
-        hover(ctx, a.response.rect)
+        (hover(ctx, bar.response.rect), menu, fit)
     }
+
     pub(super) fn window(
         &mut self,
         ctx: &egui::Context,
@@ -246,35 +363,20 @@ impl Observation {
             self.section = Section::People;
         }
         let mut open = true;
-        let area = egui::Window::new("现场管理")
+        let bottom = if s.selected.is_some() { 211. } else { 36. };
+        let area = egui::Window::new(self.section.label())
             .id("world_management".into())
             .open(&mut open)
-            .anchor(Align2::LEFT_TOP, [8., 76.])
-            .default_width(402.)
+            .anchor(Align2::LEFT_BOTTOM, [0., -bottom])
+            .frame(egui::Frame::window(&ctx.style()).inner_margin(10.))
+            .default_width(480.)
             .max_width((ctx.screen_rect().width() * 0.58).max(220.))
-            .max_height((ctx.screen_rect().height() - 116.).max(180.))
+            .max_height((ctx.screen_rect().height() - bottom - 145.).max(180.))
+            .vscroll(true)
             .resizable(false)
             .collapsible(false)
             .enabled(s.interaction.panel.is_none())
             .show(ctx, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    for section in [
-                        Section::People,
-                        Section::Machines,
-                        Section::Materials,
-                        Section::Work,
-                        Section::Records,
-                    ] {
-                        if section.available(v)
-                            && ui
-                                .selectable_value(&mut self.section, section, section.label())
-                                .changed()
-                        {
-                            s.interaction.clear();
-                        }
-                    }
-                });
-                ui.separator();
                 if self.section == Section::Records {
                     s.records(ui, v, now);
                 } else if self.section == Section::Work && v.has_workflow {
@@ -348,21 +450,7 @@ impl Observation {
                     for row in &entries[range] {
                         ui.push_id(&row.target, |ui| {
                             ui.horizontal(|ui| {
-                                let chosen = s.selected.as_ref() == Some(&row.target);
-                                if ui
-                                    .add_sized(
-                                        [118., 24.],
-                                        egui::SelectableLabel::new(chosen, row.name),
-                                    )
-                                    .on_hover_text(row.name)
-                                    .clicked()
-                                {
-                                    s.select(Some(row.target.clone()), false, now);
-                                }
-                                ui.add_sized([74., 24.], egui::Label::new(row.status));
-                                let detail = row.detail(v);
-                                ui.add_sized([92., 24.], egui::Label::new(&detail).truncate())
-                                    .on_hover_text(detail);
+                                row.draw_entry(ui, s, v, now);
                                 ui.with_layout(
                                     egui::Layout::right_to_left(egui::Align::Center),
                                     |ui| {
@@ -392,7 +480,7 @@ impl Observation {
             return false;
         }
         let a = egui::Area::new("cleanliness_legend".into())
-            .anchor(Align2::RIGHT_TOP, [-8., 36.])
+            .anchor(Align2::RIGHT_TOP, [-8., 114.])
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.strong("房间洁净度 · 0–1000‰");

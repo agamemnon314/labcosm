@@ -9,6 +9,7 @@ use sim_core::ScenarioDef;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ScenarioPreset {
+    NightShift,
     FacilityMap,
     S21Fifo,
     S23Thermal,
@@ -79,6 +80,7 @@ impl ScenarioPreset {
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
+            Self::NightShift => "松川研究所 · 夜班",
             Self::S21Recovery => "S21.2 暴露优先与现场维修",
             Self::S22Quantities => "S22 分样与测量",
             Self::S22Outage => "S22 分样与测量 · 保护中断",
@@ -133,6 +135,9 @@ impl ScenarioPreset {
 
     pub fn try_load_scenario(self) -> Result<ScenarioDef, serde_json::Error> {
         match self {
+            Self::NightShift => serde_json::from_str(include_str!(
+                "../../../../scenarios/demos/night_shift_60.json"
+            )),
             Self::S21Recovery | Self::S21Fifo => serde_json::from_str(LOCAL_RECOVERY),
             Self::S22Quantities | Self::S22Outage => serde_json::from_str(QUANTITIES),
             Self::S23Thermal => serde_json::from_str(THERMAL),

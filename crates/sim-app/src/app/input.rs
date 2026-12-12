@@ -62,6 +62,8 @@ impl PdLabApp {
                 if s.camera.pan_tool {
                     s.camera.pan_tool = false;
                     s.camera.cancel_drag();
+                } else if s.roster.close() {
+                    return true;
                 } else if s.open_drawer.take().is_none() {
                     if s.selected.take().is_none() {
                         s.last_time_secs = None;
