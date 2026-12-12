@@ -38,7 +38,7 @@ jobs:
       - name: Cache Cargo registry & target
         uses: Swatinem/rust-cache@v2
 
-      - name: Architecture guardrails (R1-R4) & self-tests
+      - name: Architecture guardrails (R2-R4) & self-tests
         run: |
           python3 scripts/check-architecture.py --enforce
           python3 scripts/research/test-physical-architecture.py
@@ -115,6 +115,11 @@ jobs:
       - name: Install web dependencies
         working-directory: web
         run: npm ci
+
+      - name: Install browser test driver outside the product bundle
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-save --ignore-scripts --no-package-lock playwright-core@1.62.1
+          echo "PD_MAP_PLAYWRIGHT=$RUNNER_TEMP/browser/node_modules/playwright-core" >> "$GITHUB_ENV"
 
       - name: Build native parity reference on this runner
         run: cargo build --locked -p sim-cli
