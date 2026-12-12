@@ -17,6 +17,7 @@ mod desktop {
         name: String,
         horizon: u64,
         first: Option<u64>,
+        first_execution: Option<u64>,
         runs: [Run; 2],
     }
     #[derive(Deserialize)]
@@ -77,6 +78,25 @@ mod desktop {
                     SKY
                 },
             );
+            let description = format!(
+                "{}    负责人 P{}    执行 P{}    设备 S{}    第 {}–{} 拍",
+                j["step"].as_str().unwrap_or(""),
+                number(&j["lead"]),
+                j["worker"],
+                j["station"],
+                a,
+                b
+            );
+            if ui.rect_contains_pointer(bar) {
+                egui::show_tooltip_at_pointer(
+                    ui.ctx(),
+                    ui.layer_id(),
+                    ui.id().with(("job", j["job"].as_u64())),
+                    |ui| {
+                        ui.label(description);
+                    },
+                );
+            }
             if bar.width() > 58. {
                 text(
                     bar.center(),
@@ -122,19 +142,30 @@ mod desktop {
                 lane(ui, row, tick, horizon);
             }
             ui.add_space(6.);
+            let v2 = run.trace["version"] == "shift-v2";
             egui::Grid::new("deliveries")
                 .striped(true)
                 .spacing([18., 6.])
                 .show(ui, |ui| {
-                    for h in ["工作", "完工", "释放", "交付", "交期", "结果"] {
+                    ui.label("工作");
+                    if v2 {
+                        ui.label("负责人");
+                    }
+                    for h in ["完工", "释放", "交付", "交期", "结果"] {
                         ui.label(h);
                     }
                     ui.end_row();
                     for row in rows(&s["rows"]) {
                         ui.label(row["id"].as_str().unwrap_or("?"));
+                        if v2 {
+                            ui.strong(format!("P{}", number(&row["lead"])));
+                        }
                         ui.label(number(&row["physical"]));
                         ui.label(number(
-                            &rows(&row["jobs"]).last().unwrap_or(&Value::Null)["release"],
+                            &rows(&row["jobs"])
+                                .iter()
+                                .max_by_key(|j| j["release"].as_u64())
+                                .unwrap_or(&Value::Null)["release"],
                         ));
                         ui.strong(number(&row["delivery"]));
                         ui.label(number(&row["due"]));
@@ -160,9 +191,37 @@ mod desktop {
         if let Some(f) = frame {
             let works = rows(&f["observation"]["work"])
                 .iter()
-                .filter_map(|w| w["definition"]["id"].as_str())
+                .filter_map(|w| w["definition"]["id"].as_str().or(w["id"].as_str()))
                 .collect::<Vec<_>>();
             ui.label(format!("管理端已知工作   {}", works.join(" / ")));
+            for d in rows(&run.trace["ranking"])
+                .iter()
+                .filter(|r| r["tick"] == tick)
+            {
+                let scores = rows(&d["candidates"])
+                    .iter()
+                    .zip(rows(&d["scores"]))
+                    .map(|(a, s)| {
+                        let name = a["worker"]
+                            .as_u64()
+                            .map_or_else(|| "暂缓".to_string(), |id| format!("P{id}"));
+                        format!(
+                            "{}{}  {:.2}",
+                            if *a == d["selected"] { "选中 " } else { "" },
+                            name,
+                            s.as_f64().unwrap_or_default()
+                        )
+                    })
+                    .collect::<Vec<_>>();
+                ui.colored_label(
+                    SKY,
+                    format!(
+                        "{}     {}",
+                        d["experiment"].as_str().unwrap_or(""),
+                        scores.join("     ")
+                    ),
+                );
+            }
             for a in rows(&f["reply"]["actions"]) {
                 let id = a["id"].as_str().unwrap_or("?");
                 let p = &a["worker"];
@@ -188,17 +247,67 @@ mod desktop {
             ui.label("该拍没有管理端观察记录。");
         }
         if audit {
+            if run.trace["version"] == "shift-v2" {
+                for f in rows(&run.trace["facts"])
+                    .iter()
+                    .filter(|f| f["tick"] == tick)
+                {
+                    let k = f["kind"].as_str().unwrap_or("");
+                    let data = &f["data"];
+                    let id = f["step"].as_str().or(f["id"].as_str()).unwrap_or("");
+                    let detail = match k {
+                        "start" => format!(
+                            "开工    执行 P{}    设备 S{}",
+                            data["worker"], data["station"]
+                        ),
+                        "ask" | "accept" | "decline" | "expired" | "stale" => {
+                            let status = match k {
+                                "ask" => "请求协助",
+                                "accept" => "接受",
+                                "decline" => "拒绝",
+                                "expired" => "过期",
+                                _ => "失效",
+                            };
+                            format!(
+                                "{status}    P{} → P{}   第 {} 次",
+                                data["from"], data["to"], data["generation"]
+                            )
+                        }
+                        "physical" => "物理完成".into(),
+                        "release" => "资源已释放".into(),
+                        "delivery" => "交付确认".into(),
+                        "assign" => "已分配".into(),
+                        "stopped" => "已停止".into(),
+                        "window_failed" => "超出时窗".into(),
+                        _ => k.to_string(),
+                    };
+                    ui.colored_label(
+                        MINT,
+                        format!("{id}    负责人 P{}    {detail}", number(&f["lead"])),
+                    );
+                }
+            }
             for event in rows(&run.trace["decisions"])
                 .iter()
                 .filter(|e| e["tick"] == tick)
             {
-                if let Some(action) = event["intent"]["Work"].as_array() {
+                if let Some(action) = event["intent"]["Work"]
+                    .as_array()
+                    .or(event["intent"]["work"].as_array())
+                {
                     ui.label(format!(
                         "P{} 选择  {}  /  S{}",
                         event["worker"],
                         action[0].as_str().unwrap_or("?"),
                         action[1]
                     ));
+                } else if let Some(wait) = event["intent"]["wait"].as_array() {
+                    ui.label(format!(
+                        "P{} 等待 S{}    预计第 {} 拍可用",
+                        event["worker"], wait[1], wait[2]
+                    ));
+                } else if event["outcome"]["Ok"]["status"] == "accepted" {
+                    continue;
                 } else if event["intent"] == "Wait" {
                     ui.label(format!("P{} 本拍没有新提议", event["worker"]));
                 } else if let Some(id) = event["arrival"].as_str() {
@@ -223,11 +332,18 @@ mod desktop {
                 if !rows(&event["options"]).is_empty() {
                     ui.collapsing(format!("P{} 的选择依据", event["worker"]), |ui| {
                         for option in rows(&event["options"]) {
-                            let id = option["id"].as_str().unwrap_or("");
+                            let id = option["id"]
+                                .as_str()
+                                .or(option["step"].as_str())
+                                .unwrap_or("");
                             if option["score"].is_number() {
                                 ui.label(format!(
-                                    "{id}  ·  S{}  ·  余量 {} 拍  ·  评分 {}",
-                                    option["station"], option["slack"], option["score"]
+                                    "{id}  ·  S{}  ·  路程 {}  ·  等待 {}  ·  余量 {}  ·  评分 {}",
+                                    option["station"],
+                                    number(&option["walk"]),
+                                    number(&option["wait"]),
+                                    option["slack"],
+                                    option["score"]
                                 ));
                             } else {
                                 ui.label(option.to_string());
@@ -280,6 +396,7 @@ mod desktop {
             ui.selectable_value(&mut self.audit,false,"当时管理端可见");
             ui.separator();
             if self.audit && let Some(first)=pair.first && ui.button(format!("首处分歧 · 第 {first} 拍")).clicked(){self.tick=first;}
+            if self.audit && let Some(t)=pair.first_execution && ui.button(format!("执行分歧 · 第 {t} 拍")).clicked(){self.tick=t;}
             ui.add(egui::Slider::new(&mut self.tick,0..=pair.horizon).text("拍"));
         });
         if self.audit{ui.small("色条表示实际占用      橙线标记交期      白点标记业务交付      蓝线标记所选时刻");}
@@ -300,7 +417,7 @@ mod desktop {
             || pairs.iter().any(|p| {
                 p.horizon == 0
                     || p.runs.iter().any(|r| {
-                        r.trace["version"] != "shift-v1"
+                        !matches!(r.trace["version"].as_str(), Some("shift-v1" | "shift-v2"))
                             || r.trace["case"] != r.score["case"]
                             || r.trace["horizon"] != p.horizon
                             || r.score["evidence"] != "delivery"

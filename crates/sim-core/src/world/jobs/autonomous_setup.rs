@@ -6,6 +6,50 @@ use crate::station::{ProcessRun, ProcessStage};
 use crate::time::SimTick;
 use crate::world::CommandOutcome;
 
+impl World {
+    /// The action gate has already checked both resources and the path.
+    pub(in crate::world) fn start_physical_self_check(
+        &mut self,
+        operator: WorkerId,
+        station_id: StationId,
+        setup_ticks: u64,
+        auto_ticks: u64,
+    ) -> CommandOutcome {
+        let i = self.worker_idx(operator).expect("checked operator");
+        let s = self.station_idx(station_id).expect("checked station");
+        let steps = self
+            .nav
+            .find_path(
+                &mut self.path_ws.0,
+                self.workers[i].pos,
+                self.stations[s].interaction_pos,
+            )
+            .expect("checked interaction position");
+        let start_tick = self.now_tick();
+        let (job_id, expected_end_tick) = launch(
+            self,
+            i,
+            station_id,
+            None,
+            setup_ticks,
+            auto_ticks,
+            steps,
+            start_tick,
+        );
+        let mode = crate::EquipmentModeSpec::immediate(setup_ticks, auto_ticks, 0);
+        self.workers[i]
+            .cur_job
+            .as_mut()
+            .expect("setup started")
+            .equipment_mode = Some(mode);
+        CommandOutcome::Accepted {
+            job_id,
+            start_tick,
+            expected_end_tick,
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn launch(
     world: &mut World,
@@ -51,6 +95,36 @@ pub(super) fn on_end(
         return;
     }
 
+    if world.wf_job_task(job.id).is_none()
+        && let Some(mode) = job.equipment_mode
+    {
+        let station = job.target_station.expect("setup target");
+        let idx = world.station_idx(station).expect("checked target");
+        let process = world.ids.alloc_process_id();
+        world.stations[idx].stage_load(
+            ProcessRun {
+                thermal: None,
+                products: job.finish.products,
+                operation: None,
+                environment_impact: job.environment_impact,
+                id: process,
+                stage: ProcessStage::Loaded,
+                mode,
+                ticks_remaining: mode.auto_ticks,
+                started_by: worker_id,
+                setup_job_id: job.id,
+                auto_start_tick: now,
+                walk_ticks: job.walk_ticks,
+                sample_id: None,
+            },
+            now,
+        );
+        world.physical_events.push(
+            now,
+            crate::PhysicalEventKind::ProcessStarted { station, process },
+        );
+        return;
+    }
     if let Some(task_id) = world.wf_job_task(job.id)
         && let Some(t_idx) = world.expect_wf().tasks.index_of(task_id)
         && let Some(mode) = job.equipment_mode

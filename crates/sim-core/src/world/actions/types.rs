@@ -5,6 +5,17 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PhysicalAction {
+    SetupSelfCheck {
+        operator: WorkerId,
+        station_id: StationId,
+        setup_ticks: u64,
+        auto_ticks: u64,
+    },
+    ManualCheck {
+        operator: WorkerId,
+        station_id: StationId,
+        duration_ticks: u64,
+    },
     Bench {
         worker_id: WorkerId,
         station_id: StationId,

@@ -1,0 +1,635 @@
+{
+  "version": "shift-v2",
+  "id": "continuous_03",
+  "world": "trio.json",
+  "horizon": 96,
+  "people": {
+    "1": {
+      "prefer": 1,
+      "responsibility": 9,
+      "help": 1
+    },
+    "2": {
+      "prefer": 2,
+      "responsibility": 5,
+      "help": 16
+    },
+    "3": {
+      "prefer": 2,
+      "responsibility": 3,
+      "help": 6,
+      "experience": {
+        "2": 8
+      }
+    },
+    "4": {
+      "prefer": 3,
+      "responsibility": 18,
+      "help": 4
+    }
+  },
+  "experiments": [
+    {
+      "id": "1-E1",
+      "source": "personal",
+      "owner": 1,
+      "leads": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "known": 0,
+      "arrival": 0,
+      "due": 45,
+      "confirm": 1,
+      "steps": [
+        {
+          "id": "1-E1.0",
+          "choices": [
+            [1, 1, 2],
+            [3, 1, 2],
+            [4, 1, 2]
+          ],
+          "after": []
+        },
+        {
+          "id": "1-E1.1",
+          "choices": [
+            [2, 2, 2],
+            [3, 2, 3]
+          ],
+          "after": [
+            "1-E1.0"
+          ]
+        },
+        {
+          "id": "1-E1.2",
+          "choices": [
+            [1, 3, 1],
+            [2, 3, 1],
+            [4, 3, 1]
+          ],
+          "after": [
+            "1-E1.1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "1-E2",
+      "source": "personal",
+      "owner": 2,
+      "leads": [1, 2, 3],
+      "known": 0,
+      "arrival": 0,
+      "due": 45,
+      "confirm": 1,
+      "steps": [
+        {
+          "id": "1-E2.0",
+          "choices": [
+            [2, 2, 2],
+            [3, 2, 3]
+          ],
+          "after": []
+        },
+        {
+          "id": "1-E2.1",
+          "choices": [
+            [2, 2, 2],
+            [3, 2, 3]
+          ],
+          "after": [
+            "1-E2.0"
+          ]
+        },
+        {
+          "id": "1-E2.2",
+          "choices": [
+            [1, 3, 1],
+            [2, 3, 1],
+            [4, 3, 1]
+          ],
+          "after": [
+            "1-E2.1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "1-E3",
+      "source": "personal",
+      "owner": 3,
+      "leads": [1, 3, 4],
+      "known": 0,
+      "arrival": 0,
+      "due": 45,
+      "confirm": 1,
+      "steps": [
+        {
+          "id": "1-E3.0",
+          "choices": [
+            [1, 1, 2],
+            [3, 1, 2],
+            [4, 1, 2]
+          ],
+          "after": []
+        },
+        {
+          "id": "1-E3.1",
+          "choices": [
+            [2, 2, 2],
+            [3, 2, 3]
+          ],
+          "after": [
+            "1-E3.0"
+          ]
+        },
+        {
+          "id": "1-E3.2",
+          "choices": [
+            [1, 1, 2],
+            [3, 1, 2],
+            [4, 1, 2]
+          ],
+          "after": [
+            "1-E3.1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "1-D",
+      "source": "duty",
+      "owner": 4,
+      "leads": [
+        4
+      ],
+      "known": 0,
+      "arrival": 0,
+      "due": 45,
+      "confirm": 1,
+      "steps": [
+        {
+          "id": "1-D.0",
+          "choices": [
+            [4, 3, 1]
+          ],
+          "after": []
+        }
+      ]
+    },
+    {
+      "id": "1-Q1",
+      "source": "public",
+      "owner": null,
+      "leads": [1, 3, 4],
+      "known": 0,
+      "arrival": 0,
+      "due": 45,
+      "confirm": 1,
+      "steps": [
+        {
+          "id": "1-Q1.0",
+          "choices": [
+            [1, 1, 2],
+            [3, 1, 2],
+            [4, 1, 2]
+          ],
+          "after": []
+        }
+      ]
+    },
+    {
+      "id": "1-Q2",
+      "source": "public",
+      "owner": null,
+      "leads": [
+        2,
+        3
+      ],
+      "known": 0,
+      "arrival": 0,
+      "due": 45,
+      "confirm": 1,
+      "steps": [
+        {
+          "id": "1-Q2.0",
+          "choices": [
+            [2, 2, 2],
+            [3, 2, 3]
+          ],
+          "after": []
+        }
+      ]
+    },
+    {
+      "id": "2-E1",
+      "source": "personal",
+      "owner": 1,
+      "leads": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "known": 12,
+      "arrival": 12,
+      "due": 57,
+      "confirm": 1,
+      "steps": [
+        {
+          "id": "2-E1.0",
+          "choices": [
+            [1, 1, 2],
+            [3, 1, 2],
+            [4, 1, 2]
+          ],
+          "after": []
+        },
+        {
+          "id": "2-E1.1",
+          "choices": [
+            [2, 2, 2],
+            [3, 2, 3]
+          ],
+          "after": [
+            "2-E1.0"
+          ]
+        },
+        {
+          "id": "2-E1.2",
+          "choices": [
+            [1, 3, 1],
+            [2, 3, 1],
+            [4, 3, 1]
+          ],
+          "after": [
+            "2-E1.1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "2-E2",
+      "source": "personal",
+      "owner": 2,
+      "leads": [1, 2, 3],
+      "known": 12,
+      "arrival": 12,
+      "due": 57,
+      "confirm": 1,
+      "steps": [
+        {
+          "id": "2-E2.0",
+          "choices": [
+            [2, 2, 2],
+            [3, 2, 3]
+          ],
+          "after": []
+        },
+        {
+          "id": "2-E2.1",
+          "choices": [
+            [2, 2, 2],
+            [3, 2, 3]
+          ],
+          "after": [
+            "2-E2.0"
+          ]
+        },
+        {
+          "id": "2-E2.2",
+          "choices": [
+            [1, 3, 1],
+            [2, 3, 1],
+            [4, 3, 1]
+          ],
+          "after": [
+            "2-E2.1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "2-E3",
+      "source": "personal",
+      "owner": 3,
+      "leads": [1, 3, 4],
+      "known": 12,
+      "arrival": 12,
+      "due": 57,
+      "confirm": 1,
+      "steps": [
+        {
+          "id": "2-E3.0",
+          "choices": [
+            [1, 1, 2],
+            [3, 1, 2],
+            [4, 1, 2]
+          ],
+          "after": []
+        },
+        {
+          "id": "2-E3.1",
+          "choices": [
+            [2, 2, 2],
+            [3, 2, 3]
+          ],
+          "after": [
+            "2-E3.0"
+          ]
+        },
+        {
+          "id": "2-E3.2",
+          "choices": [
+            [1, 1, 2],
+            [3, 1, 2],
+            [4, 1, 2]
+          ],
+          "after": [
+            "2-E3.1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "2-D",
+      "source": "duty",
+      "owner": 4,
+      "leads": [
+        4
+      ],
+      "known": 12,
+      "arrival": 12,
+      "due": 57,
+      "confirm": 1,
+      "steps": [
+        {
+          "id": "2-D.0",
+          "choices": [
+            [4, 3, 1]
+          ],
+          "after": []
+        }
+      ]
+    },
+    {
+      "id": "2-Q1",
+      "source": "public",
+      "owner": null,
+      "leads": [1, 3, 4],
+      "known": 12,
+      "arrival": 12,
+      "due": 57,
+      "confirm": 1,
+      "steps": [
+        {
+          "id": "2-Q1.0",
+          "choices": [
+            [1, 1, 2],
+            [3, 1, 2],
+            [4, 1, 2]
+          ],
+          "after": []
+        }
+      ]
+    },
+    {
+      "id": "2-Q2",
+      "source": "public",
+      "owner": null,
+      "leads": [
+        2,
+        3
+      ],
+      "known": 12,
+      "arrival": 12,
+      "due": 57,
+      "confirm": 1,
+      "steps": [
+        {
+          "id": "2-Q2.0",
+          "choices": [
+            [2, 2, 2],
+            [3, 2, 3]
+          ],
+          "after": []
+        }
+      ]
+    },
+    {
+      "id": "3-E1",
+      "source": "personal",
+      "owner": 1,
+      "leads": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "known": 24,
+      "arrival": 24,
+      "due": 69,
+      "confirm": 1,
+      "steps": [
+        {
+          "id": "3-E1.0",
+          "choices": [
+            [1, 1, 2],
+            [3, 1, 2],
+            [4, 1, 2]
+          ],
+          "after": []
+        },
+        {
+          "id": "3-E1.1",
+          "choices": [
+            [2, 2, 2],
+            [3, 2, 3]
+          ],
+          "after": [
+            "3-E1.0"
+          ]
+        },
+        {
+          "id": "3-E1.2",
+          "choices": [
+            [1, 3, 1],
+            [2, 3, 1],
+            [4, 3, 1]
+          ],
+          "after": [
+            "3-E1.1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "3-E2",
+      "source": "personal",
+      "owner": 2,
+      "leads": [1, 2, 3],
+      "known": 24,
+      "arrival": 24,
+      "due": 69,
+      "confirm": 1,
+      "steps": [
+        {
+          "id": "3-E2.0",
+          "choices": [
+            [2, 2, 2],
+            [3, 2, 3]
+          ],
+          "after": []
+        },
+        {
+          "id": "3-E2.1",
+          "choices": [
+            [2, 2, 2],
+            [3, 2, 3]
+          ],
+          "after": [
+            "3-E2.0"
+          ]
+        },
+        {
+          "id": "3-E2.2",
+          "choices": [
+            [1, 3, 1],
+            [2, 3, 1],
+            [4, 3, 1]
+          ],
+          "after": [
+            "3-E2.1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "3-E3",
+      "source": "personal",
+      "owner": 3,
+      "leads": [1, 3, 4],
+      "known": 24,
+      "arrival": 24,
+      "due": 69,
+      "confirm": 1,
+      "steps": [
+        {
+          "id": "3-E3.0",
+          "choices": [
+            [1, 1, 2],
+            [3, 1, 2],
+            [4, 1, 2]
+          ],
+          "after": []
+        },
+        {
+          "id": "3-E3.1",
+          "choices": [
+            [2, 2, 2],
+            [3, 2, 3]
+          ],
+          "after": [
+            "3-E3.0"
+          ]
+        },
+        {
+          "id": "3-E3.2",
+          "choices": [
+            [1, 1, 2],
+            [3, 1, 2],
+            [4, 1, 2]
+          ],
+          "after": [
+            "3-E3.1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "3-D",
+      "source": "duty",
+      "owner": 4,
+      "leads": [
+        4
+      ],
+      "known": 24,
+      "arrival": 24,
+      "due": 69,
+      "confirm": 1,
+      "steps": [
+        {
+          "id": "3-D.0",
+          "choices": [
+            [4, 3, 1]
+          ],
+          "after": []
+        }
+      ]
+    },
+    {
+      "id": "3-Q1",
+      "source": "public",
+      "owner": null,
+      "leads": [1, 3, 4],
+      "known": 24,
+      "arrival": 24,
+      "due": 69,
+      "confirm": 1,
+      "steps": [
+        {
+          "id": "3-Q1.0",
+          "choices": [
+            [1, 1, 2],
+            [3, 1, 2],
+            [4, 1, 2]
+          ],
+          "after": []
+        }
+      ]
+    },
+    {
+      "id": "3-Q2",
+      "source": "public",
+      "owner": null,
+      "leads": [
+        2,
+        3
+      ],
+      "known": 24,
+      "arrival": 24,
+      "due": 69,
+      "confirm": 1,
+      "steps": [
+        {
+          "id": "3-Q2.0",
+          "choices": [
+            [2, 2, 2],
+            [3, 2, 3]
+          ],
+          "after": []
+        }
+      ]
+    }
+  ],
+  "boundaries": [
+    12,
+    24
+  ],
+  "events": [
+    {
+      "kind": "away",
+      "tick": 11,
+      "worker": 2,
+      "until": 15
+    },
+    {
+      "kind": "fault",
+      "tick": 23,
+      "station": 1
+    }
+  ]
+}

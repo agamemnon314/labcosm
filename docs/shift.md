@@ -1,4 +1,38 @@
-# 确定性班次实验 · shift-v1
+# 确定性班次实验
+
+## 多步骤自治班次 · shift-v2
+
+[两人手算例](../scenarios/shifts/handoff.json)、[四人三站](../scenarios/shifts/autonomous_team_01.json)和[连续三班](../scenarios/shifts/continuous_03.json)随源码提供。CLI 读取 version 并分派。v1 走原入口，不自动改写历史输入。两种版本均只用于合成世界。
+
+```sh
+cargo build --release --locked -p sim-cli
+cargo test --locked -p sim-cli --test autonomy
+cargo run --release --locked -p sim-cli -- shift scenarios/shifts/handoff.json first.json --save-at 3 saved.json
+cargo run --release --locked -p sim-cli -- shift scenarios/shifts/handoff.json second.json --resume saved.json
+cargo run --release --locked -p sim-cli -- shift scenarios/shifts/autonomous_team_01.json team.json
+cargo run --release --locked -p sim-cli -- shift scenarios/shifts/continuous_03.json long.json
+```
+
+### 身份与时间
+
+- 实验按 `known` 披露，人员在 `arrival` 后收到工作。非公共工作须明确初始负责人。公共事项可由候选人认领。管理者只能在 `leads` 中改派。
+- `steps` 使用拓扑顺序和全场唯一 ID。每个 `choices` 三元组给出人员、设备和操作拍数。每名候选者还须满足 `skill`。时窗锚点取实验到达和所有前序实际完成的最大值。启动不得早于 `release` 或锚点加 `min_lag`，最后允许启动拍为锚点加 `max_lag`。超窗记录失败，保留已发生的物理事实。
+- 单人检查在 `PhysicalAction::ManualCheck` 下预检并重查。指定 `witness` 时，由可操作的负责人邀请独立见证人，合格双方同拍同意后提交 JointCheck。此类步骤要求全部负责人候选都能操作，暂不支持再委托第三人。指定 `auto_ticks` 时由一人启动设备自检，`setup_complete` 释放人员，设备仍占用。只有匹配物理过程身份的完成事件才解锁后续。自检仅支持立即运行的普通设备。
+- 同一实验可有多个已就绪步骤。负责人缺少某一步的操作资格时，按公开资格和离岗日历提出限时请求。接收方次拍起可自行选择，负协作偏好明确拒绝，忙碌可能导致过期。每步至多一项活动请求。改派撤销未接受请求，已承诺和已开工作业继续。终止后按实际回执释放。主动停止的步骤进入暂停，需明确重新启动。
+- 每个空闲在岗人员使用独立信箱、当前可见面板、自己的偏好和记忆。距离为曼哈顿估计。手工作业开工时公布预计结束拍，只有看到相同设备及占用者时才可参考。设备自主过程直接读取可见剩余时间。估计失效时标记未知，逐拍重看。评分结合剩余路径、时间余量、责任、协作、经验和切换。先全员形成提议，再按稳定人员顺序裁决，争用失败记录退避。编号置换可能改变结果。
+- 物理回执及确认在当拍外生事件前处理。全部步骤完成后延迟 `confirm` 拍交付，等待确认期间可撤回。业务分母始终按实验数计算。班界只产生观察机会。断点位于当拍外生事件前，续跑先重建并核对前缀。反事实用 `--fork saved.json`，仅允许改人员行为参数、等待开关和未发生事件，保留原始断点作为分支起点。
+
+### 会话与复盘
+
+`--session assign` 只允许 `assign(id,worker)`。全权 `--session full` 还允许 `start(id,step,worker,station)`、`wait(worker,until)` 和 `stop(id,step,job)`。启动回执仅表示接受约束。单独加 `--profiles` 才公开行为参数。受测策略只能收到实时 JSON Lines 观察，完整结果与断点由评测方持有。示范回复如下。
+
+```json
+{"version":"shift-v2","tick":0,"actions":[{"kind":"assign","id":"E1","worker":2}],"next_tick":4}
+```
+
+`actions` 留空时人员继续自治。事件先于预约拍触发时，未到期预约仍有效。结尾有 `end=true`。完整轨迹按 seq 关联实验、步骤、负责人、实际作业和参与者。策略仓提供独立回执校验和 comparison.json。桌面复盘使用下面的 v1 启动命令，支持 v2、首个执行分歧和评分列表。将指针放在占用条上可见实际负责人和执行人员。事后结果与当时的授权观察分开查看。
+
+## 单步班次 · shift-v1
 
 在仓库根目录运行。普通桌面和 WebGL2 入口不变。首批工作都是合成检查，不代表实际实验室的工时或操作规程。
 
