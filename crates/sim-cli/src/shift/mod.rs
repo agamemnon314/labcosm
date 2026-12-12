@@ -213,23 +213,19 @@ fn write(path: &str, value: &impl Serialize) -> Result<(), String> {
     )
     .map_err(|e| e.to_string())
 }
-pub fn run(args: &[String]) -> Result<(), String> {
-    if args.len() < 2 {
-        return Err("expected case.json trace.json".into());
-    }
-    let base = Path::new(&args[0]);
-    let raw = read(base)?;
-    if serde_json::from_str::<Value>(&raw).map_err(|e| e.to_string())?["version"] == "shift-v2" {
-        return v2::run(args, &raw);
-    }
-    let case: Case = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
-    let manifest: Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
-    let scene = read(&base.parent().unwrap().join(&case.world))?;
-    let scenario: ScenarioDef = serde_json::from_str(&scene).map_err(|e| e.to_string())?;
+struct Options<'a> {
+    mode: &'a str,
+    profiles: bool,
+    save: Option<(u64, &'a String)>,
+    resume: Option<&'a String>,
+    fork: bool,
+}
+fn parse_options(args: &[String], allow_fork: bool) -> Result<Options<'_>, String> {
     let mut mode = "none";
     let mut profiles = false;
     let mut save = None;
     let mut resume = None;
+    let mut fork = false;
     let mut it = args[2..].iter();
     while let Some(flag) = it.next() {
         match flag.as_str() {
@@ -244,6 +240,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
                     it.next().ok_or("missing path")?,
                 ))
             }
+            "--fork" if allow_fork => {
+                fork = true;
+                resume = Some(it.next().ok_or("missing checkpoint")?)
+            }
             "--resume" => resume = Some(it.next().ok_or("missing checkpoint")?),
             _ => return Err(format!("unknown flag {flag}")),
         }
@@ -251,21 +251,35 @@ pub fn run(args: &[String]) -> Result<(), String> {
     if !matches!(mode, "assign" | "full" | "none") || profiles && mode == "none" {
         return Err("invalid manager scope".into());
     }
-    let config = json!({"case":case,"scene":scene,"mode":mode,"profiles":profiles});
-    let mut initial = World::new_physical_only(scenario.split().0).map_err(|e| e.to_string())?;
-    case.validate(&initial.view())?;
-    let mut prefix = State {
-        tickets: case
-            .work
-            .iter()
-            .map(|w| (w.id.clone(), Ticket::default()))
-            .collect(),
-        ..Default::default()
-    };
-    let (mut world, mut state) = if let Some(file) = resume {
+    if fork && save.is_some() {
+        return Err("a counterfactual must replay from its original checkpoint".into());
+    }
+
+    Ok(Options {
+        mode,
+        profiles,
+        save,
+        resume,
+        fork,
+    })
+}
+fn restore(
+    case: &Case,
+    config: &Value,
+    mut initial: World,
+    mut prefix: State,
+    options: &Options<'_>,
+) -> Result<(World, State), String> {
+    let Options {
+        mode,
+        profiles,
+        resume,
+        ..
+    } = *options;
+    let pair = if let Some(file) = resume {
         let saved: Checkpoint =
             serde_json::from_str(&read(Path::new(file))?).map_err(|e| e.to_string())?;
-        if saved.config != config {
+        if saved.config != *config {
             return Err("checkpoint configuration mismatch".into());
         }
         let restored = World::load_snapshot_json(&saved.world).map_err(|e| e.to_string())?;
@@ -274,18 +288,18 @@ pub fn run(args: &[String]) -> Result<(), String> {
         }
         // Verify the trusted prefix independently of serialized tickets, including consumed replies.
         while initial.now_tick().0 < restored.now_tick().0 {
-            prefix.events(&case, &mut initial);
+            prefix.events(case, &mut initial);
             if mode != "none" && initial.now_tick().0 >= prefix.next_observation {
                 let frame = saved
                     .state
                     .frames
                     .get(prefix.frames.len())
                     .ok_or("missing manager reply")?;
-                prefix.manage(&case, &mut initial, mode, profiles, Some(&frame["reply"]))?;
+                prefix.manage(case, &mut initial, mode, profiles, Some(&frame["reply"]))?;
             }
-            prefix.decide(&case, &mut initial);
+            prefix.decide(case, &mut initial);
             initial.step_tick();
-            prefix.settle(&case, &initial)?;
+            prefix.settle(case, &initial)?;
         }
         if initial.save_snapshot() != restored.save_snapshot()
             || json!(prefix) != json!(saved.state)
@@ -296,6 +310,40 @@ pub fn run(args: &[String]) -> Result<(), String> {
     } else {
         (initial, prefix)
     };
+    Ok(pair)
+}
+pub fn run(args: &[String]) -> Result<(), String> {
+    if args.len() < 2 {
+        return Err("expected case.json trace.json".into());
+    }
+    let base = Path::new(&args[0]);
+    let raw = read(base)?;
+    if serde_json::from_str::<Value>(&raw).map_err(|e| e.to_string())?["version"] == "shift-v2" {
+        return v2::run(args, &raw);
+    }
+    let case: Case = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+    let manifest: Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+    let scene = read(&base.parent().unwrap().join(&case.world))?;
+    let scenario: ScenarioDef = serde_json::from_str(&scene).map_err(|e| e.to_string())?;
+    let opts = parse_options(args, false)?;
+    let Options {
+        mode,
+        profiles,
+        save,
+        ..
+    } = opts;
+    let config = json!({"case":case,"scene":scene,"mode":mode,"profiles":profiles});
+    let initial = World::new_physical_only(scenario.split().0).map_err(|e| e.to_string())?;
+    case.validate(&initial.view())?;
+    let prefix = State {
+        tickets: case
+            .work
+            .iter()
+            .map(|w| (w.id.clone(), Ticket::default()))
+            .collect(),
+        ..Default::default()
+    };
+    let (mut world, mut state) = restore(&case, &config, initial, prefix, &opts)?;
     if save.is_some_and(|(t, _)| t < world.now_tick().0 || t > case.horizon) {
         return Err("checkpoint tick out of range".into());
     }

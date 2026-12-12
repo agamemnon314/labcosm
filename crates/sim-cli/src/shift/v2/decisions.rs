@@ -113,10 +113,76 @@ impl State {
     }
 }
 impl<'a> Inbox<'a> {
-    fn choose(self, profile: &Profile, mem: &Memory) -> (Option<Intent<'a>>, Vec<Value>) {
-        let obs = self.obs;
+    fn work_options(
+        &self,
+        offer: &Offer<'a>,
+        profile: &Profile,
+        mem: &Memory,
+        preference: (i32, i64),
+        proposals: &mut Vec<(i32, i64, Intent<'a>)>,
+        options: &mut Vec<Value>,
+    ) {
+        let (rank, bias) = preference;
+        let obs = &self.obs;
         let p = obs.worker.id;
         let t = obs.tick.0;
+        let id = offer.s.id.as_str();
+        for &(actor, station, duration) in &offer.s.choices {
+            if actor != p || offer.forced.is_some_and(|f| f != station) {
+                continue;
+            }
+            let Some(a) = obs.stations.iter().find(|a| a.station_id == station) else {
+                options.push(json!({"step":id,"station":station,"excluded":"unseen"}));
+                continue;
+            };
+            if a.fault || a.under_repair || a.supply_interrupted || !a.output_samples.is_empty() {
+                options.push(json!({"step":id,"station":station,"excluded":"unavailable"}));
+                continue;
+            }
+            let key = format!("{id}/{}", station.0);
+            if let Some(r) = mem.retry.get(&key)
+                && r.generation == a.service_generation
+                && r.until > t
+                && a.occupied_by_worker.is_some()
+            {
+                options.push(json!({"step":id,"retry":r.until}));
+                continue;
+            }
+            let walk = u64::from(obs.worker.pos.x.abs_diff(a.interaction_spots[0].x))
+                + u64::from(obs.worker.pos.y.abs_diff(a.interaction_spots[0].y));
+            let wait = if a.process_id.is_some() {
+                Some(a.ticks_remaining.max(1))
+            } else if a.occupied_by_worker.is_some() {
+                self.estimates.get(&station).copied()
+            } else {
+                Some(0)
+            };
+            if self.disable_wait && wait != Some(0) {
+                continue;
+            }
+            let cost = walk + duration + offer.s.auto_ticks.unwrap_or(0) + wait.unwrap_or(1);
+            let slack = offer.e.due as i64 - (t + cost + offer.remaining) as i64;
+            let switch = i64::from(mem.last.is_some_and(|x| x != station));
+            let experience = i64::from(*profile.experience.get(&station).unwrap_or(&0))
+                + i64::from(*mem.practice.get(&station).unwrap_or(&0)).min(4);
+            let score = bias + 4 * i64::from(profile.prefer == station) + experience
+                - 2 * switch
+                - 5 * cost as i64
+                - 3 * slack.clamp(-20, 10)
+                - if wait.is_none() { 80 } else { 0 };
+            let intent = if wait == Some(0) {
+                Intent::Work(id, station, duration)
+            } else {
+                Intent::Wait(id, station, t + wait.unwrap_or(1))
+            };
+            proposals.push((rank, score, intent));
+            options.push(json!({"step":id,"station":station,"walk":walk,"wait":wait,"duration":duration,"remaining":offer.remaining,"slack":slack,
+ "bias":bias,"switch":switch,"experience":experience,"priority":rank,"score":score}));
+        }
+    }
+    fn choose(self, profile: &Profile, mem: &Memory) -> (Option<Intent<'a>>, Vec<Value>) {
+        let obs = &self.obs;
+        let p = obs.worker.id;
         let mut options = vec![];
         if let Some(panel) = obs.stations.iter().find(|s| {
             s.fault
@@ -134,7 +200,7 @@ impl<'a> Inbox<'a> {
             );
         }
         let mut proposals = vec![];
-        for offer in self.offers {
+        for offer in &self.offers {
             let id = offer.s.id.as_str();
             let rank = if offer.forced.is_some() {
                 3
@@ -167,59 +233,14 @@ impl<'a> Inbox<'a> {
                 options.push(json!({"step":id,"witness":true}));
                 continue;
             }
-            for &(actor, station, duration) in &offer.s.choices {
-                if actor != p || offer.forced.is_some_and(|f| f != station) {
-                    continue;
-                }
-                let Some(a) = obs.stations.iter().find(|a| a.station_id == station) else {
-                    options.push(json!({"step":id,"station":station,"excluded":"unseen"}));
-                    continue;
-                };
-                if a.fault || a.under_repair || a.supply_interrupted || !a.output_samples.is_empty()
-                {
-                    options.push(json!({"step":id,"station":station,"excluded":"unavailable"}));
-                    continue;
-                }
-                let key = format!("{id}/{}", station.0);
-                if let Some(r) = mem.retry.get(&key)
-                    && r.generation == a.service_generation
-                    && r.until > t
-                    && a.occupied_by_worker.is_some()
-                {
-                    options.push(json!({"step":id,"retry":r.until}));
-                    continue;
-                }
-                let walk = u64::from(obs.worker.pos.x.abs_diff(a.interaction_spots[0].x))
-                    + u64::from(obs.worker.pos.y.abs_diff(a.interaction_spots[0].y));
-                let wait = if a.process_id.is_some() {
-                    Some(a.ticks_remaining.max(1))
-                } else if a.occupied_by_worker.is_some() {
-                    self.estimates.get(&station).copied()
-                } else {
-                    Some(0)
-                };
-                if self.disable_wait && wait != Some(0) {
-                    continue;
-                }
-                let cost = walk + duration + offer.s.auto_ticks.unwrap_or(0) + wait.unwrap_or(1);
-                let slack = offer.e.due as i64 - (t + cost + offer.remaining) as i64;
-                let switch = i64::from(mem.last.is_some_and(|x| x != station));
-                let experience = i64::from(*profile.experience.get(&station).unwrap_or(&0))
-                    + i64::from(*mem.practice.get(&station).unwrap_or(&0)).min(4);
-                let score = bias + 4 * i64::from(profile.prefer == station) + experience
-                    - 2 * switch
-                    - 5 * cost as i64
-                    - 3 * slack.clamp(-20, 10)
-                    - if wait.is_none() { 80 } else { 0 };
-                let intent = if wait == Some(0) {
-                    Intent::Work(id, station, duration)
-                } else {
-                    Intent::Wait(id, station, t + wait.unwrap_or(1))
-                };
-                proposals.push((rank, score, intent));
-                options.push(json!({"step":id,"station":station,"walk":walk,"wait":wait,"duration":duration,"remaining":offer.remaining,"slack":slack,
- "bias":bias,"switch":switch,"experience":experience,"priority":rank,"score":score}));
-            }
+            self.work_options(
+                offer,
+                profile,
+                mem,
+                (rank, bias),
+                &mut proposals,
+                &mut options,
+            );
         }
         // Stable declaration order breaks exact ties, including eligible stations.
         let best = proposals
@@ -231,7 +252,100 @@ impl<'a> Inbox<'a> {
     }
 }
 impl State {
-    pub fn decide(&mut self, c: &Case, w: &mut World) {
+    fn commit_work(
+        &mut self,
+        w: &mut World,
+        e: &Experiment,
+        s: &Step,
+        p: P,
+        station: S,
+        duration: u64,
+    ) {
+        let t = w.now_tick().0;
+        let id = s.id.as_str();
+        let action = if let Some(h) = s.witness {
+            PhysicalAction::JointCheck {
+                operator: p,
+                witness: h,
+                station_id: station,
+                witness_skill: SkillMask::NONE,
+                duration_ticks: duration,
+            }
+        } else if let Some(auto_ticks) = s.auto_ticks {
+            PhysicalAction::SetupSelfCheck {
+                operator: p,
+                station_id: station,
+                setup_ticks: duration,
+                auto_ticks,
+            }
+        } else {
+            PhysicalAction::ManualCheck {
+                operator: p,
+                station_id: station,
+                duration_ticks: duration,
+            }
+        };
+        let outcome = w
+            .check_action(&action)
+            .map(|_| w.apply_command(Command::SubmitAction { action }));
+        self.decisions
+            .push(json!({"tick":t,"worker":p,"step":id,"station":station,"outcome":outcome}));
+        let key = format!("{id}/{}", station.0);
+        if let Ok(CommandOutcome::Accepted {
+            job_id,
+            expected_end_tick,
+            ..
+        }) = outcome
+        {
+            self.memory.get_mut(&p).unwrap().retry.remove(&key);
+            let mut members = Map::from([(p, job_id)]);
+            if let Some(g) = w.cooperative_sessions().iter().find(|g| g.id.0 == job_id.0) {
+                for m in &g.members {
+                    members.insert(m.worker, m.job);
+                }
+            }
+            let x = self.steps.get_mut(id).unwrap();
+            x.running = Some(Run {
+                person: p,
+                station,
+                job: job_id,
+                members: members.clone(),
+                estimate: expected_end_tick.0,
+                stopping: false,
+                process: None,
+            });
+            x.forced = None;
+            self.orders.get_mut(&e.id).unwrap().lead.get_or_insert(p);
+            self.record(
+                    t,
+                    "start",
+                    e,
+                    Some(s),
+                    Some(job_id),
+                    json!({"worker":p,"station":station,"members":members,"duration":duration,"announced_end":expected_end_tick}),
+                );
+        } else {
+            let generation = w
+                .worker_port(p)
+                .unwrap()
+                .observe()
+                .stations
+                .iter()
+                .find(|a| a.station_id == station)
+                .and_then(|a| a.service_generation);
+            let memory = self.memory.get_mut(&p).unwrap();
+            let count = memory.retry.get(&key).map_or(1, |r| r.count + 1);
+            memory.retry.insert(
+                key,
+                Retry {
+                    generation,
+                    count,
+                    until: t + (1_u64 << count.min(3)),
+                },
+            );
+        }
+    }
+    fn proposals<'a>(&mut self, c: &'a Case, w: &mut World) -> Map<P, Intent<'a>> {
         let t = w.now_tick().0;
         let mut proposed = Map::new();
         for (&p, profile) in &c.people {
@@ -252,6 +366,11 @@ impl State {
                 proposed.insert(p, i);
             }
         }
+        proposed
+    }
+    pub fn decide(&mut self, c: &Case, w: &mut World) {
+        let t = w.now_tick().0;
+        let proposed = self.proposals(c, w);
         for (&p, &intent) in &proposed {
             let id = match intent {
                 Intent::Repair(station_id, generation) => {
@@ -327,87 +446,7 @@ impl State {
                     .accepted = true;
                 self.record(t, "accept", e, Some(s), None, data);
             }
-            let action = if let Some(h) = s.witness {
-                PhysicalAction::JointCheck {
-                    operator: p,
-                    witness: h,
-                    station_id: station,
-                    witness_skill: SkillMask::NONE,
-                    duration_ticks: duration,
-                }
-            } else if let Some(auto_ticks) = s.auto_ticks {
-                PhysicalAction::SetupSelfCheck {
-                    operator: p,
-                    station_id: station,
-                    setup_ticks: duration,
-                    auto_ticks,
-                }
-            } else {
-                PhysicalAction::ManualCheck {
-                    operator: p,
-                    station_id: station,
-                    duration_ticks: duration,
-                }
-            };
-            let outcome = w
-                .check_action(&action)
-                .map(|_| w.apply_command(Command::SubmitAction { action }));
-            self.decisions
-                .push(json!({"tick":t,"worker":p,"step":id,"station":station,"outcome":outcome}));
-            let key = format!("{id}/{}", station.0);
-            if let Ok(CommandOutcome::Accepted {
-                job_id,
-                expected_end_tick,
-                ..
-            }) = outcome
-            {
-                self.memory.get_mut(&p).unwrap().retry.remove(&key);
-                let mut members = Map::from([(p, job_id)]);
-                if let Some(g) = w.cooperative_sessions().iter().find(|g| g.id.0 == job_id.0) {
-                    for m in &g.members {
-                        members.insert(m.worker, m.job);
-                    }
-                }
-                let x = self.steps.get_mut(id).unwrap();
-                x.running = Some(Run {
-                    person: p,
-                    station,
-                    job: job_id,
-                    members: members.clone(),
-                    estimate: expected_end_tick.0,
-                    stopping: false,
-                    process: None,
-                });
-                x.forced = None;
-                self.orders.get_mut(&e.id).unwrap().lead.get_or_insert(p);
-                self.record(
-                    t,
-                    "start",
-                    e,
-                    Some(s),
-                    Some(job_id),
-                    json!({"worker":p,"station":station,"members":members,"duration":duration,"announced_end":expected_end_tick}),
-                );
-            } else {
-                let generation = w
-                    .worker_port(p)
-                    .unwrap()
-                    .observe()
-                    .stations
-                    .iter()
-                    .find(|a| a.station_id == station)
-                    .and_then(|a| a.service_generation);
-                let memory = self.memory.get_mut(&p).unwrap();
-                let count = memory.retry.get(&key).map_or(1, |r| r.count + 1);
-                memory.retry.insert(
-                    key,
-                    Retry {
-                        generation,
-                        count,
-                        until: t + (1_u64 << count.min(3)),
-                    },
-                );
-            }
+            self.commit_work(w, e, s, p, station, duration);
         }
     }
 }

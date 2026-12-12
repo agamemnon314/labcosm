@@ -6,6 +6,58 @@ struct Checkpoint {
     state: State,
 }
 impl State {
+    fn settle_process(
+        &mut self,
+        e: &Experiment,
+        s: &Step,
+        v: &sim_core::WorldView,
+        events: &[sim_core::PhysicalEvent],
+    ) -> Result<bool, String> {
+        use sim_core::PhysicalEventKind as EventKind;
+        let t = v.now_tick.0;
+        let Some(r) = self.steps[&s.id].running.as_ref() else {
+            return Ok(false);
+        };
+        let j = r.job;
+        if let Some(pid) = r.process {
+            if let Some(ev)=events.iter().find(|ev|matches!(ev.kind,EventKind::ProcessPhysicallyCompleted{station,process} if process==pid && station==r.station)){
+                        let x=self.steps.get_mut(&s.id).unwrap();
+                        let run=x.running.take().unwrap();
+                        x.done=Some(ev.tick.0);
+                        x.request=None;
+                        let mem=self.memory.get_mut(&run.person).unwrap();
+                        *mem.practice.entry(run.station).or_default()+=1;
+                        mem.last=Some(run.station);
+                        self.record(t,"physical",e,Some(s),Some(j),json!(ev));
+                        self.record(t,"release",e,Some(s),Some(j),json!({"members":run.members,"station":run.station}));
+                    } else if !v.stations.iter().any(|st|st.process.as_ref().is_some_and(|p|p.id==pid)){
+                        return Err("lost physical process".into())
+                    }
+            return Ok(true);
+        }
+        if s.auto_ticks.is_some()
+            && let Some(process) = v
+                .stations
+                .iter()
+                .filter_map(|a| a.process.as_ref())
+                .find(|p| p.setup_job_id == j)
+        {
+            if !events.iter().any(|ev|matches!(ev.kind,EventKind::ProcessStarted{station,process:id} if id==process.id && station==r.station)){
+                        return Err("missing process start".into())
+                    }
+            let data = json!({"process":process.id,"station":r.station,"worker":r.person});
+            self.steps
+                .get_mut(&s.id)
+                .unwrap()
+                .running
+                .as_mut()
+                .unwrap()
+                .process = Some(process.id);
+            self.record(t, "setup_complete", e, Some(s), Some(j), data);
+            return Ok(true);
+        }
+        Ok(false)
+    }
     pub fn settle(&mut self, case: &Case, world: &World) -> Result<(), String> {
         let v = world.view();
         let t = v.now_tick.0;
@@ -20,47 +72,13 @@ impl State {
         });
         for e in &case.experiments {
             for s in &e.steps {
+                if s.auto_ticks.is_some() && self.settle_process(e, s, &v, events)? {
+                    continue;
+                }
                 let Some(r) = self.steps[&s.id].running.as_ref() else {
                     continue;
                 };
                 let j = r.job;
-                if let Some(pid) = r.process {
-                    if let Some(ev)=events.iter().find(|ev|matches!(ev.kind,EventKind::ProcessPhysicallyCompleted{station,process} if process==pid && station==r.station)){
-                        let x=self.steps.get_mut(&s.id).unwrap();
-                        let run=x.running.take().unwrap();
-                        x.done=Some(ev.tick.0);
-                        x.request=None;
-                        let mem=self.memory.get_mut(&run.person).unwrap();
-                        *mem.practice.entry(run.station).or_default()+=1;
-                        mem.last=Some(run.station);
-                        self.record(t,"physical",e,Some(s),Some(j),json!(ev));
-                        self.record(t,"release",e,Some(s),Some(j),json!({"members":run.members,"station":run.station}));
-                    } else if !v.stations.iter().any(|st|st.process.as_ref().is_some_and(|p|p.id==pid)){
-                        return Err("lost physical process".into())
-                    }
-                    continue;
-                }
-                if s.auto_ticks.is_some()
-                    && let Some(process) = v
-                        .stations
-                        .iter()
-                        .filter_map(|a| a.process.as_ref())
-                        .find(|p| p.setup_job_id == j)
-                {
-                    if !events.iter().any(|ev|matches!(ev.kind,EventKind::ProcessStarted{station,process:id} if id==process.id && station==r.station)){
-                        return Err("missing process start".into())
-                    }
-                    let data = json!({"process":process.id,"station":r.station,"worker":r.person});
-                    self.steps
-                        .get_mut(&s.id)
-                        .unwrap()
-                        .running
-                        .as_mut()
-                        .unwrap()
-                        .process = Some(process.id);
-                    self.record(t, "setup_complete", e, Some(s), Some(j), data);
-                    continue;
-                }
                 let done = v.completions.iter().find(|c| c.job_id == j);
                 let cancelled = v.cancellations.iter().find(|c| c.job_id == Some(j));
                 if done.is_none() && cancelled.is_none() {
@@ -227,39 +245,13 @@ pub(in crate::shift) fn run(args: &[String], raw: &str) -> Result<(), String> {
     let manifest: Value = serde_json::from_str(raw).map_err(|e| e.to_string())?;
     let scene = read(&base.parent().unwrap().join(&case.world))?;
     let scenario: ScenarioDef = serde_json::from_str(&scene).map_err(|e| e.to_string())?;
-    let mut mode = "none";
-    let mut profiles = false;
-    let mut save = None;
-    let mut resume = None;
-    let mut fork = false;
-    let mut it = args[2..].iter();
-    while let Some(flag) = it.next() {
-        match flag.as_str() {
-            "--session" => mode = it.next().ok_or("missing mode")?,
-            "--profiles" => profiles = true,
-            "--save-at" => {
-                save = Some((
-                    it.next()
-                        .ok_or("missing tick")?
-                        .parse::<u64>()
-                        .map_err(|e| e.to_string())?,
-                    it.next().ok_or("missing path")?,
-                ))
-            }
-            "--fork" => {
-                fork = true;
-                resume = Some(it.next().ok_or("missing checkpoint")?)
-            }
-            "--resume" => resume = Some(it.next().ok_or("missing checkpoint")?),
-            _ => return Err(format!("unknown flag {flag}")),
-        }
-    }
-    if !matches!(mode, "assign" | "full" | "none") || profiles && mode == "none" {
-        return Err("invalid manager scope".into());
-    }
-    if fork && save.is_some() {
-        return Err("a counterfactual must replay from its original checkpoint".into());
-    }
+    let super::super::Options {
+        mode,
+        profiles,
+        save,
+        resume,
+        fork,
+    } = super::super::parse_options(args, true)?;
     let config = json!({"case":case,"scene":scene,"mode":mode,"profiles":profiles});
     let mut initial = World::new_physical_only(scenario.split().0).map_err(|e| e.to_string())?;
 

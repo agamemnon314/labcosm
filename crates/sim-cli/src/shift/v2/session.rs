@@ -32,6 +32,56 @@ enum Directive {
     },
 }
 impl State {
+    fn request_start(
+        &mut self,
+        e: &Experiment,
+        t: u64,
+        step: String,
+        worker: P,
+        station: S,
+    ) -> Result<Value, &'static str> {
+        let o = &self.orders[&e.id];
+        let s = e.steps.iter().find(|s| s.id == step).ok_or("unknown")?;
+        if !self.ready(e, s, t)
+            || !s.choices.iter().any(|x| x.0 == worker && x.1 == station)
+            || self.away.contains_key(&worker)
+            || o.lead.is_none() && !e.leads.contains(&worker)
+        {
+            return Err("ineligible");
+        }
+        if self
+            .steps
+            .values()
+            .any(|x| x.forced.is_some_and(|(p, _)| p == worker))
+            || self.steps[&step].forced.is_some()
+            || self.steps[&step]
+                .request
+                .as_ref()
+                .is_some_and(|r| r.accepted && r.to != worker)
+        {
+            return Err("committed");
+        }
+        if self.steps[&step]
+            .request
+            .as_ref()
+            .is_some_and(|r| !r.accepted)
+        {
+            self.revoke(t, e, s, "stale");
+        }
+        let x = self.steps.get_mut(&step).unwrap();
+        x.paused = false;
+        x.forced = Some((worker, station));
+        self.wait.remove(&worker);
+        self.record(
+            t,
+            "direct",
+            e,
+            Some(s),
+            None,
+            json!({"worker":worker,"station":station}),
+        );
+        Ok(json!("requested"))
+    }
     fn apply(
         &mut self,
         c: &Case,
@@ -99,48 +149,7 @@ impl State {
                 worker,
                 station,
                 ..
-            } => {
-                let s = e.steps.iter().find(|s| s.id == step).ok_or("unknown")?;
-                if !self.ready(e, s, t)
-                    || !s.choices.iter().any(|x| x.0 == worker && x.1 == station)
-                    || self.away.contains_key(&worker)
-                    || o.lead.is_none() && !e.leads.contains(&worker)
-                {
-                    return Err("ineligible");
-                }
-                if self
-                    .steps
-                    .values()
-                    .any(|x| x.forced.is_some_and(|(p, _)| p == worker))
-                    || self.steps[&step].forced.is_some()
-                    || self.steps[&step]
-                        .request
-                        .as_ref()
-                        .is_some_and(|r| r.accepted && r.to != worker)
-                {
-                    return Err("committed");
-                }
-                if self.steps[&step]
-                    .request
-                    .as_ref()
-                    .is_some_and(|r| !r.accepted)
-                {
-                    self.revoke(t, e, s, "stale");
-                }
-                let x = self.steps.get_mut(&step).unwrap();
-                x.paused = false;
-                x.forced = Some((worker, station));
-                self.wait.remove(&worker);
-                self.record(
-                    t,
-                    "direct",
-                    e,
-                    Some(s),
-                    None,
-                    json!({"worker":worker,"station":station}),
-                );
-                Ok(json!("requested"))
-            }
+            } => self.request_start(e, t, step, worker, station),
             Directive::Stop { step, job, .. } => {
                 let s = e.steps.iter().find(|s| s.id == step).ok_or("unknown")?;
                 if !s.interruptible {

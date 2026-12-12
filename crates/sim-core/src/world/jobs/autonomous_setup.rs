@@ -81,6 +81,40 @@ pub(super) fn launch(
     result
 }
 
+fn begin_unbound_process(
+    world: &mut World,
+    worker_id: WorkerId,
+    job: Job,
+    mode: crate::EquipmentModeSpec,
+    now: SimTick,
+) {
+    let station = job.target_station.expect("setup target");
+    let idx = world.station_idx(station).expect("checked target");
+    let process = world.ids.alloc_process_id();
+    world.stations[idx].stage_load(
+        ProcessRun {
+            thermal: None,
+            products: job.finish.products,
+            operation: None,
+            environment_impact: job.environment_impact,
+            id: process,
+            stage: ProcessStage::Loaded,
+            mode,
+            ticks_remaining: mode.auto_ticks,
+            started_by: worker_id,
+            setup_job_id: job.id,
+            auto_start_tick: now,
+            walk_ticks: job.walk_ticks,
+            sample_id: None,
+        },
+        now,
+    );
+    world.physical_events.push(
+        now,
+        crate::PhysicalEventKind::ProcessStarted { station, process },
+    );
+}
+
 pub(super) fn on_end(
     world: &mut World,
     worker_id: WorkerId,
@@ -98,31 +132,7 @@ pub(super) fn on_end(
     if world.wf_job_task(job.id).is_none()
         && let Some(mode) = job.equipment_mode
     {
-        let station = job.target_station.expect("setup target");
-        let idx = world.station_idx(station).expect("checked target");
-        let process = world.ids.alloc_process_id();
-        world.stations[idx].stage_load(
-            ProcessRun {
-                thermal: None,
-                products: job.finish.products,
-                operation: None,
-                environment_impact: job.environment_impact,
-                id: process,
-                stage: ProcessStage::Loaded,
-                mode,
-                ticks_remaining: mode.auto_ticks,
-                started_by: worker_id,
-                setup_job_id: job.id,
-                auto_start_tick: now,
-                walk_ticks: job.walk_ticks,
-                sample_id: None,
-            },
-            now,
-        );
-        world.physical_events.push(
-            now,
-            crate::PhysicalEventKind::ProcessStarted { station, process },
-        );
+        begin_unbound_process(world, worker_id, job, mode, now);
         return;
     }
     if let Some(task_id) = world.wf_job_task(job.id)

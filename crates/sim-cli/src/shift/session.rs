@@ -32,6 +32,38 @@ enum Directive {
 }
 
 impl State {
+    fn apply_wait(
+        &mut self,
+        case: &Case,
+        t: u64,
+        worker: WorkerId,
+        until: u64,
+    ) -> Result<Value, &'static str> {
+        if self.reserved(case, t, "", worker, None) {
+            return Err("locked");
+        }
+        if until <= t || until > case.horizon || !case.people.contains_key(&worker) {
+            return Err("invalid_wait");
+        }
+        if case.work.iter().any(|w| {
+            w.locked
+                && w.known <= t
+                && w.release < until
+                && self.tickets[&w.id].finished.is_none()
+                && (w.owner == Some(worker) || w.helper == Some(worker))
+        }) {
+            return Err("locked");
+        }
+        if self
+            .tickets
+            .values()
+            .any(|x| x.go && x.owner == Some(worker))
+        {
+            return Err("pending_start");
+        }
+        self.wait.insert(worker, until);
+        Ok(json!("waiting"))
+    }
     fn apply(
         &mut self,
         case: &Case,
@@ -51,30 +83,7 @@ impl State {
                 station,
             } => (id, worker, Some(station)),
             Directive::Wait { worker, until } => {
-                if self.reserved(case, t, "", worker, None) {
-                    return Err("locked");
-                }
-                if until <= t || until > case.horizon || !case.people.contains_key(&worker) {
-                    return Err("invalid_wait");
-                }
-                if case.work.iter().any(|w| {
-                    w.locked
-                        && w.known <= t
-                        && w.release < until
-                        && self.tickets[&w.id].finished.is_none()
-                        && (w.owner == Some(worker) || w.helper == Some(worker))
-                }) {
-                    return Err("locked");
-                }
-                if self
-                    .tickets
-                    .values()
-                    .any(|x| x.go && x.owner == Some(worker))
-                {
-                    return Err("pending_start");
-                }
-                self.wait.insert(worker, until);
-                return Ok(json!("waiting"));
+                return self.apply_wait(case, t, worker, until);
             }
             Directive::Stop { id, job } => {
                 let w = case
