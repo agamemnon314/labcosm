@@ -1,12 +1,14 @@
 # 当前进度与范围
 
+[当前开发规则](../AGENTS.md)按影响选择验证。工作区使用 V8。现有双端功能继续维护，客户端语言、引擎和美术均开放。
+
 ## 自治班次实验
 
 [合成班次](shift.md)保留 v1，新增 v2 多步骤实验、自治协作、跨班运行和按权限管理。独立桌面复盘可比较实际执行与管理评分。两种协议都可独立运行，普通客户端继续使用原工作流。实验仅用于合成研究。
 
 ## 客户端交互
 
-桌面和 WebGL2 共用主菜单、对象详情、命令、时间和存档事务。普通入口提供样品处理室和洁净车间。布局编辑器可打开整厂，保存的布局可以单独新建运行。回归场景、原始事件和外部干预集中在会话菜单的开发工具。阶段状态与已接受的候选见 [UX 执行状态](ux/STATE.json)，操作入口见 [README](../README.md#快速开始)。
+桌面和 WebGL2 共用主菜单、对象详情、命令、时间和存档事务。普通入口提供样品处理室和洁净车间。布局编辑器可打开整厂，保存的布局可以单独新建运行。回归场景、原始事件和外部干预集中在会话菜单的开发工具。历史候选与回执见 [UX0–UX7](ux/README.md)，操作入口见 [README](../README.md#快速开始)。
 
 ## S21.1–S23.1 世界机制验收
 
@@ -21,9 +23,11 @@
 
 三个演示共用桌面与 WebGL2 运行器。物料抽屉显示容器余量和已发布的读数，设备面板显示温控阶段、刻度与保温拍数。桌面截图入口为 `--smoke-preset s21-recovery`、`s22`、`s23`，配合 `--smoke-screenshot artifacts` 使用。参考研究完成了本地反编译方法及指纹核对；场景内的时长、阈值和数值来自手算与模拟验证。
 
-> 更新时间：2026-12-10（基线：**Physical World Core v1 · `S20.8` · `SNAPSHOT_SCHEMA_V7`**）。
+## 历史基线 · Physical World Core v1（V7）
 
-S20.9 冻结验收见[阶段卡](stages/S20.9-acceptance.md)，发布仍以最终提交的远端 CI 和标签为准。
+以下为 S20.8–S20.9 时的范围与验证记录。当时的技术选择不约束后续实现。
+
+S20.9 冻结验收见[阶段卡](stages/S20.9-acceptance.md)。
 
 截至 `S20.8`，Labcosm 已完成从 `S1` 到 `S20.8` 及 `UI1–UI4` 的阶段闭环。客观物理世界内核（空间、人、机、料、环、具身动作 `PhysicalAction`、环境扰动 `WorldIntervention`、三层准入规则与局部感官投影 `WorkerObservation`）已彻底剥离工作流反向依赖；`WorkflowRuntime`（`TaskGraph`、SOP 订单与中央派工策略）收拢为可选上层客户端，通过只读事件游标与受检物理动作接口驱动同一物理内核。
 
@@ -39,8 +43,8 @@ S20.9 冻结验收见[阶段卡](stages/S20.9-acceptance.md)，发布仍以最�
    - [rw_harness.py](../scripts/research/rw_harness.py) 索引全量 C# 类型/方法与 `14,084` 个 XML `Def`（支持 `ParentName` 继承展开），禁止跨文件广播 `--symbols` 并支持逐方法/行区间 `add-claim`；
    - [verify-rimworld-1.7-local.py](../scripts/research/verify-rimworld-1.7-local.py) 校验证据锁 [rimworld-1.7.5028.lock.json](../research/rimworld-1.7.5028.lock.json)（覆盖 `1` 个程序集、本地反编译 `.cs`、官方 `Source`、XML `Defs` 与 `70` 条方法级证据）。
 2. **S1–S6 核心闭环**：确定性整数 Tick 时钟、4 邻域空间与操作位分离、Pending/Job 分离、靶向取消与防过期误伤、双人预约与 FIFO 仲裁、人机时间线分离（`AutonomousProcess`）。
-3. **S7–S10 快照协议、物料守恒与双机流水线**：[`snapshot.rs`](../crates/sim-core/src/snapshot.rs) 与 [`world/persistence.rs`](../crates/sim-core/src/world/persistence.rs) 现行版本已升级至 **`SNAPSHOT_SCHEMA_V7`**（拒绝历史 `V6`/`V5`/`V3` 快照；支持命令重放与 `replay_physical`）；[`material/`](../crates/sim-core/src/material/) 建模 `SampleLocation` 唯一物理所有权、`Inventory` 单一写入者与多品类 `ReagentLedger` 产耗守恒；支持多设备泛化与下游背压阻塞级联疏通。
-4. **S10.1–S10.3 基础巩固、零分配寻路与架构重构**：消除巨型单文件，`python3 scripts/check-architecture.py --enforce`（`0` 违规、`0` 白名单，`≤ 600` 行/文件）与 `#![warn(clippy::too_many_lines)]`（`≤ 100` 行/函数）全量强制执行；[`spatial/`](../crates/sim-core/src/spatial/) 引入 $O(1)$ 连通分量查询与零分配确定性 Manhattan A*。
+3. **S7–S10 快照协议、物料守恒与双机流水线**：[`snapshot.rs`](../crates/sim-core/src/snapshot.rs) 与 [`world/persistence.rs`](../crates/sim-core/src/world/persistence.rs) 冻结版本使用 **`SNAPSHOT_SCHEMA_V7`**（拒绝历史 `V6`/`V5`/`V3` 快照；支持命令重放与 `replay_physical`）；[`material/`](../crates/sim-core/src/material/) 建模 `SampleLocation` 唯一物理所有权、`Inventory` 单一写入者与多品类 `ReagentLedger` 产耗守恒；支持多设备泛化与下游背压阻塞级联疏通。
+4. **S10.1–S10.3 基础巩固、零分配寻路与架构重构**：拆分状态职责，引入[架构检查](architecture.md)。[`spatial/`](../crates/sim-core/src/spatial/) 引入 $O(1)$ 连通分量查询与零分配确定性 Manhattan A*。
 5. **S11.1–S11.5 图排程、批工艺、游戏 AI 引擎、租约权威化与可替换策略**：
    - 分层复合 `TaskGraph`、4 类 GPR 时序依赖（`ES/SS/EE/SE` + `min_lag/max_lag` + `HardExpire/SoftPenalty`）、STN Bellman-Ford 校验与 5D 整数成本汇总；
    - `[MBS+TW]` 成批形成、`ParallelBatch` / `SerialBatch`、`MachineState`（`CleanReady`/`Configured`/`DirtyNeedsCip`）与强制 `CIP` 清洗；

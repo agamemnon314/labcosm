@@ -129,9 +129,7 @@ fn dispatch_reacts_to_a_different_cast_and_workload() {
     assert_eq!(s.world.view().completed_count, 1);
 }
 
-#[test]
-fn diagnostics_add_annotations_to_the_same_scene_and_hit_targets() {
-    use crate::art;
+fn diagnostic_scene() -> (Session, sim_core::WorldView, eframe::egui::Rect) {
     use eframe::egui;
     let p = ScenarioPreset::NightShift;
     let mut session = Session::build(p, p.load_scenario(), "现场".into(), 0.).unwrap();
@@ -139,6 +137,15 @@ fn diagnostics_add_annotations_to_the_same_scene_and_hit_targets() {
     let view = session.world.view();
     session.visuals.reset_from_view(&view, 0., false);
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1440., 900.));
+    assert_eq!(view.workers.len(), 60);
+    (session, view, screen)
+}
+
+#[test]
+fn diagnostics_preserve_bounds_and_ordered_hit_targets_for_every_worker() {
+    use crate::art;
+    use eframe::egui;
+    let (session, view, screen) = diagnostic_scene();
     let plain = session.camera.projection_in(screen, view.room);
     let mut annotated = plain;
     annotated.diagnostics = true;
@@ -158,6 +165,16 @@ fn diagnostics_add_annotations_to_the_same_scene_and_hit_targets() {
             assert_eq!(targets, hits(&annotated));
         }
     }
+}
+
+#[test]
+fn egui_diagnostics_add_annotations_without_removing_the_base_scene() {
+    use crate::art;
+    use eframe::egui;
+    let (session, view, screen) = diagnostic_scene();
+    let plain = session.camera.projection_in(screen, view.room);
+    let mut annotated = plain;
+    annotated.diagnostics = true;
     let render = |projection| {
         let input = egui::RawInput {
             screen_rect: Some(screen),
@@ -185,7 +202,7 @@ fn diagnostics_add_annotations_to_the_same_scene_and_hit_targets() {
     let mut iter = extra.iter();
     for (i, item) in base.iter().enumerate() {
         assert!(
-            iter.any(|s| s.shape == item.shape),
+            iter.any(|s| s.clip_rect == item.clip_rect && s.shape == item.shape),
             "missing base shape {i} {:?}",
             item.shape.visual_bounding_rect()
         );

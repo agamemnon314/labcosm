@@ -5,7 +5,9 @@ fn cell(x: i32, y: i32) -> GridPos {
     GridPos { x, y }
 }
 
-fn scene_meshes(draw: impl FnMut(&egui::Context)) -> Vec<(egui::Rect, egui::Mesh)> {
+// Renderer-specific regression. Layout and input guarantees have separate tests below.
+// Compare every submitted batch, including scissor rectangles and callback identities.
+fn egui_batches(draw: impl FnMut(&egui::Context)) -> Vec<(egui::Rect, egui::Shape)> {
     let ctx = egui::Context::default();
     let input = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(
@@ -18,14 +20,17 @@ fn scene_meshes(draw: impl FnMut(&egui::Context)) -> Vec<(egui::Rect, egui::Mesh
     let frame = ctx.run(input, draw);
     ctx.tessellate(frame.shapes, frame.pixels_per_point)
         .into_iter()
-        .map(|batch| match batch.primitive {
-            egui::epaint::Primitive::Mesh(mesh) => (batch.clip_rect, mesh),
-            _ => panic!("unexpected paint callback in world scene"),
+        .map(|batch| {
+            let shape = match batch.primitive {
+                egui::epaint::Primitive::Mesh(mesh) => egui::Shape::mesh(mesh),
+                egui::epaint::Primitive::Callback(callback) => egui::Shape::Callback(callback),
+            };
+            (batch.clip_rect, shape)
         })
         .collect()
 }
 
-fn compare_with_simulation(editor: &mut MapEditor) -> Vec<(egui::Rect, egui::Mesh)> {
+fn compare_with_simulation(editor: &mut MapEditor) -> Vec<(egui::Rect, egui::Shape)> {
     use crate::app::world_canvas::{CanvasViewport, WorldCanvas};
     use crate::hud::TasksUiState;
     use crate::tween::SelectedTarget;
@@ -35,8 +40,8 @@ fn compare_with_simulation(editor: &mut MapEditor) -> Vec<(egui::Rect, egui::Mes
     let mut visuals = VisualStateTracker::default();
     visuals.reset_from_view(&live, 0.0, false);
     let mut camera = editor.camera.clone();
-    let actual = scene_meshes(|ctx| editor.canvas(ctx));
-    let expected = scene_meshes(|ctx| {
+    let actual = egui_batches(|ctx| editor.canvas(ctx));
+    let expected = egui_batches(|ctx| {
         let scene = WorldCanvas {
             view: &live,
             visuals: &visuals,
@@ -51,16 +56,19 @@ fn compare_with_simulation(editor: &mut MapEditor) -> Vec<(egui::Rect, egui::Mes
         };
         scene.show(ctx, &mut camera, space, |_, _, _| {});
     });
-    assert!(actual.iter().any(|(_, mesh)| !mesh.indices.is_empty()));
+    // A callback alone cannot prove that this renderer drew any pixels.
+    assert!(actual.iter().any(|(_, shape)| {
+        matches!(shape, egui::Shape::Mesh(mesh) if !mesh.indices.is_empty())
+    }));
     assert!(
         actual == expected,
-        "editor and live scene produced different textured triangles"
+        "editor and live scene produced different egui batches"
     );
     actual
 }
 
 #[test]
-fn editor_and_simulation_draw_identical_meshes_across_move_rejection_and_undo() {
+fn egui_editor_and_simulation_match_across_move_rejection_and_undo() {
     let mut editor = MapEditor::builtin();
     editor.select(Some(cell(15, 42)));
     let original = compare_with_simulation(&mut editor);
@@ -278,6 +286,8 @@ fn pilot_plant_groups_and_g032_bench_rows_survive_export() {
 fn editor_moves_footprint_and_ports_atomically_and_undo_restores_original() {
     let mut e = MapEditor::builtin();
     let orig = e.plan.clone();
+    let initial_view = World::new(orig.clone()).unwrap().view();
+    assert_eq!(e.view, initial_view);
     e.select(Some(cell(15, 42)));
     e.tool = Tool::Move;
     e.click(cell(16, 42)).unwrap();
@@ -286,10 +296,15 @@ fn editor_moves_footprint_and_ports_atomically_and_undo_restores_original() {
     assert_eq!(e.plan.station.extra_interaction_pos, vec![cell(17, 44)]);
     e.tool = Tool::Move;
     let valid = e.plan.clone();
+    let moved_view = World::new(valid.clone()).unwrap().view();
+    assert_eq!(e.view, moved_view);
+    assert_ne!(initial_view, moved_view);
     assert!(e.click(cell(20, 42)).is_err());
     assert_eq!(e.plan, valid);
+    assert_eq!(e.view, moved_view);
     e.undo();
     assert_eq!(e.plan, orig);
+    assert_eq!(e.view, initial_view);
 }
 
 #[test]

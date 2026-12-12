@@ -1,5 +1,4 @@
 #![forbid(unsafe_code)]
-#![warn(clippy::too_many_lines)]
 
 use sim_core::{
     Command, MAX_SAFE_SIM_TICK, PhysicalAction, ScenarioDef, SimTick, StationId, WorkerId, World,

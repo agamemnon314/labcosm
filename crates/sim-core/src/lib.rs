@@ -1,5 +1,4 @@
 #![forbid(unsafe_code)]
-#![warn(clippy::too_many_lines)]
 
 mod aliquot_demo;
 pub mod catalog;

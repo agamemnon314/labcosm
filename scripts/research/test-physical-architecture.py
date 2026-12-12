@@ -1,9 +1,42 @@
 """Exercise the architecture scanner with isolated, in-memory counterexamples."""
 import runpy
+import shutil
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 import unittest
 
 GUARDS = runpy.run_path(str(Path(__file__).resolve().parents[1] / "check-architecture.py"))
+
+
+class GuardCommand(unittest.TestCase):
+    def test_enforcement_depends_on_ownership_layering_and_api(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            script = root / "scripts/check-architecture.py"
+            script.parent.mkdir()
+            shutil.copyfile(GUARDS["__file__"], script)
+            worker = root / "crates/sim-core/src/worker/example.rs"
+            worker.parent.mkdir(parents=True)
+            app = root / "crates/sim-app/src/main.rs"
+            app.parent.mkdir(parents=True)
+            # Put both valid code and violations well beyond the former cutoff.
+            source = "// fixture\n" * 750
+
+            def run_guard():
+                return subprocess.run([sys.executable, str(script), "--enforce"],
+                                      capture_output=True, text=True)
+
+            worker.write_text(source + "fn ok() {}")
+            result = run_guard()
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            worker.write_text(source + "use crate::world::World;\ns.clock.increment_tick();")
+            app.write_text("use sim_core::world::World;")
+            result = run_guard()
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            for rule in ("R2", "R3", "R4"):
+                self.assertIn(f"[{rule}]", result.stdout)
 
 
 class PhysicalBoundaries(unittest.TestCase):
