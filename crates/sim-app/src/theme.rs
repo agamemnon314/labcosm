@@ -40,10 +40,10 @@ pub const PAUSE_BORDER_RED: Color32 = Color32::from_rgba_premultiplied(126, 42, 
 pub const FLOOR_STERILE_A: Color32 = Color32::from_rgb(74, 86, 100);
 pub const FLOOR_STERILE_B: Color32 = Color32::from_rgb(68, 80, 94);
 pub const FLOOR_GROUT: Color32 = Color32::from_rgb(46, 56, 68);
-pub const WALL_TOP: Color32 = Color32::from_rgb(143, 144, 138);
-pub const WALL_CORE: Color32 = Color32::from_rgb(88, 89, 89);
-pub const WALL_FACE: Color32 = Color32::from_rgb(40, 40, 46);
-pub const WALL_OUTLINE: Color32 = Color32::from_rgb(24, 31, 40);
+pub const WALL_TOP: Color32 = Color32::from_rgb(174, 169, 149);
+pub const WALL_CORE: Color32 = Color32::from_rgb(112, 109, 98);
+pub const WALL_FACE: Color32 = Color32::from_rgb(62, 59, 52);
+pub const WALL_OUTLINE: Color32 = Color32::from_rgb(30, 29, 25);
 
 pub fn configure_fonts_and_style(ctx: &egui::Context, font_bytes: Option<Vec<u8>>) {
     let mut fonts = FontDefinitions::default();
@@ -225,4 +225,128 @@ pub(crate) fn draw_title_field(p: &egui::Painter, r: egui::Rect) {
         egui::FontId::monospace(13.),
         TEXT_MUTED,
     );
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum ActionIcon {
+    Move,
+    Stop,
+    Take,
+    Deposit,
+    Run,
+    Service,
+    Clean,
+    Learn,
+    Other,
+}
+
+pub(crate) fn action_tile(ui: &mut egui::Ui, icon: ActionIcon, text: &str) -> egui::Response {
+    use egui::{Align2, FontId, vec2};
+    let font = FontId::proportional(12.);
+    let caption = ui
+        .painter()
+        .layout_no_wrap(text.into(), font.clone(), TEXT_PRIMARY);
+    let width = (caption.size().x + 14.).clamp(74., 136.);
+    let (r, response) = ui.allocate_exact_size(vec2(width, 76.), egui::Sense::click());
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), text));
+    let hover = response.hovered() && ui.is_enabled();
+    let p = ui.painter();
+    p.rect_filled(r, 1., if hover { GIZMO_HOVER } else { GIZMO_BG });
+    p.rect_stroke(
+        r.shrink(0.5),
+        1.,
+        (
+            1.,
+            if hover {
+                AMBER_BRIGHT
+            } else {
+                SLATE_BORDER_LIGHT
+            },
+        ),
+    );
+    let center = r.center_top() + vec2(0., 23.);
+    let tint = if hover { Color32::WHITE } else { TEXT_PRIMARY };
+    draw_action_icon(p, center, icon, tint);
+    let label = egui::Rect::from_min_max(r.min + vec2(1., 44.), r.max - vec2(1., 1.));
+    p.rect_filled(label, 0., Color32::from_black_alpha(100));
+    let layout = p.layout(text.to_owned(), font, tint, label.width() - 4.);
+    let clipped = layout.size().y > label.height();
+    let pos = Align2::CENTER_CENTER
+        .anchor_size(label.center(), layout.size())
+        .min;
+    p.with_clip_rect(label.intersect(p.clip_rect()))
+        .galley(pos, layout, tint);
+    if clipped {
+        response.on_hover_text(text)
+    } else {
+        response
+    }
+}
+
+fn draw_action_icon(p: &egui::Painter, c: egui::Pos2, icon: ActionIcon, tint: Color32) {
+    use egui::{Rect, Shape, vec2};
+    let line = |x, y, a, b, w| {
+        p.line_segment([c + vec2(x, y), c + vec2(a, b)], (w, tint));
+    };
+    let poly = |points: &[(f32, f32)], color| {
+        p.add(Shape::convex_polygon(
+            points.iter().map(|&(x, y)| c + vec2(x, y)).collect(),
+            color,
+            (1.3, SLATE_INPUT),
+        ));
+    };
+    match icon {
+        ActionIcon::Move => {
+            p.circle_stroke(c + vec2(-10., 10.), 5., (2., AMBER_BRIGHT));
+            for i in 0..3 {
+                p.circle_filled(c + vec2(-6. + i as f32 * 3., 6. - i as f32 * 3.), 1.5, tint);
+            }
+            poly(
+                &[(-2., -7.), (15., -14.), (9., 4.), (5., -4.)],
+                AMBER_BRIGHT,
+            );
+        }
+        ActionIcon::Stop => {
+            p.circle(c, 15., Color32::from_rgb(185, 64, 47), (2., SLATE_INPUT));
+            p.rect_filled(Rect::from_center_size(c, vec2(14., 14.)), 1., tint);
+        }
+        ActionIcon::Run => {
+            p.circle_stroke(c, 15., (2., tint));
+            poly(&[(-5., -10.), (10., 0.), (-5., 10.)], WORK_EMERALD);
+        }
+        ActionIcon::Take | ActionIcon::Deposit => {
+            p.rect_filled(
+                Rect::from_center_size(c + vec2(0., 9.), vec2(26., 12.)),
+                1.,
+                Color32::from_rgb(201, 85, 55),
+            );
+            line(-9., 7., 9., 7., 2.);
+            let dy = if icon == ActionIcon::Take { -1. } else { 1. };
+            line(0., -14., 0., -1., 3.);
+            for dx in [-6., 6.] {
+                line(0., -8. + dy * 7., dx, -8. + dy, 3.);
+            }
+        }
+        ActionIcon::Clean => {
+            line(10., -15., -4., 4., 4.);
+            poly(
+                &[(-5., -2.), (3., 4.), (-2., 15.), (-16., 6.)],
+                AMBER_BRIGHT,
+            );
+        }
+        ActionIcon::Service => {
+            line(-10., 11., 7., -6., 5.);
+            p.circle_stroke(c + vec2(-10., 11.), 4., (2., tint));
+            p.circle_filled(c + vec2(7., -6.), 8., tint);
+            line(6., -6., 15., -14., 4.);
+            p.line_segment([c + vec2(6., -6.), c + vec2(16., -16.)], (5., GIZMO_BG));
+        }
+        ActionIcon::Learn | ActionIcon::Other => {
+            p.rect_stroke(Rect::from_center_size(c, vec2(22., 28.)), 2., (2., tint));
+            for y in [-7., 0., 7.] {
+                line(-6., y, 6., y, 2.);
+            }
+        }
+    }
 }

@@ -138,6 +138,7 @@ pub(super) fn draw_station_chassis(
     highlighted_by_dag: bool,
     archetype: EquipmentArchetype,
 ) -> Rect {
+    super::super::contact(painter, st.bench);
     if highlighted_by_dag {
         painter.rect_stroke(
             st.bench.expand(3.5_f32),
@@ -170,6 +171,16 @@ pub(super) fn draw_station_chassis(
         return st.bench;
     }
     let r = st.bench;
+    if matches!(
+        archetype,
+        EquipmentArchetype::Centrifuge
+            | EquipmentArchetype::Bioreactor
+            | EquipmentArchetype::ChromatographySkid
+            | EquipmentArchetype::QcAnalyzer
+            | EquipmentArchetype::ReportDesk
+    ) {
+        return r;
+    }
     plate(painter, r, TEAL);
     let deck = Rect::from_min_max(r.min, r.max - Vec2::Y * st.short_side * 0.15);
     let wood = archetype == EquipmentArchetype::ReportDesk;

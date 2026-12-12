@@ -3,6 +3,7 @@ use super::{
     command_provider::{Draft, options},
     targeting::Context,
 };
+use crate::theme::{ActionIcon, action_tile};
 use eframe::egui::{self, Align2, Color32};
 use sim_core::{ProcessStage, WorkerId, WorldView};
 
@@ -17,6 +18,27 @@ fn actor_picker(ui: &mut egui::Ui, view: &WorldView, actor: &mut Option<WorkerId
                 ui.selectable_value(actor, Some(w.id), &w.name);
             }
         });
+}
+
+fn command_icon(d: &Draft) -> ActionIcon {
+    use sim_core::{Command, PhysicalAction as A};
+    match &d.command {
+        Command::WorkerControl { .. } => ActionIcon::Stop,
+        Command::LoadSelection { .. } => ActionIcon::Deposit,
+        Command::SubmitAction { action } => match action {
+            A::MoveWorker { .. } => ActionIcon::Move,
+            A::TakeFromRun { .. } | A::PickupSample { .. } => ActionIcon::Take,
+            A::LoadChamber { .. } | A::PlaceSample { .. } => ActionIcon::Deposit,
+            A::Maintain { .. } => ActionIcon::Service,
+            A::SanitizeRoom { .. } => ActionIcon::Clean,
+            A::Train { .. } | A::Assess { .. } => ActionIcon::Learn,
+            A::StartRun { .. } | A::StartProcess { .. } | A::StartBatchRun { .. } => {
+                ActionIcon::Run
+            }
+            _ => ActionIcon::Other,
+        },
+        _ => ActionIcon::Other,
+    }
 }
 
 impl Session {
@@ -52,10 +74,14 @@ impl Session {
                             if let Target::Worker(id) = &target
                                 && let Some(w) = v.workers.iter().find(|w| w.id == *id)
                             {
-                                let (r, _) = ui.allocate_exact_size(
+                                let (r, portrait) = ui.allocate_exact_size(
                                     egui::Vec2::splat(40.),
-                                    egui::Sense::hover(),
+                                    egui::Sense::click(),
                                 );
+                                if portrait.on_hover_text("定位到此人").clicked() {
+                                    self.camera.focus_grid_pos(w.pos, v.room);
+                                    self.camera.zoom = 2.2;
+                                }
                                 self.portraits.draw(ui.painter(), r, w);
                                 ui.vertical(|ui| {
                                     ui.strong(&name);
@@ -147,13 +173,12 @@ impl Session {
         let mut chosen = None;
         egui::ScrollArea::vertical()
             .id_salt(target)
-            .max_height(113.)
+            .max_height(158.)
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = egui::vec2(4., 4.);
                     if let Target::Worker(id) = target
-                        && ui
-                            .add_sized([110., 50.], egui::Button::new("选择移动目的地"))
+                        && action_tile(ui, ActionIcon::Move, "选择移动目的地")
                             .on_hover_text("左键确定位置，右键取消")
                             .clicked()
                     {
@@ -164,7 +189,7 @@ impl Session {
                         let check = d.check(&self.world, v, generation);
                         let response = ui
                             .add_enabled_ui(check.is_ok(), |ui| {
-                                ui.add_sized([122., 50.], egui::Button::new(&d.title).wrap())
+                                action_tile(ui, command_icon(d), &d.title)
                             })
                             .inner;
                         if let Err(reason) = check {
@@ -320,21 +345,32 @@ impl Session {
         w: &sim_core::WorkerView,
         now: f64,
     ) {
-        ui.label(format!(
-            "位置 ({}, {}) · {}",
-            w.pos.x,
-            w.pos.y,
-            super::shell_management::worker_status(w)
-        ));
-        if w.has_ergonomics {
-            ui.label(format!("疲劳 {}‰", w.fatigue_permille));
-        }
-        if w.active_job_id.is_some() {
-            if w.moving {
-                ui.label(format!("路径剩余 {} 格", w.path_remaining.len()));
-            } else {
-                ui.label(format!("本步操作剩余 {} 拍", w.ticks_remaining));
+        ui.horizontal_wrapped(|ui| {
+            ui.label(format!(
+                "位置 ({}, {}) · {}",
+                w.pos.x,
+                w.pos.y,
+                super::shell_management::worker_status(w)
+            ));
+            if w.has_ergonomics {
+                ui.label(format!("疲劳 {}‰", w.fatigue_permille));
             }
+            if w.active_job_id.is_some() {
+                if w.moving {
+                    ui.label(format!("路径剩余 {} 格", w.path_remaining.len()));
+                } else {
+                    ui.label(format!("本步操作剩余 {} 拍", w.ticks_remaining));
+                }
+            }
+        });
+        if let Some(id) = w.carried_samples.first() {
+            ui.horizontal(|ui| {
+                ui.colored_label(
+                    crate::theme::AMBER_BRIGHT,
+                    format!("携带 {} 份", w.carried_samples.len()),
+                );
+                self.related(ui, v, Target::Sample(*id), now);
+            });
         }
         ui.collapsing("能力与随身物料", |ui| {
             if let Some(job) = w.active_job_id {
@@ -349,8 +385,7 @@ impl Session {
             if !w.has_ergonomics {
                 ui.label("疲劳模型不适用");
             }
-            ui.label(format!("携带样品 {} 份", w.carried_samples.len()));
-            for id in &w.carried_samples {
+            for id in w.carried_samples.iter().skip(1) {
                 self.related(ui, v, Target::Sample(*id), now);
             }
         });

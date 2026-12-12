@@ -47,154 +47,225 @@ impl Figure {
         ));
     }
 
-    fn uniform(&mut self, side: bool) {
-        let w = if side { 26. } else { 32. };
+    fn uniform(&mut self, side: bool, build: f32) {
+        let w = if side { 23. } else { 29. } + build;
         let pal = self.pal;
         self.patch(
             &[
-                (-w, -3.),
-                (-w + 6., -16.),
-                (-13., -22.),
-                (13., -22.),
-                (w - 6., -16.),
-                (w, -3.),
-                (w - 3., 24.),
-                (w - 10., 36.),
+                (-w, -2.),
+                (-w + 5., -15.),
+                (-12., -23.),
+                (12., -23.),
+                (w - 5., -15.),
+                (w, -2.),
+                (w - 2., 21.),
+                (w - 7., 34.),
                 (10., 40.),
-                (-10., 40.),
-                (-w + 10., 36.),
-                (-w + 3., 24.),
+                (-9., 40.),
+                (-w + 7., 34.),
+                (-w + 2., 21.),
             ],
             pal.coat,
-            4.,
+            4.2,
         );
+        let seam = Color32::from_black_alpha(104);
+        let shade = Color32::from_black_alpha(42);
         self.patch(
             &[
-                (-w + 2., -2.),
-                (-w + 12., 21.),
-                (0., 31.),
-                (w - 6., 24.),
-                (w - 11., 34.),
+                (-w + 3., 7.),
+                (-w + 10., 22.),
+                (0., 30.),
+                (w - 7., 26.),
+                (w - 9., 32.),
                 (9., 38.),
-                (-10., 38.),
-                (-w + 11., 34.),
-                (-w + 5., 22.),
+                (-8., 38.),
+                (-w + 9., 32.),
             ],
-            Color32::from_black_alpha(43),
+            shade,
             0.,
         );
-        let seam = Color32::from_black_alpha(100);
+        self.line(
+            (-w + 4., -1.),
+            (-w + 6., 14.),
+            3.,
+            Color32::from_white_alpha(66),
+        );
         if self.facing == Rot4::North {
-            self.line((-w + 5., 6.), (w - 5., 6.), 2., seam);
             self.patch(
-                &[(-15., -15.), (15., -15.), (9., -2.), (-9., -2.)],
+                &[(-18., -12.), (18., -12.), (11., -2.), (-11., -2.)],
                 pal.trim,
+                2.,
+            );
+            self.line((-w + 3., 4.), (w - 3., 4.), 1.7, seam);
+            self.line((0., 4.), (0., 27.), 1.3, shade);
+            return;
+        }
+        let m = if side { 14. } else { 0. };
+        self.patch(&[(m - 14., -16.), (m + 9., -16.), (m, 11.)], pal.trim, 1.6);
+        for sign in [-1., 1.] {
+            if side && sign > 0. {
+                continue;
+            }
+            self.patch(
+                &[
+                    (m + sign * 13., -15.),
+                    (m + sign * 18., -6.),
+                    (m, 14.),
+                    (m + sign * 7., -7.),
+                ],
+                Color32::from_white_alpha(62),
                 1.6,
             );
-        } else {
-            let m = if side { 16. } else { 0. };
-            self.patch(&[(m - 14., -16.), (m + 8., -16.), (m, 8.)], pal.trim, 1.4);
-            self.line((m, 8.), (m, 33.), 1.8, seam);
-            self.line((m - 15., -5.), (m, 8.), 1.7, seam);
-            let x = if side { -9. } else { 9. };
-            self.patch(
-                &[(x, 3.), (x + 12., 3.), (x + 12., 14.), (x, 14.)],
-                pal.trim,
-                1.,
-            );
-            self.line((x + 2., 9.), (x + 10., 9.), 2.8, Color32::from_gray(245));
         }
+        self.line((m, 12.), (m, 34.), 1.8, seam);
+        for y in [16., 24.] {
+            self.disk(m - 3.5, y, 1.2, seam);
+        }
+        let x = if side { -8. } else { 10. };
+        self.patch(
+            &[(x, 4.), (x + 12., 4.), (x + 12., 14.), (x, 14.)],
+            pal.trim,
+            1.4,
+        );
+        self.line((x + 2., 10.), (x + 10., 10.), 3., Color32::from_gray(245));
     }
 
     fn head(&mut self, w: &WorkerView, side: bool) {
         let back = self.facing == Rot4::North;
         let pal = self.pal;
-        let hair = pal.hair;
-        let style = w.id.0 % 6;
+        let style = w.id.0 % 9;
         let hood = !w.gown.is_default();
-        let long = style == 2 || style == 5;
-        if !hood && style == 1 {
-            self.disk(-22., -63., 14., INK);
-            self.disk(-22., -63., 11., hair);
+        let crown = if hood { pal.coat } else { pal.hair };
+        let narrow = (w.id.0 / 3) % 2 == 1;
+        let offset = if side {
+            if narrow { 7. } else { 5. }
+        } else {
+            0.
+        };
+        let hw = if narrow { 24. } else { 27. };
+        let start = self.layers.len();
+        if !hood && matches!(style, 1 | 5 | 7) {
+            let (x, y) = if style == 7 {
+                (-24., -39.)
+            } else {
+                (-18., -65.)
+            };
+            self.disk(x, y, 14., INK);
+            self.disk(x, y, 10.8, crown);
+            if style == 7 {
+                self.patch(
+                    &[
+                        (-34., -37.),
+                        (-20., -39.),
+                        (-21., -10.),
+                        (-31., 1.),
+                        (-36., -16.),
+                    ],
+                    crown,
+                    3.,
+                );
+            }
         }
-        if !hood && long {
-            self.patch(
-                &[
-                    (-26., -52.),
-                    (22., -55.),
-                    (26., -13.),
-                    (-22., -8.),
-                    (-30., -21.),
-                ],
-                hair,
-                3.,
-            );
-        }
-        let crown = if hood { pal.coat } else { hair };
-        self.disk(0., -45., 30., INK);
-        self.disk(0., -45., 26.8, crown);
+        let long = !hood && matches!(style, 2 | 5 | 8);
+        let bottom = if long { -6. } else { -17. };
+        self.patch(
+            &[
+                (-hw, -54.),
+                (-hw + 4., -65.),
+                (-12., -73.),
+                (7., -74.),
+                (hw - 6., -68.),
+                (hw, -54.),
+                (hw + 1., -35.),
+                (hw - 3., bottom - 4.),
+                (6., bottom),
+                (-hw + 5., bottom - 1.),
+                (-hw - 2., -31.),
+            ],
+            crown,
+            3.8,
+        );
         if !back {
-            let x = if side { 9. } else { 0. };
+            self.face(w, style, side, hood, hw);
+        } else if hood {
+            self.line((-20., -33.), (20., -33.), 4., pal.trim);
+        } else {
+            for x in [-14., -5., 7., 16.] {
+                self.line(
+                    (x, -39.),
+                    (x - 3., bottom - 4.),
+                    2.6,
+                    Color32::from_black_alpha(46),
+                );
+            }
+        }
+        self.line((-18., -61.), (-8., -67.), 3., Color32::from_white_alpha(37));
+        for layer in &mut self.layers[start..] {
+            layer.translate(self.facing.as_unit_vec() * offset);
+        }
+    }
+
+    fn face(&mut self, w: &WorkerView, style: u32, side: bool, hood: bool, hw: f32) {
+        let pal = self.pal;
+        let x = if side { 8. } else { 0. };
+        let cheek = hw - 5.;
+        self.patch(
+            &[
+                (x - cheek, -47.),
+                (x - 14., -59.),
+                (x + 13., -59.),
+                (x + cheek, -48.),
+                (x + cheek, -32.),
+                (x + cheek - 4., -22.),
+                (x + 8., -15.),
+                (x - 6., -15.),
+                (x - cheek + 2., -24.),
+            ],
+            pal.skin,
+            3.,
+        );
+        if hood {
             self.patch(
                 &[
-                    (x - 22., -48.),
-                    (x - 15., -58.),
-                    (x + 13., -58.),
-                    (x + 21., -47.),
-                    (x + 20., -30.),
-                    (x + 13., -19.),
-                    (x + 4., -16.),
-                    (x - 9., -17.),
-                    (x - 18., -24.),
+                    (x - 18., -46.),
+                    (x + 18., -46.),
+                    (x + 16., -32.),
+                    (x - 16., -32.),
                 ],
-                pal.skin,
-                3.,
+                Color32::from_rgb(132, 192, 202),
+                2.4,
             );
+            if w.gown == CleanroomGown::SterileSuitB {
+                self.patch(
+                    &[
+                        (x - 18., -31.),
+                        (x + 18., -31.),
+                        (x + 10., -17.),
+                        (x - 9., -17.),
+                    ],
+                    pal.coat,
+                    2.,
+                );
+            }
+        } else {
             if side {
                 self.patch(
                     &[
-                        (-22., -55.),
-                        (4., -57.),
-                        (0., -36.),
-                        (-7., -23.),
+                        (-21., -56.),
+                        (5., -57.),
+                        (1., -35.),
+                        (-7., -21.),
                         (-22., -28.),
                     ],
-                    crown,
+                    pal.hair,
                     0.,
                 );
-                self.disk(0., -34., 5., pal.skin);
+                self.disk(-1., -33., 5.8, INK);
+                self.disk(0., -33., 4.5, pal.skin);
             }
-            if hood {
-                self.patch(
-                    &[
-                        (x - 18., -44.),
-                        (x + 18., -44.),
-                        (x + 16., -32.),
-                        (x - 15., -32.),
-                    ],
-                    Color32::from_rgb(118, 179, 191),
-                    2.,
-                );
-                if w.gown == CleanroomGown::SterileSuitB {
-                    self.patch(
-                        &[
-                            (x - 17., -32.),
-                            (x + 19., -32.),
-                            (x + 12., -19.),
-                            (x - 9., -18.),
-                        ],
-                        pal.coat,
-                        1.8,
-                    );
-                }
-            } else {
-                self.fringe(style, side);
-            }
-            self.features(x, style, hood, side, hair);
-        } else if hood {
-            self.line((-19., -32.), (19., -32.), 4., pal.trim);
+            self.fringe(style, side);
         }
-        self.line((-17., -61.), (-6., -67.), 3., Color32::from_white_alpha(42));
+        self.features(x, style, hood, side, pal.hair);
     }
 
     fn features(&mut self, x: f32, style: u32, hood: bool, side: bool, hair: Color32) {
@@ -202,13 +273,13 @@ impl Figure {
             if side && dx < 0. {
                 continue;
             }
-            self.disk(x + dx, -38., 2.65, INK);
-            if !hood && style == 3 {
+            self.line((x + dx, -39.5), (x + dx, -36.5), 5.3, INK);
+            if !hood && matches!(style, 3 | 8) {
                 self.layers
                     .push(Shape::circle_stroke(self.at(x + dx, -38.), 7., (1.9, INK)));
             }
         }
-        if !hood && style == 3 && !side {
+        if !hood && matches!(style, 3 | 8) && !side {
             self.line((-3., -38.), (3., -38.), 2., INK);
         }
         if !hood && style == 4 {
@@ -229,6 +300,7 @@ impl Figure {
         let h = self.pal.hair;
         let edge = if side { 26. } else { 22. };
         match style {
+            6 => self.line((-14., -57.), (13., -58.), 3., Color32::from_black_alpha(40)),
             0 | 4 => self.patch(
                 &[
                     (-24., -52.),
@@ -270,7 +342,7 @@ impl Figure {
             pal: effective_gown_palette(w, palette_for(w)),
         };
         let side = matches!(facing, Rot4::East | Rot4::West);
-        fig.uniform(side);
+        fig.uniform(side, (w.id.0.wrapping_mul(7) % 5) as f32 - 2.);
         fig.head(w, side);
         Shape::Vec(fig.layers)
     }
@@ -287,8 +359,8 @@ impl Portraits {
             *entry = make();
         }
         let mut shape = entry.2.clone();
-        shape.scale(r.width() / 90.);
-        shape.translate((r.center() + Vec2::Y * r.height() * 0.36).to_vec2());
+        shape.scale(r.width() / 84.);
+        shape.translate((r.center() + Vec2::Y * r.height() * 0.43).to_vec2());
         p.rect_filled(r, 0., Color32::from_rgb(53, 61, 65));
         p.with_clip_rect(r.intersect(p.clip_rect())).add(shape);
         p.rect_stroke(r, 0., (1., Color32::from_gray(139)));
@@ -328,11 +400,11 @@ pub(super) fn draw_researcher_pawn(
     } else {
         0.
     };
-    painter.rect_filled(
-        Rect::from_center_size(center + vec2(0., 36.) * u, vec2(64., 17.) * u),
-        9. * u,
-        Color32::from_black_alpha(83),
-    );
+    painter.add(Shape::ellipse_filled(
+        center + vec2(2., 34.) * u,
+        vec2(38., 14.) * u,
+        Color32::from_black_alpha(88),
+    ));
     let mut body = Figure::build(worker, facing);
     body.scale(u);
     body.translate(pos.to_vec2() + dir * reach * u);

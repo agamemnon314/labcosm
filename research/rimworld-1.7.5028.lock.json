@@ -305,8 +305,10 @@
       "symbols_reviewed": [
         "ColonistBarColonistDrawer",
         "DrawColonist",
+        "DrawIcons",
         "DrawPawnLabel",
         "GenMapUI",
+        "GetPawnTextureRect",
         "HandleClicks",
         "SelectionDrawerUtility"
       ],
@@ -1535,11 +1537,13 @@
     {
       "path": "Verse/Command.cs",
       "stages": [
+        "AD3",
         "UI1"
       ],
       "symbols_reviewed": [
         "Command",
         "GizmoGridDrawer",
+        "GizmoOnGUIInt",
         "Messages"
       ],
       "bytes": 8439,
@@ -1703,6 +1707,7 @@
     {
       "path": "Verse/GenMapUI.cs",
       "stages": [
+        "AD3",
         "UI1"
       ],
       "symbols_reviewed": [
@@ -1777,6 +1782,19 @@
       "lines": 82,
       "sha256": "d214cb28bd03379dd8ec264a39d88232f6c0cb8520a885239c262e941dba6960",
       "git_blob_sha1": "2f7aa873080304d8eeaf50933173d9da68a3d135"
+    },
+    {
+      "path": "Verse/Graphic_Shadow.cs",
+      "stages": [
+        "AD3"
+      ],
+      "symbols_reviewed": [
+        "DrawWorker"
+      ],
+      "bytes": 1712,
+      "lines": 51,
+      "sha256": "e21d52cf0dde716c2519c530151de3489e3f36fa11e371ce87409174ebccf763",
+      "git_blob_sha1": "40427408d0a85ce45aceaa4e2a1b30772883cfdc"
     },
     {
       "path": "Verse/JobMaker.cs",
@@ -1962,7 +1980,8 @@
     {
       "path": "Verse/PawnRenderNodeWorker_Head.cs",
       "stages": [
-        "AD2"
+        "AD2",
+        "AD3"
       ],
       "symbols_reviewed": [
         "OffsetFor"
@@ -2019,6 +2038,19 @@
       "lines": 121,
       "sha256": "86da2f6edaeeff78e805cd150d421fa3d555ed78c6e3a944353ebfa8dab00ee0",
       "git_blob_sha1": "23e94a889dca8146805d76baf26df1b505e4ed9b"
+    },
+    {
+      "path": "Verse/PawnUIOverlay.cs",
+      "stages": [
+        "AD3"
+      ],
+      "symbols_reviewed": [
+        "DrawPawnGUIOverlay"
+      ],
+      "bytes": 1473,
+      "lines": 70,
+      "sha256": "a9629378ca360cf89d549e44e9e08fd01129df922ec2b83473a2780f1df0aeb6",
+      "git_blob_sha1": "cc8e4684111af0cd98ed1d369ff76a32675ea62c"
     },
     {
       "path": "Verse/Pawn_CarryTracker.cs",
@@ -2774,6 +2806,36 @@
     {
       "stage": "AD3",
       "kind": "decompiled",
+      "file": "RimWorld/ColonistBarColonistDrawer.cs",
+      "method": "GetPawnTextureRect",
+      "lines": [
+        270,
+        276
+      ],
+      "sha256": "dbec19073abea3ae5cfc9ac355c406c418749a415ee7d4990d9b77ee412c4254",
+      "observed_behavior": "Texture placement accounts for both portrait and slot height.",
+      "caller": "GetPawnTextureRect",
+      "failure_path": "Drawing bounds need not equal the slot.",
+      "pd_design_decision": "Give hair headroom without changing hit ownership."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "RimWorld/ColonistBarColonistDrawer.cs",
+      "method": "DrawIcons",
+      "lines": [
+        278,
+        396
+      ],
+      "sha256": "dbec19073abea3ae5cfc9ac355c406c418749a415ee7d4990d9b77ee412c4254",
+      "observed_behavior": "State icons are collected and fit to a bounded area.",
+      "caller": "DrawIcons",
+      "failure_path": "Competing states share the allotted space.",
+      "pd_design_decision": "Prioritize waiting, cargo and work in one corner."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
       "file": "RimWorld/ColonistBarDrawLocsFinder.cs",
       "method": "FindBestScale",
       "lines": [
@@ -2909,6 +2971,36 @@
     {
       "stage": "AD3",
       "kind": "decompiled",
+      "file": "Verse/Command.cs",
+      "method": "GizmoOnGUIInt",
+      "lines": [
+        107,
+        249
+      ],
+      "sha256": "cbe477a903885d1ea19c551d77f8fde6a833a727ac8b9cd792cf0f8235af8264",
+      "observed_behavior": "An icon and caption are painted separately, and disabled commands have a reason.",
+      "caller": "GizmoOnGUI",
+      "failure_path": "Disabled commands do not execute.",
+      "pd_design_decision": "Use semantic action glyphs over checked buttons; retain reasons."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "Verse/GenMapUI.cs",
+      "method": "DrawPawnLabel",
+      "lines": [
+        96,
+        132
+      ],
+      "sha256": "077469b69b7aa1426fa62be566600433ea9756c4b912fe01d91e7c2bc2139e1a",
+      "observed_behavior": "Measured pawn names, backing and text colour are separate passes.",
+      "caller": "DrawPawnLabel",
+      "failure_path": "Name width can be truncated.",
+      "pd_design_decision": "Measure localized names and resolve overlaps in screen space."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
       "file": "Verse/GizmoGridDrawer.cs",
       "method": "DrawGizmoGrid",
       "lines": [
@@ -2939,6 +3031,36 @@
     {
       "stage": "AD3",
       "kind": "decompiled",
+      "file": "Verse/Graphic_Shadow.cs",
+      "method": "DrawWorker",
+      "lines": [
+        30,
+        38
+      ],
+      "sha256": "e21d52cf0dde716c2519c530151de3489e3f36fa11e371ce87409174ebccf763",
+      "observed_behavior": "A shadow is a distinct offset draw with conditional visibility.",
+      "caller": "DrawWorker",
+      "failure_path": "Roof and biome rules can suppress that draw.",
+      "pd_design_decision": "Use only fixed contact silhouettes, no sunlight simulation."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "Verse/PawnRenderNodeWorker_Head.cs",
+      "method": "OffsetFor",
+      "lines": [
+        16,
+        36
+      ],
+      "sha256": "a25c77cddc6506735946db7872b448809d2ae0725b5a2cd371f03799aea6f527",
+      "observed_behavior": "Head offset consults facing and horizontal crown shape.",
+      "caller": "OffsetFor",
+      "failure_path": "Horizontal adjustment depends on head type.",
+      "pd_design_decision": "Pivot side views at neck and project profile forward."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
       "file": "Verse/PawnRenderer.cs",
       "method": "ParallelGetPreRenderResults",
       "lines": [
@@ -2950,6 +3072,21 @@
       "caller": "PawnRenderer",
       "failure_path": "Non-standing postures can change angle.",
       "pd_design_decision": "Use four views with upright head and garment."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "Verse/PawnUIOverlay.cs",
+      "method": "DrawPawnGUIOverlay",
+      "lines": [
+        24,
+        69
+      ],
+      "sha256": "a9629378ca360cf89d549e44e9e08fd01129df922ec2b83473a2780f1df0aeb6",
+      "observed_behavior": "Labels are submitted by the pawn overlay at a pawn-relative position.",
+      "caller": "DrawPawnGUIOverlay",
+      "failure_path": "Hidden labels are skipped.",
+      "pd_design_decision": "Keep names visible in regular close views, cull collisions."
     },
     {
       "stage": "AD3",

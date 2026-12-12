@@ -20,6 +20,11 @@ pub(super) fn draw(p: &Painter, rect: Rect, kind: FurnitureKind) {
         FurnitureKind::Chair | FurnitureKind::Stool => {
             let c = r.center();
             let rad = r.width().min(r.height()) * 0.30;
+            p.add(eframe::egui::Shape::ellipse_filled(
+                c + vec2(0.12, 0.42) * rad,
+                vec2(1.2, 0.9) * rad,
+                Color32::from_black_alpha(66),
+            ));
             for (x, y) in [
                 (0.0, -0.44),
                 (0.41, -0.12),
@@ -31,10 +36,26 @@ pub(super) fn draw(p: &Painter, rect: Rect, kind: FurnitureKind) {
                 p.line_segment([c, tip], Stroke::new((rad * 0.20).max(0.8), RIM));
                 p.circle_filled(tip, (rad * 0.11).max(0.6), BLACK);
             }
-            p.circle_filled(c, rad, BLACK);
-            p.circle_stroke(c, rad, Stroke::new(1.0_f32, STEEL));
             if kind == FurnitureKind::Chair {
-                p.rect_filled(area(r, 0.13, 0.08, 0.87, 0.28), rad * 0.28, BLACK);
+                plate(p, area(r, 0.18, 0.24, 0.82, 0.82), BLACK);
+                plate(
+                    p,
+                    area(r, 0.20, 0.21, 0.80, 0.71),
+                    Color32::from_rgb(132, 82, 49),
+                );
+                plate(
+                    p,
+                    area(r, 0.13, 0.06, 0.87, 0.32),
+                    Color32::from_rgb(154, 103, 64),
+                );
+            } else {
+                p.circle(c, rad, BLACK, (rad * 0.13, INK));
+                p.circle(
+                    c - vec2(0., 0.18) * rad,
+                    rad * 0.90,
+                    TEAL,
+                    (rad * 0.096, STEEL),
+                );
             }
         }
         FurnitureKind::Whiteboard | FurnitureKind::Display => {

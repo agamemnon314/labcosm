@@ -87,12 +87,12 @@ pub(super) fn draw_floor(
 fn tile(p: &egui::Painter, r: Rect, kind: RoomZoneKind, c: sim_core::GridPos) {
     use sim_core::RoomZoneKind::*;
     let ground = match kind {
-        ColdStorage4C => [76, 95, 111],
-        GeneralLab => [101, 104, 103],
-        OfficeRest => [149, 110, 78],
-        AnalyticalLab => [90, 111, 115],
+        ColdStorage4C => [82, 99, 112],
+        GeneralLab => [117, 113, 104],
+        OfficeRest => [154, 112, 74],
+        AnalyticalLab => [107, 123, 122],
         CleanroomGradeB => [110, 131, 126],
-        CleanroomGradeC => [93, 116, 108],
+        CleanroomGradeC => [103, 122, 108],
         Unmapped => return,
     };
     let [red, green, blue] = ground;
@@ -134,6 +134,16 @@ fn tile(p: &egui::Painter, r: Rect, kind: RoomZoneKind, c: sim_core::GridPos) {
                         Color32::from_black_alpha(65),
                     );
                 }
+            }
+        }
+        if rows == 1 && r.width() >= 24. {
+            let join = if kind == GeneralLab { 2 } else { 1 };
+            let tone = Color32::from_black_alpha(43);
+            if c.y % join == 0 {
+                p.line_segment([top, piece.right_top()], (1.1, tone));
+            }
+            if c.x % join == 0 {
+                p.line_segment([top, piece.left_bottom()], (1.1, tone));
             }
         }
         if rows == 1 || (c.x + row as i32 + c.y) % 3 == 0 {

@@ -138,6 +138,75 @@ pub(super) fn rows(v: &WorldView, section: Section) -> Vec<Row<'_>> {
     }
 }
 impl Row<'_> {
+    fn draw_entry(&self, ui: &mut egui::Ui, s: &mut Session, v: &WorldView, now: f64) {
+        let chosen = s.selected.as_ref() == Some(&self.target);
+        let w = self
+            .target
+            .worker()
+            .and_then(|id| v.workers.iter().find(|w| w.id == id));
+        let (area, response) = ui.allocate_exact_size(egui::vec2(118., 26.), egui::Sense::click());
+        let p = ui.painter();
+        if chosen || response.hovered() {
+            p.rect_filled(
+                area,
+                1.,
+                if chosen {
+                    theme::AMBER_DARK_BG
+                } else {
+                    theme::SLATE_HEADER
+                },
+            );
+        }
+        let mut text_area = area.shrink(2.);
+        if let Some(w) = w {
+            let face = egui::Rect::from_min_size(area.min, egui::Vec2::splat(25.));
+            s.portraits.draw(p, face, w);
+            text_area.min.x += 30.;
+        }
+        let color = if chosen {
+            theme::AMBER_BRIGHT
+        } else {
+            theme::TEXT_PRIMARY
+        };
+        p.with_clip_rect(text_area.intersect(p.clip_rect())).text(
+            text_area.left_center(),
+            Align2::LEFT_CENTER,
+            self.name,
+            egui::FontId::proportional(13.),
+            color,
+        );
+        response.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::WidgetType::SelectableLabel,
+                ui.is_enabled(),
+                chosen,
+                self.name,
+            )
+        });
+        if response.on_hover_text(self.name).clicked() {
+            s.select(Some(self.target.clone()), false, now);
+        }
+        ui.add_sized([74., 24.], egui::Label::new(self.status));
+        let detail = self.detail(v);
+        let r = ui
+            .add_sized([92., 24.], egui::Label::new(&detail).truncate())
+            .on_hover_text(detail)
+            .rect;
+        if let Some(w) = w.filter(|w| w.has_ergonomics) {
+            let base = r.left_bottom();
+            let length = egui::Vec2::X * r.width();
+            ui.painter()
+                .line_segment([base, base + length], (2., theme::SLATE_BORDER));
+            ui.painter().line_segment(
+                [
+                    base,
+                    base + length * (w.fatigue_permille as f32 / 1000.).clamp(0., 1.),
+                ],
+                (2., theme::AMBER),
+            );
+        }
+    }
+
     fn detail(&self, v: &WorldView) -> String {
         let pos = self.target.position(v, false);
         let detail = match self.target {
@@ -381,21 +450,7 @@ impl Observation {
                     for row in &entries[range] {
                         ui.push_id(&row.target, |ui| {
                             ui.horizontal(|ui| {
-                                let chosen = s.selected.as_ref() == Some(&row.target);
-                                if ui
-                                    .add_sized(
-                                        [118., 24.],
-                                        egui::SelectableLabel::new(chosen, row.name),
-                                    )
-                                    .on_hover_text(row.name)
-                                    .clicked()
-                                {
-                                    s.select(Some(row.target.clone()), false, now);
-                                }
-                                ui.add_sized([74., 24.], egui::Label::new(row.status));
-                                let detail = row.detail(v);
-                                ui.add_sized([92., 24.], egui::Label::new(&detail).truncate())
-                                    .on_hover_text(detail);
+                                row.draw_entry(ui, s, v, now);
                                 ui.with_layout(
                                     egui::Layout::right_to_left(egui::Align::Center),
                                     |ui| {

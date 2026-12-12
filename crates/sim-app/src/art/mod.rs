@@ -50,6 +50,7 @@ pub fn draw_world(
     let cell = proj.cell_px;
     let wall_mask = WallMask::from_view(view);
     let dag_hi_station = dag_selected_station(view, tasks_ui);
+    walls::grounds(painter, proj);
     environment::draw_floor(painter, proj, view, &wall_mask);
     environment::draw_room_zones_underlay(painter, proj, view);
     draw_linked_walls(painter, proj, &wall_mask);
@@ -76,7 +77,7 @@ pub fn draw_world(
         );
     }
 
-    draw_workers_layer(painter, view, visuals, proj, cell, now_secs);
+    draw_workers_layer(painter, view, visuals, proj, selected, now_secs);
     if proj.diagnostics {
         draw_motes(painter, visuals, proj, now_secs);
     }
@@ -95,6 +96,15 @@ fn draw_furniture_and_pipeline(
         for item in &room.furnishings {
             let rect = proj.footprint_rect(item.pos, item.size);
             if painter.clip_rect().intersects(rect) {
+                if !matches!(
+                    item.kind,
+                    sim_core::FurnitureKind::Chair
+                        | sim_core::FurnitureKind::Stool
+                        | sim_core::FurnitureKind::Display
+                        | sim_core::FurnitureKind::Whiteboard
+                ) {
+                    contact(painter, rect);
+                }
                 furnishings::draw(painter, rect, item.kind);
             }
         }
@@ -195,21 +205,119 @@ fn draw_workers_layer(
     view: &WorldView,
     visuals: &VisualStateTracker,
     proj: &CameraProjection,
-    cell: f32,
+    selected: Option<&SelectedTarget>,
     now_secs: f64,
 ) {
+    let cell = proj.cell_px;
     let mut order: Vec<_> = view
         .workers
         .iter()
         .map(|w| (worker_anchor(visuals, proj, w), w))
+        .filter(|(pos, _)| painter.clip_rect().expand(cell).contains(*pos))
         .collect();
     order.sort_by(|a, b| a.0.y.total_cmp(&b.0.y));
-    for (pos, w) in order {
-        if !painter.clip_rect().expand(cell).contains(pos) {
-            continue;
-        }
+    for &(pos, w) in &order {
         draw_researcher_pawn(painter, pos, proj, view, w, visuals.pawn(w.id), now_secs);
     }
+    if !proj.diagnostics {
+        let ids = selected.map(SelectedTarget::worker_ids).unwrap_or_default();
+        order.sort_by_key(|(_, w)| (!ids.contains(&w.id), w.id));
+        worker_names(painter, &order, &ids, cell);
+    }
+}
+
+// Labels are screen-space decoration. Never expand the hit box around a name.
+fn worker_names(
+    p: &egui::Painter,
+    workers: &[(Pos2, &WorkerView)],
+    selected: &[sim_core::WorkerId],
+    cell: f32,
+) {
+    use egui::{Color32, FontId, vec2};
+    if cell < 36. && selected.is_empty() {
+        return;
+    }
+    let mut occupied = Vec::new();
+    for &(at, w) in workers {
+        let focus = selected.contains(&w.id);
+        if !focus && cell < 36. {
+            continue;
+        }
+        let text = if focus || w.name.chars().count() <= 5 {
+            w.name.clone()
+        } else {
+            w.name.chars().skip(w.name.chars().count() - 3).collect()
+        };
+        let color = if focus {
+            AMBER_BRIGHT
+        } else {
+            Color32::from_gray(244)
+        };
+        let label = p.layout_no_wrap(
+            text,
+            FontId::proportional((cell * 0.23).clamp(11., 14.)),
+            color,
+        );
+        let extent = label.size() + vec2(7., 1.);
+        let Some(rect) = label_slot(
+            at,
+            cell,
+            extent,
+            workers
+                .iter()
+                .filter(|(_, o)| o.id != w.id)
+                .map(|(pos, _)| *pos),
+            &occupied,
+            focus,
+        ) else {
+            continue;
+        };
+        p.rect_filled(
+            rect,
+            1.5,
+            Color32::from_black_alpha(if focus { 200 } else { 133 }),
+        );
+        p.galley(rect.center() - label.size() * 0.5, label, color);
+        occupied.push(rect.expand(1.));
+    }
+}
+
+fn label_slot(
+    at: Pos2,
+    cell: f32,
+    size: Vec2,
+    others: impl Iterator<Item = Pos2> + Clone,
+    occupied: &[Rect],
+    focus: bool,
+) -> Option<Rect> {
+    let below = Rect::from_center_size(at + Vec2::Y * (0.48 * cell + size.y * 0.5), size);
+    let above = Rect::from_center_size(at - Vec2::Y * (0.85 * cell + size.y * 0.5), size);
+    [below, above]
+        .into_iter()
+        .find(|r| {
+            !occupied.iter().any(|o| o.intersects(*r))
+                && !others.clone().any(|pos| {
+                    Rect::from_center_size(pos - Vec2::Y * 0.16 * cell, Vec2::new(0.76, 1.2) * cell)
+                        .intersects(*r)
+                })
+        })
+        .or_else(|| (focus && !occupied.iter().any(|o| o.intersects(below))).then_some(below))
+}
+
+#[test]
+fn labels_avoid_people_and_reserved_titles() {
+    let at = Pos2::new(90., 90.);
+    let other = at + Vec2::Y * 50.;
+    let size = Vec2::new(34., 14.);
+    let above = label_slot(at, 50., size, [other].into_iter(), &[], false).unwrap();
+    assert!(above.bottom() < at.y);
+    assert!(label_slot(at, 50., size, [other].into_iter(), &[above], false).is_none());
+    assert!(
+        label_slot(at, 50., size, std::iter::empty(), &[], true)
+            .unwrap()
+            .top()
+            > at.y
+    );
 }
 
 fn draw_selected_brackets(
@@ -243,6 +351,21 @@ fn draw_selected_brackets(
         }
         _ => {}
     }
+}
+
+fn contact(p: &egui::Painter, r: Rect) {
+    let u = r.width().min(r.height());
+    let base = r.shrink(u * 0.045);
+    p.rect_filled(
+        base.translate(egui::vec2(0.055, 0.106) * u),
+        u * 0.08,
+        egui::Color32::from_black_alpha(60),
+    );
+    p.rect_filled(
+        base.translate(Vec2::Y * 0.047 * u),
+        u * 0.05,
+        egui::Color32::from_black_alpha(42),
+    );
 }
 
 fn part(r: Rect, x: f32, y: f32, w: f32, h: f32) -> Rect {

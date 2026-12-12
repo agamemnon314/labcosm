@@ -75,6 +75,12 @@ impl Session {
                 if self.interaction.panel.is_some() || self.interaction.moving.is_some() {
                     ui.disable();
                 }
+                let top = ui.next_widget_position();
+                ui.painter().rect_filled(
+                    Rect::from_min_size(top - vec2(5., 4.), vec2(212., 32.)),
+                    2.,
+                    crate::theme::NAMEPLATE_BG,
+                );
                 ui.set_width(198.);
                 ui.horizontal(|ui| {
                     let paused = self.world.is_paused();
@@ -194,7 +200,7 @@ impl Session {
             .as_ref()
             .is_some_and(|s| s.worker_ids().contains(&w.id));
         let p = ui.painter();
-        let size = r.height() - 11.;
+        let size = (r.width() - 3.).min(r.height() - 5.);
         let face = Rect::from_center_size(r.center_top() + vec2(0., size / 2.), vec2(size, size));
         self.portraits.draw(p, face, w);
         if selected || res.hovered() {
@@ -211,38 +217,57 @@ impl Session {
                 ),
             );
         }
-        if waiting(v, w) || w.busy {
-            let color = if waiting(v, w) {
-                crate::theme::AMBER
+        let cargo = !w.carried_samples.is_empty();
+        let wait = waiting(v, w);
+        if wait || cargo || w.busy {
+            let side = (size * 0.29).clamp(7., 12.);
+            let marker =
+                Rect::from_min_size(face.left_bottom() - vec2(0., side + 6.), vec2(side, side));
+            let color = if wait {
+                crate::theme::AMBER_BRIGHT
+            } else if cargo {
+                Color32::from_rgb(213, 70, 42)
             } else {
                 crate::theme::WORK_EMERALD
             };
-            p.rect_filled(
-                Rect::from_min_size(face.right_bottom() - vec2(5., 5.), vec2(5., 5.)),
-                0.,
-                color,
+            p.rect_filled(marker, 1., color);
+            p.rect_stroke(marker, 1., (1., Color32::BLACK));
+            let delta = if wait {
+                vec2(0., side * 0.27)
+            } else {
+                vec2(side * 0.25, 0.)
+            };
+            p.line_segment(
+                [marker.center() - delta, marker.center() + delta],
+                (
+                    1.5,
+                    if cargo && !wait {
+                        Color32::WHITE
+                    } else {
+                        Color32::BLACK
+                    },
+                ),
             );
         }
-        let len = if r.width() < 31. { 2 } else { 3 };
+        let len = if r.width() < 39. { 2 } else { 3 };
         let short: String = w
             .name
             .chars()
             .skip(w.name.chars().count().saturating_sub(len))
             .collect();
-        let pt = r.center_bottom();
+        let caption =
+            Rect::from_center_size(r.center_bottom() - vec2(0., 5.), vec2(size + 1., 12.));
+        p.rect_filled(caption, 0., Color32::from_black_alpha(204));
         p.text(
-            pt + vec2(1., 1.),
-            Align2::CENTER_BOTTOM,
-            &short,
-            egui::FontId::proportional(10.),
-            Color32::BLACK,
-        );
-        p.text(
-            pt,
-            Align2::CENTER_BOTTOM,
+            caption.center(),
+            Align2::CENTER_CENTER,
             short,
-            egui::FontId::proportional(10.),
-            Color32::WHITE,
+            egui::FontId::proportional(11.),
+            if selected {
+                crate::theme::AMBER_BRIGHT
+            } else {
+                Color32::WHITE
+            },
         );
         if res.clicked() {
             self.select(
