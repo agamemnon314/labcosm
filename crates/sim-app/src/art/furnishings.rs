@@ -84,6 +84,12 @@ fn draw_shelves(p: &Painter, r: Rect) {
                 Color32::from_rgb(86, 106, 119)
             };
             plate(p, door, tint);
+            if u > 28. {
+                p.rect_filled(part(door, 0.06, 0.06, 0.88, 0.044), 0., STEEL);
+                for y in [0.54, 0.65, 0.76] {
+                    p.rect_filled(part(door, 0.62, y, 0.24, 0.04), 0., BLACK);
+                }
+            }
             p.rect_filled(part(door, 0.36, 0.17, 0.28, 0.14), 0., INK);
             p.rect_filled(part(door, 0.14, 0.56, 0.26, 0.21), 0., BONE);
         }
@@ -112,6 +118,15 @@ fn draw_worktop(p: &Painter, r: Rect, kind: FurnitureKind) {
             Color32::from_rgb(162, 166, 151)
         },
     );
+    if wood && u > 26. {
+        for y in [0.32, 0.68] {
+            p.rect_filled(
+                part(r, 0.015, y, 0.97, 0.016),
+                0.,
+                Color32::from_black_alpha(62),
+            );
+        }
+    }
     if r.width() < u * 1.4 {
         for i in 0..(r.height() / u).round() as i32 {
             let box_r = Rect::from_min_size(

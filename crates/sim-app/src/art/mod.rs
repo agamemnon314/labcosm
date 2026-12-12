@@ -9,7 +9,7 @@ mod overlay;
 mod palette;
 mod pawn;
 mod pawn_ergo;
-pub(crate) use pawn::portrait;
+pub(crate) use pawn::Portraits;
 mod stations;
 mod storage;
 mod utility_equipment;

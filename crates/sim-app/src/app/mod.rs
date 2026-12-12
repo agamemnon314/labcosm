@@ -49,6 +49,7 @@ use sim_core::{World, WorldView};
 
 struct Session {
     roster: roster::Roster,
+    portraits: crate::art::Portraits,
     preset: ScenarioPreset,
     scenario: sim_core::ScenarioDef,
     world: World,

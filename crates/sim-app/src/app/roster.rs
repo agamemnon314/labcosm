@@ -1,6 +1,6 @@
-use super::{SelectedTarget, Session, shell_management::worker_status};
+use super::{HudAction, SelectedTarget, Session, shell_management::worker_status};
 use crate::tween::waiting;
-use eframe::egui::{self, Align2, Color32, Rect, Stroke, vec2};
+use eframe::egui::{self, Align2, Color32, Rect, vec2};
 use sim_core::{WorkerRole, WorkerView, WorldView};
 
 #[derive(Default, PartialEq, Clone, Copy)]
@@ -17,134 +17,232 @@ impl Roster {
         std::mem::take(self) != Self::Closed
     }
 
-    fn toggle(&mut self, ui: &mut egui::Ui, mode: Self, label: &str, count: usize) {
-        let text = egui::RichText::new(format!("{label}  {count}"))
-            .color(if *self == mode { COPPER } else { IVORY })
-            .size(13.);
-        if ui.selectable_label(*self == mode, text).clicked() {
-            *self = if *self == mode { Self::Closed } else { mode };
+    fn label(self) -> &'static str {
+        match self {
+            Self::Closed | Self::All => "全员",
+            Self::Role(r) => r.label_cn(),
+            Self::Waiting => "等待",
+        }
+    }
+
+    fn includes(self, v: &WorldView, w: &WorkerView) -> bool {
+        match self {
+            Self::Closed | Self::All => true,
+            Self::Role(r) => w.role == r,
+            Self::Waiting => waiting(v, w),
         }
     }
 }
 
-const IVORY: Color32 = Color32::from_rgb(246, 230, 196);
-const COPPER: Color32 = Color32::from_rgb(236, 170, 97);
+/// One group per lab. Last rows are centred independently.
+#[derive(Debug)]
+struct Layout {
+    columns: usize,
+    scale: f32,
+}
+impl Layout {
+    fn fit(width: f32, n: usize) -> Self {
+        let room = (width - 520.).max(width * 0.48).max(1.);
+        let mut scale = 1.;
+        loop {
+            let columns = (room / (72. * scale)).floor().max(1.) as usize;
+            let rows = if scale > 0.58 {
+                1
+            } else if scale > 0.42 {
+                2
+            } else {
+                3
+            };
+            if n <= columns * rows || scale <= 0.32 {
+                return Self { columns, scale };
+            }
+            scale *= 0.95;
+        }
+    }
+}
 
 impl Session {
-    pub(super) fn roster_bar(&mut self, ctx: &egui::Context, view: &WorldView, now: f64) -> bool {
-        if view.workers.len() < 2 {
-            return false;
-        }
-        let mut groups: Vec<(WorkerRole, usize)> = vec![];
-        for w in &view.workers {
-            if let Some(g) = groups.iter_mut().find(|g| g.0 == w.role) {
-                g.1 += 1;
-            } else {
-                groups.push((w.role, 1));
-            }
-        }
-        let width = (ctx.screen_rect().width() - 338.).clamp(280., 738.);
-        let area = egui::Area::new("personnel-strip".into())
-            .anchor(Align2::CENTER_TOP, [0., 34.])
-            .default_size(vec2(width + 16., ctx.screen_rect().height() * 0.45))
+    fn roster_filter(
+        &mut self,
+        ctx: &egui::Context,
+        view: &WorldView,
+        actions: &mut Vec<HudAction>,
+    ) -> bool {
+        let a = egui::Area::new("staff_filter".into())
+            .anchor(Align2::LEFT_TOP, [12., 7.])
             .movable(false)
             .show(ctx, |ui| {
-                egui::Frame::none()
-                    .fill(Color32::from_rgb(21, 43, 46))
-                    .rounding(5.)
-                    .stroke(Stroke::new(1.0_f32, Color32::from_rgb(134, 118, 92)))
-                    .inner_margin(6.)
-                    .show(ui, |ui| {
-                        if self.interaction.panel.is_some() || self.interaction.moving.is_some() {
-                            ui.disable();
-                        }
-                        ui.spacing_mut().item_spacing = vec2(3., 4.);
-                        ui.spacing_mut().button_padding.x = 3.;
-                        ui.set_width(width);
-                        ui.horizontal_wrapped(|ui| {
-                            self.roster
-                                .toggle(ui, Roster::All, "全员", view.workers.len());
-                            ui.separator();
-                            for &(role, count) in &groups {
-                                self.roster
-                                    .toggle(ui, Roster::Role(role), role.label_cn(), count);
+                if self.interaction.panel.is_some() || self.interaction.moving.is_some() {
+                    ui.disable();
+                }
+                ui.set_width(198.);
+                ui.horizontal(|ui| {
+                    let paused = self.world.is_paused();
+                    let (label, color) = if paused {
+                        ("已暂停", crate::theme::AMBER_BRIGHT)
+                    } else {
+                        ("运行中", crate::theme::WORK_EMERALD)
+                    };
+                    if ui
+                        .button(egui::RichText::new(label).color(color))
+                        .on_hover_text("空格  开始或暂停")
+                        .clicked()
+                    {
+                        actions.push(HudAction::TogglePause);
+                    }
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(&self.name).size(15.).strong())
+                            .truncate(),
+                    )
+                    .on_hover_text(&self.name);
+                });
+                let count = |filter: Roster| {
+                    view.workers
+                        .iter()
+                        .filter(|w| filter.includes(view, w))
+                        .count()
+                };
+                let label = |mode: Roster| format!("{}  {}", mode.label(), count(mode));
+                egui::ComboBox::from_id_salt("filter_role")
+                    .width(140.)
+                    .selected_text(label(self.roster))
+                    .show_ui(ui, |ui| {
+                        let mut modes = vec![Roster::All];
+                        for w in &view.workers {
+                            let mode = Roster::Role(w.role);
+                            if !modes.contains(&mode) {
+                                modes.push(mode);
                             }
-                            ui.separator();
-                            self.roster.toggle(
-                                ui,
-                                Roster::Waiting,
-                                "等待",
-                                view.workers.iter().filter(|w| waiting(view, w)).count(),
-                            );
-                        });
-                        if self.roster == Roster::Closed {
-                            return;
                         }
-                        ui.separator();
-                        let filter = self.roster;
-                        let members = view
-                            .workers
-                            .iter()
-                            .filter(|w| match filter {
-                                Roster::Role(r) => w.role == r,
-                                Roster::Waiting => waiting(view, w),
-                                _ => true,
-                            })
-                            .collect::<Vec<_>>();
-                        if members.is_empty() {
-                            ui.label("暂无排队或等待恢复的人员");
+                        modes.push(Roster::Waiting);
+                        for mode in modes {
+                            ui.selectable_value(&mut self.roster, mode, label(mode));
                         }
-                        egui::ScrollArea::vertical()
-                            .min_scrolled_height(175.)
-                            .max_height(ctx.screen_rect().height() * 0.34)
-                            .show(ui, |ui| {
-                                let cols = (width / 34.).floor() as usize;
-                                let tile = (width / cols as f32 - 2.).min(46.);
-                                for row in members.chunks(cols) {
-                                    ui.horizontal(|ui| {
-                                        ui.spacing_mut().item_spacing.x = 1.;
-                                        for &w in row {
-                                            self.person(ui, view, w, tile, now);
-                                        }
-                                    });
-                                }
-                            });
                     });
             });
         ctx.pointer_hover_pos()
-            .is_some_and(|p| area.response.rect.contains(p))
+            .is_some_and(|p| a.response.rect.contains(p))
     }
 
-    fn person(&mut self, ui: &mut egui::Ui, v: &WorldView, w: &WorkerView, width: f32, now: f64) {
-        let (r, res) = ui.allocate_exact_size(vec2(width, width + 15.), egui::Sense::click());
+    pub(super) fn roster_bar(
+        &mut self,
+        ctx: &egui::Context,
+        view: &WorldView,
+        now: f64,
+        actions: &mut Vec<HudAction>,
+    ) -> bool {
+        let over = self.roster_filter(ctx, view, actions);
+        let members: Vec<_> = view
+            .workers
+            .iter()
+            .filter(|w| self.roster.includes(view, w))
+            .collect();
+        if members.is_empty() {
+            return over;
+        }
+        let Layout { columns, scale } = Layout::fit(ctx.screen_rect().width(), members.len());
+        let tile = 48. * scale;
+        let pitch = 72. * scale;
+        let row_height = (80. * scale).max(tile + 12.);
+        let width = columns.min(members.len()) as f32 * pitch;
+        let rows = members.len().div_ceil(columns);
+        let height = rows.min(3) as f32 * row_height;
+        let a = egui::Area::new("personnel-strip".into())
+            .anchor(Align2::CENTER_TOP, [0., 12.])
+            .movable(false)
+            .default_size(vec2(width, height))
+            .show(ctx, |ui| {
+                if self.interaction.panel.is_some() || self.interaction.moving.is_some() {
+                    ui.disable();
+                }
+                ui.set_width(width);
+                ui.spacing_mut().item_spacing.y = 0.;
+                ui.set_height(height);
+                let mut show = |ui: &mut egui::Ui, range: std::ops::Range<usize>| {
+                    for row in range {
+                        let from = row * columns;
+                        let chunk = &members[from..members.len().min(from + columns)];
+                        let (line, _) =
+                            ui.allocate_exact_size(vec2(width, row_height), egui::Sense::hover());
+                        let start = line.center().x - pitch * chunk.len() as f32 / 2.;
+                        for (col, w) in chunk.iter().enumerate() {
+                            let r = Rect::from_min_size(
+                                egui::pos2(start + col as f32 * pitch, line.top()),
+                                vec2(pitch, tile + 11.),
+                            );
+                            self.person(ui, view, w, r, now);
+                        }
+                    }
+                };
+                if rows <= 3 {
+                    show(ui, 0..rows);
+                } else {
+                    egui::ScrollArea::vertical()
+                        .max_height(height)
+                        .show_rows(ui, row_height, rows, show);
+                }
+            });
+        over || ctx
+            .pointer_hover_pos()
+            .is_some_and(|p| a.response.rect.contains(p))
+    }
+
+    fn person(&mut self, ui: &mut egui::Ui, v: &WorldView, w: &WorkerView, r: Rect, now: f64) {
+        let res = ui.interact(r, ui.id().with(w.id), egui::Sense::click());
         let selected = self
             .selected
             .as_ref()
             .is_some_and(|s| s.worker_ids().contains(&w.id));
         let p = ui.painter();
-        let face = Rect::from_min_size(r.min, vec2(width, width)).shrink(1.);
-        crate::art::portrait(p, face, w);
+        let size = r.height() - 11.;
+        let face = Rect::from_center_size(r.center_top() + vec2(0., size / 2.), vec2(size, size));
+        self.portraits.draw(p, face, w);
         if selected || res.hovered() {
-            p.rect_stroke(face, 3., (1.6, COPPER));
+            p.rect_stroke(
+                face.expand(1.),
+                0.,
+                (
+                    1.8,
+                    if selected {
+                        Color32::WHITE
+                    } else {
+                        crate::theme::AMBER_BRIGHT
+                    },
+                ),
+            );
         }
-        if waiting(v, w) {
-            p.circle_filled(face.right_top() + vec2(-5., 5.), 3., COPPER);
+        if waiting(v, w) || w.busy {
+            let color = if waiting(v, w) {
+                crate::theme::AMBER
+            } else {
+                crate::theme::WORK_EMERALD
+            };
+            p.rect_filled(
+                Rect::from_min_size(face.right_bottom() - vec2(5., 5.), vec2(5., 5.)),
+                0.,
+                color,
+            );
         }
-        let name: String = w
+        let len = if r.width() < 31. { 2 } else { 3 };
+        let short: String = w
             .name
             .chars()
-            .rev()
-            .take(3)
-            .collect::<Vec<_>>()
-            .into_iter()
-            .rev()
+            .skip(w.name.chars().count().saturating_sub(len))
             .collect();
+        let pt = r.center_bottom();
         p.text(
-            r.center_bottom(),
+            pt + vec2(1., 1.),
             Align2::CENTER_BOTTOM,
-            name,
+            &short,
             egui::FontId::proportional(10.),
-            IVORY,
+            Color32::BLACK,
+        );
+        p.text(
+            pt,
+            Align2::CENTER_BOTTOM,
+            short,
+            egui::FontId::proportional(10.),
+            Color32::WHITE,
         );
         if res.clicked() {
             self.select(
@@ -156,7 +254,6 @@ impl Session {
         if res.double_clicked() {
             self.camera.focus_grid_pos(w.pos, v.room);
             self.camera.zoom = 2.2;
-            self.roster.close();
         }
         let state = if waiting(v, w) {
             "等待"
@@ -170,4 +267,87 @@ impl Session {
             v.room_at(w.pos).map_or("门口", |r| r.name.as_str())
         ));
     }
+}
+#[test]
+fn roster_wraps_single_lab_without_hiding_sixty_workers() {
+    for (width, n, columns, rows) in [
+        (1440., 60, 30, 2),
+        (1280., 60, 25, 3),
+        (1920., 60, 34, 2),
+        (1280., 1, 1, 1),
+    ] {
+        let l = Layout::fit(width, n);
+        assert_eq!((l.columns.min(n), n.div_ceil(l.columns)), (columns, rows));
+        assert!(l.columns.min(n) as f32 * 72. * l.scale <= width - 520.);
+    }
+    assert_eq!(Layout::fit(1280., 1).scale, 1.);
+}
+
+#[test]
+fn resizing_keeps_last_portrait_clickable_without_advancing() {
+    use super::ScenarioPreset;
+    use egui::{Event, PointerButton};
+    let preset = ScenarioPreset::NightShift;
+    let mut s = Session::build(preset, preset.load_scenario(), "班组".into(), 0.).unwrap();
+    let view = s.world.view();
+    let ctx = egui::Context::default();
+    let pos = egui::pos2(775., 89.);
+    let mut frame = |size, events| {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)),
+            events,
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| {
+            s.roster_bar(ctx, &view, 0., &mut Vec::new());
+        });
+    };
+    let small = vec2(1280., 720.);
+    frame(vec2(1440., 900.), vec![]);
+    frame(small, vec![]);
+    frame(small, vec![Event::PointerMoved(pos)]);
+    for pressed in [true, false] {
+        frame(
+            small,
+            vec![Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            }],
+        );
+    }
+    assert_eq!(s.selected.unwrap().worker_ids(), [view.workers[59].id]);
+    assert!(s.world.is_paused());
+    assert_eq!(s.world.now_tick().0, 0);
+}
+
+#[test]
+fn portrait_tracks_clothing_and_ignores_cargo() {
+    use super::ScenarioPreset;
+    use sim_core::CleanroomGown;
+    let preset = ScenarioPreset::NightShift;
+    let mut s = Session::build(preset, preset.load_scenario(), "班组".into(), 0.).unwrap();
+    let mut worker = s.world.view().workers.remove(0);
+    let ctx = egui::Context::default();
+    let mut draw = |w: &WorkerView| {
+        ctx.run(Default::default(), |ctx| {
+            let rect = Rect::from_min_size(egui::Pos2::ZERO, vec2(48., 48.));
+            s.portraits.draw(&ctx.debug_painter(), rect, w);
+        })
+        .shapes
+        .into_iter()
+        .map(|s| s.shape)
+        .collect::<Vec<_>>()
+    };
+    worker.gown = CleanroomGown::LabCoat;
+    let first = draw(&worker);
+    assert!(!first.is_empty());
+    assert!(!worker.carried_samples.is_empty());
+    worker.carried_samples.clear();
+    assert_eq!(first, draw(&worker));
+    worker.gown = CleanroomGown::SterileSuitB;
+    assert_ne!(first, draw(&worker));
+    worker.gown = CleanroomGown::LabCoat;
+    assert_eq!(first, draw(&worker));
 }

@@ -87,9 +87,9 @@ pub(super) fn draw_floor(
 fn tile(p: &egui::Painter, r: Rect, kind: RoomZoneKind, c: sim_core::GridPos) {
     use sim_core::RoomZoneKind::*;
     let ground = match kind {
-        ColdStorage4C => [62, 86, 111],
-        GeneralLab => [66, 84, 99],
-        OfficeRest => [132, 96, 71],
+        ColdStorage4C => [76, 95, 111],
+        GeneralLab => [101, 104, 103],
+        OfficeRest => [149, 110, 78],
         AnalyticalLab => [90, 111, 115],
         CleanroomGradeB => [110, 131, 126],
         CleanroomGradeC => [93, 116, 108],
@@ -97,7 +97,7 @@ fn tile(p: &egui::Painter, r: Rect, kind: RoomZoneKind, c: sim_core::GridPos) {
     };
     let [red, green, blue] = ground;
     p.rect_filled(r.expand(0.4), 0., Color32::from_rgb(red, green, blue));
-    let hash = ((c.x * 43 + c.y * 19 + c.x * c.y * 17) % 8) as u8;
+    let hash = (c.x * 43 + c.y * 19 + c.x * c.y * 17).rem_euclid(13) as u8;
     let rows = if kind == OfficeRest { 3 } else { 1 };
     let h = r.height() / rows as f32;
     for row in 0..rows {
@@ -106,13 +106,36 @@ fn tile(p: &egui::Painter, r: Rect, kind: RoomZoneKind, c: sim_core::GridPos) {
         let grain = if rows == 1 {
             hash
         } else {
-            (hash + row * 7) % 18
+            (hash + row * 7) % 26
         };
         p.rect_filled(piece, 0., Color32::from_black_alpha(grain));
         p.line_segment(
             [top, piece.right_top()],
             (0.7, Color32::from_black_alpha(33)),
         );
+        if r.width() >= 26. {
+            let lip = Vec2::Y * 1.1;
+            p.line_segment(
+                [top + lip, piece.right_top() + lip],
+                (0.8, Color32::from_white_alpha(14)),
+            );
+            if rows > 1 {
+                let y = 0.35 + f32::from(grain) * 0.017;
+                let a = piece.lerp_inside(Vec2::new(0.05, y));
+                p.line_segment(
+                    [a, a + Vec2::X * r.width() * (0.3 + y * 0.4)],
+                    (0.9, Color32::from_black_alpha(21)),
+                );
+            } else if kind == ColdStorage4C || kind == AnalyticalLab {
+                for x in [0.09, 0.91] {
+                    p.circle_filled(
+                        piece.lerp_inside(Vec2::new(x, 0.1)),
+                        r.width() * 0.019,
+                        Color32::from_black_alpha(65),
+                    );
+                }
+            }
+        }
         if rows == 1 || (c.x + row as i32 + c.y) % 3 == 0 {
             p.line_segment(
                 [top, piece.left_bottom()],
@@ -510,10 +533,26 @@ fn draw_standard_door(painter: &egui::Painter, cell_rect: Rect, door: &DoorView,
         Stroke::new(1.2_f32, WALL_OUTLINE),
     );
     let open_frac = if door.is_open { 0.62_f32 } else { 0.08_f32 };
-    let (leaf_a, leaf_b) = split_door_leaves(frame.shrink(2.5_f32), horizontal, open_frac);
-    let col = Color32::from_rgb(138, 152, 166);
-    painter.rect_filled(leaf_a, Rounding::same(1.0_f32), col);
-    painter.rect_filled(leaf_b, Rounding::same(1.0_f32), col);
+    let (leaf_a, leaf_b) =
+        split_door_leaves(frame.shrink((cell * 0.075).min(3.)), horizontal, open_frac);
+    for (leaf, offset) in [(leaf_a, 0.72), (leaf_b, 0.28)] {
+        painter.rect_filled(leaf, 1., Color32::from_rgb(181, 169, 133));
+        let grip = if horizontal {
+            Vec2::new(offset, 0.5)
+        } else {
+            Vec2::new(0.5, offset)
+        };
+        let size = if horizontal {
+            Vec2::new(0.13, 0.5)
+        } else {
+            Vec2::new(0.5, 0.13)
+        };
+        painter.rect_filled(
+            Rect::from_center_size(leaf.lerp_inside(grip), leaf.size() * size),
+            0.6,
+            WALL_OUTLINE,
+        );
+    }
 }
 
 fn split_door_leaves(inner: Rect, horizontal: bool, open_frac: f32) -> (Rect, Rect) {

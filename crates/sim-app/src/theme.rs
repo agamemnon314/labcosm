@@ -2,12 +2,12 @@ use eframe::egui::{
     self, Color32, FontData, FontDefinitions, FontFamily, Margin, Rounding, Stroke,
 };
 
-pub const SLATE_BG: Color32 = Color32::from_rgb(15, 20, 26);
+pub const SLATE_BG: Color32 = Color32::from_rgb(20, 24, 28);
 pub const SLATE_PANEL: Color32 = Color32::from_rgb(22, 28, 36);
-pub const SLATE_PANEL_TRANSLUCENT: Color32 = Color32::from_rgba_premultiplied(17, 21, 28, 236);
-pub const SLATE_HEADER: Color32 = Color32::from_rgb(31, 39, 49);
+pub const SLATE_PANEL_TRANSLUCENT: Color32 = Color32::from_rgba_premultiplied(32, 36, 40, 246);
+pub const SLATE_HEADER: Color32 = Color32::from_rgb(48, 54, 60);
 pub const SLATE_INPUT: Color32 = Color32::from_rgb(13, 18, 23);
-pub const SLATE_BORDER: Color32 = Color32::from_rgb(56, 68, 82);
+pub const SLATE_BORDER: Color32 = Color32::from_rgb(78, 85, 91);
 pub const SLATE_BORDER_LIGHT: Color32 = Color32::from_rgb(92, 107, 125);
 
 pub const GIZMO_BG: Color32 = Color32::from_rgb(26, 33, 42);
@@ -40,8 +40,8 @@ pub const PAUSE_BORDER_RED: Color32 = Color32::from_rgba_premultiplied(126, 42, 
 pub const FLOOR_STERILE_A: Color32 = Color32::from_rgb(74, 86, 100);
 pub const FLOOR_STERILE_B: Color32 = Color32::from_rgb(68, 80, 94);
 pub const FLOOR_GROUT: Color32 = Color32::from_rgb(46, 56, 68);
-pub const WALL_TOP: Color32 = Color32::from_rgb(115, 109, 105);
-pub const WALL_CORE: Color32 = Color32::from_rgb(72, 71, 76);
+pub const WALL_TOP: Color32 = Color32::from_rgb(143, 144, 138);
+pub const WALL_CORE: Color32 = Color32::from_rgb(88, 89, 89);
 pub const WALL_FACE: Color32 = Color32::from_rgb(40, 40, 46);
 pub const WALL_OUTLINE: Color32 = Color32::from_rgb(24, 31, 40);
 
@@ -75,7 +75,7 @@ pub fn configure_fonts_and_style(ctx: &egui::Context, font_bytes: Option<Vec<u8>
     vis.extreme_bg_color = SLATE_INPUT;
     vis.faint_bg_color = SLATE_PANEL;
     vis.window_stroke = Stroke::new(1.0_f32, SLATE_BORDER_LIGHT);
-    vis.window_rounding = Rounding::same(2.0);
+    vis.window_rounding = Rounding::ZERO;
     vis.menu_rounding = Rounding::same(2.0);
     vis.override_text_color = Some(TEXT_PRIMARY);
 
@@ -85,12 +85,12 @@ pub fn configure_fonts_and_style(ctx: &egui::Context, font_bytes: Option<Vec<u8>
     vis.widgets.noninteractive.rounding = Rounding::same(1.0);
 
     vis.widgets.inactive.bg_fill = Color32::from_rgb(28, 35, 44);
-    vis.widgets.inactive.weak_bg_fill = Color32::from_rgb(25, 31, 39);
+    vis.widgets.inactive.weak_bg_fill = Color32::from_rgb(53, 61, 67);
     vis.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, SLATE_BORDER);
     vis.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, TEXT_PRIMARY);
     vis.widgets.inactive.rounding = Rounding::same(1.0);
 
-    vis.widgets.hovered.bg_fill = Color32::from_rgb(38, 47, 58);
+    vis.widgets.hovered.bg_fill = Color32::from_rgb(73, 83, 90);
     vis.widgets.hovered.weak_bg_fill = Color32::from_rgb(38, 47, 58);
     vis.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, AMBER);
     vis.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, AMBER_BRIGHT);
@@ -139,4 +139,90 @@ pub fn danger_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
     .fill(DANGER_RED_BG)
     .stroke(Stroke::new(1.0_f32, Color32::from_rgb(158, 53, 53)));
     ui.add(btn)
+}
+
+/// The launch screen uses an original orbital motif. No world or session is started here.
+pub(crate) fn draw_title_field(p: &egui::Painter, r: egui::Rect) {
+    use egui::{Vec2, vec2};
+    let c = r.lerp_inside(vec2(0.304, 0.51));
+    let unit = r.height().min(r.width() * 0.66);
+    let mut seed = 743_u32;
+    let mut random = || {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        (seed >> 8) as f32 / 16777216.
+    };
+    let steel = Color32::from_rgb(79, 108, 117);
+    let ink = Color32::from_rgb(13, 22, 28);
+    p.rect_filled(r, 0., ink);
+    for _ in 0..490 {
+        let pt = r.lerp_inside(vec2(random(), random()));
+        p.circle_filled(
+            pt,
+            0.4 + random() * 1.05,
+            Color32::from_white_alpha((random() * 130.) as u8 + 24),
+        );
+    }
+    for (radius, tint) in [
+        (0.48, Color32::from_rgb(35, 54, 62)),
+        (0.42, steel),
+        (0.404, steel),
+    ] {
+        p.circle_stroke(c, unit * radius, (1., tint));
+    }
+    for i in 0..120 {
+        let dir = Vec2::angled(std::f32::consts::TAU * i as f32 / 120.);
+        let long = i % 10 == 0;
+        p.line_segment(
+            [
+                c + dir * unit * 0.42,
+                c + dir * unit * if long { 0.443 } else { 0.426 },
+            ],
+            (1., if long { AMBER_BRIGHT } else { steel }),
+        );
+    }
+    let scale = unit * 0.366;
+    p.circle(
+        c,
+        scale,
+        Color32::from_rgb(27, 56, 65),
+        (2., Color32::from_rgb(153, 188, 185)),
+    );
+    for band in 0..54 {
+        let mut path = Vec::new();
+        for j in 0..=168 {
+            let a = std::f32::consts::TAU * j as f32 / 168.;
+            let phase = band as f32 * 0.062;
+            let wave = (a * 3. + phase).sin() * 0.07 + (a * 7. - phase).cos() * 0.024;
+            let radius = 0.87 - band as f32 * 0.011 + wave;
+            path.push(c + Vec2::angled(a) * scale * radius);
+        }
+        let color = if band % 6 == 0 {
+            Color32::from_rgb(104, 162, 158)
+        } else {
+            Color32::from_rgb(55, 99, 106)
+        };
+        p.add(egui::Shape::line(path, Stroke::new(1.0_f32, color)));
+    }
+    for (i, angle) in [0.35, 1.4, 2.45].into_iter().enumerate() {
+        let axis = Vec2::angled(angle);
+        let ortho = vec2(-axis.y, axis.x);
+        let point = |a: f32| c + (axis * a.cos() + ortho * (0.39 * a.sin())) * scale * 0.62;
+        let orbit = (0..=96)
+            .map(|j| point(std::f32::consts::TAU * j as f32 / 96.))
+            .collect();
+        p.add(egui::Shape::line(
+            orbit,
+            Stroke::new(1.6_f32, Color32::from_rgb(189, 211, 200)),
+        ));
+        p.circle(point(i as f32 * 2.2), unit * 0.009, AMBER_BRIGHT, (2., ink));
+    }
+    p.circle(c, unit * 0.039, Color32::from_rgb(222, 167, 94), (4., ink));
+    p.circle_stroke(c, unit * 0.052, (1.5, AMBER_BRIGHT));
+    p.text(
+        r.left_bottom() + vec2(19., -15.),
+        egui::Align2::LEFT_BOTTOM,
+        concat!("LABCOSM   /   ", env!("CARGO_PKG_VERSION")),
+        egui::FontId::monospace(13.),
+        TEXT_MUTED,
+    );
 }

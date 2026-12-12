@@ -1,7 +1,7 @@
 use super::input::InputRouter;
 use super::world_canvas::{CanvasViewport, WorldCanvas};
 use super::*;
-use eframe::egui::{Key, RichText};
+use eframe::egui::{Align2, Key};
 
 impl PdLabApp {
     pub(super) fn show_world(&mut self, ctx: &egui::Context, now: f64) {
@@ -25,9 +25,19 @@ impl PdLabApp {
             s.interaction.moving = None;
             s.camera.pan_tool = !s.camera.pan_tool;
         }
-        let (mut actions, mut over, menu) =
-            Self::controls(s, ctx, &view, now, self.developer, self.generation);
-        over |= self.observation.tools(ctx, s);
+        let (mut over, menu, fit) = self.observation.tools(ctx, s, &view);
+        let mut actions = Vec::new();
+        if fit {
+            actions.push(HudAction::ResetCamera);
+        }
+        over |= Self::clock(s, ctx, &view, self.developer, &mut actions);
+        over |= s.roster_bar(ctx, &view, now, &mut actions);
+        if self.developer {
+            over |= s.devtools(ctx, &view, &mut actions);
+        }
+        over |= s.inspector(ctx, &view, self.generation, now);
+        over |= s.message_bar(ctx, &view);
+        over |= s.context_panel(ctx, &view, self.generation, now);
         over |= self.observation.window(ctx, s, &view, now, &mut actions);
         over |= self.observation.legend(ctx, s, &view, viewport, over);
         if menu {
@@ -149,91 +159,92 @@ impl PdLabApp {
         }
     }
 
-    fn controls(
-        s: &mut Session,
-        ctx: &egui::Context,
-        view: &WorldView,
-        now: f64,
-        developer: bool,
-        generation: u64,
-    ) -> (Vec<HudAction>, bool, bool) {
-        let mut actions = Vec::new();
-        let (mut over, menu) = Self::toolbar(s, ctx, view, developer, &mut actions);
-        over |= s.roster_bar(ctx, view, now);
-        if developer {
-            over |= s.devtools(ctx, view, &mut actions);
-        }
-        let inspector = s.inspector(ctx, view, generation, now);
-        let feedback = s.message_bar(ctx, view);
-        let context = s.context_panel(ctx, view, generation, now);
-        over |= inspector || feedback || context;
-        (actions, over, menu)
-    }
-    fn toolbar(
+    fn clock(
         s: &mut Session,
         ctx: &egui::Context,
         view: &WorldView,
         developer: bool,
         actions: &mut Vec<HudAction>,
-    ) -> (bool, bool) {
-        let mut menu = false;
-        let bar = egui::TopBottomPanel::top("world_bar").show(ctx, |ui| {
-            if s.interaction.panel.is_some() {
-                ui.disable();
-            }
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(&s.name).strong().size(18.0));
-                if developer {
-                    ui.colored_label(theme::AMBER_BRIGHT, "开发模式");
-                    if ui
-                        .selectable_label(s.open_drawer.is_some(), "开发工具")
-                        .clicked()
-                    {
-                        s.open_drawer = if s.open_drawer.is_some() {
-                            None
-                        } else {
-                            Some(MainDrawer::Dispatch)
-                        };
-                    }
+    ) -> bool {
+        let area = egui::Area::new("lab_clock".into())
+            .anchor(Align2::RIGHT_BOTTOM, [-6., -41.])
+            .movable(false)
+            .show(ctx, |ui| {
+                if s.interaction.panel.is_some() {
+                    ui.disable();
                 }
-                if s.demo_script_enabled {
-                    ui.label("演示脚本已启用");
-                }
-                ui.separator();
-                ui.label(format!("第 {} 拍", view.now_tick.0));
-                let (state, button) = if s.world.is_paused() {
-                    ("已暂停", "开始运行")
-                } else {
-                    ("运行中", "暂停")
-                };
-                ui.label(state);
-                if ui.button(button).clicked() {
-                    actions.push(HudAction::TogglePause);
-                }
-                for speed in [1, 2, 5] {
-                    if ui
-                        .selectable_label(s.speed_multiplier == speed, format!("{speed}×"))
-                        .clicked()
-                    {
-                        actions.push(HudAction::SetSpeed(speed));
-                    }
-                }
-                ui.separator();
-                if ui.selectable_label(s.camera.pan_tool, "平移 [H]").clicked() {
-                    s.interaction.moving = None;
-                    s.camera.pan_tool = !s.camera.pan_tool;
-                }
-                if ui.button("适应全图").clicked() {
-                    actions.push(HudAction::ResetCamera);
-                }
-                menu = ui.button("会话菜单").clicked();
-                ui.toggle_value(&mut s.camera.diagnostics, "诊断标注");
+                egui::Frame::popup(ui.style())
+                    .inner_margin(6.)
+                    .show(ui, |ui| {
+                        ui.set_width(176.);
+                        ui.spacing_mut().item_spacing = egui::vec2(2., 3.);
+                        if developer {
+                            ui.horizontal(|ui| {
+                                if ui
+                                    .selectable_label(s.open_drawer.is_some(), "开发工具")
+                                    .clicked()
+                                {
+                                    s.open_drawer = if s.open_drawer.is_some() {
+                                        None
+                                    } else {
+                                        Some(MainDrawer::Dispatch)
+                                    };
+                                }
+                                ui.colored_label(
+                                    theme::AMBER_BRIGHT,
+                                    if s.demo_script_enabled {
+                                        "演示脚本已启用"
+                                    } else {
+                                        "开发模式"
+                                    },
+                                );
+                            });
+                        }
+                        let paused = s.world.is_paused();
+                        ui.horizontal(|ui| {
+                            ui.strong(format!("第 {} 拍", view.now_tick.0));
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui.colored_label(
+                                        if paused {
+                                            theme::AMBER_BRIGHT
+                                        } else {
+                                            theme::WORK_EMERALD
+                                        },
+                                        if paused { "已暂停" } else { "运行中" },
+                                    );
+                                },
+                            );
+                        });
+                        ui.horizontal(|ui| {
+                            if ui
+                                .add_sized(
+                                    [53., 25.],
+                                    egui::Button::new(if paused { "开始" } else { "暂停" }),
+                                )
+                                .on_hover_text("空格  开始或暂停")
+                                .clicked()
+                            {
+                                actions.push(HudAction::TogglePause);
+                            }
+                            for speed in [1, 2, 5] {
+                                if ui
+                                    .add_sized(
+                                        [38., 25.],
+                                        egui::Button::new(format!("{speed}×"))
+                                            .selected(s.speed_multiplier == speed),
+                                    )
+                                    .clicked()
+                                {
+                                    actions.push(HudAction::SetSpeed(speed));
+                                }
+                            }
+                        });
+                    });
             });
-        });
-        let over = ctx
-            .pointer_hover_pos()
-            .is_some_and(|p| bar.response.rect.contains(p));
-        (over, menu)
+        ctx.pointer_hover_pos()
+            .is_some_and(|p| area.response.rect.contains(p))
     }
 
     pub(super) fn dispatch(

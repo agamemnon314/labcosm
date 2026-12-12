@@ -184,7 +184,12 @@ impl Table {
     }
 }
 impl Observation {
-    pub(super) fn tools(&mut self, ctx: &egui::Context, s: &mut Session) -> bool {
+    pub(super) fn tools(
+        &mut self,
+        ctx: &egui::Context,
+        s: &mut Session,
+        v: &WorldView,
+    ) -> (bool, bool, bool) {
         if std::mem::take(&mut s.notices.history_requested) {
             self.section = Section::Records;
             self.open = true;
@@ -192,45 +197,88 @@ impl Observation {
             s.notices.current_only = true;
             s.notices.filter = super::shell_notices::RecordType::All;
         }
-        let a = egui::Area::new("observation_tools".into())
-            .anchor(Align2::LEFT_TOP, [8., 36.])
+        let mut menu = false;
+        let mut fit = false;
+        let sections = [
+            Section::People,
+            Section::Machines,
+            Section::Materials,
+            Section::Work,
+            Section::Records,
+        ];
+        let count = sections.iter().filter(|t| t.available(v)).count() + 6;
+        let bar = egui::TopBottomPanel::bottom("world_bar")
+            .exact_height(35.)
+            .frame(egui::Frame::none().fill(theme::SLATE_INPUT))
             .show(ctx, |ui| {
-                egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        if s.interaction.panel.is_some() {
-                            ui.disable();
-                        }
-                        if !s.notices.active.is_empty() {
-                            let count = s.notices.active.len();
-                            if ui
-                                .button(
-                                    egui::RichText::new(format!("告警 {count}"))
-                                        .color(theme::WARN_YELLOW),
-                                )
-                                .clicked()
-                            {
+                if s.interaction.panel.is_some() {
+                    ui.disable();
+                }
+                ui.spacing_mut().item_spacing.x = 1.;
+                let width = ((ui.available_width() + 1.) / count as f32 - 1.)
+                    .floor()
+                    .max(70.);
+                egui::ScrollArea::horizontal()
+                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            let button = |ui: &mut egui::Ui, label: &str, active: bool| {
+                                let fill = if active {
+                                    theme::AMBER_DARK_BG
+                                } else {
+                                    theme::SLATE_HEADER
+                                };
+                                let text = egui::RichText::new(label).size(14.).color(if active {
+                                    theme::AMBER_BRIGHT
+                                } else {
+                                    theme::TEXT_PRIMARY
+                                });
+                                let response = ui.add_sized(
+                                    [width, 35.],
+                                    egui::Button::new(text).fill(fill).rounding(0.),
+                                );
+                                if active || response.hovered() {
+                                    ui.painter().line_segment(
+                                        [response.rect.left_top(), response.rect.right_top()],
+                                        (3., theme::AMBER_BRIGHT),
+                                    );
+                                }
+                                response.clicked()
+                            };
+                            for t in sections {
+                                let active = self.open && self.section == t;
+                                if t.available(v) && button(ui, t.label(), active) {
+                                    self.section = t;
+                                    self.open = !active;
+                                    s.interaction.clear();
+                                }
+                            }
+                            let alarms = s.notices.active.len();
+                            if button(ui, &format!("告警  {alarms}"), alarms > 0) {
                                 self.section = Section::Records;
                                 self.open = true;
                                 s.notices.tab = super::shell_notices::RecordTab::Alerts;
                                 s.interaction.clear();
                             }
-                        }
-                        if ui.selectable_label(self.open, "管理").clicked() {
-                            self.open = !self.open;
-                            s.interaction.clear();
-                        }
-                        if ui
-                            .selectable_label(self.cleanliness, "洁净度图层")
-                            .clicked()
-                        {
-                            self.cleanliness = !self.cleanliness;
-                            s.interaction.clear();
-                        }
-                    })
-                });
+                            if button(ui, "洁净度", self.cleanliness) {
+                                self.cleanliness = !self.cleanliness;
+                                s.interaction.clear();
+                            }
+                            if button(ui, "诊断标注", s.camera.diagnostics) {
+                                s.camera.diagnostics = !s.camera.diagnostics;
+                            }
+                            if button(ui, "平移 [H]", s.camera.pan_tool) {
+                                s.interaction.moving = None;
+                                s.camera.pan_tool = !s.camera.pan_tool;
+                            }
+                            fit = button(ui, "适应全图", false);
+                            menu = button(ui, "会话菜单", false);
+                        });
+                    });
             });
-        hover(ctx, a.response.rect)
+        (hover(ctx, bar.response.rect), menu, fit)
     }
+
     pub(super) fn window(
         &mut self,
         ctx: &egui::Context,
@@ -246,35 +294,20 @@ impl Observation {
             self.section = Section::People;
         }
         let mut open = true;
-        let area = egui::Window::new("现场管理")
+        let bottom = if s.selected.is_some() { 211. } else { 36. };
+        let area = egui::Window::new(self.section.label())
             .id("world_management".into())
             .open(&mut open)
-            .anchor(Align2::LEFT_TOP, [8., 76.])
-            .default_width(402.)
+            .anchor(Align2::LEFT_BOTTOM, [0., -bottom])
+            .frame(egui::Frame::window(&ctx.style()).inner_margin(10.))
+            .default_width(480.)
             .max_width((ctx.screen_rect().width() * 0.58).max(220.))
-            .max_height((ctx.screen_rect().height() - 116.).max(180.))
+            .max_height((ctx.screen_rect().height() - bottom - 145.).max(180.))
+            .vscroll(true)
             .resizable(false)
             .collapsible(false)
             .enabled(s.interaction.panel.is_none())
             .show(ctx, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    for section in [
-                        Section::People,
-                        Section::Machines,
-                        Section::Materials,
-                        Section::Work,
-                        Section::Records,
-                    ] {
-                        if section.available(v)
-                            && ui
-                                .selectable_value(&mut self.section, section, section.label())
-                                .changed()
-                        {
-                            s.interaction.clear();
-                        }
-                    }
-                });
-                ui.separator();
                 if self.section == Section::Records {
                     s.records(ui, v, now);
                 } else if self.section == Section::Work && v.has_workflow {
@@ -392,7 +425,7 @@ impl Observation {
             return false;
         }
         let a = egui::Area::new("cleanliness_legend".into())
-            .anchor(Align2::RIGHT_TOP, [-8., 36.])
+            .anchor(Align2::RIGHT_TOP, [-8., 114.])
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.strong("房间洁净度 · 0–1000‰");

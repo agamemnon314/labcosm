@@ -1,6 +1,5 @@
 use super::palette::{WARN_YELLOW_BG_SOLID, WorkerPalette};
 use crate::theme::{AUTO_CYAN, DANGER_RED, OK_GREEN, TEXT_PRIMARY, WARN_YELLOW, WORK_EMERALD};
-use crate::tween::Rot4;
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, Rounding, Stroke, Vec2};
 use sim_core::{CleanroomGown, WorkerView, WorldView};
 
@@ -20,69 +19,6 @@ pub(super) fn effective_gown_palette(worker: &WorkerView, base: WorkerPalette) -
             trim: Color32::from_rgb(16, 174, 196),
             ..base
         },
-    }
-}
-
-pub(super) fn draw_gown_head_hood_and_visor(
-    painter: &egui::Painter,
-    head_center: Pos2,
-    head_r: f32,
-    scale: f32,
-    worker: &WorkerView,
-    facing: Rot4,
-) {
-    if worker.gown == CleanroomGown::LabCoat {
-        return;
-    }
-    let is_grade_b = worker.gown == CleanroomGown::SterileSuitB;
-    let hood_col = if is_grade_b {
-        Color32::from_rgb(224, 245, 252)
-    } else {
-        Color32::from_rgb(186, 222, 244)
-    };
-    let visor_col = if is_grade_b {
-        AUTO_CYAN
-    } else {
-        Color32::from_rgb(94, 184, 226)
-    };
-
-    let crown_rect = Rect::from_min_max(
-        Pos2::new(
-            head_center.x - head_r * 0.98_f32,
-            head_center.y - head_r * 1.04_f32,
-        ),
-        Pos2::new(
-            head_center.x + head_r * 0.98_f32,
-            head_center.y - head_r * 0.14_f32,
-        ),
-    );
-    painter.rect_filled(crown_rect, Rounding::same(6.0_f32 * scale), hood_col);
-    painter.line_segment(
-        [
-            Pos2::new(crown_rect.left() + 2.0_f32 * scale, crown_rect.bottom()),
-            Pos2::new(crown_rect.right() - 2.0_f32 * scale, crown_rect.bottom()),
-        ],
-        Stroke::new(1.5_f32 * scale, visor_col),
-    );
-
-    if matches!(facing, Rot4::South | Rot4::East | Rot4::West) {
-        let visor_rect = Rect::from_center_size(
-            Pos2::new(head_center.x, head_center.y + 1.6_f32 * scale),
-            Vec2::new(12.2_f32 * scale, 4.6_f32 * scale),
-        );
-        painter.rect_filled(
-            visor_rect,
-            Rounding::same(1.8_f32 * scale),
-            Color32::from_rgba_unmultiplied(36, 178, 214, 58),
-        );
-        painter.rect_stroke(visor_rect, 1.8_f32 * scale, Stroke::new(1.2_f32, visor_col));
-    }
-    if is_grade_b && facing != Rot4::North {
-        let mouth_mask = Rect::from_center_size(
-            Pos2::new(head_center.x, head_center.y + 6.4_f32 * scale),
-            Vec2::new(8.5_f32 * scale, 4.2_f32 * scale),
-        );
-        painter.rect_filled(mouth_mask, Rounding::same(2.0_f32 * scale), hood_col);
     }
 }
 

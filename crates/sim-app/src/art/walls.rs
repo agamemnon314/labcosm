@@ -89,12 +89,33 @@ fn wall(p: &Painter, r: Rect, mask: &WallMask, x: i32, y: i32) {
     if !s {
         p.line_segment([cap.left_bottom(), cap.right_bottom()], (1., WALL_OUTLINE));
     }
+    if u > 18. {
+        if !s {
+            let inset = vec2(0., u * 0.053);
+            p.line_segment(
+                [cap.left_bottom() + inset, cap.right_bottom() + inset],
+                (u * 0.059, WALL_CORE),
+            );
+        }
+        if !e {
+            let inset = vec2(u * 0.064, 0.);
+            p.line_segment(
+                [cap.right_top() - inset, cap.right_bottom() - inset],
+                (u * 0.084, WALL_FACE),
+            );
+        }
+    }
     if (w && e && !n && !s && x % 3 == 0) || (s && n && !w && !e && y % 3 == 0) {
         let end = if n {
             cap.right_top()
         } else {
             cap.left_bottom()
         };
-        p.line_segment([cap.min, end], (0.8, WALL_FACE));
+        let axis = if n { vec2(0., 1.) } else { vec2(1., 0.) };
+        p.line_segment([cap.min, end], ((u * 0.08).max(0.8), WALL_FACE));
+        if u > 20. {
+            let edge = axis * (u * 0.065);
+            p.line_segment([cap.min + edge, end + edge], (1., WALL_TOP));
+        }
     }
 }

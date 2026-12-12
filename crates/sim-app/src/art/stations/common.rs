@@ -191,6 +191,24 @@ pub(super) fn draw_station_chassis(
         );
     }
     if st.short_side > 32. {
+        let fascia = Rect::from_min_max(deck.left_bottom(), r.max);
+        for bay in 0..seams {
+            let door = part(fascia, bay as f32 / seams as f32, 0., 1. / seams as f32, 1.);
+            painter.rect_filled(
+                part(door, 0.06, 0.12, 0.88, 0.13),
+                0.,
+                Color32::from_white_alpha(80),
+            );
+            if bay > 0 && !wood {
+                for j in 0..4 {
+                    painter.rect_filled(
+                        part(door, 0.52 + j as f32 * 0.09, 0.35, 0.046, 0.42),
+                        0.,
+                        INK,
+                    );
+                }
+            }
+        }
         for x in [0.035, 0.965] {
             for y in [0.07, 0.93] {
                 painter.circle_filled(

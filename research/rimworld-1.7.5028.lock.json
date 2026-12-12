@@ -299,10 +299,12 @@
       "stages": [
         "AD1",
         "AD2",
+        "AD3",
         "UI1"
       ],
       "symbols_reviewed": [
         "ColonistBarColonistDrawer",
+        "DrawColonist",
         "DrawPawnLabel",
         "GenMapUI",
         "HandleClicks",
@@ -316,7 +318,8 @@
     {
       "path": "RimWorld/ColonistBarDrawLocsFinder.cs",
       "stages": [
-        "AD2"
+        "AD2",
+        "AD3"
       ],
       "symbols_reviewed": [
         "FindBestScale",
@@ -501,9 +504,11 @@
     {
       "path": "RimWorld/GlobalControlsUtility.cs",
       "stages": [
+        "AD3",
         "UI1"
       ],
       "symbols_reviewed": [
+        "DoTimespeedControls",
         "GlobalControlsUtility",
         "TimeControls"
       ],
@@ -529,12 +534,15 @@
     {
       "path": "RimWorld/InspectPaneUtility.cs",
       "stages": [
+        "AD3",
         "UI1",
         "UX4"
       ],
       "symbols_reviewed": [
         "InspectPaneUtility",
         "MainTabWindow_Inspect",
+        "PaneSizeFor",
+        "PaneWidthFor",
         "RimWorld.InspectPaneUtility.InspectPaneOnGUI",
         "RimWorld.InspectPaneUtility.UpdateTabs"
       ],
@@ -650,9 +658,11 @@
     {
       "path": "RimWorld/MainButtonsRoot.cs",
       "stages": [
+        "AD3",
         "UX7"
       ],
       "symbols_reviewed": [
+        "DoButtons",
         "RimWorld.MainButtonsRoot.DoButtons",
         "RimWorld.MainButtonsRoot.MainButtonsOnGUI"
       ],
@@ -660,6 +670,32 @@
       "lines": 94,
       "sha256": "1edcf3c661d6892dbde96738e4b721ee432c25095ee5dc6232c0b43060d4e897",
       "git_blob_sha1": "6dfb80feaa890c1f8c0ba427944858fea10a3e13"
+    },
+    {
+      "path": "RimWorld/MainMenuDrawer.cs",
+      "stages": [
+        "AD3"
+      ],
+      "symbols_reviewed": [
+        "MainMenuOnGUI"
+      ],
+      "bytes": 17817,
+      "lines": 486,
+      "sha256": "d925b7206d3e4300258eb9356ebc40414d410e2b6568029d7744597c87bb3570",
+      "git_blob_sha1": "289d7e85b82b46b7a06300b1c7248e72cbf36dc7"
+    },
+    {
+      "path": "RimWorld/MainTabWindow.cs",
+      "stages": [
+        "AD3"
+      ],
+      "symbols_reviewed": [
+        "SetInitialSizeAndPosition"
+      ],
+      "bytes": 1371,
+      "lines": 64,
+      "sha256": "dabbb8154c893f2ea244b3a76b125c2c710c9d477f618bf5f9ffb5038400349b",
+      "git_blob_sha1": "d20e46bbeb5086a1bd69539d11c718da9971bf4b"
     },
     {
       "path": "RimWorld/MainTabWindow_History.cs",
@@ -887,6 +923,19 @@
       "lines": 280,
       "sha256": "a22fee2a3f23dba91ff0289885034868159c25b4cf9e21cd61842bd2840fc8b9",
       "git_blob_sha1": "022560cb4303e554b5f0c0d5681e761151b99b90"
+    },
+    {
+      "path": "RimWorld/PortraitsCache.cs",
+      "stages": [
+        "AD3"
+      ],
+      "symbols_reviewed": [
+        "Get"
+      ],
+      "bytes": 9540,
+      "lines": 288,
+      "sha256": "1e0217b2457bfd05a9608040bf884e672f7fd2e6c36d3c204ce41e5891fb5ab6",
+      "git_blob_sha1": "97ee1efe262848da84f9337a7835413baf461a94"
     },
     {
       "path": "RimWorld/RoomStatWorker_Cleanliness.cs",
@@ -1697,10 +1746,12 @@
     {
       "path": "Verse/GizmoGridDrawer.cs",
       "stages": [
+        "AD3",
         "UI1"
       ],
       "symbols_reviewed": [
         "Command",
+        "DrawGizmoGrid",
         "GizmoGridDrawer",
         "InspectPaneUtility"
       ],
@@ -1714,6 +1765,7 @@
       "stages": [
         "AD1",
         "AD2",
+        "AD3",
         "UI1"
       ],
       "symbols_reviewed": [
@@ -1938,6 +1990,7 @@
       "path": "Verse/PawnRenderer.cs",
       "stages": [
         "AD2",
+        "AD3",
         "UI1"
       ],
       "symbols_reviewed": [
@@ -2175,6 +2228,19 @@
       "git_blob_sha1": "095e0092bbf5aa0eaf3216d46cb2133111c71d11"
     },
     {
+      "path": "Verse/SectionLayer_Terrain.cs",
+      "stages": [
+        "AD3"
+      ],
+      "symbols_reviewed": [
+        "Regenerate"
+      ],
+      "bytes": 5203,
+      "lines": 143,
+      "sha256": "dc1ca70c9ba9f86b3afed506cef803bdc919844f602a486b1c8d84407074f8b5",
+      "git_blob_sha1": "eb196c38cb3d46f0a97d07ead02d0a299951e32a"
+    },
+    {
       "path": "Verse/Thing.cs",
       "stages": [
         "S1",
@@ -2311,10 +2377,12 @@
     {
       "path": "Verse/WindowStack.cs",
       "stages": [
+        "AD3",
         "UX0",
         "UX1"
       ],
       "symbols_reviewed": [
+        "GetsInput",
         "Verse.WindowStack.Notify_PressedCancel",
         "Verse.WindowStack.WindowsForcePause"
       ],
@@ -2431,7 +2499,8 @@
       "path": "Data/Core/Defs/PawnRenderTreeDefs/PawnRenderTreeDefs.xml",
       "stages": [
         "AD1",
-        "AD2"
+        "AD2",
+        "AD3"
       ],
       "symbols_reviewed": [
         "Humanlike"
@@ -2686,6 +2755,231 @@
       "caller": "PawnRenderer.ParallelGetPreRenderResults -> GetDrawParms",
       "failure_path": "Non-standing posture can use BodyAngle and LayingFacing, outside this slice.",
       "pd_design_decision": "Keep upright 2D silhouettes while facing determines profile, hands and feet."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "RimWorld/ColonistBarColonistDrawer.cs",
+      "method": "DrawColonist",
+      "lines": [
+        86,
+        163
+      ],
+      "sha256": "dbec19073abea3ae5cfc9ac355c406c418749a415ee7d4990d9b77ee412c4254",
+      "observed_behavior": "The portrait uses south orientation with separate selection and status painting.",
+      "caller": "ColonistBarOnGUI",
+      "failure_path": "Portrait rendering varies by state.",
+      "pd_design_decision": "Cache the appearance only."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "RimWorld/ColonistBarDrawLocsFinder.cs",
+      "method": "FindBestScale",
+      "lines": [
+        65,
+        105
+      ],
+      "sha256": "3b04159c1b219e2d6a82a5a68b87cb230bc3554816f3f929626c9d5fcdf0e1ad",
+      "observed_behavior": "Allocates room for gaps and tests groups against permitted rows.",
+      "caller": "CalculateDrawLocs",
+      "failure_path": "A scale that fails row limits is reduced.",
+      "pd_design_decision": "Use single lab roster with dynamic scale."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "RimWorld/ColonistBarDrawLocsFinder.cs",
+      "method": "GetAllowedRowsCountForScale",
+      "lines": [
+        132,
+        143
+      ],
+      "sha256": "3b04159c1b219e2d6a82a5a68b87cb230bc3554816f3f929626c9d5fcdf0e1ad",
+      "observed_behavior": "The row cap depends on two scale thresholds.",
+      "caller": "FindBestScale",
+      "failure_path": "Scales up to the lower threshold allow three rows.",
+      "pd_design_decision": "Test dense layouts at both thresholds."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "RimWorld/GlobalControlsUtility.cs",
+      "method": "DoTimespeedControls",
+      "lines": [
+        20,
+        28
+      ],
+      "sha256": "2a3ac8ae626affdbef3a4a915965b5af4b7f28ddbb912323ceaee995b0fad3af",
+      "observed_behavior": "Time controls reserve a narrow right-aligned band.",
+      "caller": "GlobalControlsUtility",
+      "failure_path": "Time control width is capped.",
+      "pd_design_decision": "Keep session clock controls together."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "RimWorld/InspectPaneUtility.cs",
+      "method": "PaneWidthFor",
+      "lines": [
+        37,
+        69
+      ],
+      "sha256": "d2a018314e2ad0a9bc569f7acb60c903422ae0b3b478ed4f399fe0b5cbd3394c",
+      "observed_behavior": "Base width covers at least six tab slots.",
+      "caller": "PaneSizeFor",
+      "failure_path": "Null pane returns the minimum width.",
+      "pd_design_decision": "Use 432 logical units at standard width."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "RimWorld/InspectPaneUtility.cs",
+      "method": "PaneSizeFor",
+      "lines": [
+        71,
+        74
+      ],
+      "sha256": "d2a018314e2ad0a9bc569f7acb60c903422ae0b3b478ed4f399fe0b5cbd3394c",
+      "observed_behavior": "The compact inspector uses a standard height.",
+      "caller": "RequestedTabSize",
+      "failure_path": "Width is calculated from visible tabs.",
+      "pd_design_decision": "Keep detail scrolling independent of the map."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "RimWorld/MainButtonsRoot.cs",
+      "method": "DoButtons",
+      "lines": [
+        64,
+        93
+      ],
+      "sha256": "1edcf3c661d6892dbde96738e4b721ee432c25095ee5dc6232c0b43060d4e897",
+      "observed_behavior": "The command strip partitions horizontal space against the bottom edge.",
+      "caller": "MainButtonsOnGUI",
+      "failure_path": "Only visible controls get space.",
+      "pd_design_decision": "Route sections through one dock."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "RimWorld/MainMenuDrawer.cs",
+      "method": "MainMenuOnGUI",
+      "lines": [
+        81,
+        118
+      ],
+      "sha256": "d925b7206d3e4300258eb9356ebc40414d410e2b6568029d7744597c87bb3570",
+      "observed_behavior": "Title and controls use right-aligned rectangles.",
+      "caller": "Root_Entry",
+      "failure_path": "Narrow screens receive compact placement.",
+      "pd_design_decision": "Right align the launch menu and center modal tasks."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "RimWorld/MainTabWindow.cs",
+      "method": "SetInitialSizeAndPosition",
+      "lines": [
+        42,
+        54
+      ],
+      "sha256": "dabbb8154c893f2ea244b3a76b125c2c710c9d477f618bf5f9ffb5038400349b",
+      "observed_behavior": "Tabs are placed above the bottom buttons at the selected edge.",
+      "caller": "MainTabWindow_Inspect",
+      "failure_path": "Right-anchored tabs use the other edge.",
+      "pd_design_decision": "Anchor the selection pane to the lower left."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "RimWorld/PortraitsCache.cs",
+      "method": "Get",
+      "lines": [
+        136,
+        167
+      ],
+      "sha256": "1e0217b2457bfd05a9608040bf884e672f7fd2e6c36d3c204ce41e5891fb5ab6",
+      "observed_behavior": "Render arguments participate in a per-pawn cache.",
+      "caller": "DrawColonist",
+      "failure_path": "A missing cache entry needs rendering.",
+      "pd_design_decision": "Reuse local portrait meshes in each session."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "Verse/GizmoGridDrawer.cs",
+      "method": "DrawGizmoGrid",
+      "lines": [
+        138,
+        299
+      ],
+      "sha256": "786672e0de87be366333bf1ede633382e3a650785440227fbcc65b3b23fa4427",
+      "observed_behavior": "Commands have a grid layout and interaction processing.",
+      "caller": "DrawGizmoGridFor",
+      "failure_path": "Commands consume their own input.",
+      "pd_design_decision": "Expose checked operations next to selection."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "Verse/Graphic_Linked.cs",
+      "method": "LinkedDrawMatFrom",
+      "lines": [
+        49,
+        64
+      ],
+      "sha256": "d214cb28bd03379dd8ec264a39d88232f6c0cb8520a885239c262e941dba6960",
+      "observed_behavior": "Cardinal adjacency determines linked appearance.",
+      "caller": "Graphic_Linked",
+      "failure_path": "Missing neighbors omit link bits.",
+      "pd_design_decision": "Join contiguous wall spans while preserving door positions."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "Verse/PawnRenderer.cs",
+      "method": "ParallelGetPreRenderResults",
+      "lines": [
+        303,
+        341
+      ],
+      "sha256": "5af1f0173800d5b8ad265d5ff010fb3fbaf275481752196357bac0bcd9f0a77b",
+      "observed_behavior": "Position and facing are passed separately for standing characters.",
+      "caller": "PawnRenderer",
+      "failure_path": "Non-standing postures can change angle.",
+      "pd_design_decision": "Use four views with upright head and garment."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "Verse/SectionLayer_Terrain.cs",
+      "method": "Regenerate",
+      "lines": [
+        38,
+        94
+      ],
+      "sha256": "dc1ca70c9ba9f86b3afed506cef803bdc919844f602a486b1c8d84407074f8b5",
+      "observed_behavior": "Terrain uses cells and material-dependent rendering.",
+      "caller": "MapDrawer",
+      "failure_path": "Non-rendered terrain uses mask material.",
+      "pd_design_decision": "Use zone-specific flat surface treatments."
+    },
+    {
+      "stage": "AD3",
+      "kind": "decompiled",
+      "file": "Verse/WindowStack.cs",
+      "method": "GetsInput",
+      "lines": [
+        342,
+        356
+      ],
+      "sha256": "05c78872a4e9f10e43a05221b0fd2933bdaf1659f378ad71f0ae6839beaf2514",
+      "observed_behavior": "Window focus and stack position gate input.",
+      "caller": "WindowStack",
+      "failure_path": "A higher window can capture input.",
+      "pd_design_decision": "Keep existing input owner and shield background controls."
     },
     {
       "stage": "S1",

@@ -117,8 +117,8 @@ impl MapCamera {
 
     pub(crate) fn world_viewport(screen: Rect) -> Rect {
         Rect::from_min_max(
-            screen.min + Vec2::new(16.0, 62.0),
-            screen.max - Vec2::splat(16.0),
+            screen.min + Vec2::new(12.0, 116.0),
+            screen.max - Vec2::new(12.0, 103.0),
         )
     }
 
