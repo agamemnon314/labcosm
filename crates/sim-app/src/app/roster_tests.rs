@@ -128,3 +128,93 @@ fn dispatch_reacts_to_a_different_cast_and_workload() {
     s.step_demo(12);
     assert_eq!(s.world.view().completed_count, 1);
 }
+
+#[test]
+fn diagnostics_add_annotations_to_the_same_scene_and_hit_targets() {
+    use crate::art;
+    use eframe::egui;
+    let p = ScenarioPreset::NightShift;
+    let mut session = Session::build(p, p.load_scenario(), "现场".into(), 0.).unwrap();
+    session.step_demo(5);
+    let view = session.world.view();
+    session.visuals.reset_from_view(&view, 0., false);
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1440., 900.));
+    let plain = session.camera.projection_in(screen, view.room);
+    let mut annotated = plain;
+    annotated.diagnostics = true;
+    for w in &view.workers {
+        let bounds = art::worker_bounds(&session.visuals, &plain, w);
+        assert_eq!(bounds, art::worker_bounds(&session.visuals, &annotated, w));
+        for point in [
+            bounds.center_top() + egui::Vec2::Y * plain.cell_px * 0.19,
+            bounds.center(),
+            bounds.center_bottom() - egui::Vec2::Y * plain.cell_px * 0.11,
+        ] {
+            let cell = plain.screen_to_grid(point).unwrap();
+            let hits =
+                |proj| art::hit_test::map_targets(&view, &session.visuals, proj, point, cell);
+            let targets = hits(&plain);
+            assert!(targets.contains(&super::SelectedTarget::Worker(w.id)));
+            assert_eq!(targets, hits(&annotated));
+        }
+    }
+    let render = |projection| {
+        let input = egui::RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        };
+        egui::Context::default()
+            .run(input, |ctx| {
+                art::draw_world(
+                    &ctx.layer_painter(egui::LayerId::background()),
+                    &view,
+                    &session.visuals,
+                    projection,
+                    None,
+                    None,
+                    &session.tasks_ui,
+                    0.,
+                    0.,
+                );
+            })
+            .shapes
+    };
+    let base = render(&plain);
+    let extra = render(&annotated);
+    assert!(!base.is_empty() && extra.len() > base.len());
+    let mut iter = extra.iter();
+    for (i, item) in base.iter().enumerate() {
+        assert!(
+            iter.any(|s| s.shape == item.shape),
+            "missing base shape {i} {:?}",
+            item.shape.visual_bounding_rect()
+        );
+    }
+}
+
+#[test]
+fn a_worker_in_an_airlock_does_not_advance_their_stride() {
+    let p = ScenarioPreset::NightShift;
+    let mut s = Session::build(p, p.load_scenario(), "步态".into(), 0.).unwrap();
+    s.step_demo(1);
+    let mut view = s.world.view();
+    view.paused = false;
+    let idx = view.workers.iter().position(crate::tween::walking).unwrap();
+    let id = view.workers[idx].id;
+    s.visuals.reset_from_view(&view, 0., false);
+    let phase = s.visuals.pawn(id).unwrap().walk_phase;
+    view.workers[idx].airlock_ticks_left = 1;
+    s.visuals.step_visuals(&view, 0.6, 0.1, 0.1);
+    assert_eq!(s.visuals.pawn(id).unwrap().walk_phase, phase);
+    view.workers[idx].airlock_ticks_left = 0;
+    s.visuals.step_visuals(&view, 0.6, 0.2, 0.1);
+    assert_ne!(s.visuals.pawn(id).unwrap().walk_phase, phase);
+
+    view.paused = true;
+    s.visuals.step_visuals(&view, 0.6, 0.3, 0.);
+    let frozen = s.visuals.pawn(id).unwrap().clone();
+    s.visuals.step_visuals(&view, 0.6, 3.1, 0.);
+    let later = s.visuals.pawn(id).unwrap();
+    assert_eq!(frozen.tweened_pos, later.tweened_pos);
+    assert_eq!(frozen.walk_phase, later.walk_phase);
+}

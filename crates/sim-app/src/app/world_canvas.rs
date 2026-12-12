@@ -109,12 +109,7 @@ impl WorldCanvas<'_> {
                             .workers
                             .iter()
                             .filter(|w| {
-                                bounds.contains(art::worker_screen_center(
-                                    self.view,
-                                    self.visuals,
-                                    &proj,
-                                    w,
-                                ))
+                                bounds.contains(art::worker_bounds(self.visuals, &proj, w).center())
                             })
                             .map(|w| w.id)
                             .collect();

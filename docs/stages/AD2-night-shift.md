@@ -11,16 +11,18 @@
 |RimWorld.ColonistBarDrawLocsFinder.FindBestScale 65–105、GetAllowedRowsCountForScale 132–143|3b04159c1b21|按可用宽度分配头像。此处默认收起，可按实际岗位筛选|
 |RimWorld.ColonistBarColonistDrawer.HandleClicks 207–219|dbec19073abe|单击选中，双击另定位|
 |Verse.Graphic_Linked.LinkedDrawMatFrom 49–64|d214cb28bd03|邻接拼墙，门独立|
+|Verse.PawnRenderer.ParallelGetPreRenderResults 303–341|5af1f0173800|站姿角度和朝向分别传入绘制参数。地图为正交网格，人物以直立轮廓表达方向|
+|Verse.PawnRenderNodeWorker_Head.OffsetFor 16–36|a25c77cddc65|头部偏移随朝向，名册与现场复用外观|
 |Verse.PawnRenderNodeWorker_Carried.PostDraw 33–45|7ca7ac957b74|持有物与角色分层，按实际归属绘制|
 
-Humanlike 无父定义，核对携带节点。BuildingBase → BenchBase → HiTechResearchBench 只参考占地与交互点分离。无参考游戏时序假设，不需 RimWorld 运行实验。场景与美术独立创作，纯二维正交，深青、铜色、冷暖分区。不把原画贴作地图，所有场景共用俯视图，工具栏可切回诊断图。
+Humanlike 无父定义，核对携带节点。BuildingBase → BenchBase → HiTechResearchBench 只参考占地与交互点分离。无参考游戏时序假设，不需 RimWorld 运行实验。场景与美术独立创作，纯二维正交，深青、铜色、冷暖分区。不把原画贴作地图，所有场景共用俯视图，工具栏可叠加诊断标注。
 
 ## Architecture Impact
 
 |归属|唯一写入者与边界|预算|
 |---|---|---|
 |模拟|现有 World 和 WorkflowRuntime。场景 JSON 仅给出初始条件与未指定执行者的任务。无客户端逐拍指令|无内核或快照字段|
-|客户界面|Session 管选择，Roster 仅保存瞬态筛选，MapCamera 持有诊断图开关。沿用输入路由、存档登记和同一 WorldView 投影|每文件 ≤600 行，每函数 ≤100 行|
+|客户界面|Session 管选择，Roster 仅保存瞬态筛选，MapCamera 持有诊断标注开关。沿用输入路由、存档登记和同一 WorldView 投影|每文件 ≤600 行，每函数 ≤100 行|
 |现场|sim-app 的通用二维绘制和桌面场景启动入口。WebGL2 使用同一现场代码|同上|
 
 ## 设计变更与反例
@@ -29,8 +31,16 @@ Humanlike 无父定义，核对携带节点。BuildingBase → BenchBase → HiT
 
 现有工作流在开始时即可分配任务并取出第一份样品，不能套用手动脚本的取放时长。按第一份样品至操作位三格、装载两拍、设备五拍、卸载一拍、返回三格复核。t0–4 持有，t5–9 在设备内，t10 输出，t11–13 取回，t14 归位。实测后锁为回归断言。删掉场景的 initial_tasks 再过 60 拍，人员状态应保持不变。t8 保存恢复，续跑十拍人员和样品应与不中断运行一致。判断交接只读实际持有和位置。
 
+### 同卡复核
+
+19dc76a 在常规和诊断显示之间换了整套几何，故障也会令部分设备变形。局部光斑不携带状态，密集时互相覆盖。人物的头顶遮掉了躯干。修正限定在现有 sim-app 绘制、插值和命中，沿用上述归属及预算，无新状态。房间按地材配色，不按门或工位叠光。设备、家具和人员各保留原模块内的一条绘制路径。
+
+复核反例包括暂停切换诊断时地材、墙、门、设备机身和人物姿态不得改变，故障只改状态显示。人员向北应见后背，向东或西应见侧脸与鞋尖。站定不摆步，空手不平举，携带位置跟随手臂。上述 t0–14 推演不变。仅对静态结构取证，无新增参考游戏时序问题。
+
+核对第 5 拍的基础图元序列在打开诊断后依次保留，60 人逐一按头、躯干和脚部取点比较候选集合。另查气闸停步、解除后迈步和暂停时同一拍重绘的位置稳定性。暂停或手动单步时直接显示当前插值目标，告警保留固定底色和文字。
+
 ## 复跑
 
-桌面和 WebGL2 主菜单选「新建世界 → 松川研究所 · 夜班 → 进入世界」，按空格。桌面也可运行 cargo run --locked -p sim-app --bin labcosm -- --run-scene night_shift_60 直接开始。点全员或岗位展开，单击选中，双击定位，适应全图回到总览。按「诊断图」查看详细设备、路径和状态。纯二维局部照明是美术表现。红色盒子表示携带关系，完整数量与属性看检视。头像是程序化组合，无逐人手绘。暂未做真人盲测和帧率基准。
+桌面和 WebGL2 主菜单选「新建世界 → 松川研究所 · 夜班 → 进入世界」，按空格。桌面也可运行 cargo run --locked -p sim-app --bin labcosm -- --run-scene night_shift_60 直接开始。点全员或岗位展开，单击选中，双击定位，适应全图回到总览。按「诊断标注」查看详细设备、路径和状态。红盒跟随样品所在位置，绿盒表示手持试剂，完整数量与属性看检视。头像是程序化组合，无逐人手绘。暂未做真人盲测和帧率基准。
 
 候选只覆盖运行现场，保留原有主菜单、编辑和存档流程。检查使用 cargo test -p sim-app --locked、桌面与 WASM Clippy、架构守卫、资产检查和本地参考锁核验。独立接受另行进行。

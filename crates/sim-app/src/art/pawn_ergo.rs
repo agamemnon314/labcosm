@@ -77,7 +77,7 @@ pub(super) fn draw_gown_head_hood_and_visor(
         );
         painter.rect_stroke(visor_rect, 1.8_f32 * scale, Stroke::new(1.2_f32, visor_col));
     }
-    if is_grade_b {
+    if is_grade_b && facing != Rot4::North {
         let mouth_mask = Rect::from_center_size(
             Pos2::new(head_center.x, head_center.y + 6.4_f32 * scale),
             Vec2::new(8.5_f32 * scale, 4.2_f32 * scale),

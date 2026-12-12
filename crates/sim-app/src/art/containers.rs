@@ -1,7 +1,6 @@
 use crate::theme::{
     AMBER_BRIGHT, AUTO_CYAN, DANGER_RED, NAMEPLATE_BG, WALL_OUTLINE, WARN_YELLOW, WORK_EMERALD,
 };
-use crate::tween::Rot4;
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, Rounding, Stroke, Vec2};
 use sim_core::{ContainerKind, ProtectionSource, StorageCondition, WorkerView, WorldView};
 
@@ -228,13 +227,40 @@ fn draw_eluate_bag(painter: &egui::Painter, rect: Rect) {
     );
 }
 
+pub(super) fn case_rect(center: Pos2, cell: f32) -> Rect {
+    Rect::from_center_size(center, Vec2::new(0.34, 0.25) * cell)
+}
+
+pub(super) fn draw_case(p: &egui::Painter, r: Rect, sample: bool) {
+    let color = if sample {
+        Color32::from_rgb(213, 68, 46)
+    } else {
+        WORK_EMERALD
+    };
+    let h = r.height();
+    p.rect_filled(r, h * 0.11, color);
+    p.rect_stroke(r, h * 0.11, ((h * 0.10).max(0.8), WALL_OUTLINE));
+    p.line_segment(
+        [
+            r.lerp_inside(Vec2::new(0.1, 0.25)),
+            r.lerp_inside(Vec2::new(0.9, 0.25)),
+        ],
+        (h * 0.09, Color32::from_white_alpha(102)),
+    );
+    let label = Rect::from_center_size(
+        r.center() + Vec2::Y * h * 0.08,
+        r.size() * Vec2::new(0.52, 0.23),
+    );
+    p.rect_filled(label, 0., Color32::from_rgb(250, 234, 203));
+}
+
 pub(super) fn draw_carry_tray(
     painter: &egui::Painter,
     pos: Pos2,
-    scale: f32,
+    cell: f32,
     view: &WorldView,
     worker: &WorkerView,
-    facing: Rot4,
+    diagnostics: bool,
 ) {
     let has_samples = !worker.carried_samples.is_empty();
     let total_reagent: u32 = if worker.carried_reagents.is_empty() {
@@ -246,15 +272,19 @@ pub(super) fn draw_carry_tray(
         return;
     }
 
-    let offset = match facing {
-        Rot4::East => Vec2::new(12.5_f32 * scale, 3.5_f32 * scale),
-        Rot4::West => Vec2::new(-12.5_f32 * scale, 3.5_f32 * scale),
-        Rot4::South => Vec2::new(0.0_f32, 9.5_f32 * scale),
-        Rot4::North => Vec2::new(10.5_f32 * scale, -scale),
-    };
+    let case = case_rect(pos, cell);
+    draw_case(painter, case, has_samples);
+    if !diagnostics {
+        return;
+    }
+
+    let scale = cell / 72.;
     let item_count = worker.carried_samples.len() + usize::from(total_reagent > 0);
     let tray_w = (12.0_f32 + item_count.min(3) as f32 * 5.0_f32) * scale;
-    let tray_r = Rect::from_center_size(pos + offset, Vec2::new(tray_w, 12.0_f32 * scale));
+    let tray_r = Rect::from_center_size(
+        pos + Vec2::new(23., -12.) * scale,
+        Vec2::new(tray_w, 12.0_f32 * scale),
+    );
     painter.rect_filled(
         tray_r,
         Rounding::same(2.5_f32),

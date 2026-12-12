@@ -50,7 +50,7 @@ impl Session {
                     {
                         let (r, _) =
                             ui.allocate_exact_size(egui::Vec2::splat(46.), egui::Sense::hover());
-                        crate::art::people::portrait(ui.painter(), r, worker);
+                        crate::art::portrait(ui.painter(), r, worker);
                     }
                     ui.strong(&name);
                     if ui.small_button("关闭").clicked() {

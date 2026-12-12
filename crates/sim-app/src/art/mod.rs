@@ -2,16 +2,14 @@ use crate::app::selection::SelectedTarget;
 pub(crate) mod cleanliness;
 mod containers;
 mod environment;
-mod floor;
 mod flow_overlay;
 mod furnishings;
 pub(crate) mod hit_test;
-mod instruments;
 mod overlay;
 mod palette;
 mod pawn;
 mod pawn_ergo;
-pub(crate) mod people;
+pub(crate) use pawn::portrait;
 mod stations;
 mod storage;
 mod utility_equipment;
@@ -19,25 +17,24 @@ mod walls;
 
 use self::flow_overlay::{dag_selected_station, draw_spatial_flow_overlay};
 use self::overlay::draw_motes;
-use self::palette::palette_for;
+use self::palette::{BONE, BRASS, INK, LIT, RIM, TEAL, palette_for};
 use self::pawn::draw_researcher_pawn;
 use self::stations::draw_station;
 use self::storage::{
-    draw_interaction_mat_and_stool, draw_path_chevron, draw_reagent_cabinet, draw_storage_slot,
+    draw_interaction_mat, draw_path_chevron, draw_reagent_cabinet, draw_storage_slot,
     draw_typed_reagent_cabinet,
 };
-use self::walls::{WallMask, draw_airlock_door, draw_linked_walls, draw_wall_shadows};
+use self::walls::{WallMask, draw_linked_walls};
 use crate::camera::CameraProjection;
 use crate::hud::TasksUiState;
 use crate::theme::AMBER_BRIGHT;
-use crate::tween::{Rot4, VisualStateTracker, cell_center};
-use eframe::egui::{self, Color32, FontId, Pos2, Rect, Rounding, Stroke, Vec2};
+use crate::tween::{VisualStateTracker, cell_center};
+use eframe::egui::{self, Pos2, Rect, Stroke, Vec2};
 pub(crate) use environment::zone_accent;
 pub use overlay::draw_selection_brackets;
 use sim_core::{GridPos, WorkerView, WorldView};
 
-/// Renders the entire 2.5D laboratory floor, linked walls, equipment, directional researchers,
-/// floating `GenDraw::FillableBar` overlays, `Fleck` motes, and selection brackets.
+/// One map projection for the editor, live world and diagnostic annotations.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_world(
     painter: &egui::Painter,
@@ -50,27 +47,14 @@ pub fn draw_world(
     now_secs: f64,
     subtick_alpha: f32,
 ) {
-    let w = view.room.width as i32;
-    let h = view.room.height as i32;
     let cell = proj.cell_px;
-    let wall_mask = WallMask::from_view(view, proj.diagnostics);
+    let wall_mask = WallMask::from_view(view);
     let dag_hi_station = dag_selected_station(view, tasks_ui);
-
-    if proj.diagnostics {
-        draw_floor_and_shadows(
-            painter, view, proj, &wall_mask, hover_cell, w, h, cell, now_secs,
-        );
-        draw_linked_walls(painter, proj, &wall_mask, w, h);
-    } else {
-        floor::draw(painter, proj, view, &wall_mask, hover_cell);
-    }
-    if proj.diagnostics
-        && !view
-            .rooms
-            .iter()
-            .any(|r| r.kind == sim_core::RoomZoneKind::Unmapped)
-    {
-        draw_airlock_door(painter, proj.cell_rect(1, h), now_secs);
+    environment::draw_floor(painter, proj, view, &wall_mask);
+    environment::draw_room_zones_underlay(painter, proj, view);
+    draw_linked_walls(painter, proj, &wall_mask);
+    if let Some(c) = hover_cell {
+        painter.rect_stroke(proj.cell_rect(c.x, c.y).shrink(1.), 2., (1., AMBER_BRIGHT));
     }
     environment::draw_interior_doors(painter, proj, view, &wall_mask, now_secs);
     draw_furniture_and_pipeline(painter, view, proj, selected);
@@ -82,31 +66,12 @@ pub fn draw_world(
     }
 
     for station in &view.stations {
-        let station_cell_rect = proj.footprint_rect(station.footprint_pos, station.footprint_size);
-        if !painter
-            .clip_rect()
-            .intersects(station_cell_rect.expand(30.))
-        {
-            continue;
-        }
-        if !proj.diagnostics
-            && instruments::draw(
-                painter,
-                station_cell_rect,
-                station,
-                view,
-                dag_hi_station == Some(station.id),
-            )
-        {
-            continue;
-        }
         draw_station(
             painter,
-            station_cell_rect,
+            proj,
             view,
             station,
             dag_hi_station == Some(station.id),
-            now_secs,
             subtick_alpha,
         );
     }
@@ -120,120 +85,6 @@ pub fn draw_world(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn draw_floor_and_shadows(
-    painter: &egui::Painter,
-    view: &WorldView,
-    proj: &CameraProjection,
-    wall_mask: &WallMask,
-    hover_cell: Option<GridPos>,
-    w: i32,
-    h: i32,
-    cell: f32,
-    now_secs: f64,
-) {
-    let mut exterior = Vec::new();
-    for room in view
-        .rooms
-        .iter()
-        .filter(|r| r.kind == sim_core::RoomZoneKind::Unmapped)
-    {
-        exterior.resize((w * h) as usize, false);
-        for c in &room.cells {
-            exterior[(c.y * w + c.x) as usize] = true;
-        }
-    }
-    if exterior.is_empty() {
-        let outer_rect = Rect::from_min_max(proj.cell_rect(-1, -1).min, proj.cell_rect(w, h).max);
-        painter.rect_filled(
-            outer_rect.expand(4.0_f32),
-            Rounding::same(6.0),
-            Color32::from_rgba_unmultiplied(8, 12, 18, 160),
-        );
-    }
-
-    let station_px = proj.world_to_screen(cell_center(view.station.footprint_pos));
-    for y in 0..h {
-        for x in 0..w {
-            if exterior.get((y * w + x) as usize) == Some(&true) {
-                continue;
-            }
-            draw_floor_tile(painter, proj.cell_rect(x, y), x, y, cell, station_px);
-        }
-    }
-    environment::draw_room_zones_underlay(painter, proj, view, now_secs);
-
-    draw_wall_shadows(painter, proj, wall_mask, w, h, cell);
-
-    if let Some(hc) = hover_cell {
-        let hr = proj.cell_rect(hc.x, hc.y).shrink(2.0_f32);
-        painter.rect_filled(
-            hr,
-            Rounding::same(3.0),
-            Color32::from_rgba_unmultiplied(255, 255, 255, 26),
-        );
-        painter.rect_stroke(
-            hr,
-            Rounding::same(3.0),
-            Stroke::new(1.5_f32, Color32::from_rgba_unmultiplied(246, 206, 114, 150)),
-        );
-    }
-}
-
-fn draw_floor_tile(
-    painter: &egui::Painter,
-    r: Rect,
-    x: i32,
-    y: i32,
-    cell: f32,
-    station_px: egui::Pos2,
-) {
-    let checker = (x + y) % 2 == 0;
-    let dist = ((r.center() - station_px).length() / (cell * 4.8_f32)).clamp(0.0_f32, 1.0_f32);
-    let light_boost = ((1.0_f32 - dist) * 14.0_f32) as i16;
-    let base = if checker {
-        (174, 184, 194)
-    } else {
-        (165, 175, 186)
-    };
-    let fill = Color32::from_rgb(
-        (base.0 + light_boost).clamp(0, 255) as u8,
-        (base.1 + light_boost).clamp(0, 255) as u8,
-        (base.2 + light_boost).clamp(0, 255) as u8,
-    );
-    painter.rect_filled(r, 0.0, fill);
-    painter.line_segment(
-        [r.left_top(), r.right_top()],
-        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(235, 242, 248, 65)),
-    );
-    painter.line_segment(
-        [r.left_top(), r.left_bottom()],
-        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(235, 242, 248, 52)),
-    );
-    painter.line_segment(
-        [r.left_bottom(), r.right_bottom()],
-        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(92, 104, 118, 95)),
-    );
-    painter.line_segment(
-        [r.right_top(), r.right_bottom()],
-        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(92, 104, 118, 95)),
-    );
-    if cell >= 52.0_f32 {
-        let stud = Color32::from_rgba_unmultiplied(112, 126, 140, 110);
-        painter.circle_filled(r.left_top() + Vec2::splat(4.0_f32), 1.0_f32, stud);
-        painter.circle_filled(r.right_bottom() - Vec2::splat(4.0_f32), 1.0_f32, stud);
-    }
-    if cell >= 56.0_f32 {
-        painter.text(
-            r.left_top() + Vec2::new(4.0_f32, 3.0_f32),
-            egui::Align2::LEFT_TOP,
-            format!("{x},{y}"),
-            FontId::monospace(9.0),
-            Color32::from_rgba_unmultiplied(64, 78, 92, 85),
-        );
-    }
-}
-
 fn draw_furniture_and_pipeline(
     painter: &egui::Painter,
     view: &WorldView,
@@ -243,7 +94,7 @@ fn draw_furniture_and_pipeline(
     for room in &view.rooms {
         for item in &room.furnishings {
             let rect = proj.footprint_rect(item.pos, item.size);
-            if proj.diagnostics || !instruments::furniture(painter, rect, item.kind) {
+            if painter.clip_rect().intersects(rect) {
                 furnishings::draw(painter, rect, item.kind);
             }
         }
@@ -260,21 +111,11 @@ fn draw_furniture_and_pipeline(
                 .footprint_cells()
                 .min_by_key(|c| c.x.abs_diff(spot.x) + c.y.abs_diff(spot.y))
                 .unwrap_or(st.footprint_pos);
-            draw_interaction_mat_and_stool(
-                painter,
-                proj.cell_rect(spot.x, spot.y),
-                nearest_fp,
-                spot,
-                !furnished,
-            );
+            draw_interaction_mat(painter, proj.cell_rect(spot.x, spot.y), nearest_fp, spot);
         }
     }
     for slot in &view.storage_slots {
-        if proj.diagnostics {
-            draw_storage_slot(painter, proj, view, slot);
-        } else {
-            instruments::rack(painter, proj.cell_rect(slot.pos.x, slot.pos.y), slot);
-        }
+        draw_storage_slot(painter, proj, view, slot);
     }
     if !view.reagent_catalog.is_empty() {
         for reag in &view.reagent_catalog {
@@ -300,7 +141,7 @@ fn draw_worker_paths(
             continue;
         }
         if w_view.moving && !w_view.path_remaining.is_empty() {
-            let color = palette_for(w_view.id).accent_glow;
+            let color = palette_for(w_view).accent_glow;
             let start = visuals
                 .pawn(w_view.id)
                 .map_or_else(|| cell_center(w_view.pos), |p| p.tweened_pos);
@@ -326,36 +167,27 @@ fn draw_worker_paths(
     }
 }
 
-pub(crate) fn worker_screen_center(
-    view: &WorldView,
+fn worker_anchor(
     visuals: &VisualStateTracker,
     proj: &CameraProjection,
-    w_view: &WorkerView,
+    worker: &WorkerView,
 ) -> Pos2 {
-    let pv = visuals.pawn(w_view.id);
-    let tweened = pv.map_or_else(|| cell_center(w_view.pos), |p| p.tweened_pos);
-    let mut base = proj.world_to_screen(tweened);
-    if !w_view.moving {
-        let mut peers: Vec<_> = view
-            .workers
-            .iter()
-            .filter(|o| !o.moving && o.pos == w_view.pos)
-            .map(|o| o.id)
-            .collect();
-        peers.sort();
-        if peers.len() > 1
-            && let Some(slot) = peers.iter().position(|id| *id == w_view.id)
-        {
-            let shift_idx = slot as f32 - (peers.len() - 1) as f32 * 0.5_f32;
-            base.x += shift_idx * proj.cell_px * 0.64_f32;
-            base.y += if slot % 2 == 0 {
-                proj.cell_px * 0.05_f32
-            } else {
-                proj.cell_px * 0.16_f32
-            };
-        }
-    }
-    base
+    let pos = visuals
+        .pawn(worker.id)
+        .map_or_else(|| cell_center(worker.pos), |p| p.tweened_pos);
+    proj.world_to_screen(pos)
+}
+
+pub(crate) fn worker_bounds(
+    visuals: &VisualStateTracker,
+    proj: &CameraProjection,
+    worker: &WorkerView,
+) -> Rect {
+    let center = worker_anchor(visuals, proj, worker);
+    Rect::from_center_size(
+        center - Vec2::Y * proj.cell_px * 0.16,
+        Vec2::new(0.82, 1.28) * proj.cell_px,
+    )
 }
 
 fn draw_workers_layer(
@@ -366,38 +198,17 @@ fn draw_workers_layer(
     cell: f32,
     now_secs: f64,
 ) {
-    for w_view in &view.workers {
-        let pv = visuals.pawn(w_view.id);
-        let facing = pv.map_or(Rot4::South, |p| p.facing);
-        let walk_phase = pv.map_or(0.0_f32, |p| p.walk_phase);
-        let work_phase = pv.map_or(0.0_f32, |p| p.work_phase);
-        let is_waiting = view.wait_queue.iter().any(|r| r.worker_id == w_view.id);
-
-        let screen_center = worker_screen_center(view, visuals, proj, w_view);
-        if !proj.diagnostics {
-            people::draw(
-                painter,
-                screen_center,
-                cell,
-                w_view,
-                facing.as_unit_vec(),
-                walk_phase,
-                is_waiting,
-            );
+    let mut order: Vec<_> = view
+        .workers
+        .iter()
+        .map(|w| (worker_anchor(visuals, proj, w), w))
+        .collect();
+    order.sort_by(|a, b| a.0.y.total_cmp(&b.0.y));
+    for (pos, w) in order {
+        if !painter.clip_rect().expand(cell).contains(pos) {
             continue;
         }
-        draw_researcher_pawn(
-            painter,
-            screen_center,
-            cell,
-            view,
-            w_view,
-            facing,
-            walk_phase,
-            work_phase,
-            is_waiting,
-            now_secs,
-        );
+        draw_researcher_pawn(painter, pos, proj, view, w, visuals.pawn(w.id), now_secs);
     }
 }
 
@@ -426,11 +237,29 @@ fn draw_selected_brackets(
         }
         SelectedTarget::Worker(wid) => {
             if let Some(w_view) = view.workers.iter().find(|w| w.id == *wid) {
-                let center_px = worker_screen_center(view, visuals, proj, w_view);
-                let sel_rect = Rect::from_center_size(center_px, Vec2::splat(cell * 0.78_f32));
+                let sel_rect = worker_bounds(visuals, proj, w_view);
                 draw_selection_brackets(painter, sel_rect, AMBER_BRIGHT, sel_jump, now_secs);
             }
         }
         _ => {}
+    }
+}
+
+fn part(r: Rect, x: f32, y: f32, w: f32, h: f32) -> Rect {
+    Rect::from_min_size(r.lerp_inside(egui::vec2(x, y)), r.size() * egui::vec2(w, h))
+}
+
+fn plate(p: &egui::Painter, r: Rect, tint: egui::Color32) {
+    let u = r.height().min(r.width());
+    p.rect_filled(r, u * 0.08, tint);
+    p.rect_stroke(r, u * 0.08, ((u * 0.032).clamp(0.7, 1.8), INK));
+    if u > 12. {
+        p.line_segment(
+            [
+                r.lerp_inside(egui::vec2(0.09, 0.07)),
+                r.lerp_inside(egui::vec2(0.91, 0.07)),
+            ],
+            (0.9, egui::Color32::from_white_alpha(98)),
+        );
     }
 }

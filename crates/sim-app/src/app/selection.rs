@@ -125,9 +125,9 @@ impl SelectedTarget {
     ) {
         if let SelectedTarget::Workers(ids) = self {
             for w in view.workers.iter().filter(|w| ids.contains(&w.id)) {
-                painter.circle_stroke(
-                    crate::art::worker_screen_center(view, visuals, proj, w),
-                    proj.cell_px * 0.37,
+                painter.rect_stroke(
+                    crate::art::worker_bounds(visuals, proj, w),
+                    2.,
                     (2., crate::theme::INFO_BLUE),
                 );
             }

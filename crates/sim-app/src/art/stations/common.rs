@@ -1,5 +1,6 @@
-use super::super::containers::draw_container_glyph_protected;
+use super::super::containers::{case_rect, draw_case, draw_container_glyph_protected};
 use super::super::overlay::draw_world_fillable_bar;
+use super::{BONE, BRASS, INK, TEAL, part, plate};
 use crate::theme::{
     AMBER_BRIGHT, AUTO_CYAN, DANGER_RED, NAMEPLATE_BG, SLATE_BORDER, TEXT_PRIMARY, WALL_OUTLINE,
     WARN_YELLOW, WORK_EMERALD,
@@ -34,7 +35,8 @@ fn progress(station: &StationView) -> Option<RunProgress> {
 
 pub(super) struct StationDrawCtx<'a> {
     pub bench: Rect,
-    pub cell: f32,
+    pub short_side: f32,
+    pub tile: f32,
     pub auto: Option<RunProgress>,
     pub batch_running: bool,
     pub occ: Option<StationOccupancy>,
@@ -48,7 +50,6 @@ pub(super) struct StationDrawCtx<'a> {
     pub supply_interrupted: bool,
     pub has_inside_sample: bool,
     pub accent: Color32,
-    pub chassis_fill: Color32,
 }
 
 impl StationDrawCtx<'_> {
@@ -56,61 +57,6 @@ impl StationDrawCtx<'_> {
         (self.auto.is_some() || self.batch_running || self.human_active_worker.is_some())
             && !self.fault
             && !self.supply_interrupted
-    }
-}
-
-fn archetype_idle_colors(archetype: EquipmentArchetype) -> (Color32, Color32) {
-    match archetype {
-        EquipmentArchetype::Bioreactor => (
-            Color32::from_rgb(96, 178, 172),
-            Color32::from_rgb(44, 62, 70),
-        ),
-        EquipmentArchetype::BiosafetyCabinet => (
-            Color32::from_rgb(122, 184, 212),
-            Color32::from_rgb(48, 64, 78),
-        ),
-        EquipmentArchetype::MixerBench => (
-            Color32::from_rgb(112, 174, 152),
-            Color32::from_rgb(46, 60, 68),
-        ),
-        EquipmentArchetype::Centrifuge => (
-            Color32::from_rgb(154, 166, 218),
-            Color32::from_rgb(50, 56, 76),
-        ),
-        EquipmentArchetype::ChromatographySkid => (
-            Color32::from_rgb(168, 152, 224),
-            Color32::from_rgb(54, 52, 76),
-        ),
-        EquipmentArchetype::QcAnalyzer => (
-            Color32::from_rgb(124, 178, 224),
-            Color32::from_rgb(48, 60, 80),
-        ),
-        EquipmentArchetype::ReportDesk => (
-            Color32::from_rgb(174, 168, 146),
-            Color32::from_rgb(58, 60, 68),
-        ),
-        EquipmentArchetype::Incubator
-        | EquipmentArchetype::PilotBioreactor
-        | EquipmentArchetype::DiskStackCentrifuge
-        | EquipmentArchetype::ChromatographyColumn
-        | EquipmentArchetype::MixingVessel
-        | EquipmentArchetype::MobileVessel
-        | EquipmentArchetype::PartsBinRack
-        | EquipmentArchetype::GlasswareRack
-        | EquipmentArchetype::SupplyRack
-        | EquipmentArchetype::DisposableCentrifuge
-        | EquipmentArchetype::MobileVesselCabinet
-        | EquipmentArchetype::TrayRack
-        | EquipmentArchetype::AnalyticalBench
-        | EquipmentArchetype::SinkBench
-        | EquipmentArchetype::FiltrationSkid
-        | EquipmentArchetype::Balance
-        | EquipmentArchetype::PartsWasher
-        | EquipmentArchetype::SteamSterilizer
-        | EquipmentArchetype::DiagnosticBench => (
-            Color32::from_rgb(138, 154, 170),
-            Color32::from_rgb(52, 63, 76),
-        ),
     }
 }
 
@@ -151,30 +97,25 @@ pub(super) fn build_station_ctx<'a>(
             SampleLocation::InsideStation { station_id } if station_id == station.id
         )
     });
-    let (accent, chassis_fill) = if under_repair {
-        (WARN_YELLOW, Color32::from_rgb(64, 52, 28))
-    } else if fault {
-        (DANGER_RED, Color32::from_rgb(66, 32, 36))
-    } else if supply_interrupted {
-        (DANGER_RED, Color32::from_rgb(38, 36, 44))
-    } else if output_blocked {
-        (DANGER_RED, Color32::from_rgb(66, 38, 42))
-    } else if needs_cip {
-        (WARN_YELLOW, Color32::from_rgb(66, 50, 34))
-    } else if has_output {
-        (WARN_YELLOW, Color32::from_rgb(60, 56, 40))
+    let accent = if under_repair {
+        WARN_YELLOW
+    } else if fault || supply_interrupted || output_blocked {
+        DANGER_RED
+    } else if needs_cip || has_output {
+        WARN_YELLOW
     } else if auto.is_some() || batch_running {
-        (AUTO_CYAN, Color32::from_rgb(36, 56, 78))
+        AUTO_CYAN
     } else if human_active_worker.is_some() {
-        (WORK_EMERALD, Color32::from_rgb(42, 62, 74))
+        WORK_EMERALD
     } else if reserved_en_route {
-        (WARN_YELLOW, Color32::from_rgb(56, 64, 74))
+        BRASS
     } else {
-        archetype_idle_colors(station.archetype)
+        INK
     };
     StationDrawCtx {
         bench,
-        cell,
+        short_side: cell,
+        tile: cell_rect.width() / f32::from(station.footprint_size.width.max(1)),
         auto,
         batch_running,
         occ,
@@ -188,7 +129,6 @@ pub(super) fn build_station_ctx<'a>(
         supply_interrupted,
         has_inside_sample,
         accent,
-        chassis_fill,
     }
 }
 
@@ -226,46 +166,42 @@ pub(super) fn draw_station_chassis(
             st.bench.lerp_inside(egui::vec2(0.09, 0.83)),
             st.bench.lerp_inside(egui::vec2(0.97, 0.99)),
         );
-        painter.rect_filled(shadow, st.cell * 0.07, Color32::from_black_alpha(48));
+        painter.rect_filled(shadow, st.short_side * 0.07, Color32::from_black_alpha(48));
         return st.bench;
     }
-    painter.rect_filled(
-        st.bench
-            .translate(Vec2::new(st.cell * 0.05_f32, st.cell * 0.08_f32)),
-        Rounding::same(6.0),
-        Color32::from_rgba_unmultiplied(8, 12, 18, 95),
+    let r = st.bench;
+    plate(painter, r, TEAL);
+    let deck = Rect::from_min_max(r.min, r.max - Vec2::Y * st.short_side * 0.15);
+    let wood = archetype == EquipmentArchetype::ReportDesk;
+    plate(
+        painter,
+        deck,
+        if wood {
+            Color32::from_rgb(167, 119, 80)
+        } else {
+            BONE
+        },
     );
-    painter.rect_filled(st.bench, Rounding::same(5.0), Color32::from_rgb(34, 42, 52));
-    let deck = Rect::from_min_max(
-        st.bench.left_top(),
-        Pos2::new(st.bench.right(), st.bench.bottom() - st.cell * 0.13_f32),
-    );
-    painter.rect_filled(deck, Rounding::same(4.0), st.chassis_fill);
-    painter.rect_stroke(
-        st.bench,
-        Rounding::same(5.0),
-        Stroke::new(1.8_f32, WALL_OUTLINE),
-    );
-    painter.rect_stroke(
-        deck.shrink(1.0_f32),
-        Rounding::same(3.0),
-        Stroke::new(1.0_f32, st.accent.gamma_multiply(0.65_f32)),
-    );
-
-    let vent_y = deck.bottom() + st.cell * 0.05_f32;
-    let vents = ((st.bench.width() / st.cell).round() as usize * 4).clamp(4, 10);
-    for i in 0..vents {
-        let vx = st.bench.left() + st.cell * 0.12_f32 + i as f32 * (st.cell * 0.15_f32);
-        if vx + st.cell * 0.09_f32 < st.bench.right() - st.cell * 0.06_f32 {
-            painter.line_segment(
-                [
-                    Pos2::new(vx, vent_y),
-                    Pos2::new(vx + st.cell * 0.09_f32, vent_y),
-                ],
-                Stroke::new(1.4_f32, Color32::from_rgb(20, 26, 34)),
-            );
+    let seams = (r.width() / st.short_side * 1.5).round() as usize;
+    for i in 1..seams {
+        let x = r.left() + r.width() * i as f32 / seams as f32;
+        painter.line_segment(
+            [Pos2::new(x, deck.bottom()), Pos2::new(x, r.bottom())],
+            (1., WALL_OUTLINE),
+        );
+    }
+    if st.short_side > 32. {
+        for x in [0.035, 0.965] {
+            for y in [0.07, 0.93] {
+                painter.circle_filled(
+                    deck.lerp_inside(egui::vec2(x, y)),
+                    st.short_side * 0.015,
+                    TEAL,
+                );
+            }
         }
     }
+    painter.rect_filled(part(r, 0.09, 0.90, 0.105, 0.036), 0., BRASS);
     deck
 }
 
@@ -274,7 +210,7 @@ pub(super) fn draw_beacon_and_nameplate(
     deck: Rect,
     station: &StationView,
     st: &StationDrawCtx<'_>,
-    now_secs: f64,
+    diagnostics: bool,
 ) {
     if st.supply_interrupted {
         painter.rect_filled(
@@ -283,23 +219,17 @@ pub(super) fn draw_beacon_and_nameplate(
             Color32::from_rgba_unmultiplied(12, 14, 20, 110),
         );
     }
-    let accent = st.accent;
-    let beacon_pulse = if st.fault && !st.under_repair {
-        ((now_secs * 7.5).sin() as f32 * 0.45_f32 + 0.55_f32).clamp(0.15_f32, 1.0_f32)
-    } else if st.is_running() || st.under_repair {
-        ((now_secs * 5.0).sin() as f32 * 0.25_f32 + 0.75_f32).clamp(0.4_f32, 1.0_f32)
-    } else {
-        0.7_f32
-    };
-    let beacon_pos = Pos2::new(deck.right() - 6.0_f32, deck.top() + 5.0_f32);
-    painter.circle_filled(
-        beacon_pos,
-        4.5_f32,
-        accent.gamma_multiply(0.28_f32 * beacon_pulse),
+    let lamp = st.bench.lerp_inside(egui::vec2(0.915, 0.92));
+    painter.circle(
+        lamp,
+        (st.short_side * 0.044).clamp(1.4, 4.),
+        st.accent,
+        (0.8, INK),
     );
-    painter.circle_filled(beacon_pos, 2.3_f32, accent.gamma_multiply(beacon_pulse));
-
     draw_station_status_pills(painter, deck, st);
+    if !diagnostics {
+        return;
+    }
 
     let text = painter.layout_no_wrap(
         station.name.clone(),
@@ -390,23 +320,16 @@ pub(super) fn draw_sample_tray_and_status(
     view: &WorldView,
     station: &StationView,
     subtick_alpha: f32,
+    diagnostics: bool,
 ) {
+    let tile = st.tile;
     if st.has_inside_sample {
-        let dot = Pos2::new(
-            st.bench.left() + st.cell * 0.16_f32,
-            st.bench.top() + st.cell * 0.16_f32,
-        );
-        painter.circle_filled(dot, st.cell * 0.06_f32, AUTO_CYAN);
-        painter.circle_stroke(dot, st.cell * 0.06_f32, Stroke::new(1.0_f32, TEXT_PRIMARY));
+        let bay = case_rect(st.bench.lerp_inside(egui::vec2(0.5, 0.77)), tile);
+        plate(painter, bay.expand(1.5), INK);
+        draw_case(painter, bay, true);
     }
     if let Some(out_id) = station.output_sample {
-        let tray = Rect::from_center_size(
-            Pos2::new(
-                st.bench.right() - st.cell * 0.18_f32,
-                st.bench.bottom() - st.cell * 0.28_f32,
-            ),
-            Vec2::new(st.cell * 0.30_f32, st.cell * 0.30_f32),
-        );
+        let tray = case_rect(st.bench.max - Vec2::new(0.22, 0.24) * tile, tile);
         let fill = if st.output_blocked {
             DANGER_RED
         } else {
@@ -423,8 +346,20 @@ pub(super) fn draw_sample_tray_and_status(
             (ContainerKind::StandardTube, StorageCondition::Ambient, None),
             |s| (s.container, s.storage_condition, s.container_protection),
         );
-        draw_container_glyph_protected(painter, tray, kind, cond, prot);
-        if st.auto.is_none() && st.human_active_worker.is_none() {
+        draw_case(painter, tray, true);
+        if diagnostics {
+            draw_container_glyph_protected(
+                painter,
+                tray.translate(Vec2::X * tile * 0.33),
+                kind,
+                cond,
+                prot,
+            );
+        }
+        if (diagnostics || st.output_blocked || out_smp.is_some_and(|s| s.thermally_compromised))
+            && st.auto.is_none()
+            && st.human_active_worker.is_none()
+        {
             let tag = Rect::from_center_size(
                 Pos2::new(st.bench.center().x, st.bench.bottom() + 9.0_f32),
                 Vec2::new(st.bench.width() * 0.96_f32, 14.0_f32),
@@ -463,7 +398,9 @@ pub(super) fn draw_sample_tray_and_status(
         }
     }
 
-    draw_station_progress_pill(painter, st, view, subtick_alpha);
+    if diagnostics {
+        draw_station_progress_pill(painter, st, view, subtick_alpha);
+    }
 }
 
 fn draw_station_progress_pill(

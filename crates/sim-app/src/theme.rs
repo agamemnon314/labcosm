@@ -40,9 +40,9 @@ pub const PAUSE_BORDER_RED: Color32 = Color32::from_rgba_premultiplied(126, 42, 
 pub const FLOOR_STERILE_A: Color32 = Color32::from_rgb(74, 86, 100);
 pub const FLOOR_STERILE_B: Color32 = Color32::from_rgb(68, 80, 94);
 pub const FLOOR_GROUT: Color32 = Color32::from_rgb(46, 56, 68);
-pub const WALL_TOP: Color32 = Color32::from_rgb(108, 122, 138);
-pub const WALL_CORE: Color32 = Color32::from_rgb(62, 74, 88);
-pub const WALL_FACE: Color32 = Color32::from_rgb(40, 49, 60);
+pub const WALL_TOP: Color32 = Color32::from_rgb(115, 109, 105);
+pub const WALL_CORE: Color32 = Color32::from_rgb(72, 71, 76);
+pub const WALL_FACE: Color32 = Color32::from_rgb(40, 40, 46);
 pub const WALL_OUTLINE: Color32 = Color32::from_rgb(24, 31, 40);
 
 pub fn configure_fonts_and_style(ctx: &egui::Context, font_bytes: Option<Vec<u8>>) {

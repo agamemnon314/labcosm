@@ -155,4 +155,4 @@ MapEditor 独占布局草稿、上次成功保存的布局及撤销历史。编�
 
 ### AD2 运行现场
 
-人员栏的展开与岗位筛选只由 Session.roster 持有，选择仍经 Session::select，双击才额外定位。MapCamera.diagnostics 管理同一投影下的诊断显示。两者随新会话初始化，均不入存档。岗位、等待、手持、设备和储位取自 WorldView。夜班与其它普通工作流场景共用调度器，场景 JSON 不指定执行人员。桌面 --run-scene 仅从普通场景目录按 ID 创建会话，沿用 replace_session 和原有时钟。
+人员栏的展开与岗位筛选只由 Session.roster 持有，选择仍经 Session::select，双击才额外定位。MapCamera.diagnostics 只控制额外路径与诊断标注。地图、人物、设备和点选共用几何，人员偏移由 VisualStateTracker 计算一次。两者随新会话初始化，均不入存档。岗位、等待、手持、设备和储位取自 WorldView。夜班与其它普通工作流场景共用调度器，场景 JSON 不指定执行人员。桌面 --run-scene 仅从普通场景目录按 ID 创建会话，沿用 replace_session 和原有时钟。

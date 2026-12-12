@@ -227,7 +227,7 @@ impl PdLabApp {
                     actions.push(HudAction::ResetCamera);
                 }
                 menu = ui.button("会话菜单").clicked();
-                ui.toggle_value(&mut s.camera.diagnostics, "诊断图");
+                ui.toggle_value(&mut s.camera.diagnostics, "诊断标注");
             });
         });
         let over = ctx

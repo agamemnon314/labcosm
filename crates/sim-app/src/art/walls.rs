@@ -1,6 +1,6 @@
 use crate::camera::CameraProjection;
-use crate::theme::{WALL_CORE, WALL_FACE, WALL_OUTLINE, WALL_TOP, WORK_EMERALD};
-use eframe::egui::{self, Color32, Pos2, Rect, Rounding, Stroke, Vec2};
+use crate::theme::{WALL_CORE, WALL_FACE, WALL_OUTLINE, WALL_TOP};
+use eframe::egui::{Painter, Rect, vec2};
 use sim_core::WorldView;
 
 pub(super) struct WallMask {
@@ -11,7 +11,7 @@ pub(super) struct WallMask {
 }
 
 impl WallMask {
-    pub(super) fn from_view(view: &WorldView, diagnostics: bool) -> Self {
+    pub(super) fn from_view(view: &WorldView) -> Self {
         let w = view.room.width as i32;
         let h = view.room.height as i32;
         let stride = (w + 2).max(0) as usize;
@@ -23,10 +23,7 @@ impl WallMask {
             .any(|r| r.kind == sim_core::RoomZoneKind::Unmapped);
         for gy in -1..=h {
             for gx in -1..=w {
-                if !has_explicit_outline
-                    && (gx == -1 || gx == w || gy == -1 || gy == h)
-                    && !(diagnostics && gy == h && gx == 1)
-                {
+                if !has_explicit_outline && (gx == -1 || gx == w || gy == -1 || gy == h) {
                     cells[(gy + 1) as usize * stride + (gx + 1) as usize] = true;
                 }
             }
@@ -53,238 +50,51 @@ impl WallMask {
     }
 }
 
-pub(super) fn draw_wall_shadows(
-    painter: &egui::Painter,
-    proj: &CameraProjection,
-    wall_mask: &WallMask,
-    w: i32,
-    h: i32,
-    cell: f32,
-) {
-    for gy in -1..=h {
-        for gx in -1..=w {
-            if wall_mask.is_wall(gx, gy) {
-                let r = proj.cell_rect(gx, gy);
-                if gy + 1 >= 0 && gy + 1 < h && gx >= 0 && gx < w && !wall_mask.is_wall(gx, gy + 1)
-                {
-                    let s_shadow = Rect::from_min_max(
-                        Pos2::new(r.left(), r.bottom()),
-                        Pos2::new(r.right(), r.bottom() + cell * 0.24_f32),
-                    );
-                    painter.rect_filled(
-                        s_shadow,
-                        0.0,
-                        Color32::from_rgba_unmultiplied(12, 18, 26, 72),
-                    );
-                }
-                if gx + 1 >= 0 && gx + 1 < w && gy >= 0 && gy < h && !wall_mask.is_wall(gx + 1, gy)
-                {
-                    let e_shadow = Rect::from_min_max(
-                        Pos2::new(r.right(), r.top() + cell * 0.12_f32),
-                        Pos2::new(r.right() + cell * 0.16_f32, r.bottom()),
-                    );
-                    painter.rect_filled(
-                        e_shadow,
-                        0.0,
-                        Color32::from_rgba_unmultiplied(12, 18, 26, 48),
-                    );
-                }
+pub(super) fn draw_linked_walls(p: &Painter, proj: &CameraProjection, mask: &WallMask) {
+    for y in -1..=mask.h {
+        for x in -1..=mask.w {
+            let r = proj.cell_rect(x, y);
+            if mask.is_wall(x, y) && r.intersects(p.clip_rect()) {
+                wall(p, r, mask, x, y);
             }
         }
     }
 }
 
-pub(super) fn draw_linked_walls(
-    painter: &egui::Painter,
-    proj: &CameraProjection,
-    wall_mask: &WallMask,
-    w: i32,
-    h: i32,
-) {
-    for gy in -1..=h {
-        for gx in -1..=w {
-            if wall_mask.is_wall(gx, gy) {
-                let is_interior = gx >= 0 && gx < w && gy >= 0 && gy < h;
-                draw_linked_wall_tile(
-                    painter,
-                    proj.cell_rect(gx, gy),
-                    wall_mask.is_wall(gx, gy - 1),
-                    wall_mask.is_wall(gx + 1, gy),
-                    wall_mask.is_wall(gx, gy + 1),
-                    wall_mask.is_wall(gx - 1, gy),
-                    is_interior,
-                );
-            }
-        }
+fn wall(p: &Painter, r: Rect, mask: &WallMask, x: i32, y: i32) {
+    let u = r.width();
+    let n = mask.is_wall(x, y - 1);
+    let s = mask.is_wall(x, y + 1);
+    let w = mask.is_wall(x - 1, y);
+    let e = mask.is_wall(x + 1, y);
+    p.rect_filled(r.expand(0.4), 0., WALL_OUTLINE);
+    let cap = Rect::from_min_max(
+        r.min
+            + vec2(
+                if w { -1. } else { u * 0.075 },
+                if n { -1. } else { u * 0.075 },
+            ),
+        r.max - vec2(if e { 0. } else { 0.075 }, if s { 0. } else { 0.075 }) * u,
+    );
+    p.rect_filled(cap, 0., WALL_FACE);
+    let cap = Rect::from_min_max(cap.min, cap.max - vec2(0., if s { 0. } else { u * 0.2 }));
+    p.rect_filled(cap, 0., WALL_CORE);
+    if !n {
+        p.line_segment([cap.left_top(), cap.right_top()], (1., WALL_TOP));
     }
-}
-
-fn draw_linked_wall_tile(
-    painter: &egui::Painter,
-    cell_rect: Rect,
-    link_n: bool,
-    link_e: bool,
-    link_s: bool,
-    link_w: bool,
-    is_interior: bool,
-) {
-    let core_rect = cell_rect;
-    painter.rect_filled(core_rect, 0.0, WALL_CORE);
-
-    if !link_s {
-        let face_h = (cell_rect.height() * 0.24_f32).max(6.0_f32);
-        let face_rect = Rect::from_min_max(
-            Pos2::new(core_rect.left(), core_rect.bottom() - face_h),
-            core_rect.right_bottom(),
-        );
-        painter.rect_filled(face_rect, 0.0, WALL_FACE);
-        painter.line_segment(
-            [
-                Pos2::new(face_rect.left(), face_rect.top()),
-                Pos2::new(face_rect.right(), face_rect.top()),
-            ],
-            Stroke::new(1.2_f32, WALL_OUTLINE),
-        );
-        painter.line_segment(
-            [
-                Pos2::new(face_rect.left() + 2.0_f32, face_rect.bottom() - 2.0_f32),
-                Pos2::new(face_rect.right() - 2.0_f32, face_rect.bottom() - 2.0_f32),
-            ],
-            Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(150, 170, 190, 60)),
-        );
+    if !w {
+        p.line_segment([cap.left_top(), cap.left_bottom()], (1., WALL_TOP));
     }
 
-    draw_wall_cap_and_border(
-        painter,
-        core_rect,
-        cell_rect,
-        link_n,
-        link_e,
-        link_s,
-        link_w,
-        is_interior,
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_wall_cap_and_border(
-    painter: &egui::Painter,
-    core_rect: Rect,
-    cell_rect: Rect,
-    link_n: bool,
-    link_e: bool,
-    link_s: bool,
-    link_w: bool,
-    is_interior: bool,
-) {
-    let cap_inset = (cell_rect.width() * 0.08_f32).clamp(1.0_f32, 3.5_f32);
-    let south_reserve = if link_s {
-        0.0_f32
-    } else {
-        (cell_rect.height() * 0.24_f32).max(6.0_f32)
-    };
-    let cap_rect = Rect::from_min_max(
-        Pos2::new(
-            if link_w {
-                core_rect.left()
-            } else {
-                core_rect.left() + cap_inset
-            },
-            if link_n {
-                core_rect.top()
-            } else {
-                core_rect.top() + cap_inset
-            },
-        ),
-        Pos2::new(
-            if link_e {
-                core_rect.right()
-            } else {
-                core_rect.right() - cap_inset
-            },
-            (core_rect.bottom() - south_reserve).max(core_rect.top() + 6.0_f32),
-        ),
-    );
-    let top_tint = if is_interior {
-        Color32::from_rgb(116, 130, 146)
-    } else {
-        WALL_TOP
-    };
-    painter.rect_filled(cap_rect, 0.0, top_tint);
-
-    if !link_n {
-        painter.line_segment(
-            [cap_rect.left_top(), cap_rect.right_top()],
-            Stroke::new(1.4_f32, Color32::from_rgba_unmultiplied(210, 224, 238, 120)),
-        );
+    if !s {
+        p.line_segment([cap.left_bottom(), cap.right_bottom()], (1., WALL_OUTLINE));
     }
-
-    let border_stroke = Stroke::new(1.6_f32, WALL_OUTLINE);
-    if !link_n {
-        painter.line_segment([core_rect.left_top(), core_rect.right_top()], border_stroke);
+    if (w && e && !n && !s && x % 3 == 0) || (s && n && !w && !e && y % 3 == 0) {
+        let end = if n {
+            cap.right_top()
+        } else {
+            cap.left_bottom()
+        };
+        p.line_segment([cap.min, end], (0.8, WALL_FACE));
     }
-    if !link_s {
-        painter.line_segment(
-            [core_rect.left_bottom(), core_rect.right_bottom()],
-            border_stroke,
-        );
-    }
-    if !link_w {
-        painter.line_segment(
-            [core_rect.left_top(), core_rect.left_bottom()],
-            border_stroke,
-        );
-    }
-    if !link_e {
-        painter.line_segment(
-            [core_rect.right_top(), core_rect.right_bottom()],
-            border_stroke,
-        );
-    }
-}
-
-pub(super) fn draw_airlock_door(painter: &egui::Painter, cell_rect: Rect, now_secs: f64) {
-    let frame_rect = cell_rect.shrink2(Vec2::new(0.0_f32, cell_rect.height() * 0.08_f32));
-    painter.rect_filled(
-        frame_rect,
-        Rounding::same(2.0),
-        Color32::from_rgb(44, 54, 66),
-    );
-    painter.rect_stroke(
-        frame_rect,
-        Rounding::same(2.0),
-        Stroke::new(1.6_f32, WALL_OUTLINE),
-    );
-
-    let gap = 1.5_f32;
-    let mid_x = frame_rect.center().x;
-    let left_leaf = Rect::from_min_max(
-        frame_rect.left_top() + Vec2::new(3.0_f32, 3.0_f32),
-        Pos2::new(mid_x - gap * 0.5_f32, frame_rect.bottom() - 3.0_f32),
-    );
-    let right_leaf = Rect::from_min_max(
-        Pos2::new(mid_x + gap * 0.5_f32, frame_rect.top() + 3.0_f32),
-        frame_rect.right_bottom() - Vec2::new(3.0_f32, 3.0_f32),
-    );
-    painter.rect_filled(
-        left_leaf,
-        Rounding::same(1.5),
-        Color32::from_rgb(86, 102, 118),
-    );
-    painter.rect_filled(
-        right_leaf,
-        Rounding::same(1.5),
-        Color32::from_rgb(86, 102, 118),
-    );
-
-    let glass = Color32::from_rgb(38, 128, 152);
-    painter.rect_filled(left_leaf.shrink2(Vec2::new(4.0_f32, 7.0_f32)), 1.0, glass);
-    painter.rect_filled(right_leaf.shrink2(Vec2::new(4.0_f32, 7.0_f32)), 1.0, glass);
-
-    let blink = ((now_secs * 2.2).sin() as f32 * 0.5_f32 + 0.5_f32) * 0.5_f32 + 0.5_f32;
-    painter.circle_filled(
-        Pos2::new(frame_rect.right() - 5.0_f32, frame_rect.top() + 5.0_f32),
-        2.3_f32,
-        WORK_EMERALD.gamma_multiply(blink),
-    );
 }

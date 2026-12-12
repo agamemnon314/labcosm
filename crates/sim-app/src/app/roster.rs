@@ -1,4 +1,5 @@
 use super::{SelectedTarget, Session, shell_management::worker_status};
+use crate::tween::waiting;
 use eframe::egui::{self, Align2, Color32, Rect, Stroke, vec2};
 use sim_core::{WorkerRole, WorkerView, WorldView};
 
@@ -9,10 +10,6 @@ pub(super) enum Roster {
     All,
     Role(WorkerRole),
     Waiting,
-}
-
-fn waiting(view: &WorldView, w: &WorkerView) -> bool {
-    w.recovery.is_some() || view.wait_queue.iter().any(|r| r.worker_id == w.id)
 }
 
 impl Roster {
@@ -126,7 +123,7 @@ impl Session {
             .is_some_and(|s| s.worker_ids().contains(&w.id));
         let p = ui.painter();
         let face = Rect::from_min_size(r.min, vec2(width, width)).shrink(1.);
-        crate::art::people::portrait(p, face, w);
+        crate::art::portrait(p, face, w);
         if selected || res.hovered() {
             p.rect_stroke(face, 3., (1.6, COPPER));
         }

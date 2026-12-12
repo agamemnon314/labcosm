@@ -1908,6 +1908,19 @@
       "git_blob_sha1": "23dc1a2ff05fd1ee8fb1e5ea8d5f21e6316b02f7"
     },
     {
+      "path": "Verse/PawnRenderNodeWorker_Head.cs",
+      "stages": [
+        "AD2"
+      ],
+      "symbols_reviewed": [
+        "OffsetFor"
+      ],
+      "bytes": 1648,
+      "lines": 55,
+      "sha256": "a25c77cddc6506735946db7872b448809d2ae0725b5a2cd371f03799aea6f527",
+      "git_blob_sha1": "94f88bbf39372ed54aa95833259dffb9020ad625"
+    },
+    {
       "path": "Verse/PawnRenderUtility.cs",
       "stages": [
         "UI2"
@@ -1924,11 +1937,14 @@
     {
       "path": "Verse/PawnRenderer.cs",
       "stages": [
+        "AD2",
         "UI1"
       ],
       "symbols_reviewed": [
         "CameraDriver",
         "GenDraw",
+        "GetBodyPos",
+        "ParallelGetPreRenderResults",
         "PawnRenderer"
       ],
       "bytes": 20471,
@@ -2640,6 +2656,36 @@
       "caller": "Humanlike render tree carried node after CanDrawNow (8-19)",
       "failure_path": "Absent cargo takes the extras branch. Portrait is excluded by CanDrawNow.",
       "pd_design_decision": "Project carried samples at the hand only while held. Use output and process state for machine art."
+    },
+    {
+      "stage": "AD2",
+      "kind": "decompiled",
+      "file": "Verse/PawnRenderNodeWorker_Head.cs",
+      "method": "OffsetFor",
+      "lines": [
+        16,
+        36
+      ],
+      "sha256": "a25c77cddc6506735946db7872b448809d2ae0725b5a2cd371f03799aea6f527",
+      "observed_behavior": "Head position includes BaseHeadOffsetAt for the supplied facing.",
+      "caller": "PawnRenderNodeWorker_Head.OffsetFor -> BaseHeadOffsetAt",
+      "failure_path": "Narrow head and swimming adjustments are conditional, outside this slice.",
+      "pd_design_decision": "Share a direction-sensitive head drawing in the portrait and on the floor."
+    },
+    {
+      "stage": "AD2",
+      "kind": "decompiled",
+      "file": "Verse/PawnRenderer.cs",
+      "method": "ParallelGetPreRenderResults",
+      "lines": [
+        303,
+        341
+      ],
+      "sha256": "5af1f0173800d5b8ad265d5ff010fb3fbaf275481752196357bac0bcd9f0a77b",
+      "observed_behavior": "Standing body angle is zero with bodyFacing passed separately into GetDrawParms.",
+      "caller": "PawnRenderer.ParallelGetPreRenderResults -> GetDrawParms",
+      "failure_path": "Non-standing posture can use BodyAngle and LayingFacing, outside this slice.",
+      "pd_design_decision": "Keep upright 2D silhouettes while facing determines profile, hands and feet."
     },
     {
       "stage": "S1",

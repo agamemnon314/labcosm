@@ -1,3 +1,4 @@
+use super::{BONE, INK, LIT, TEAL, part, plate};
 use eframe::egui::{Color32, Painter, Rect, Stroke, vec2};
 use sim_core::FurnitureKind;
 
@@ -61,17 +62,110 @@ pub(super) fn draw(p: &Painter, rect: Rect, kind: FurnitureKind) {
                 Color32::from_rgb(75, 116, 99),
             );
         }
-        _ => draw_table(p, r, kind),
+        FurnitureKind::Cart | FurnitureKind::Console => draw_table(p, r, kind),
+        FurnitureKind::Cabinet => draw_shelves(p, r),
+        FurnitureKind::Counter | FurnitureKind::Worktable => draw_worktop(p, r, kind),
+    }
+}
+
+fn draw_shelves(p: &Painter, r: Rect) {
+    let u = r.width().min(r.height());
+    plate(p, r, BLACK);
+    let cols = (r.width() / u).round().max(1.) as i32;
+    let rows = (r.height() / u * 1.55).round().max(1.) as i32;
+    let w = 1. / cols as f32;
+    let h = 1. / rows as f32;
+    for j in 0..rows {
+        for i in 0..cols {
+            let door = part(r, i as f32 * w, j as f32 * h, w, h).shrink(u * 0.035);
+            let tint = if j % 2 == 0 {
+                Color32::from_rgb(109, 128, 135)
+            } else {
+                Color32::from_rgb(86, 106, 119)
+            };
+            plate(p, door, tint);
+            p.rect_filled(part(door, 0.36, 0.17, 0.28, 0.14), 0., INK);
+            p.rect_filled(part(door, 0.14, 0.56, 0.26, 0.21), 0., BONE);
+        }
+    }
+}
+
+fn draw_worktop(p: &Painter, r: Rect, kind: FurnitureKind) {
+    let u = r.width().min(r.height());
+    let wood = kind == FurnitureKind::Worktable;
+    plate(
+        p,
+        r,
+        if wood {
+            Color32::from_rgb(103, 73, 53)
+        } else {
+            TEAL
+        },
+    );
+    let r = part(r, 0., 0., 1., 1. - 0.17 * u / r.height());
+    plate(
+        p,
+        r,
+        if wood {
+            Color32::from_rgb(169, 127, 87)
+        } else {
+            Color32::from_rgb(162, 166, 151)
+        },
+    );
+    if r.width() < u * 1.4 {
+        for i in 0..(r.height() / u).round() as i32 {
+            let box_r = Rect::from_min_size(
+                r.min + vec2(0.14, i as f32 + 0.15) * u,
+                vec2(0.65, 0.55) * u,
+            );
+            plate(p, box_r, if i % 2 == 0 { RIM } else { BONE });
+            p.rect_filled(part(box_r, 0.25, 0.08, 0.5, 0.13), 0., BLACK);
+        }
+        return;
+    }
+    if wood {
+        for i in 0..3 {
+            let sheet = part(
+                r,
+                0.13 + 0.048 * i as f32,
+                0.12 + 0.09 * i as f32,
+                0.16,
+                0.52,
+            );
+            plate(p, sheet, BONE);
+            for y in [0.3, 0.52] {
+                p.rect_filled(part(sheet, 0.16, y, 0.65, 0.05), 0., RIM);
+            }
+        }
+
+        let cup = r.lerp_inside(vec2(0.52, 0.62));
+        p.circle_filled(cup, 0.119 * u, BONE);
+        p.circle_filled(cup, 0.084 * u, INK);
+    } else {
+        for i in 0..3 {
+            let jar = part(r, 0.07 + i as f32 * 0.1, 0.18, 0.075, 0.44);
+            plate(p, jar, [BONE, RIM, TEAL][i]);
+            p.rect_filled(part(jar, 0.15, -0.09, 0.7, 0.22), 0., INK);
+            p.rect_filled(part(jar, 0.1, 0.46, 0.8, 0.29), 0., PALE);
+        }
+        plate(p, part(r, 0.42, 0.26, 0.16, 0.5), STEEL);
+    }
+    plate(p, part(r, 0.65, 0.17, 0.26, 0.53), TEAL);
+    for i in 0..4 {
+        for y in [0.33, 0.55] {
+            p.circle_filled(
+                r.lerp_inside(vec2(0.70 + i as f32 * 0.054, y)),
+                u * 0.047,
+                LIT,
+            );
+        }
     }
 }
 
 fn draw_table(p: &Painter, r: Rect, kind: FurnitureKind) {
     let dark = kind == FurnitureKind::Console;
     let top = area(r, 0.02, 0.04, 0.98, 0.67);
-    let closed = matches!(
-        kind,
-        FurnitureKind::Counter | FurnitureKind::Cabinet | FurnitureKind::Console
-    );
+    let closed = dark;
     let front = area(r, 0.05, 0.5, 0.95, 0.89);
     if closed {
         p.rect_filled(front, 1.0, STEEL);
@@ -140,8 +234,5 @@ fn draw_table(p: &Painter, r: Rect, kind: FurnitureKind) {
                 );
             }
         }
-    }
-    if kind == FurnitureKind::Cabinet {
-        p.rect_stroke(front, 1.0, Stroke::new(1.0_f32, RIM));
     }
 }
