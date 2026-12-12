@@ -9,6 +9,7 @@ mod batches;
 mod courses;
 mod credentials;
 mod operation;
+mod self_check;
 mod service;
 mod types;
 pub use types::{
@@ -220,6 +221,7 @@ impl World {
             return self.check_redirect(held, sample_id, slot_id);
         }
         match *action {
+            SetupSelfCheck { .. } | ManualCheck { .. } => self.check_self_check(*action),
             Bench {
                 worker_id,
                 station_id,
@@ -449,6 +451,23 @@ impl World {
             && self.recovery_hold(worker_id).is_some()
         {
             return self.redirect_recovery(worker_id, slot_id);
+        }
+        if let PhysicalAction::SetupSelfCheck {
+            operator,
+            station_id,
+            setup_ticks,
+            auto_ticks,
+        } = action
+        {
+            return self.start_physical_self_check(operator, station_id, setup_ticks, auto_ticks);
+        }
+        if let PhysicalAction::ManualCheck {
+            operator,
+            station_id,
+            duration_ticks,
+        } = action
+        {
+            return self.start_manual_check(operator, station_id, Some(duration_ticks));
         }
         if let PhysicalAction::DefinedCheck {
             station_id,

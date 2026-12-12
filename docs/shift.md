@@ -1,0 +1,83 @@
+# 确定性班次实验
+
+## 多步骤自治班次 · shift-v2
+
+[两人手算例](../scenarios/shifts/handoff.json)、[四人三站](../scenarios/shifts/autonomous_team_01.json)和[连续三班](../scenarios/shifts/continuous_03.json)随源码提供。CLI 读取 version 并分派。v1 走原入口，不自动改写历史输入。两种版本均只用于合成世界。
+
+```sh
+cargo build --release --locked -p sim-cli
+cargo test --locked -p sim-cli --test autonomy
+cargo run --release --locked -p sim-cli -- shift scenarios/shifts/handoff.json first.json --save-at 3 saved.json
+cargo run --release --locked -p sim-cli -- shift scenarios/shifts/handoff.json second.json --resume saved.json
+cargo run --release --locked -p sim-cli -- shift scenarios/shifts/autonomous_team_01.json team.json
+cargo run --release --locked -p sim-cli -- shift scenarios/shifts/continuous_03.json long.json
+```
+
+### 身份与时间
+
+- 实验按 `known` 披露，人员在 `arrival` 后收到工作。非公共工作须明确初始负责人。公共事项可由候选人认领。管理者只能在 `leads` 中改派。
+- `steps` 使用拓扑顺序和全场唯一 ID。每个 `choices` 三元组给出人员、设备和操作拍数。每名候选者还须满足 `skill`。时窗锚点取实验到达和所有前序实际完成的最大值。启动不得早于 `release` 或锚点加 `min_lag`，最后允许启动拍为锚点加 `max_lag`。超窗记录失败，保留已发生的物理事实。
+- 单人检查在 `PhysicalAction::ManualCheck` 下预检并重查。指定 `witness` 时，由可操作的负责人邀请独立见证人，合格双方同拍同意后提交 JointCheck。此类步骤要求全部负责人候选都能操作，暂不支持再委托第三人。指定 `auto_ticks` 时由一人启动设备自检，`setup_complete` 释放人员，设备仍占用。只有匹配物理过程身份的完成事件才解锁后续。自检仅支持立即运行的普通设备。
+- 同一实验可有多个已就绪步骤。负责人缺少某一步的操作资格时，按公开资格和离岗日历提出限时请求。接收方次拍起可自行选择，负协作偏好明确拒绝，忙碌可能导致过期。每步至多一项活动请求。改派撤销未接受请求，已承诺和已开工作业继续。终止后按实际回执释放。主动停止的步骤进入暂停，需明确重新启动。
+- 每个空闲在岗人员使用独立信箱、当前可见面板、自己的偏好和记忆。距离为曼哈顿估计。手工作业开工时公布预计结束拍，只有看到相同设备及占用者时才可参考。设备自主过程直接读取可见剩余时间。估计失效时标记未知，逐拍重看。评分结合剩余路径、时间余量、责任、协作、经验和切换。先全员形成提议，再按稳定人员顺序裁决，争用失败记录退避。编号置换可能改变结果。
+- 物理回执及确认在当拍外生事件前处理。全部步骤完成后延迟 `confirm` 拍交付，等待确认期间可撤回。业务分母始终按实验数计算。班界只产生观察机会。断点位于当拍外生事件前，续跑先重建并核对前缀。反事实用 `--fork saved.json`，仅允许改人员行为参数、等待开关和未发生事件，保留原始断点作为分支起点。
+
+### 会话与复盘
+
+`--session assign` 只允许 `assign(id,worker)`。全权 `--session full` 还允许 `start(id,step,worker,station)`、`wait(worker,until)` 和 `stop(id,step,job)`。启动回执仅表示接受约束。单独加 `--profiles` 才公开行为参数。受测策略只能收到实时 JSON Lines 观察，完整结果与断点由评测方持有。示范回复如下。
+
+```json
+{"version":"shift-v2","tick":0,"actions":[{"kind":"assign","id":"E1","worker":2}],"next_tick":4}
+```
+
+`actions` 留空时人员继续自治。事件先于预约拍触发时，未到期预约仍有效。结尾有 `end=true`。完整轨迹按 seq 关联实验、步骤、负责人、实际作业和参与者。策略仓提供独立回执校验和 comparison.json。桌面复盘使用下面的 v1 启动命令，支持 v2、首个执行分歧和评分列表。将指针放在占用条上可见实际负责人和执行人员。事后结果与当时的授权观察分开查看。
+
+## 单步班次 · shift-v1
+
+在仓库根目录运行。普通桌面和 WebGL2 入口不变。首批工作都是合成检查，不代表实际实验室的工时或操作规程。
+
+```sh
+cargo build --locked -p sim-cli
+cargo run --locked -p sim-cli -- shift scenarios/shifts/team.json team-trace.json --save-at 7 team-save.json
+cargo run --locked -p sim-cli -- shift scenarios/shifts/team.json resumed.json --resume team-save.json
+cargo test --locked -p sim-cli
+```
+
+## 场景与权限
+
+[team](../scenarios/shifts/team.json) 使用 [pair](../scenarios/shifts/pair.json) 的物理实体。工作声明候选三元组 [人员, 设备, 占用拍数]，移动耗时由世界另计。known 是管理端可见拍，arrival 是人员收到工作拍，release 是最早启动拍。截止拍 due 含边界。confirm 是业务确认相对完工的时延。
+
+每拍先结算，再处理确定性事件。人员从 WorkerPort 取得观察，结合已到达的岗位、个人、公共委托与求助做选择。资格、可见设备、在岗和资源条件先筛选。首版对剩余时间余量较小、熟悉设备和已承诺工作加权。协作倾向与其他候选比较。权重和经验分是合成参数，尚未校准。无论管理进程是否在线，同一批人员先独立提议，再按人员 ID 处理冲突。这个平局规则可能偏向低 ID。失败方下拍重新选择。反复等待时检查 decisions 中的 options、回执和最后一次有效进展。
+
+单人检查使用明确指定人员、设备和时长的既有 StartManualCheck 命令。双人检查要求当事人实际接受求助，JointCheck 与维护动作在提交前经 check_action 预检。世界在提交时裁决。一次协作只用主作业计成一份工作，成员各有独立作业号。停工需要 interruptible，核对当前作业号后由 WorkerControl 处理。停止一旦生效，工作挂起，只有显式 start 可以重新发起。旧作业号不能作用于新作业。
+
+临时离岗在班次层阻止接新工作，已经在做的检查收尾后离岗。原个人委托可由他人接受交接。显式指定负责人、指定设备或锁定的工作不能自动转交。locked 表示单一人员和设备在释放后优先，禁止直接改派或停止。首版不接受共享人员或设备的多个锁。该机制不保证未来时段预留，不能中断早已启动的其他工作。故障经 WorldIntervention 注入并记录回执，只有具备相应能力的设备能响应。人员在可见且位于交互位时尝试维护。
+
+## 可选外部策略
+
+可信事件表支持 away、fault 和 withdraw。withdraw 仅撤回已经物理完成且尚未确认的交付。已发生的产出、释放及清单分母保留。与确认在同一拍发生时，先确认，撤回请求被拒绝。运行中的停止则走下方 stop 路径。
+
+追加 `--session assign` 或 `--session full`。宿主将每次观察以一行 JSON 写到标准输出，策略从标准输入回一行。默认一拍一次，回复可给出更晚的 next_tick 让人员在此期间继续运转。末行 end 为 true，无需回复。以下是第 0 拍示例。
+
+```json
+{"version":"shift-v1","tick":0,"actions":[{"kind":"assign","id":"normal","worker":2}]}
+```
+
+| kind | 字段 | 行为 |
+| --- | --- | --- |
+| assign | id, worker | 指定负责人，保留人员对顺序和设备的选择 |
+| start | id, worker, station | 全权模式。指定当前要启动的工作和设备，按发出顺序和时机表达排程 |
+| wait | worker, until | 全权模式。阻止该人接新工作直到指定拍 |
+| stop | id, job | 全权模式。针对仍在运行的具体作业 |
+
+管理请求按数组顺序处理。results 和下一次 replies 给出请求回执。requested 只表示收到意图，成功开工看后续 job 和 start 事实。默认观察提供已披露工作、人员技能、岗位、公开经验及资源状态。可选 --profiles 仅向管理者增加人员参数。误用权限返回拒绝，格式、版本或拍数错误结束会话。只对可信本地程序开放，进程间通信不提供对恶意代码的隔离。
+
+## 证据和回放
+
+宿主持有完整输入、场景、快照、管理记录和结果文件，禁止交给受测策略。facts 按 seq 从 0 排序。start、physical、release、delivery、stopped 以工作和主作业关联。使用 world 的 CompletionRecord 和取消记录，释放时校验所有成员和设备。业务确认按确定时延产生。首版每份委托对应一项最终检查，不覆盖多步骤实验的部分产出。快照包含 V8 世界、事件游标、管理承诺、待确认事实及会话记录。恢复时重放前缀，代价随保存时刻增长。
+
+只读复盘可加载一对或多对已评分轨迹，不依赖活动世界。数据是数组，每项含 name、horizon、first（首次人员意图分歧拍或 null）和 runs（两个对象，各含 label、score、trace）。score 包含 case、evidence=delivery、makespan、on_time、total、rows。每行含 id、due、physical、delivery、time、on_time、jobs。每项作业提供 worker、station、start、release、terminal。
+
+```sh
+cargo run --locked -p sim-app --example shift_review -- comparison.json
+```

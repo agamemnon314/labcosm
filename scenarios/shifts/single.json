@@ -1,0 +1,33 @@
+{
+  "version": "shift-v1",
+  "id": "single",
+  "world": "solo.json",
+  "horizon": 10,
+  "people": {
+    "1": {
+      "prefer": 1,
+      "responsibility": 20,
+      "help": 140
+    }
+  },
+  "work": [
+    {
+      "id": "one",
+      "source": "personal",
+      "owner": 1,
+      "known": 0,
+      "arrival": 0,
+      "release": 0,
+      "due": 6,
+      "choices": [
+        [
+          1,
+          1,
+          4
+        ]
+      ],
+      "confirm": 4
+    }
+  ],
+  "events": []
+}

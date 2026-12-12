@@ -1,0 +1,72 @@
+{
+  "version": "shift-v2",
+  "id": "handoff",
+  "world": "pair.json",
+  "horizon": 10,
+  "people": {
+    "1": {
+      "prefer": 1,
+      "responsibility": 9,
+      "help": 1
+    },
+    "2": {
+      "prefer": 2,
+      "responsibility": 5,
+      "help": 16
+    }
+  },
+  "experiments": [
+    {
+      "id": "E1",
+      "source": "personal",
+      "owner": 1,
+      "leads": [
+        1,
+        2
+      ],
+      "known": 0,
+      "arrival": 0,
+      "due": 8,
+      "confirm": 1,
+      "steps": [
+        {
+          "id": "E1.0",
+          "choices": [
+            [
+              1,
+              1,
+              2
+            ]
+          ],
+          "after": []
+        },
+        {
+          "id": "E1.1",
+          "choices": [
+            [
+              2,
+              2,
+              2
+            ]
+          ],
+          "after": [
+            "E1.0"
+          ]
+        },
+        {
+          "id": "E1.2",
+          "choices": [
+            [
+              1,
+              1,
+              1
+            ]
+          ],
+          "after": [
+            "E1.1"
+          ]
+        }
+      ]
+    }
+  ]
+}

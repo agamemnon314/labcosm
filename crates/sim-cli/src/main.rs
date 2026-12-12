@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 #![warn(clippy::too_many_lines)]
 
+mod shift;
+
 use serde::{Deserialize, Serialize};
 use sim_core::{Command, CommandOutcome, ScenarioDef, SimTick, World, WorldView};
 use std::env;
@@ -34,7 +36,7 @@ fn load_scenario(path: &str) -> Result<ScenarioDef, String> {
 
 fn print_usage() {
     eprintln!(
-        "Usage:\n  sim-cli validate <scenario.json>\n  sim-cli run <scenario.json> [--physical-only] [--load-snapshot <snap.json>] [--save-snapshot <snap.json>] [--start] [--duration-ticks N] [--commands-json <json>] [--until-tick T]"
+        "Usage:\n  sim-cli validate <scenario.json>\n  sim-cli run <scenario.json> [--physical-only] [--load-snapshot <snap.json>] [--save-snapshot <snap.json>] [--start] [--duration-ticks N] [--commands-json <json>] [--until-tick T]\n  sim-cli shift <case.json> <trace.json> [--session assign|full] [--profiles] [--save-at T path] [--resume path]"
     );
 }
 
@@ -278,6 +280,13 @@ fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("validate") => cmd_validate(&args),
+        Some("shift") => match shift::run(&args[1..]) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("shift: {e}");
+                ExitCode::FAILURE
+            }
+        },
         Some("run") => cmd_run(&args),
         _ => {
             print_usage();

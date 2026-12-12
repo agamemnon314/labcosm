@@ -1,0 +1,22 @@
+//! Experimental shift-v2. An experiment lead is independent of each physical executor.
+use super::{
+    model::{Change, Event, Profile, Source},
+    read,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sim_core::{
+    Command, CommandOutcome, JobId, PhysicalAction, ScenarioDef, SkillMask, StationId as S,
+    WorkerAction, WorkerControl, WorkerId as P, WorkerObservation, World, WorldIntervention,
+};
+use std::{
+    collections::{BTreeMap as Map, BTreeSet as Set},
+    fs,
+    path::Path,
+};
+mod decisions;
+mod model;
+mod runner;
+mod session;
+use model::*;
+pub(super) use runner::run;
