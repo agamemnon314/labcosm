@@ -10,12 +10,15 @@
 | serde_json | 1.0.x | MIT OR Apache-2.0 | JSON 编解码 |
 | wasm-bindgen | 0.2.130 | MIT OR Apache-2.0 | WASM 绑定 |
 | TypeScript | 7.0.2 | Apache-2.0 | Web 宿主和测试工具 |
+| Playwright Core | 1.62.1 | Apache-2.0 | Chrome 集成测试驱动，仅用于测试 |
 
 ## 新增客户端依赖
 
 当前 sim-app manifest 还声明 egui、eframe（0.29.1）、log、png、windows-sys、wasm-bindgen-futures、js-sys 和 web-sys；见 [Cargo.toml](crates/sim-app/Cargo.toml) 与 [Cargo.lock](Cargo.lock)。上述表格不是完整的传递依赖或许可清单，发布前需补充实际构建依赖的许可证和通知。
 
 ## 代码与资产边界
+
+美术媒介和制作工具开放。引入原创、授权或生成素材时记录来源和可用范围，按实际分发条件保留署名和通知。
 
 - 按项目既有来源记录，本项目不包含 RimWorld 游戏本体 DLL、XML、纹理、音频或反编译源码，也未复制或逐行翻译 GPL 代码。RimWorld 和 Factorio 为机制设计参考。
 - 当前客户端通过 Rust egui/eframe 与 OpenGL/WebGL2 渲染；不再使用旧版 Canvas 2D UI。

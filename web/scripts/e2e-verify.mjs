@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -15,6 +16,7 @@ if (!fs.existsSync(path.join(distDir, "index.html"))) {
 const MIME = {
   ".html": "text/html; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
+  ".mjs": "application/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".wasm": "application/wasm",
   ".json": "application/json; charset=utf-8",
@@ -23,9 +25,10 @@ const MIME = {
 
 const server = http.createServer((req, res) => {
   const urlPath = (req.url || "/").split("?")[0];
+  if (urlPath === "/favicon.ico") return res.writeHead(204).end();
   const rel = urlPath === "/" ? "index.html" : urlPath.replace(/^\/+/, "");
   const fullPath = path.resolve(distDir, rel);
-  if (!fullPath.startsWith(distDir) || !fs.existsSync(fullPath)) {
+  if (!fullPath.startsWith(distDir + path.sep) || !fs.statSync(fullPath, { throwIfNoEntry: false })?.isFile()) {
     res.writeHead(404);
     res.end("Not Found");
     return;
@@ -40,15 +43,11 @@ const addr = server.address();
 const baseUrl = `http://127.0.0.1:${addr.port}`;
 
 try {
-  // 1. Verify static bundle HTTP serving & MIME types (S1..S6 scenarios + WebGL2 + WASM)
+  // Static scenario fixtures and the separate headless API are part of this bundle.
   const checks = [
     ["/", "text/html"],
-    ["/src/main.js", "application/javascript"],
-    ["/src/styles.css", "text/css"],
     ["/pkg/sim_wasm.js", "application/javascript"],
     ["/pkg/sim_wasm_bg.wasm", "application/wasm"],
-    ["/pkg_app/sim_app.js", "application/javascript"],
-    ["/pkg_app/sim_app_bg.wasm", "application/wasm"],
     ["/scenarios/s1_manual_check.json", "application/json"],
     ["/scenarios/s2_walk_to_station.json", "application/json"],
     ["/scenarios/s2_detour_obstacle.json", "application/json"],
@@ -81,14 +80,18 @@ try {
     assert.ok(ct.includes(expectedMime), `GET ${p} content-type ${ct} missing ${expectedMime}`);
   }
 
-  // 2. Verify offline self-containment & thin host invariant
-  const html = fs.readFileSync(path.join(distDir, "index.html"), "utf8");
-  assert.ok(!/https?:\/\//i.test(html), "dist/index.html must not contain remote URLs");
-  assert.ok(!/<select[\s>]/i.test(html), "dist/index.html must not contain duplicate HTML <select> controls");
-  const mainJs = fs.readFileSync(path.join(distDir, "src", "main.js"), "utf8");
-  assert.ok(!/https?:\/\//i.test(mainJs), "dist/src/main.js must not contain remote URLs");
+  // Also cover deferred code that the short browser journey never executes.
+  // Check URL literals in the shipped sources, including chunks with hashed names.
+  for (const rel of fs.readdirSync(distDir, { recursive: true })) {
+    if (!/\.(?:html|m?js|css)$/i.test(rel)) continue;
+    const source = fs.readFileSync(path.join(distDir, rel), "utf8");
+    assert.ok(!/["'`(=][ \t]*(?:https?:)?\/\//i.test(source), `External URL in ${rel}`);
+  }
 
-  // 3. Execute S1 + S6 + S5 workflows via compiled dist/src/world-client.js + dist/pkg/sim_wasm.js
+  // Resolve the GUI through the real HTML entry point, including dynamic imports.
+  await checkBrowserClient(baseUrl);
+
+  // Exercise the current headless adapter separately from the browser client.
   const initMod = await import(new URL("../dist/pkg/sim_wasm.js", import.meta.url).href);
   const wasmBytes = fs.readFileSync(path.join(distDir, "pkg", "sim_wasm_bg.wasm"));
   await initMod.default({ module_or_path: wasmBytes });
@@ -188,7 +191,79 @@ try {
   assert.equal(s11Client.view.cancelled_count, 0);
   s11Client.dispose();
 
-  console.log("[test:e2e] Static bundle MIME/offline check and S1–S11.3 WASM E2E walkthrough PASSED.");
+  console.log("[test:e2e] Static MIME checks and headless WASM workflows passed.");
 } finally {
   server.close();
+}
+
+// Current WebGL2 client smoke test. The storage probe and menu gesture below are
+// specific to this host. Neither the GUI file layout nor its HTML controls are a contract.
+async function checkBrowserClient(origin) {
+  const { chromium } = createRequire(import.meta.url)(process.env.PD_MAP_PLAYWRIGHT || "playwright-core");
+  const browser = await chromium.launch({
+    channel: "chrome", headless: true, args: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"],
+  });
+  const errors = [];
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, serviceWorkers: "block" });
+    page.setDefaultTimeout(15000);
+    page.on("pageerror", e => errors.push(e.message));
+    await page.context().route("**/*", route => {
+      const url = new URL(route.request().url());
+      if (url.origin === origin) return route.continue();
+      errors.push(`External dependency: ${url}`);
+      return route.abort();
+    });
+    const loaded = new Set();
+    page.on("response", response => {
+      const pathname = new URL(response.url()).pathname;
+      // Builds without a local CJK font explicitly support the embedded fallback.
+      if (pathname === "/fonts/cjk-ui.ttf" && response.status() === 404
+          && !fs.existsSync(path.join(distDir, "fonts/cjk-ui.ttf"))) return;
+      const mime = response.headers()["content-type"]?.split(";")[0];
+      const type = response.request().resourceType();
+      const expected = type === "script" ? "application/javascript"
+        : type === "stylesheet" ? "text/css" : MIME[path.extname(pathname)]?.split(";")[0];
+      const actual = mime === "text/javascript" ? "application/javascript" : mime;
+      if (!response.ok() || (expected && actual !== expected)) {
+        errors.push(`${pathname} returned ${response.status()} ${mime}`);
+      }
+      loaded.add(actual);
+    });
+    page.on("requestfailed", request => errors.push(`Request failed: ${request.url()}`));
+    await page.addInitScript(() => {
+      // Observe the real IndexedDB calls without substituting fake responses.
+      window.listReads = 0;
+      const getAll = IDBObjectStore.prototype.getAll;
+      IDBObjectStore.prototype.getAll = function (...args) {
+        if (this.name === "index") window.listReads++;
+        return getAll.apply(this, args);
+      };
+    });
+    await page.goto(origin, { waitUntil: "networkidle" });
+    assert.deepEqual(errors, []);
+    for (const mime of ["application/javascript", "application/wasm"]) {
+      assert.ok(loaded.has(mime), `The client never loaded ${mime}`);
+    }
+    await page.waitForFunction(() => window.listReads > 0);
+    const canvas = page.locator("#pd-canvas");
+    await canvas.waitFor({ state: "visible" });
+    assert.ok(await canvas.evaluate(c => c.width > 0 && c.height > 0 && !!c.getContext("webgl2")));
+    const before = await canvas.screenshot();
+    assert.equal(await page.evaluate(() => window.listReads), 1, "expected one startup list read");
+    // Open the save list in an empty profile, then check the actual request and visible result.
+    await page.mouse.click(1000, 392, { delay: 90 });
+    await page.waitForFunction(() => window.listReads > 1);
+    const after = await canvas.screenshot();
+    assert.ok(!before.equals(after), "save menu did not change the rendered canvas");
+    assert.equal(await page.evaluate(() => window.listReads), 2, "one click must load once");
+    assert.equal(await page.locator("#wasm-fatal-overlay").isVisible(), false);
+    assert.deepEqual(errors, []);
+    console.log("[test:e2e] Chrome loaded the local WebGL2 client and opened the save list once.");
+  } catch (err) {
+    if (errors.length) throw new Error(errors.join("\n"), { cause: err });
+    throw err;
+  } finally {
+    await browser.close();
+  }
 }

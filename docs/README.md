@@ -1,6 +1,6 @@
 # 项目文档
 
-更新时间：2026-12-10（基线：**Physical World Core v1 · `S20.8 / SNAPSHOT_SCHEMA_V7`**）。当前实现以 [状态页](status.md) 为准；`stages/` 是各阶段形成时的规格和证据记录。
+开发入口见 [AGENTS.md](../AGENTS.md) 和[当前进度](status.md)。当前快照为 V8，冻结版为 V7。[E0 规则清理](stages/E0-development-policy.md)说明适用范围。历史阶段卡与 [UX 记录](ux/README.md)保留当时的技术选择和验证流程。
 
 ## 车间地图
 
@@ -14,9 +14,9 @@
 
 - [开发指南](development.md)：工具链、桌面/WebGL2 构建、CLI、跨端、压测与研究 Harness 命令。
 - [五维领域设计总纲（历史文件名 5M1E）](design-philosophy-5m1e.md)：人·机·料·法·环正交领域模型、`Def`–`State` 分离、叙事性功能美术与演进原则。
-- [架构契约与单向边界](architecture.md)：四层依赖铁律、V7 单一写入者登记表与体量/静态守卫门禁。
+- [架构契约与单向边界](architecture.md)记录模块分层、状态写入者和对外 API。
 - [当前进度与范围](status.md)：`S1–S20.8`、`UI1–UI4`、已知限制与基线范围。
-- 阶段设计卡（五步研究闭环）：
+- 历史阶段设计卡
   - `S1–S6` 基础闭环：[S1](stages/S1-single-manual-work.md) · [S2](stages/S2-walk-to-station.md) · [S3](stages/S3-sequential-task-queue.md) · [S4](stages/S4-cancel-and-cleanup.md) · [S5](stages/S5-two-workers-reservation.md) · [S6](stages/S6-autonomous-station.md)
   - `S7–S10.3` 物料、流水线与架构重置：[S7](stages/S7-save-load-replay.md) · [S8](stages/S8-physical-sample-lifecycle.md) · [S9](stages/S9-reagent-consumables.md) · [S10](stages/S10-two-station-pipeline.md) · [S10.1](stages/S10.1-foundation-consolidation.md) · [S10.2](stages/S10.2-navigation-grid-and-detour-bench.md) · [S10.3](stages/S10.3-architecture-reset.md)
   - `S11–S12` 图排程、批工艺、策略、班次与协同：[S11.1](stages/S11.1-task-graph-and-gpr.md) · [S11.2](stages/S11.2-batch-and-machine-state-cip.md) · [S11.3](stages/S11.3-game-ai-job-engine-and-bioprocess.md) · [S11.4](stages/S11.4-semantics-and-lease-consolidation.md) · [S11.5](stages/S11.5-policy-and-readyset.md) · [S12](stages/S12-cooperative-work-and-shifts.md)
@@ -29,7 +29,7 @@
 ## 长期研究知识库（Reference Research Harness）
 
 - [机制与算法研究索引](research/README.md)：证据层级与研究入口。
-- [五步研究驱动开发流程](research/workflow.md)：最小问题 → ILSpy/`rw_harness.py` 真源码研究 → 原版实机实验 → 最小真结构设计 → 实现与停步验收。
+- 借鉴游戏机制时使用[参考研究流程](research/workflow.md)，按需核查本地源码、原版行为和独立设计。
 - [调研来源登记](research/source-register.md)：本地 `RimWorld 1.7.5028 rev893` 全量基准与历史 1.0 对照基线。
 - [1.7.5028 本地源码指纹锁](../research/rimworld-1.7.5028.lock.json)：各阶段实际审阅文件的 SHA-256 与字节验证锁。
 - [第三方依赖说明](../THIRD_PARTY.md)

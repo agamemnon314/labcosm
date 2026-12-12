@@ -2,6 +2,8 @@
 
 **A deterministic, spatial laboratory simulator for autonomous science.**
 
+[当前进度](docs/status.md) · [开发入口](START_HERE.md) · [构建与验证](docs/development.md)
+
 *Labcosm — laboratory + microcosm.*
 
 **先有世界，再有任务；先有物理规律，再有智能决策。**
@@ -68,7 +70,7 @@ flowchart TD
 - **Physical Core** — Rust 实现的世界状态、动作准入、物理执行和事件记录。通过 `World::new_physical_only` 可独立装配，不依赖业务工作流。
 - **Control boundary** — `PhysicalAction` 表达受检的具身动作；`WorkerPort` 绑定人员身份，仅暴露该人员的 `WorkerObservation` 和受限动作；`WorldIntervention` 由受信任宿主用于环境扰动。当前多人组队仍由宿主发起。
 - **Optional workflow** — `WorkflowRuntime` 在物理核心之上维护 TaskGraph、SOP、订单和派工逻辑，通过动作与事件交互，不要求每个物理过程绑定一个业务任务。两种运行模式共享 `advance_interval` 推进逻辑。
-- **Presentation** — 桌面与浏览器共用 Rust/egui 程序化 2.5D 客户端。界面通过只读投影表现设备工况、人员动作、气闸相位和物料流转，也支持手动物理操作及布局编辑。
+- **Presentation** — 当前桌面与浏览器共用 Rust/egui 客户端。后续引擎与美术路线开放。界面通过只读投影表现设备工况、人员动作、气闸相位和物料流转，也支持手动物理操作及布局编辑。
 
 这里的 Agent、BO、APS 指未来接入方向，不表示已提供完整智能体、优化器或通用 Mod 加载器。详细依赖方向与状态归属见[架构契约](docs/architecture.md)。
 

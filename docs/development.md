@@ -1,6 +1,6 @@
 # 开发指南
 
-适用于四 crate Rust workspace（**Physical World Core v1**：`S1–S20.8 + UI1–UI4`，`SNAPSHOT_SCHEMA_V7`）。Windows 便携工具链环境下命令前加 `.\scripts\dev-run.cmd`。
+这里记录当前 Rust 工作区和 Web 构建方式。开发规则见 [AGENTS.md](../AGENTS.md)。Windows 便携工具链环境下，Cargo、Node 与 npm 命令可加 `.\scripts\dev-run.cmd` 前缀。
 
 ## 工具链
 
@@ -10,7 +10,7 @@
 
 运行和普通贡献不要求安装 RimWorld。仅在有权访问本地游戏并开展源码机制研究时运行下述 Harness；不可提交游戏本体、反编译源码和临时探针。工具链版本以 manifest 与脚本实际值为准。
 
-## 阶段研究工作流（每个新机制阶段）
+## 借鉴或核实 RimWorld 机制时的研究命令
 
 ```powershell
 # 首次或更新反编译输出（仓库外）：
@@ -53,6 +53,8 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory web/dist
 
 ## 全量自动化验证（与 `.github/workflows/ci.yml` 对齐）
 
+普通改动运行受影响的检查。下列 Web 端到端测试使用本机 Chrome 与 Playwright Core，可沿用已有的 `PD_MAP_PLAYWRIGHT`（指向已安装的 Playwright 或 Playwright Core 模块目录）。全新环境在 `npm --prefix web ci` 后可运行 `npm --prefix web install --no-save --ignore-scripts --no-package-lock playwright-core@1.62.1`。Windows 便携启动脚本也能复用本机 Codex 已安装的驱动。CI 将驱动装入临时目录。驱动不参与产品打包。
+
 ```sh
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -61,6 +63,9 @@ cargo clippy -p sim-wasm --target wasm32-unknown-unknown --all-targets --locked 
 cargo test --workspace --locked
 python3 scripts/check-architecture.py --enforce
 python3 scripts/research/test-physical-architecture.py
+python3 scripts/check-tracked-assets.py
+python3 scripts/test-tracked-assets.py
+python3 scripts/check-facility-load.py
 cargo build --release --locked -p sim-cli -p sim-app
 npm --prefix web ci
 npm --prefix web run build:wasm

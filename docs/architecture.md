@@ -1,8 +1,8 @@
 # Labcosm 架构契约与边界规范（Architecture Contract）
 
-> 2026-12-10（基线：**Physical World Core v1 · `S20.8` · `SNAPSHOT_SCHEMA_V7`**）。纯物理入口只装配空间、人员、设备、库存、物理事件与三层准入控制；`WorkflowRuntime`（`TaskGraph`、SOP 订单、调度策略与任务关联账本）收拢为可选上层客户端，通过事件游标订阅与受检物理动作接口交互。原型边界见 [状态页](status.md)，阶段验收见 [S17 评审](stages/S17-review.md)、[S17.9–S20.4 验收](stages/S20-implementation-review.md) 与 [S20.5–S20.8 阶段卡](README.md)。
+> 当前快照为 V8，冻结版 Physical World Core v1 使用 V7。纯物理入口只装配空间、人员、设备、库存、物理事件与三层准入控制；`WorkflowRuntime`（`TaskGraph`、SOP 订单、调度策略与任务关联账本）收拢为可选上层客户端，通过事件游标订阅与受检物理动作接口交互。原型边界见 [状态页](status.md)，阶段验收见 [S17 评审](stages/S17-review.md)、[S17.9–S20.4 验收](stages/S20-implementation-review.md) 与 [S20.5–S20.8 阶段卡](README.md)。
 
-> 本契约自 **S10.3** 起由 [`scripts/check-architecture.py`](../scripts/check-architecture.py)（`--enforce` 零白名单）与 `clippy::too_many_lines`（`≤ 100` 行/函数）自动强制执行，并由 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) 在每次提交与 PR 中校验。任何绕过本契约的单文件膨胀、物理层反向引用工作流符号或跨领域直改状态均视为构建失败。
+> [架构检查](../scripts/check-architecture.py)在 [CI](../.github/workflows/ci.yml) 中执行写入归属、依赖方向和公开 API 检查。下文记录当前实现。客户端语言、引擎、美术和构建工具均可重新评估。
 >
 > **游戏化本体论约定**：领域层与基础层按 **人·机·料·法·环（5M1E）** 正交组织并贯彻 `Def`–`State` 分离，设计哲学与演进原则见 [design-philosophy-5m1e.md](design-philosophy-5m1e.md)。
 
@@ -52,7 +52,7 @@ flowchart TD
     API --> ORCH --> DOM --> BASE
 ```
 
-### 硬性依赖铁律
+### 依赖方向
 1. **禁止下层反向引用上层**：领域层与基础层任何文件（含 `snapshot.rs`）严禁出现 `crate::world`。
 2. **禁止物理层反向引用工作流（`S20.5+` `R3` 守卫）**：`station/`、`material/`、`worker/`、`environment/`、`catalog/`、`job/{driver,lease,compiler,mind}.rs` 与 `world/{actions/**,coop/**,stations.rs,batch_tick.rs,airlocks.rs,facilities.rs,interlocks.rs,projection*.rs,env_exec.rs,ergo_exec.rs,recovery.rs,toil_exec.rs,physical_step.rs,jobs/physical_sample.rs,jobs/direct_batch.rs,invariants/{extensions,material,path,reservation,structure}.rs}` 严禁出现 `TaskId`、`SopId`、`TaskGraph`、`TaskBlockReason`、`DispatchPolicy`、`WorkflowRuntime`、`crate::task::` 等任何工作流符号。
 3. **禁止外部穿透内部模块**：`sim-app`、`sim-cli`、`sim-wasm`、集成测试（`crates/sim-core/tests/`）与基准程序（`crates/sim-core/examples/`）只能通过 `sim_core::` 根导出路径导入类型，禁止出现 `sim_core::<子模块>::`。
@@ -60,7 +60,7 @@ flowchart TD
 
 ---
 
-## 二、状态归属表（单一写入者铁律 · Single Writer Rule）
+## 二、状态归属与唯一写入者
 
 | 核心状态 | 归属模块（唯一写入者） | 唯一允许变更的接口 | 其余模块权限 |
 | --- | --- | --- | --- |
@@ -75,7 +75,7 @@ flowchart TD
 | 工人人体工学 `WorkerState.{shift, ergonomics, gown, gown_transition, fatigue_permille, recovering_fatigue, supervising}` | `crates/sim-core/src/worker.rs`（由 `world/ergo_exec.rs` 与 `world/coop/supervision.rs` 驱动） | `init_ergonomics`、`on_enter_room_gowning`、`tick_gowning_dwell`、`sync_gowning_with_pather`、`tick_fatigue`、`supervise`（`RE_WORKER_ERGO_WRITE`） | 调度/视图/局部观察只读 |
 | 规则配置 `InstitutionProfile` 与 `SchedulePolicy` | `crates/sim-core/src/catalog/` 定义原型，随 `PhysicalScenarioDef` / `World` 装配 | `world/actions/admissibility.rs` 分三层评估：自然规律（恒定强制）/ 制度安全（`InstitutionProfile`）/ 排班策略（`SchedulePolicy`） | 客户端只读；未挂载工作流时可选关闭排班强制窗 |
 | 可选工作流运行时 `World.workflow_runtime: Option<Box<WorkflowRuntime>>`（`TaskGraph`、`WorkflowAdapter`、`DispatchPolicy`、`sops`、`batch_orders`、`wait_queue`、`event_cursor`） | `crates/sim-core/src/world/assembly.rs` 装配；`task/graph.rs`（`RE_STATUS_WRITE` 等）与 `world/workflow/` 更新 | `advance_interval` 在设备完成、每名人员交接及拍末按 `event_cursor` 消费 `PhysicalEventLog` 并通过受检物理接口派工 | 物理内核无 `Option::expect` 访问路径，纯物理模式为 `None` |
-| `WorldSnapshot`、`RecordedCommand`、`ReplayError` 与协议标签 | `crates/sim-core/src/snapshot.rs`（纯协议常数与 `SnapshotError`，零 `crate::world`）与 `crates/sim-core/src/world/persistence.rs` | `save_snapshot` / `load_snapshot`（`SNAPSHOT_SCHEMA_V7`）/ `replay` / `replay_physical` | 拒绝历史 V6/V5/V3 快照 |
+| `WorldSnapshot`、`RecordedCommand`、`ReplayError` 与协议标签 | `crates/sim-core/src/snapshot.rs`（纯协议常数与 `SnapshotError`，零 `crate::world`）与 `crates/sim-core/src/world/persistence.rs` | `save_snapshot` / `load_snapshot`（`SNAPSHOT_SCHEMA_V8`）/ `replay` / `replay_physical` | 拒绝不兼容的旧版本快照 |
 | 仿真日志 `EventLog` 与物理事件日志 `PhysicalEventLog` | `crates/sim-core/src/record.rs`（`RE_LOGS_PUSH`、`RE_PHYSICAL_EVENTS_DIRECT_MUT`、`RE_PHYSICAL_EVENTS_PUSH`） | `EventLog::record`、`PhysicalEventLog::push`（仅在 `world/` 内按物理边界追加） | `WorldView`、`WorkerObservation` 与工作流游标只读切片 |
 | 局域感官投影 `WorkerObservation` 与物理投影 `PhysicalProjection` | `crates/sim-core/src/world/projection.rs` | 从空间、同房实体、远程关联终端与个人随身状态实时派生（不泄露跨封闭房间的独立设备与订单状态） | 测试与智能体控制器只读 |
 | Job 生命周期语义 / 预约 / `JobLease` | `job/lease.rs` + `reservation/{mod,wait_queue}.rs` + `world/jobs/<kind>.rs` | `world/jobs/mod.rs` 通用清理 + 唯一 `match job.kind` 穷尽派发（`RE_JOB_KIND`）；`JobDriver` 不再持有工作流结束门字段 | 禁止外部按 `JobKind` 分支 |
@@ -94,7 +94,7 @@ flowchart TD
 | **3. 新增具身操作或管理员环境扰动** | ① 操作员现场/终端动作加入 `world/actions/types.rs` (`PhysicalAction`) 与 `admissibility.rs` 三层准入；<br>② 无具身操纵者的外部扰动加入 `world/command.rs` (`WorldIntervention`) 与 `world/intervention.rs` | 通过操作员动作直接断供设施，或绕过准入直接改写状态 |
 | **4. 新增一种设备自主运行或保护规则** | ① `station/` 定义纯物理设备状态（零 `TaskId`/`SopId`）；<br>② `world/{stations,batch_tick,facilities}.rs` 在 `advance_interval` 阶段推进并追加 `PhysicalEvent`；<br>③ 若工作流需要感知，由 `world/workflow/` 通过 `event_cursor` 订阅结算 | 让设备模块反向引用 `TaskGraph` / `WorkflowRuntime` 或同步调用工作流结算 |
 | **5. 新增一处 UI 面板、Gizmo 或 HUD 控件** | `crates/sim-app/src/hud/` 下对应面板文件（如 `inspect_pane.rs` / `physical_controls.rs`），绘制图元在 `art/` 子模块独立成函数 | 回到主绘制函数里内联堆砌超长 UI 代码 |
-| **6. 新增阶段验收预设或剧本** | `scenarios/*.json` + `scenario/presets_*.rs`（保持 `<= 600` 行/文件） | 在 `scenario/mod.rs` 无上限追加所有测试默认构造 |
+| **6. 新增阶段验收预设或剧本** | `scenarios/*.json` + `scenario/presets_*.rs` | 在 `scenario/mod.rs` 无上限追加所有测试默认构造 |
 | **7. 新增五维实体原型（`Def`）及其功能美术** | ① `crates/sim-core/src/catalog/` 定义纯语义原型枚举与物理参数；<br>② 实体定义/状态与 `WorldView` 带 `#[serde(default, skip_serializing_if)]` 投影；<br>③ `crates/sim-app/src/art/` 按原型枚举绘制 2.5D 矢量剪影 | 在 `sim-core` 中写入任何颜色/像素常量，或在 `sim-app` 里用 `station.id >= 2` 猜测外观 |
 
 ---
@@ -108,10 +108,8 @@ flowchart TD
 
 ---
 
-## 五、体量与自动化守卫门禁
+## 五、自动化检查
 
-- **单文件行数上限**：`crates/**/*.rs` 任意文件 **`≤ 600` 行**（包括测试、示例与二进制入口）。
-- **单函数行数上限**：所有 crate 启用 `#![warn(clippy::too_many_lines)]` 配合 `-D warnings`，**`≤ 100` 行**。
 - **静态架构脚本与自测**：`python3 scripts/check-architecture.py --enforce`（必须 **0 违规、0 白名单**）与 `python3 scripts/research/test-physical-architecture.py`。
 
 ## 客户端会话与输入（UX1）
@@ -121,7 +119,7 @@ flowchart TD
 | 活动会话、候选、会话代次、菜单和布局路由 | PdLabApp 验证候选，确认后通过 replace_session 一次安装。Session 拥有 World、来源、运行名称、控制 recipe、时间倍率和上一帧时刻。待确认候选不执行 tick。 |
 | 时间 | Core 的 paused 保留玩家意图；Session::advance 只在可见运行页推进。进入菜单、编辑、后台或新会话时清除计时基准，恢复首帧耗时为零。 |
 | 输入、选择与相机 | InputRouter 记录指针手势的起点是否被界面消费，最高菜单持有输入。Session 只有一个可空选择，MapCamera 持有世界中心偏移、缩放、首次适配的格子尺寸和平移工具。绘制与点选共用投影。 |
-| 开发显示 | 普通运行与限期保留的旧 HUD 共用 Session、时钟与选择。Windows F12 帧采集仅在设置 LABCOSM_CAPTURE_DIR 后启用，读取渲染结果供 GUI 验收。 |
+| 开发显示 | 普通运行与开发工具共用会话、时钟与选择。Windows F12 帧采集仅在设置 LABCOSM_CAPTURE_DIR 后启用，读取渲染结果供 GUI 验收。 |
 
 UX1 没有新增 Core 持久字段。外层会话存储在 UX3 接入。
 
@@ -129,7 +127,7 @@ UX1 没有新增 Core 持久字段。外层会话存储在 UX3 接入。
 
 | 状态 | 所有者及写入时刻 |
 | --- | --- |
-| 当前对象或人员集合 | Session 的 selected 按稳定实体 ID 表达选择。地图命中、对象详情、旧 HUD 与绘制共用此值。相机由显式定位改变。 |
+| 当前对象或人员集合 | Session 的 selected 按稳定实体 ID 表达选择。地图命中、对象详情与绘制共用此值。相机由显式定位改变。 |
 | 目标、上下文与操作员 | Session 的 Interaction 持有尚未完成的目标选择、手势起点、详情页明确指定的人员及当前上下文。右键冻结打开时的目标、执行者及可提交意图。选中另一对象清除旧详情操作员，新会话有独立交互状态。 |
 | 准入与执行 | command_provider 生成带会话代次的具体 Draft。Session 提交前再检查 Core 的 check_action、check_selection 或人员当前作业。过程、占用和物料唯一位置仍由 Core 写入，完成从 WorldView 的状态与事件读取。 |
 

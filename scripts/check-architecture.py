@@ -2,7 +2,6 @@
 """Static architecture guardrails for PD World (S10.3+).
 
 Rules enforced:
-  R1: Max 600 lines per Rust source file under crates/ (excluding target/).
   R2: Single-writer rules in crates/sim-core/src (outside comments/strings):
       - `.status =` / `.cancel_requested =` / `.accrued_cost` / `.work_progress_ticks` only in `task/graph.rs`
       - `.machine_state =` writes only in `station/batch.rs`
@@ -28,8 +27,6 @@ import argparse
 import re
 import sys
 from pathlib import Path
-
-MAX_FILE_LINES = 600
 
 SIM_CORE_SUBMODULES = (
     "world|job|material|reservation|scenario|spatial|snapshot|task|worker|station|record|ids|time|catalog|environment"
@@ -241,11 +238,6 @@ def iter_rust_files(repo_root: Path) -> list[Path]:
     return files
 
 
-def check_r1_file_size(rel: str, raw_lines: list[str], violations: list[tuple[str, str, int, str]]) -> None:
-    if len(raw_lines) > MAX_FILE_LINES:
-        violations.append(("R1", rel, len(raw_lines), f"file has {len(raw_lines)} lines (limit {MAX_FILE_LINES})"))
-
-
 def check_r2_single_writer(
     rel: str, code_lines: list[str], violations: list[tuple[str, str, int, str]]
 ) -> None:
@@ -452,15 +444,13 @@ def main() -> int:
     for path in files:
         rel = path.relative_to(repo_root).as_posix()
         text = path.read_text(encoding="utf-8")
-        raw_lines = text.splitlines()
         code_lines = strip_comments_and_strings(text)
 
-        check_r1_file_size(rel, raw_lines, violations)
         check_r2_single_writer(rel, code_lines, violations)
         check_r3_layering(rel, code_lines, violations)
         check_r4_public_api(rel, code_lines, violations)
 
-    counts = {"R1": 0, "R2": 0, "R3": 0, "R4": 0}
+    counts = {"R2": 0, "R3": 0, "R4": 0}
     for rule, rel, lineno, msg in violations:
         counts[rule] += 1
         print(f"[{rule}] {rel}:{lineno}: {msg}")
@@ -468,7 +458,7 @@ def main() -> int:
     mode = "ENFORCE" if args.enforce else "REPORT"
     print(
         f"[check-architecture:{mode}] files={len(files)} total_violations={len(violations)} "
-        f"(R1={counts['R1']}, R2={counts['R2']}, R3={counts['R3']}, R4={counts['R4']})"
+        f"(R2={counts['R2']}, R3={counts['R3']}, R4={counts['R4']})"
     )
     if args.enforce and violations:
         return 1

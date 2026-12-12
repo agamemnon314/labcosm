@@ -1,5 +1,4 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-#![warn(clippy::too_many_lines)]
 
 use eframe::egui;
 use sim_app::app::PdLabApp;
