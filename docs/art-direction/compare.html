@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Labcosm · 三种尺度下的人与物</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0e2530;color:#f9f3e7;font:17px/1.6 "Microsoft YaHei UI",sans-serif}
+main{width:min(100%,2050px);margin:auto;padding:2% 3%}
+header,article{display:flex;align-items:center;justify-content:space-between}
+a{color:#87e8d6;text-decoration:none}
+h1{font: bold 46px Georgia;letter-spacing:-2px;margin:0}
+small{font-size:16px;color:#91b9c0}
+h2{font-size:24px;font-weight:500;margin:0}
+strong{color:#ffb45f;font:italic bold 36px Georgia;margin-right:14px}
+section{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin:24px 0}
+article{margin-top:4px;padding-bottom:6px}
+img{width:100%;display:block}
+p{margin:12px 0;color:#c3dadc}
+figure{margin:0;min-width:0}
+footer{border-top:1px solid #73949e;padding-top:15px}
+@media(max-width:920px){section{grid-template-columns:1fr}article,header{align-items:flex-start;flex-direction:column}}
+</style>
+<main>
+<header><h1>Labcosm</h1><small>四个房间　 /　 三名研究员　 /　 六组设备</small><a href="index.html">逐张审片　→</a></header>
+<section></section>
+<footer>建议以 A 的光色和材质为底，吸收 B 的肘部动作与 C 的结构分件。　<a href="index.html#1">七张体验画面　↗</a></footer>
+</main>
+<script>
+const title=['精绘微缩实验室','手绘科学插画','工业微缩模型']
+const caption=['白衣从灰蓝地面上跳出来，橙色托盘连接手与舱口。','手和肘离开躯干，动作最清楚。密集排线和玻璃争夺注意力。','钢罐的支架、管路与开口最清楚。远处的白衣容易融进墙面。']
+document.querySelector('section').innerHTML=['A','B','C'].map((n,i)=>
+  '<figure><article><h2><strong>'+n+'</strong>'+title[i]+'</h2></article>'+
+  ['','-cast','-kit'].map((s,j)=>'<a href="plates/'+n+s+'.png"><img alt="'+n+[' 场景',' 角色',' 设备'][j]+'" src="plates/'+n+s+'.png"></a>'+
+    (j===0?'<p>'+caption[i]+'</p>':'')).join('')+'</figure>').join('')
+</script></html>

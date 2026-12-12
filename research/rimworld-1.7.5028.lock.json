@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "verified_on": "2026-12-11",
+  "verified_on": "2026-12-12",
   "purpose": "Cryptographic E1 evidence lock for local RimWorld 1.7.5028 rev893 files actually audited by PD World stages. No upstream DLLs, C#, or XML files are copied into git.",
   "game_version": "1.7.5028 rev893",
   "assemblies": [
@@ -297,12 +297,14 @@
     {
       "path": "RimWorld/ColonistBarColonistDrawer.cs",
       "stages": [
+        "AD1",
         "UI1"
       ],
       "symbols_reviewed": [
         "ColonistBarColonistDrawer",
         "DrawPawnLabel",
         "GenMapUI",
+        "HandleClicks",
         "SelectionDrawerUtility"
       ],
       "bytes": 13937,
@@ -403,10 +405,12 @@
     {
       "path": "RimWorld/Designator_Place.cs",
       "stages": [
+        "AD1",
         "UX6"
       ],
       "symbols_reviewed": [
-        "RimWorld.Designator_Place.SelectedUpdate"
+        "RimWorld.Designator_Place.SelectedUpdate",
+        "SelectedUpdate"
       ],
       "bytes": 8111,
       "lines": 260,
@@ -1151,6 +1155,19 @@
       "git_blob_sha1": "f8443c8c3bd5fea8d3c5458e368cfd99615e281c"
     },
     {
+      "path": "Verse.AI/JobDriver_HaulToCell.cs",
+      "stages": [
+        "AD1"
+      ],
+      "symbols_reviewed": [
+        "GetReport"
+      ],
+      "bytes": 4797,
+      "lines": 157,
+      "sha256": "a851da2f9bd844c939f4bfde9706a6cf88fb4e227a313980e02df02cdd0b8513",
+      "git_blob_sha1": "eca278249735bdc108789d6b02c609f46f756866"
+    },
+    {
       "path": "Verse.AI/JobQueue.cs",
       "stages": [
         "S3"
@@ -1680,6 +1697,7 @@
     {
       "path": "Verse/Graphic_Linked.cs",
       "stages": [
+        "AD1",
         "UI1"
       ],
       "symbols_reviewed": [
@@ -1856,6 +1874,19 @@
       "lines": 61,
       "sha256": "9dcdc514b624eff816395e76903b12e6a892f3796c1ccf13c29e94223b3662c7",
       "git_blob_sha1": "08df2e09e306ae1278861b8f880e2f4c2c6e1820"
+    },
+    {
+      "path": "Verse/PawnRenderNodeWorker_Carried.cs",
+      "stages": [
+        "AD1"
+      ],
+      "symbols_reviewed": [
+        "PostDraw"
+      ],
+      "bytes": 1309,
+      "lines": 46,
+      "sha256": "7ca7ac957b749cda8da675cfb19ab481ae60ea201fd8c15fdb740dd13eb328a3",
+      "git_blob_sha1": "23dc1a2ff05fd1ee8fb1e5ea8d5f21e6316b02f7"
     },
     {
       "path": "Verse/PawnRenderUtility.cs",
@@ -2362,6 +2393,19 @@
       "git_blob_sha1": "1272d67a93df9f6fd838962290543d43257733fd"
     },
     {
+      "path": "Data/Core/Defs/PawnRenderTreeDefs/PawnRenderTreeDefs.xml",
+      "stages": [
+        "AD1"
+      ],
+      "symbols_reviewed": [
+        "Humanlike"
+      ],
+      "bytes": 9728,
+      "lines": 230,
+      "sha256": "7d0abbecc5e92b37124ff729f31a9387f047d436f26b97f6a31fd4daa550cfde",
+      "git_blob_sha1": "d9a385f5408caab825c5427c473e64aab9c24409"
+    },
+    {
       "path": "Data/Core/Defs/Rooms/RoomStats.xml",
       "stages": [
         "S14"
@@ -2439,6 +2483,81 @@
     }
   ],
   "evidence_claims": [
+    {
+      "stage": "AD1",
+      "kind": "decompiled",
+      "file": "RimWorld/ColonistBarColonistDrawer.cs",
+      "method": "HandleClicks",
+      "lines": [
+        207,
+        219
+      ],
+      "sha256": "dbec19073abea3ae5cfc9ac355c406c418749a415ee7d4990d9b77ee412c4254",
+      "observed_behavior": "双击定位对象。",
+      "caller": "RimWorld.ColonistBar.ColonistBarOnGUI",
+      "failure_path": "单击不执行双击跳转。",
+      "pd_design_decision": "选中与跟随分开。"
+    },
+    {
+      "stage": "AD1",
+      "kind": "decompiled",
+      "file": "RimWorld/Designator_Place.cs",
+      "method": "SelectedUpdate",
+      "lines": [
+        134,
+        163
+      ],
+      "sha256": "c3c1a6b90272fc7b2167b417f79b1725d30de26792c123d5dbaae44ecbbec649",
+      "observed_behavior": "根据放置判定画预览并显示交互格。",
+      "caller": "RimWorld.Designator_Build.SelectedUpdate",
+      "failure_path": "离开地图或在信息区时跳过预览。",
+      "pd_design_decision": "设备机身与站位分开表达。"
+    },
+    {
+      "stage": "AD1",
+      "kind": "decompiled",
+      "file": "Verse.AI/JobDriver_HaulToCell.cs",
+      "method": "GetReport",
+      "lines": [
+        27,
+        54
+      ],
+      "sha256": "a851da2f9bd844c939f4bfde9706a6cf88fb4e227a313980e02df02cdd0b8513",
+      "observed_behavior": "优先读取手中物品，存在目标时可回退读取目标。",
+      "caller": "Verse.Pawn.GetJobReport",
+      "failure_path": "目标缺失则使用未知对象。",
+      "pd_design_decision": "仅用实际持有关系绘制托盘。"
+    },
+    {
+      "stage": "AD1",
+      "kind": "decompiled",
+      "file": "Verse/Graphic_Linked.cs",
+      "method": "LinkedDrawMatFrom",
+      "lines": [
+        49,
+        64
+      ],
+      "sha256": "d214cb28bd03379dd8ec264a39d88232f6c0cb8520a885239c262e941dba6960",
+      "observed_behavior": "以四邻连通情况选择图块。",
+      "caller": "Verse.Graphic_Linked.MatSingleFor",
+      "failure_path": "不连通的邻格不加入索引。",
+      "pd_design_decision": "边墙由邻接生成，门单列。"
+    },
+    {
+      "stage": "AD1",
+      "kind": "decompiled",
+      "file": "Verse/PawnRenderNodeWorker_Carried.cs",
+      "method": "PostDraw",
+      "lines": [
+        33,
+        45
+      ],
+      "sha256": "7ca7ac957b749cda8da675cfb19ab481ae60ea201fd8c15fdb740dd13eb328a3",
+      "observed_behavior": "从 carryTracker 获取携带物后绘制。",
+      "caller": "Verse.PawnRenderTree.Draw",
+      "failure_path": "无持有物时转入附加绘制分支。",
+      "pd_design_decision": "头像和持物层独立。"
+    },
     {
       "stage": "S1",
       "kind": "decompiled",
