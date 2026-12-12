@@ -159,6 +159,7 @@ impl PdLabApp {
     ) -> (Vec<HudAction>, bool, bool) {
         let mut actions = Vec::new();
         let (mut over, menu) = Self::toolbar(s, ctx, view, developer, &mut actions);
+        over |= s.roster_bar(ctx, view, now);
         if developer {
             over |= s.devtools(ctx, view, &mut actions);
         }
@@ -226,6 +227,7 @@ impl PdLabApp {
                     actions.push(HudAction::ResetCamera);
                 }
                 menu = ui.button("会话菜单").clicked();
+                ui.toggle_value(&mut s.camera.diagnostics, "诊断图");
             });
         });
         let over = ctx

@@ -18,6 +18,7 @@ impl Session {
             scenario,
             world,
             name,
+            roster: Default::default(),
             demo_script_enabled: false,
             speed_multiplier: 1,
             selected: None,

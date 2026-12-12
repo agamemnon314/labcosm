@@ -11,7 +11,7 @@ pub(super) struct WallMask {
 }
 
 impl WallMask {
-    pub(super) fn from_view(view: &WorldView) -> Self {
+    pub(super) fn from_view(view: &WorldView, diagnostics: bool) -> Self {
         let w = view.room.width as i32;
         let h = view.room.height as i32;
         let stride = (w + 2).max(0) as usize;
@@ -25,7 +25,7 @@ impl WallMask {
             for gx in -1..=w {
                 if !has_explicit_outline
                     && (gx == -1 || gx == w || gy == -1 || gy == h)
-                    && !(gy == h && gx == 1)
+                    && !(diagnostics && gy == h && gx == 1)
                 {
                     cells[(gy + 1) as usize * stride + (gx + 1) as usize] = true;
                 }

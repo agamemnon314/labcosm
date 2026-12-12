@@ -29,7 +29,7 @@ pub(super) fn draw_room_zones_underlay(
         let cap_lost = cap.is_some_and(|c| !c.supplied && c.reserve_left == 0);
         for &c in &rm.cells {
             let r = proj.cell_rect(c.x, c.y);
-            if tint.a() > 0 {
+            if proj.diagnostics && tint.a() > 0 {
                 painter.rect_filled(r, 0.0, tint);
             }
             if dirty || cap_lost {
@@ -62,7 +62,13 @@ pub(super) fn draw_room_zones_underlay(
                 }
             }
         }
-        draw_room_zone_badge(painter, proj, view, rm, dirty, pulse);
+        if proj.diagnostics
+            || dirty
+            || cap_lost
+            || cap.is_some_and(|c| c.fault || c.under_repair || c.supply_interrupted)
+        {
+            draw_room_zone_badge(painter, proj, view, rm, dirty, pulse);
+        }
     }
 }
 

@@ -14,7 +14,8 @@ pub(crate) fn map_targets(
 ) -> Vec<SelectedTarget> {
     let mut targets = Vec::new();
     for w in &view.workers {
-        if worker_screen_center(view, visuals, proj, w).distance(pointer) <= proj.cell_px * 0.36 {
+        let radius = if proj.diagnostics { 0.36 } else { 0.44 };
+        if worker_screen_center(view, visuals, proj, w).distance(pointer) <= proj.cell_px * radius {
             targets.push(SelectedTarget::Worker(w.id));
         }
     }

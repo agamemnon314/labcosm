@@ -2,7 +2,7 @@ use super::*;
 use crate::art;
 use eframe::egui::{Color32, RichText, Vec2};
 
-const SCENES: [(ScenarioPreset, &str, &str); 2] = [
+const SCENES: [(ScenarioPreset, &str, &str); 3] = [
     (
         ScenarioPreset::S17Physical,
         "样品处理室",
@@ -13,9 +13,32 @@ const SCENES: [(ScenarioPreset, &str, &str); 2] = [
         "洁净车间",
         "在多个房间观察人员、设备、样品与正在执行的工作。",
     ),
+    (
+        ScenarioPreset::NightShift,
+        "松川研究所 · 夜班",
+        "60 人的多室研究所。由调度器分派样品处理与设备检查。",
+    ),
 ];
 
 impl PdLabApp {
+    /// Launch one of the normal catalog entries using the same session as the menu.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn run_scene(&mut self, id: &str, now: f64) -> Result<(), String> {
+        if self.active.is_some() {
+            return Err("不能同时启动场景和截图预设".into());
+        }
+        for (preset, name, _) in SCENES {
+            let scene = preset.try_load_scenario().map_err(|e| e.to_string())?;
+            if scene.id == id {
+                let mut session = Session::build(preset, scene, name.into(), now)?;
+                session.world.set_paused(false);
+                self.replace_session(session);
+                return Ok(());
+            }
+        }
+        Err(format!("场景目录中没有 {id}"))
+    }
+
     pub(super) fn request(&mut self, to: Destination) {
         if self
             .saves

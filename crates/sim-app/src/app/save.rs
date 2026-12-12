@@ -4,6 +4,7 @@ use sim_core::{SNAPSHOT_SCHEMA_V8, ScenarioDef, World, WorldSnapshot, WorldView}
 
 const FORMAT: &str = "labcosm-savegame-v1";
 const PRESETS: &[(ScenarioPreset, &str)] = &[
+    (ScenarioPreset::NightShift, "night-shift-60"),
     (ScenarioPreset::FacilityMap, "facility-layout"),
     (ScenarioPreset::S17Physical, "manual-sample-room"),
     (ScenarioPreset::S16GowningFatigue, "clean-workshop"),

@@ -5,6 +5,9 @@ mod commands;
 pub(crate) mod input;
 pub(crate) mod maps;
 mod physical_demo;
+mod roster;
+#[cfg(test)]
+mod roster_tests;
 mod save;
 mod save_io;
 #[cfg(not(target_arch = "wasm32"))]
@@ -45,6 +48,7 @@ use selection::SelectedTarget;
 use sim_core::{World, WorldView};
 
 struct Session {
+    roster: roster::Roster,
     preset: ScenarioPreset,
     scenario: sim_core::ScenarioDef,
     world: World,

@@ -45,6 +45,13 @@ impl Session {
             .collapsible(false)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
+                    if let Target::Worker(id) = &target
+                        && let Some(worker) = v.workers.iter().find(|w| w.id == *id)
+                    {
+                        let (r, _) =
+                            ui.allocate_exact_size(egui::Vec2::splat(46.), egui::Sense::hover());
+                        crate::art::people::portrait(ui.painter(), r, worker);
+                    }
                     ui.strong(&name);
                     if ui.small_button("关闭").clicked() {
                         self.select(None, false, now);

@@ -2,13 +2,16 @@ use crate::app::selection::SelectedTarget;
 pub(crate) mod cleanliness;
 mod containers;
 mod environment;
+mod floor;
 mod flow_overlay;
 mod furnishings;
 pub(crate) mod hit_test;
+mod instruments;
 mod overlay;
 mod palette;
 mod pawn;
 mod pawn_ergo;
+pub(crate) mod people;
 mod stations;
 mod storage;
 mod utility_equipment;
@@ -50,27 +53,53 @@ pub fn draw_world(
     let w = view.room.width as i32;
     let h = view.room.height as i32;
     let cell = proj.cell_px;
-    let wall_mask = WallMask::from_view(view);
+    let wall_mask = WallMask::from_view(view, proj.diagnostics);
     let dag_hi_station = dag_selected_station(view, tasks_ui);
 
-    draw_floor_and_shadows(
-        painter, view, proj, &wall_mask, hover_cell, w, h, cell, now_secs,
-    );
-    draw_linked_walls(painter, proj, &wall_mask, w, h);
-    if !view
-        .rooms
-        .iter()
-        .any(|r| r.kind == sim_core::RoomZoneKind::Unmapped)
+    if proj.diagnostics {
+        draw_floor_and_shadows(
+            painter, view, proj, &wall_mask, hover_cell, w, h, cell, now_secs,
+        );
+        draw_linked_walls(painter, proj, &wall_mask, w, h);
+    } else {
+        floor::draw(painter, proj, view, &wall_mask, hover_cell);
+    }
+    if proj.diagnostics
+        && !view
+            .rooms
+            .iter()
+            .any(|r| r.kind == sim_core::RoomZoneKind::Unmapped)
     {
         draw_airlock_door(painter, proj.cell_rect(1, h), now_secs);
     }
     environment::draw_interior_doors(painter, proj, view, &wall_mask, now_secs);
     draw_furniture_and_pipeline(painter, view, proj, selected);
-    draw_spatial_flow_overlay(painter, view, proj, selected, tasks_ui, now_secs);
-    draw_worker_paths(painter, view, visuals, proj, cell, now_secs);
+    if proj.diagnostics || dag_hi_station.is_some() {
+        draw_spatial_flow_overlay(painter, view, proj, selected, tasks_ui, now_secs);
+    }
+    if proj.diagnostics || selected.is_some() {
+        draw_worker_paths(painter, view, visuals, proj, cell, now_secs, selected);
+    }
 
     for station in &view.stations {
         let station_cell_rect = proj.footprint_rect(station.footprint_pos, station.footprint_size);
+        if !painter
+            .clip_rect()
+            .intersects(station_cell_rect.expand(30.))
+        {
+            continue;
+        }
+        if !proj.diagnostics
+            && instruments::draw(
+                painter,
+                station_cell_rect,
+                station,
+                view,
+                dag_hi_station == Some(station.id),
+            )
+        {
+            continue;
+        }
         draw_station(
             painter,
             station_cell_rect,
@@ -83,7 +112,9 @@ pub fn draw_world(
     }
 
     draw_workers_layer(painter, view, visuals, proj, cell, now_secs);
-    draw_motes(painter, visuals, proj, now_secs);
+    if proj.diagnostics {
+        draw_motes(painter, visuals, proj, now_secs);
+    }
     if let Some(target) = selected {
         draw_selected_brackets(painter, view, visuals, proj, target, cell, now_secs);
     }
@@ -211,12 +242,17 @@ fn draw_furniture_and_pipeline(
 ) {
     for room in &view.rooms {
         for item in &room.furnishings {
-            furnishings::draw(painter, proj.footprint_rect(item.pos, item.size), item.kind);
+            let rect = proj.footprint_rect(item.pos, item.size);
+            if proj.diagnostics || !instruments::furniture(painter, rect, item.kind) {
+                furnishings::draw(painter, rect, item.kind);
+            }
         }
     }
     let furnished = view.rooms.iter().any(|r| !r.furnishings.is_empty());
     for st in &view.stations {
-        if furnished && !st.is_busy && selected != Some(&SelectedTarget::Station(st.id)) {
+        if (!proj.diagnostics || (furnished && !st.is_busy))
+            && selected != Some(&SelectedTarget::Station(st.id))
+        {
             continue;
         }
         for spot in st.all_interaction_spots() {
@@ -234,7 +270,11 @@ fn draw_furniture_and_pipeline(
         }
     }
     for slot in &view.storage_slots {
-        draw_storage_slot(painter, proj, view, slot);
+        if proj.diagnostics {
+            draw_storage_slot(painter, proj, view, slot);
+        } else {
+            instruments::rack(painter, proj.cell_rect(slot.pos.x, slot.pos.y), slot);
+        }
     }
     if !view.reagent_catalog.is_empty() {
         for reag in &view.reagent_catalog {
@@ -252,8 +292,13 @@ fn draw_worker_paths(
     proj: &CameraProjection,
     cell: f32,
     now_secs: f64,
+    selected: Option<&SelectedTarget>,
 ) {
+    let ids = selected.map(SelectedTarget::worker_ids).unwrap_or_default();
     for w_view in &view.workers {
+        if !proj.diagnostics && !ids.contains(&w_view.id) {
+            continue;
+        }
         if w_view.moving && !w_view.path_remaining.is_empty() {
             let color = palette_for(w_view.id).accent_glow;
             let start = visuals
@@ -329,6 +374,18 @@ fn draw_workers_layer(
         let is_waiting = view.wait_queue.iter().any(|r| r.worker_id == w_view.id);
 
         let screen_center = worker_screen_center(view, visuals, proj, w_view);
+        if !proj.diagnostics {
+            people::draw(
+                painter,
+                screen_center,
+                cell,
+                w_view,
+                facing.as_unit_vec(),
+                walk_phase,
+                is_waiting,
+            );
+            continue;
+        }
         draw_researcher_pawn(
             painter,
             screen_center,

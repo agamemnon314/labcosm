@@ -298,6 +298,7 @@
       "path": "RimWorld/ColonistBarColonistDrawer.cs",
       "stages": [
         "AD1",
+        "AD2",
         "UI1"
       ],
       "symbols_reviewed": [
@@ -311,6 +312,20 @@
       "lines": 423,
       "sha256": "dbec19073abea3ae5cfc9ac355c406c418749a415ee7d4990d9b77ee412c4254",
       "git_blob_sha1": "7c513cc1d17efd1a3c2539b89d38a38f35a0c99d"
+    },
+    {
+      "path": "RimWorld/ColonistBarDrawLocsFinder.cs",
+      "stages": [
+        "AD2"
+      ],
+      "symbols_reviewed": [
+        "FindBestScale",
+        "GetAllowedRowsCountForScale"
+      ],
+      "bytes": 5347,
+      "lines": 195,
+      "sha256": "3b04159c1b219e2d6a82a5a68b87cb230bc3554816f3f929626c9d5fcdf0e1ad",
+      "git_blob_sha1": "64e94bc602627d0db5ce9d9763c4713978ba76b7"
     },
     {
       "path": "RimWorld/CompAffectedByFacilities.cs",
@@ -1698,11 +1713,13 @@
       "path": "Verse/Graphic_Linked.cs",
       "stages": [
         "AD1",
+        "AD2",
         "UI1"
       ],
       "symbols_reviewed": [
         "Graphic_Linked",
-        "LinkedDrawMatFrom"
+        "LinkedDrawMatFrom",
+        "Print"
       ],
       "bytes": 2200,
       "lines": 82,
@@ -1878,9 +1895,11 @@
     {
       "path": "Verse/PawnRenderNodeWorker_Carried.cs",
       "stages": [
-        "AD1"
+        "AD1",
+        "AD2"
       ],
       "symbols_reviewed": [
+        "CanDrawNow",
         "PostDraw"
       ],
       "bytes": 1309,
@@ -2395,7 +2414,8 @@
     {
       "path": "Data/Core/Defs/PawnRenderTreeDefs/PawnRenderTreeDefs.xml",
       "stages": [
-        "AD1"
+        "AD1",
+        "AD2"
       ],
       "symbols_reviewed": [
         "Humanlike"
@@ -2421,6 +2441,7 @@
     {
       "path": "Data/Core/Defs/ThingDefs_Buildings/Buildings_Base.xml",
       "stages": [
+        "AD2",
         "S17.1",
         "S17.8",
         "S19-plan",
@@ -2437,6 +2458,7 @@
     {
       "path": "Data/Core/Defs/ThingDefs_Buildings/Buildings_Production.xml",
       "stages": [
+        "AD2",
         "S13",
         "S17.1",
         "S17.8",
@@ -2446,7 +2468,8 @@
       "symbols_reviewed": [
         "BenchBase",
         "ElectricStove",
-        "FermentingBarrel"
+        "FermentingBarrel",
+        "HiTechResearchBench"
       ],
       "bytes": 69530,
       "lines": 1867,
@@ -2557,6 +2580,66 @@
       "caller": "Verse.PawnRenderTree.Draw",
       "failure_path": "无持有物时转入附加绘制分支。",
       "pd_design_decision": "头像和持物层独立。"
+    },
+    {
+      "stage": "AD2",
+      "kind": "decompiled",
+      "file": "RimWorld/ColonistBarColonistDrawer.cs",
+      "method": "HandleClicks",
+      "lines": [
+        207,
+        219
+      ],
+      "sha256": "dbec19073abea3ae5cfc9ac355c406c418749a415ee7d4990d9b77ee412c4254",
+      "observed_behavior": "Double clicking an entry consumes the input and calls CameraJumper.",
+      "caller": "ColonistBar.ColonistBarOnGUI:174",
+      "failure_path": "Ordinary clicks do not take the camera jump branch.",
+      "pd_design_decision": "Keep single select and double focus separate. Route selection through Session."
+    },
+    {
+      "stage": "AD2",
+      "kind": "decompiled",
+      "file": "RimWorld/ColonistBarDrawLocsFinder.cs",
+      "method": "FindBestScale",
+      "lines": [
+        65,
+        105
+      ],
+      "sha256": "3b04159c1b219e2d6a82a5a68b87cb230bc3554816f3f929626c9d5fcdf0e1ad",
+      "observed_behavior": "Group spacing is removed from available width, then each group is tested for row fit.",
+      "caller": "ColonistBarDrawLocsFinder.CalculateDrawLocs:30",
+      "failure_path": "Retry at 95 percent scale if group allocation or rows fail.",
+      "pd_design_decision": "Collapse by team first. Size the six groups from the available width, retaining individual hit targets."
+    },
+    {
+      "stage": "AD2",
+      "kind": "decompiled",
+      "file": "Verse/Graphic_Linked.cs",
+      "method": "LinkedDrawMatFrom",
+      "lines": [
+        49,
+        64
+      ],
+      "sha256": "d214cb28bd03379dd8ec264a39d88232f6c0cb8520a885239c262e941dba6960",
+      "observed_behavior": "Four cardinal checks select a material through a link mask.",
+      "caller": "Graphic_Linked.Print lines 34-42",
+      "failure_path": "No link contributes no bit for that side.",
+      "pd_design_decision": "Use adjacent obstacle cells to join wall trims. Leave door cells to DoorView."
+    },
+    {
+      "stage": "AD2",
+      "kind": "decompiled",
+      "file": "Verse/PawnRenderNodeWorker_Carried.cs",
+      "method": "PostDraw",
+      "lines": [
+        33,
+        45
+      ],
+      "sha256": "7ca7ac957b749cda8da675cfb19ab481ae60ea201fd8c15fdb740dd13eb328a3",
+      "observed_behavior": "A carried object gets its own drawing offset from the pawn transform.",
+      "caller": "Humanlike render tree carried node after CanDrawNow (8-19)",
+      "failure_path": "Absent cargo takes the extras branch. Portrait is excluded by CanDrawNow.",
+      "pd_design_decision": "Project carried samples at the hand only while held. Use output and process state for machine art."
     },
     {
       "stage": "S1",
