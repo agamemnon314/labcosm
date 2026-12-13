@@ -93,7 +93,7 @@ impl State {
                 }
                 let release = json!({"members":members,"station":x.station});
                 x.running = None;
-                x.stopping = false;
+                let requested_stop = std::mem::take(&mut x.stopping);
                 x.go = false;
                 if let Some(record) = done {
                     x.finished = Some(record.completed_tick.0);
@@ -101,7 +101,9 @@ impl State {
                     self.fact(t, "physical", &w.id, j, json!(record));
                 } else {
                     x.station = None;
-                    x.suspended = true;
+                    // An explicit management stop needs a fresh command. A physical
+                    // failure simply returns the ticket to its existing owner.
+                    x.suspended = requested_stop;
                     self.fact(t, "stopped", &w.id, j, json!(cancelled));
                 }
                 self.fact(t, "release", &w.id, j, release);

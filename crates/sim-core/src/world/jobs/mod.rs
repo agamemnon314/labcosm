@@ -23,6 +23,37 @@ use crate::task::TaskKind;
 use crate::time::SimTick;
 
 impl World {
+    /// A service fault needs exclusive station access to repair. Terminate
+    /// direct checks as one group before work can advance or report success.
+    /// Temporary supply interruptions and unattended cycles retain their own
+    /// recovery semantics. Managed jobs remain the responsibility of the host.
+    pub(super) fn interrupt_faulted_checks(
+        &mut self,
+        now: SimTick,
+        managed: &std::collections::BTreeSet<JobId>,
+    ) -> bool {
+        let mut released = false;
+        for i in 0..self.workers.len() {
+            let Some(job) = self.workers[i].cur_job.as_ref() else {
+                continue;
+            };
+            if job.kind != JobKind::ManualCheck || managed.contains(&job.id) {
+                continue;
+            }
+            let Some(station) = job.target_station.and_then(|id| self.station_idx(id)) else {
+                continue;
+            };
+            if !self.stations[station].service_state.fault {
+                continue;
+            }
+            if !self.finish_direct_group(i, JobCondition::InterruptForced, now, managed) {
+                self.cleanup_current_job(i, JobCondition::InterruptForced, now);
+            }
+            released = true;
+        }
+        released
+    }
+
     fn admitted_check_duration(&self, w: usize, work: u64) -> u64 {
         if self.workers[w]
             .cur_job
