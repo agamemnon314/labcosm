@@ -20,6 +20,7 @@ mod decisions;
 mod forecast;
 use forecast::Forecast;
 mod model;
+pub(super) mod operations;
 mod organization;
 mod strategy;
 use organization::{Gate, Office, Right, Scope};
