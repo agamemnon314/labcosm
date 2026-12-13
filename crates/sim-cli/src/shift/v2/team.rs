@@ -8,11 +8,24 @@ fn send(data: &Value) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 pub(in crate::shift) fn run(args: &[String], raw: &str) -> Result<(), String> {
-    if args.len() != 2 {
+    if args.len() != 2 && !(args.len() == 4 && args[2] == "--practice") {
         return Err("team case and trusted trace required".into());
     }
 
     let mut session = sim_operations::Session::new(raw)?;
+    if args.len() == 4 {
+        // Only the trusted driver supplies a private prefix and fresh seed.
+        let p: Value =
+            serde_json::from_str(&fs::read_to_string(&args[3]).map_err(|e| e.to_string())?)
+                .map_err(|e| e.to_string())?;
+        for cmd in p["prefix"].as_array().ok_or("practice prefix required")? {
+            session.advance(cmd.clone())?;
+        }
+        if p["tick"] != session.tick() {
+            return Err("practice cursor mismatch".into());
+        }
+        session = session.practice(p["seed"].as_u64().ok_or("practice seed required")?)?;
+    }
     loop {
         let frame = session.observe();
         if session.finished() {

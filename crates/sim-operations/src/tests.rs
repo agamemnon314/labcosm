@@ -401,3 +401,59 @@ fn pickup_competition_preserves_ready_volunteers() {
     assert_eq!(s.trace(), replay.trace());
     assert_eq!(s.b.reports.len(), 1);
 }
+
+#[test]
+fn only_delivered_camera_frames_can_be_rendered() {
+    let mut s = world(|v| v["rules"]["communication"] = json!(12));
+    let mut q = batch(&s);
+    q["observe"] = json!({"kind":"camera","target":1});
+    s.advance(q).unwrap();
+    assert!(s.recorded_camera(0, 1).is_err());
+    idle(&mut s);
+    let before = s.save();
+    let frame = s.recorded_camera(0, 1).unwrap();
+    assert_eq!(s.save(), before);
+    assert_eq!(frame.now_tick.0, 0);
+    assert!(frame.samples.is_empty() && frame.storage_slots.is_empty());
+    assert!(
+        frame
+            .workers
+            .iter()
+            .all(|w| w.name.is_empty() && w.path_remaining.is_empty())
+    );
+    assert_eq!(frame.stations.len(), 1);
+    assert!(s.recorded_camera(10, 1).is_err());
+    assert!(s.recorded_camera(0, 2).is_err());
+    let mut q = batch(&s);
+    q["handover"] = json!("ai");
+    s.advance(q).unwrap();
+    assert!(s.recorded_camera(10, 1).is_err());
+    idle(&mut s);
+    assert!(s.recorded_camera(20, 1).is_err());
+    idle(&mut s);
+    assert!(s.recorded_camera(30, 1).is_err());
+}
+#[test]
+fn private_handover_drops_in_flight_queries_and_following() {
+    for kind in ["camera", "ask", "panel"] {
+        let mut s = world(|v| {
+            v["private_sensors"] = json!(true);
+            v["rules"]["communication"] = json!(12);
+        });
+        let mut q = batch(&s);
+        q["observe"] = json!({"kind":kind,"target":1});
+        s.advance(q).unwrap();
+        let mut h = batch(&s);
+        h["handover"] = json!("ai");
+        s.advance(h).unwrap();
+        for _ in 0..3 {
+            assert_eq!(s.observe()["messages"], json!([]));
+            idle(&mut s);
+        }
+        let mut fresh = batch(&s);
+        fresh["observe"] = json!({"kind":kind,"target":1});
+        s.advance(fresh).unwrap();
+        idle(&mut s);
+        assert_eq!(s.observe()["messages"][0]["tick"], 50);
+    }
+}
