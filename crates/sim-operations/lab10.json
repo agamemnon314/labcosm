@@ -1,0 +1,3724 @@
+{
+  "version": "operations-world-v2",
+  "scene": {
+    "schema_version": "pd-world-s17-scenario-v1",
+    "id": "lab10",
+    "title": "十人实验室",
+    "room": {
+      "width": 36,
+      "height": 21
+    },
+    "room_zones": [
+      {
+        "id": 1,
+        "name": "共享交接廊",
+        "seed_pos": {
+          "x": 0,
+          "y": 10
+        },
+        "floor_markings": [
+          {
+            "kind": "yellow_outline",
+            "pos": {
+              "x": 1,
+              "y": 12
+            }
+          },
+          {
+            "kind": "yellow_outline",
+            "pos": {
+              "x": 6,
+              "y": 8
+            }
+          },
+          {
+            "kind": "yellow_outline",
+            "pos": {
+              "x": 13,
+              "y": 8
+            }
+          },
+          {
+            "kind": "yellow_outline",
+            "pos": {
+              "x": 16,
+              "y": 8
+            }
+          },
+          {
+            "kind": "yellow_outline",
+            "pos": {
+              "x": 26,
+              "y": 8
+            }
+          },
+          {
+            "kind": "yellow_outline",
+            "pos": {
+              "x": 9,
+              "y": 12
+            }
+          },
+          {
+            "kind": "yellow_outline",
+            "pos": {
+              "x": 16,
+              "y": 12
+            }
+          },
+          {
+            "kind": "yellow_outline",
+            "pos": {
+              "x": 27,
+              "y": 12
+            }
+          },
+          {
+            "kind": "yellow_outline",
+            "pos": {
+              "x": 34,
+              "y": 12
+            }
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "name": "配液服务",
+        "kind": "general_lab",
+        "seed_pos": {
+          "x": 0,
+          "y": 3
+        },
+        "furnishings": [
+          {
+            "kind": "cabinet",
+            "pos": {
+              "x": 7,
+              "y": 3
+            }
+          },
+          {
+            "kind": "cabinet",
+            "pos": {
+              "x": 0,
+              "y": 1
+            },
+            "size": {
+              "width": 1,
+              "height": 2
+            }
+          },
+          {
+            "kind": "worktable",
+            "pos": {
+              "x": 6,
+              "y": 1
+            },
+            "size": {
+              "width": 2,
+              "height": 1
+            }
+          },
+          {
+            "kind": "stool",
+            "pos": {
+              "x": 7,
+              "y": 2
+            }
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "name": "上游项目室",
+        "kind": "general_lab",
+        "seed_pos": {
+          "x": 9,
+          "y": 3
+        },
+        "furnishings": [
+          {
+            "kind": "console",
+            "pos": {
+              "x": 20,
+              "y": 3
+            }
+          },
+          {
+            "kind": "cabinet",
+            "pos": {
+              "x": 9,
+              "y": 1
+            },
+            "size": {
+              "width": 1,
+              "height": 2
+            }
+          },
+          {
+            "kind": "worktable",
+            "pos": {
+              "x": 19,
+              "y": 1
+            },
+            "size": {
+              "width": 2,
+              "height": 1
+            }
+          },
+          {
+            "kind": "stool",
+            "pos": {
+              "x": 20,
+              "y": 2
+            }
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "name": "下游项目室",
+        "kind": "general_lab",
+        "seed_pos": {
+          "x": 22,
+          "y": 3
+        },
+        "furnishings": [
+          {
+            "kind": "worktable",
+            "pos": {
+              "x": 35,
+              "y": 3
+            }
+          },
+          {
+            "kind": "cabinet",
+            "pos": {
+              "x": 22,
+              "y": 1
+            },
+            "size": {
+              "width": 1,
+              "height": 2
+            }
+          },
+          {
+            "kind": "worktable",
+            "pos": {
+              "x": 34,
+              "y": 1
+            },
+            "size": {
+              "width": 2,
+              "height": 1
+            }
+          },
+          {
+            "kind": "stool",
+            "pos": {
+              "x": 35,
+              "y": 2
+            }
+          }
+        ]
+      },
+      {
+        "id": 5,
+        "name": "受理与物资",
+        "kind": "general_lab",
+        "seed_pos": {
+          "x": 0,
+          "y": 17
+        },
+        "furnishings": [
+          {
+            "kind": "counter",
+            "pos": {
+              "x": 6,
+              "y": 17
+            }
+          },
+          {
+            "kind": "cabinet",
+            "pos": {
+              "x": 0,
+              "y": 18
+            },
+            "size": {
+              "width": 1,
+              "height": 2
+            }
+          },
+          {
+            "kind": "bin",
+            "pos": {
+              "x": 6,
+              "y": 19
+            }
+          }
+        ]
+      },
+      {
+        "id": 6,
+        "name": "公共保障",
+        "kind": "general_lab",
+        "seed_pos": {
+          "x": 8,
+          "y": 17
+        },
+        "furnishings": [
+          {
+            "kind": "cart",
+            "pos": {
+              "x": 14,
+              "y": 17
+            }
+          },
+          {
+            "kind": "cabinet",
+            "pos": {
+              "x": 8,
+              "y": 18
+            },
+            "size": {
+              "width": 1,
+              "height": 2
+            }
+          },
+          {
+            "kind": "bin",
+            "pos": {
+              "x": 14,
+              "y": 19
+            }
+          }
+        ]
+      },
+      {
+        "id": 7,
+        "name": "分析甲室",
+        "kind": "analytical_lab",
+        "seed_pos": {
+          "x": 16,
+          "y": 17
+        },
+        "furnishings": [
+          {
+            "kind": "display",
+            "pos": {
+              "x": 21,
+              "y": 17
+            }
+          },
+          {
+            "kind": "cabinet",
+            "pos": {
+              "x": 16,
+              "y": 18
+            },
+            "size": {
+              "width": 1,
+              "height": 2
+            }
+          },
+          {
+            "kind": "bin",
+            "pos": {
+              "x": 21,
+              "y": 19
+            }
+          }
+        ]
+      },
+      {
+        "id": 8,
+        "name": "分析乙室",
+        "kind": "analytical_lab",
+        "seed_pos": {
+          "x": 23,
+          "y": 17
+        },
+        "furnishings": [
+          {
+            "kind": "cabinet",
+            "pos": {
+              "x": 28,
+              "y": 17
+            }
+          },
+          {
+            "kind": "cabinet",
+            "pos": {
+              "x": 23,
+              "y": 18
+            },
+            "size": {
+              "width": 1,
+              "height": 2
+            }
+          },
+          {
+            "kind": "bin",
+            "pos": {
+              "x": 28,
+              "y": 19
+            }
+          }
+        ]
+      },
+      {
+        "id": 9,
+        "name": "复核与交付",
+        "kind": "office_rest",
+        "seed_pos": {
+          "x": 30,
+          "y": 17
+        },
+        "furnishings": [
+          {
+            "kind": "whiteboard",
+            "pos": {
+              "x": 35,
+              "y": 17
+            }
+          },
+          {
+            "kind": "cabinet",
+            "pos": {
+              "x": 30,
+              "y": 18
+            },
+            "size": {
+              "width": 1,
+              "height": 2
+            }
+          },
+          {
+            "kind": "chair",
+            "pos": {
+              "x": 35,
+              "y": 19
+            }
+          }
+        ]
+      }
+    ],
+    "doors": [
+      {
+        "id": 1,
+        "name": "配液服务",
+        "pos": {
+          "x": 4,
+          "y": 7
+        },
+        "kind": "airlock",
+        "traversal_ticks": 2
+      },
+      {
+        "id": 2,
+        "name": "上游项目室",
+        "pos": {
+          "x": 11,
+          "y": 7
+        },
+        "kind": "airlock",
+        "traversal_ticks": 2
+      },
+      {
+        "id": 3,
+        "name": "上游项目室",
+        "pos": {
+          "x": 18,
+          "y": 7
+        },
+        "kind": "airlock",
+        "traversal_ticks": 2
+      },
+      {
+        "id": 4,
+        "name": "下游项目室",
+        "pos": {
+          "x": 24,
+          "y": 7
+        },
+        "kind": "airlock",
+        "traversal_ticks": 2
+      },
+      {
+        "id": 5,
+        "name": "下游项目室",
+        "pos": {
+          "x": 32,
+          "y": 7
+        },
+        "kind": "airlock",
+        "traversal_ticks": 2
+      },
+      {
+        "id": 6,
+        "name": "受理与物资",
+        "pos": {
+          "x": 3,
+          "y": 13
+        },
+        "kind": "airlock",
+        "traversal_ticks": 2
+      },
+      {
+        "id": 7,
+        "name": "公共保障",
+        "pos": {
+          "x": 12,
+          "y": 13
+        },
+        "kind": "airlock",
+        "traversal_ticks": 2
+      },
+      {
+        "id": 8,
+        "name": "分析甲室",
+        "pos": {
+          "x": 18,
+          "y": 13
+        },
+        "kind": "airlock",
+        "traversal_ticks": 2
+      },
+      {
+        "id": 9,
+        "name": "分析乙室",
+        "pos": {
+          "x": 25,
+          "y": 13
+        },
+        "kind": "airlock",
+        "traversal_ticks": 2
+      },
+      {
+        "id": 10,
+        "name": "复核与交付",
+        "pos": {
+          "x": 32,
+          "y": 13
+        },
+        "kind": "airlock",
+        "traversal_ticks": 2
+      }
+    ],
+    "obstacles": [
+      {
+        "x": 0,
+        "y": 7
+      },
+      {
+        "x": 0,
+        "y": 13
+      },
+      {
+        "x": 1,
+        "y": 7
+      },
+      {
+        "x": 1,
+        "y": 13
+      },
+      {
+        "x": 2,
+        "y": 7
+      },
+      {
+        "x": 2,
+        "y": 13
+      },
+      {
+        "x": 3,
+        "y": 7
+      },
+      {
+        "x": 4,
+        "y": 13
+      },
+      {
+        "x": 5,
+        "y": 7
+      },
+      {
+        "x": 5,
+        "y": 13
+      },
+      {
+        "x": 6,
+        "y": 7
+      },
+      {
+        "x": 6,
+        "y": 13
+      },
+      {
+        "x": 7,
+        "y": 7
+      },
+      {
+        "x": 7,
+        "y": 13
+      },
+      {
+        "x": 7,
+        "y": 14
+      },
+      {
+        "x": 7,
+        "y": 15
+      },
+      {
+        "x": 7,
+        "y": 16
+      },
+      {
+        "x": 7,
+        "y": 17
+      },
+      {
+        "x": 7,
+        "y": 18
+      },
+      {
+        "x": 7,
+        "y": 19
+      },
+      {
+        "x": 7,
+        "y": 20
+      },
+      {
+        "x": 8,
+        "y": 0
+      },
+      {
+        "x": 8,
+        "y": 1
+      },
+      {
+        "x": 8,
+        "y": 2
+      },
+      {
+        "x": 8,
+        "y": 3
+      },
+      {
+        "x": 8,
+        "y": 4
+      },
+      {
+        "x": 8,
+        "y": 5
+      },
+      {
+        "x": 8,
+        "y": 6
+      },
+      {
+        "x": 8,
+        "y": 7
+      },
+      {
+        "x": 8,
+        "y": 13
+      },
+      {
+        "x": 9,
+        "y": 7
+      },
+      {
+        "x": 9,
+        "y": 13
+      },
+      {
+        "x": 10,
+        "y": 7
+      },
+      {
+        "x": 10,
+        "y": 13
+      },
+      {
+        "x": 11,
+        "y": 13
+      },
+      {
+        "x": 12,
+        "y": 7
+      },
+      {
+        "x": 13,
+        "y": 7
+      },
+      {
+        "x": 13,
+        "y": 13
+      },
+      {
+        "x": 14,
+        "y": 7
+      },
+      {
+        "x": 14,
+        "y": 13
+      },
+      {
+        "x": 15,
+        "y": 7
+      },
+      {
+        "x": 15,
+        "y": 13
+      },
+      {
+        "x": 15,
+        "y": 14
+      },
+      {
+        "x": 15,
+        "y": 15
+      },
+      {
+        "x": 15,
+        "y": 16
+      },
+      {
+        "x": 15,
+        "y": 17
+      },
+      {
+        "x": 15,
+        "y": 18
+      },
+      {
+        "x": 15,
+        "y": 19
+      },
+      {
+        "x": 15,
+        "y": 20
+      },
+      {
+        "x": 16,
+        "y": 7
+      },
+      {
+        "x": 16,
+        "y": 13
+      },
+      {
+        "x": 17,
+        "y": 7
+      },
+      {
+        "x": 17,
+        "y": 13
+      },
+      {
+        "x": 19,
+        "y": 7
+      },
+      {
+        "x": 19,
+        "y": 13
+      },
+      {
+        "x": 20,
+        "y": 7
+      },
+      {
+        "x": 20,
+        "y": 13
+      },
+      {
+        "x": 21,
+        "y": 0
+      },
+      {
+        "x": 21,
+        "y": 1
+      },
+      {
+        "x": 21,
+        "y": 2
+      },
+      {
+        "x": 21,
+        "y": 3
+      },
+      {
+        "x": 21,
+        "y": 4
+      },
+      {
+        "x": 21,
+        "y": 5
+      },
+      {
+        "x": 21,
+        "y": 6
+      },
+      {
+        "x": 21,
+        "y": 7
+      },
+      {
+        "x": 21,
+        "y": 13
+      },
+      {
+        "x": 22,
+        "y": 7
+      },
+      {
+        "x": 22,
+        "y": 13
+      },
+      {
+        "x": 22,
+        "y": 14
+      },
+      {
+        "x": 22,
+        "y": 15
+      },
+      {
+        "x": 22,
+        "y": 16
+      },
+      {
+        "x": 22,
+        "y": 17
+      },
+      {
+        "x": 22,
+        "y": 18
+      },
+      {
+        "x": 22,
+        "y": 19
+      },
+      {
+        "x": 22,
+        "y": 20
+      },
+      {
+        "x": 23,
+        "y": 7
+      },
+      {
+        "x": 23,
+        "y": 13
+      },
+      {
+        "x": 24,
+        "y": 13
+      },
+      {
+        "x": 25,
+        "y": 7
+      },
+      {
+        "x": 26,
+        "y": 7
+      },
+      {
+        "x": 26,
+        "y": 13
+      },
+      {
+        "x": 27,
+        "y": 7
+      },
+      {
+        "x": 27,
+        "y": 13
+      },
+      {
+        "x": 28,
+        "y": 7
+      },
+      {
+        "x": 28,
+        "y": 13
+      },
+      {
+        "x": 29,
+        "y": 7
+      },
+      {
+        "x": 29,
+        "y": 13
+      },
+      {
+        "x": 29,
+        "y": 14
+      },
+      {
+        "x": 29,
+        "y": 15
+      },
+      {
+        "x": 29,
+        "y": 16
+      },
+      {
+        "x": 29,
+        "y": 17
+      },
+      {
+        "x": 29,
+        "y": 18
+      },
+      {
+        "x": 29,
+        "y": 19
+      },
+      {
+        "x": 29,
+        "y": 20
+      },
+      {
+        "x": 30,
+        "y": 7
+      },
+      {
+        "x": 30,
+        "y": 13
+      },
+      {
+        "x": 31,
+        "y": 7
+      },
+      {
+        "x": 31,
+        "y": 13
+      },
+      {
+        "x": 33,
+        "y": 7
+      },
+      {
+        "x": 33,
+        "y": 13
+      },
+      {
+        "x": 34,
+        "y": 7
+      },
+      {
+        "x": 34,
+        "y": 13
+      },
+      {
+        "x": 35,
+        "y": 7
+      },
+      {
+        "x": 35,
+        "y": 13
+      }
+    ],
+    "worker": {
+      "id": 1,
+      "name": "林舟·受理",
+      "pos": {
+        "x": 2,
+        "y": 15
+      }
+    },
+    "extra_workers": [
+      {
+        "id": 2,
+        "name": "乔宁·配液",
+        "pos": {
+          "x": 3,
+          "y": 5
+        }
+      },
+      {
+        "id": 3,
+        "name": "宋远·上游甲",
+        "pos": {
+          "x": 11,
+          "y": 5
+        }
+      },
+      {
+        "id": 4,
+        "name": "叶青·上游乙",
+        "pos": {
+          "x": 17,
+          "y": 5
+        }
+      },
+      {
+        "id": 5,
+        "name": "周岚·下游甲",
+        "pos": {
+          "x": 24,
+          "y": 5
+        }
+      },
+      {
+        "id": 6,
+        "name": "高阳·下游乙",
+        "pos": {
+          "x": 31,
+          "y": 5
+        }
+      },
+      {
+        "id": 7,
+        "name": "江禾·保障",
+        "pos": {
+          "x": 10,
+          "y": 15
+        }
+      },
+      {
+        "id": 8,
+        "name": "许微·分析甲",
+        "pos": {
+          "x": 18,
+          "y": 15
+        }
+      },
+      {
+        "id": 9,
+        "name": "陈星·分析乙",
+        "pos": {
+          "x": 25,
+          "y": 15
+        }
+      },
+      {
+        "id": 10,
+        "name": "陆白·交付",
+        "pos": {
+          "x": 32,
+          "y": 15
+        }
+      }
+    ],
+    "station": {
+      "id": 1,
+      "name": "受理",
+      "archetype": "supply_rack",
+      "footprint_pos": {
+        "x": 1,
+        "y": 17
+      },
+      "footprint_size": {
+        "width": 3,
+        "height": 2
+      },
+      "interaction_pos": {
+        "x": 2,
+        "y": 16
+      },
+      "default_check_duration_ticks": 4,
+      "equipment": {
+        "legacy_device_commands": true,
+        "output_capacity": 1,
+        "supply_loss": "pause"
+      },
+      "physical_mode": {
+        "load_ticks": 1,
+        "auto_ticks": 4,
+        "unload_ticks": 1,
+        "start_trigger": "ExplicitStart",
+        "completion_disposition": "EjectToOutput"
+      }
+    },
+    "extra_stations": [
+      {
+        "id": 2,
+        "name": "配液",
+        "archetype": "mixer_bench",
+        "footprint_pos": {
+          "x": 2,
+          "y": 1
+        },
+        "footprint_size": {
+          "width": 3,
+          "height": 2
+        },
+        "interaction_pos": {
+          "x": 3,
+          "y": 3
+        },
+        "default_check_duration_ticks": 4,
+        "equipment": {
+          "legacy_device_commands": true,
+          "output_capacity": 1,
+          "supply_loss": "pause"
+        },
+        "physical_mode": {
+          "load_ticks": 1,
+          "auto_ticks": 10,
+          "unload_ticks": 1,
+          "start_trigger": "ExplicitStart",
+          "completion_disposition": "EjectToOutput"
+        }
+      },
+      {
+        "id": 3,
+        "name": "上游甲",
+        "archetype": "bioreactor",
+        "footprint_pos": {
+          "x": 10,
+          "y": 1
+        },
+        "footprint_size": {
+          "width": 3,
+          "height": 2
+        },
+        "interaction_pos": {
+          "x": 11,
+          "y": 3
+        },
+        "default_check_duration_ticks": 4,
+        "equipment": {
+          "legacy_device_commands": true,
+          "output_capacity": 1,
+          "supply_loss": "pause"
+        },
+        "physical_mode": {
+          "load_ticks": 1,
+          "auto_ticks": 19,
+          "unload_ticks": 1,
+          "start_trigger": "ExplicitStart",
+          "completion_disposition": "EjectToOutput"
+        }
+      },
+      {
+        "id": 4,
+        "name": "上游乙",
+        "archetype": "pilot_bioreactor",
+        "footprint_pos": {
+          "x": 16,
+          "y": 1
+        },
+        "footprint_size": {
+          "width": 3,
+          "height": 2
+        },
+        "interaction_pos": {
+          "x": 17,
+          "y": 3
+        },
+        "default_check_duration_ticks": 4,
+        "equipment": {
+          "legacy_device_commands": true,
+          "output_capacity": 1,
+          "supply_loss": "pause"
+        },
+        "physical_mode": {
+          "load_ticks": 1,
+          "auto_ticks": 14,
+          "unload_ticks": 1,
+          "start_trigger": "ExplicitStart",
+          "completion_disposition": "EjectToOutput"
+        }
+      },
+      {
+        "id": 5,
+        "name": "下游甲",
+        "archetype": "chromatography_skid",
+        "footprint_pos": {
+          "x": 23,
+          "y": 1
+        },
+        "footprint_size": {
+          "width": 3,
+          "height": 2
+        },
+        "interaction_pos": {
+          "x": 24,
+          "y": 3
+        },
+        "default_check_duration_ticks": 4,
+        "equipment": {
+          "legacy_device_commands": true,
+          "output_capacity": 1,
+          "supply_loss": "pause"
+        },
+        "physical_mode": {
+          "load_ticks": 1,
+          "auto_ticks": 16,
+          "unload_ticks": 1,
+          "start_trigger": "ExplicitStart",
+          "completion_disposition": "EjectToOutput"
+        }
+      },
+      {
+        "id": 6,
+        "name": "下游乙",
+        "archetype": "filtration_skid",
+        "footprint_pos": {
+          "x": 30,
+          "y": 1
+        },
+        "footprint_size": {
+          "width": 3,
+          "height": 2
+        },
+        "interaction_pos": {
+          "x": 31,
+          "y": 3
+        },
+        "default_check_duration_ticks": 4,
+        "equipment": {
+          "legacy_device_commands": true,
+          "output_capacity": 1,
+          "supply_loss": "pause"
+        },
+        "physical_mode": {
+          "load_ticks": 1,
+          "auto_ticks": 12,
+          "unload_ticks": 1,
+          "start_trigger": "ExplicitStart",
+          "completion_disposition": "EjectToOutput"
+        }
+      },
+      {
+        "id": 7,
+        "name": "保障",
+        "archetype": "parts_washer",
+        "footprint_pos": {
+          "x": 9,
+          "y": 17
+        },
+        "footprint_size": {
+          "width": 3,
+          "height": 2
+        },
+        "interaction_pos": {
+          "x": 10,
+          "y": 16
+        },
+        "default_check_duration_ticks": 4,
+        "equipment": {
+          "legacy_device_commands": true,
+          "output_capacity": 1,
+          "supply_loss": "pause"
+        },
+        "physical_mode": {
+          "load_ticks": 1,
+          "auto_ticks": 7,
+          "unload_ticks": 1,
+          "start_trigger": "ExplicitStart",
+          "completion_disposition": "EjectToOutput"
+        }
+      },
+      {
+        "id": 8,
+        "name": "分析甲",
+        "archetype": "qc_analyzer",
+        "footprint_pos": {
+          "x": 17,
+          "y": 17
+        },
+        "footprint_size": {
+          "width": 3,
+          "height": 2
+        },
+        "interaction_pos": {
+          "x": 18,
+          "y": 16
+        },
+        "default_check_duration_ticks": 4,
+        "equipment": {
+          "legacy_device_commands": true,
+          "output_capacity": 1,
+          "supply_loss": "pause"
+        },
+        "physical_mode": {
+          "load_ticks": 1,
+          "auto_ticks": 18,
+          "unload_ticks": 1,
+          "start_trigger": "ExplicitStart",
+          "completion_disposition": "EjectToOutput"
+        }
+      },
+      {
+        "id": 9,
+        "name": "分析乙",
+        "archetype": "analytical_bench",
+        "footprint_pos": {
+          "x": 24,
+          "y": 17
+        },
+        "footprint_size": {
+          "width": 3,
+          "height": 2
+        },
+        "interaction_pos": {
+          "x": 25,
+          "y": 16
+        },
+        "default_check_duration_ticks": 4,
+        "equipment": {
+          "legacy_device_commands": true,
+          "output_capacity": 1,
+          "supply_loss": "pause"
+        },
+        "physical_mode": {
+          "load_ticks": 1,
+          "auto_ticks": 13,
+          "unload_ticks": 1,
+          "start_trigger": "ExplicitStart",
+          "completion_disposition": "EjectToOutput"
+        }
+      },
+      {
+        "id": 10,
+        "name": "交付",
+        "archetype": "report_desk",
+        "footprint_pos": {
+          "x": 31,
+          "y": 17
+        },
+        "footprint_size": {
+          "width": 3,
+          "height": 2
+        },
+        "interaction_pos": {
+          "x": 32,
+          "y": 16
+        },
+        "default_check_duration_ticks": 4,
+        "equipment": {
+          "legacy_device_commands": true,
+          "output_capacity": 1,
+          "supply_loss": "pause"
+        },
+        "physical_mode": {
+          "load_ticks": 1,
+          "auto_ticks": 6,
+          "unload_ticks": 1,
+          "start_trigger": "ExplicitStart",
+          "completion_disposition": "EjectToOutput"
+        }
+      }
+    ],
+    "storage_slots": [
+      {
+        "id": 1,
+        "name": "公共·开班确认",
+        "pos": {
+          "x": 9,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 9,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 2,
+        "name": "A·受理",
+        "pos": {
+          "x": 1,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 1,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 3,
+        "name": "A·物资核对",
+        "pos": {
+          "x": 1,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 1,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 4,
+        "name": "A·配液上游单",
+        "pos": {
+          "x": 6,
+          "y": 8
+        },
+        "interaction_pos": {
+          "x": 6,
+          "y": 9
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 5,
+        "name": "A·配液下游单",
+        "pos": {
+          "x": 6,
+          "y": 8
+        },
+        "interaction_pos": {
+          "x": 6,
+          "y": 9
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 6,
+        "name": "A·上游委托",
+        "pos": {
+          "x": 6,
+          "y": 8
+        },
+        "interaction_pos": {
+          "x": 6,
+          "y": 9
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 7,
+        "name": "A·下游委托",
+        "pos": {
+          "x": 13,
+          "y": 8
+        },
+        "interaction_pos": {
+          "x": 13,
+          "y": 9
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 8,
+        "name": "A·分析甲回执",
+        "pos": {
+          "x": 26,
+          "y": 8
+        },
+        "interaction_pos": {
+          "x": 26,
+          "y": 9
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 9,
+        "name": "A·分析乙回执",
+        "pos": {
+          "x": 26,
+          "y": 8
+        },
+        "interaction_pos": {
+          "x": 26,
+          "y": 9
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 10,
+        "name": "A·汇审",
+        "pos": {
+          "x": 16,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 16,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 11,
+        "name": "A·补件受理",
+        "pos": {
+          "x": 27,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 27,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 12,
+        "name": "A·补件复核",
+        "pos": {
+          "x": 1,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 1,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 13,
+        "name": "A·交付",
+        "pos": {
+          "x": 34,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 34,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 14,
+        "name": "A·补件交付",
+        "pos": {
+          "x": 34,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 34,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 15,
+        "name": "B·受理",
+        "pos": {
+          "x": 1,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 1,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 16,
+        "name": "B·物资核对",
+        "pos": {
+          "x": 1,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 1,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 17,
+        "name": "B·配液上游单",
+        "pos": {
+          "x": 6,
+          "y": 8
+        },
+        "interaction_pos": {
+          "x": 6,
+          "y": 9
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 18,
+        "name": "B·配液下游单",
+        "pos": {
+          "x": 6,
+          "y": 8
+        },
+        "interaction_pos": {
+          "x": 6,
+          "y": 9
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 19,
+        "name": "B·上游委托",
+        "pos": {
+          "x": 6,
+          "y": 8
+        },
+        "interaction_pos": {
+          "x": 6,
+          "y": 9
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 20,
+        "name": "B·下游委托",
+        "pos": {
+          "x": 13,
+          "y": 8
+        },
+        "interaction_pos": {
+          "x": 13,
+          "y": 9
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 21,
+        "name": "B·分析甲回执",
+        "pos": {
+          "x": 26,
+          "y": 8
+        },
+        "interaction_pos": {
+          "x": 26,
+          "y": 9
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 22,
+        "name": "B·分析乙回执",
+        "pos": {
+          "x": 26,
+          "y": 8
+        },
+        "interaction_pos": {
+          "x": 26,
+          "y": 9
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 23,
+        "name": "B·汇审",
+        "pos": {
+          "x": 16,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 16,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 24,
+        "name": "B·补件受理",
+        "pos": {
+          "x": 27,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 27,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 25,
+        "name": "B·补件复核",
+        "pos": {
+          "x": 1,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 1,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 26,
+        "name": "B·交付",
+        "pos": {
+          "x": 34,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 34,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 27,
+        "name": "B·补件交付",
+        "pos": {
+          "x": 34,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 34,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 28,
+        "name": "C·受理",
+        "pos": {
+          "x": 1,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 1,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 29,
+        "name": "C·物资核对",
+        "pos": {
+          "x": 1,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 1,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 30,
+        "name": "C·配液上游单",
+        "pos": {
+          "x": 6,
+          "y": 8
+        },
+        "interaction_pos": {
+          "x": 6,
+          "y": 9
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 31,
+        "name": "C·配液下游单",
+        "pos": {
+          "x": 6,
+          "y": 8
+        },
+        "interaction_pos": {
+          "x": 6,
+          "y": 9
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 32,
+        "name": "C·上游委托",
+        "pos": {
+          "x": 6,
+          "y": 8
+        },
+        "interaction_pos": {
+          "x": 6,
+          "y": 9
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 33,
+        "name": "C·下游委托",
+        "pos": {
+          "x": 13,
+          "y": 8
+        },
+        "interaction_pos": {
+          "x": 13,
+          "y": 9
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 34,
+        "name": "C·分析甲回执",
+        "pos": {
+          "x": 26,
+          "y": 8
+        },
+        "interaction_pos": {
+          "x": 26,
+          "y": 9
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 35,
+        "name": "C·分析乙回执",
+        "pos": {
+          "x": 26,
+          "y": 8
+        },
+        "interaction_pos": {
+          "x": 26,
+          "y": 9
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 36,
+        "name": "C·汇审",
+        "pos": {
+          "x": 16,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 16,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 37,
+        "name": "C·补件受理",
+        "pos": {
+          "x": 27,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 27,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 38,
+        "name": "C·补件复核",
+        "pos": {
+          "x": 1,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 1,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 39,
+        "name": "C·交付",
+        "pos": {
+          "x": 34,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 34,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 40,
+        "name": "C·补件交付",
+        "pos": {
+          "x": 34,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 34,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 41,
+        "name": "X·受理",
+        "pos": {
+          "x": 1,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 1,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 42,
+        "name": "X·分析甲回执",
+        "pos": {
+          "x": 1,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 1,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 43,
+        "name": "X·分析乙回执",
+        "pos": {
+          "x": 1,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 1,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 44,
+        "name": "X·汇审",
+        "pos": {
+          "x": 16,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 16,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 45,
+        "name": "X·补件受理",
+        "pos": {
+          "x": 27,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 27,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 46,
+        "name": "X·补件复核",
+        "pos": {
+          "x": 1,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 1,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 47,
+        "name": "X·交付",
+        "pos": {
+          "x": 34,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 34,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 48,
+        "name": "X·补件交付",
+        "pos": {
+          "x": 34,
+          "y": 12
+        },
+        "interaction_pos": {
+          "x": 34,
+          "y": 11
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 49,
+        "name": "配液中转",
+        "pos": {
+          "x": 5,
+          "y": 2
+        },
+        "interaction_pos": {
+          "x": 5,
+          "y": 3
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 50,
+        "name": "上游甲中转",
+        "pos": {
+          "x": 13,
+          "y": 2
+        },
+        "interaction_pos": {
+          "x": 13,
+          "y": 3
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 51,
+        "name": "上游乙中转",
+        "pos": {
+          "x": 19,
+          "y": 2
+        },
+        "interaction_pos": {
+          "x": 19,
+          "y": 3
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 52,
+        "name": "下游甲中转",
+        "pos": {
+          "x": 26,
+          "y": 2
+        },
+        "interaction_pos": {
+          "x": 26,
+          "y": 3
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 53,
+        "name": "下游乙中转",
+        "pos": {
+          "x": 33,
+          "y": 2
+        },
+        "interaction_pos": {
+          "x": 33,
+          "y": 3
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 54,
+        "name": "分析甲中转",
+        "pos": {
+          "x": 20,
+          "y": 17
+        },
+        "interaction_pos": {
+          "x": 20,
+          "y": 16
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      },
+      {
+        "id": 55,
+        "name": "分析乙中转",
+        "pos": {
+          "x": 27,
+          "y": 17
+        },
+        "interaction_pos": {
+          "x": 27,
+          "y": 16
+        },
+        "storage_condition": "ambient",
+        "transfer_ticks": 1
+      }
+    ],
+    "samples": [
+      {
+        "id": 1,
+        "name": "公共·开班确认",
+        "home_slot": 1,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 2,
+        "name": "A·受理",
+        "home_slot": 2,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 3,
+        "name": "A·物资核对",
+        "home_slot": 3,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 4,
+        "name": "A·配液上游单",
+        "home_slot": 4,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 5,
+        "name": "A·配液下游单",
+        "home_slot": 5,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 6,
+        "name": "A·上游委托",
+        "home_slot": 6,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 7,
+        "name": "A·下游委托",
+        "home_slot": 7,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 8,
+        "name": "A·分析甲回执",
+        "home_slot": 8,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 9,
+        "name": "A·分析乙回执",
+        "home_slot": 9,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 10,
+        "name": "A·汇审",
+        "home_slot": 10,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 11,
+        "name": "A·补件受理",
+        "home_slot": 11,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 12,
+        "name": "A·补件复核",
+        "home_slot": 12,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 13,
+        "name": "A·交付",
+        "home_slot": 13,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 14,
+        "name": "A·补件交付",
+        "home_slot": 14,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 15,
+        "name": "B·受理",
+        "home_slot": 15,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 16,
+        "name": "B·物资核对",
+        "home_slot": 16,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 17,
+        "name": "B·配液上游单",
+        "home_slot": 17,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 18,
+        "name": "B·配液下游单",
+        "home_slot": 18,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 19,
+        "name": "B·上游委托",
+        "home_slot": 19,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 20,
+        "name": "B·下游委托",
+        "home_slot": 20,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 21,
+        "name": "B·分析甲回执",
+        "home_slot": 21,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 22,
+        "name": "B·分析乙回执",
+        "home_slot": 22,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 23,
+        "name": "B·汇审",
+        "home_slot": 23,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 24,
+        "name": "B·补件受理",
+        "home_slot": 24,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 25,
+        "name": "B·补件复核",
+        "home_slot": 25,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 26,
+        "name": "B·交付",
+        "home_slot": 26,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 27,
+        "name": "B·补件交付",
+        "home_slot": 27,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 28,
+        "name": "C·受理",
+        "home_slot": 28,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 29,
+        "name": "C·物资核对",
+        "home_slot": 29,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 30,
+        "name": "C·配液上游单",
+        "home_slot": 30,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 31,
+        "name": "C·配液下游单",
+        "home_slot": 31,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 32,
+        "name": "C·上游委托",
+        "home_slot": 32,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 33,
+        "name": "C·下游委托",
+        "home_slot": 33,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 34,
+        "name": "C·分析甲回执",
+        "home_slot": 34,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 35,
+        "name": "C·分析乙回执",
+        "home_slot": 35,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 36,
+        "name": "C·汇审",
+        "home_slot": 36,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 37,
+        "name": "C·补件受理",
+        "home_slot": 37,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 38,
+        "name": "C·补件复核",
+        "home_slot": 38,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 39,
+        "name": "C·交付",
+        "home_slot": 39,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 40,
+        "name": "C·补件交付",
+        "home_slot": 40,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 41,
+        "name": "X·受理",
+        "home_slot": 41,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 42,
+        "name": "X·分析甲回执",
+        "home_slot": 42,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 43,
+        "name": "X·分析乙回执",
+        "home_slot": 43,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 44,
+        "name": "X·汇审",
+        "home_slot": 44,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 45,
+        "name": "X·补件受理",
+        "home_slot": 45,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 46,
+        "name": "X·补件复核",
+        "home_slot": 46,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 47,
+        "name": "X·交付",
+        "home_slot": 47,
+        "storage_condition": "ambient"
+      },
+      {
+        "id": 48,
+        "name": "X·补件交付",
+        "home_slot": 48,
+        "storage_condition": "ambient"
+      }
+    ]
+  },
+  "period": 160,
+  "horizon": 1760,
+  "jobs": [
+    {
+      "id": "公共·开班确认",
+      "arrival": 0,
+      "due": 120,
+      "p": 100,
+      "weight": 0,
+      "owner": 7,
+      "eligible": [
+        1,
+        6,
+        7
+      ],
+      "stations": [
+        7
+      ],
+      "requires": {}
+    },
+    {
+      "id": "A·受理",
+      "arrival": 0,
+      "due": 793,
+      "p": 100,
+      "weight": 0,
+      "owner": 1,
+      "eligible": [
+        1,
+        7
+      ],
+      "stations": [
+        1
+      ],
+      "requires": {}
+    },
+    {
+      "id": "A·物资核对",
+      "arrival": 0,
+      "due": 793,
+      "p": 100,
+      "weight": 0,
+      "owner": 7,
+      "eligible": [
+        1,
+        6,
+        7
+      ],
+      "stations": [
+        7
+      ],
+      "requires": {
+        "A·受理": true,
+        "公共·开班确认": true
+      }
+    },
+    {
+      "id": "A·配液上游单",
+      "arrival": 0,
+      "due": 793,
+      "p": 100,
+      "weight": 0,
+      "owner": 2,
+      "eligible": [
+        2,
+        4,
+        7
+      ],
+      "stations": [
+        2
+      ],
+      "requires": {
+        "A·受理": true,
+        "公共·开班确认": true
+      }
+    },
+    {
+      "id": "A·配液下游单",
+      "arrival": 0,
+      "due": 793,
+      "p": 100,
+      "weight": 0,
+      "owner": 2,
+      "eligible": [
+        2,
+        4,
+        7
+      ],
+      "stations": [
+        2
+      ],
+      "requires": {
+        "A·受理": true,
+        "公共·开班确认": true
+      }
+    },
+    {
+      "id": "A·上游委托",
+      "arrival": 0,
+      "due": 793,
+      "p": 100,
+      "weight": 0,
+      "owner": 3,
+      "eligible": [
+        3,
+        4
+      ],
+      "stations": [
+        3,
+        4
+      ],
+      "requires": {
+        "A·配液上游单": true,
+        "A·物资核对": true
+      }
+    },
+    {
+      "id": "A·下游委托",
+      "arrival": 0,
+      "due": 793,
+      "p": 100,
+      "weight": 0,
+      "owner": 5,
+      "eligible": [
+        5,
+        6
+      ],
+      "stations": [
+        5,
+        6
+      ],
+      "requires": {
+        "A·上游委托": true,
+        "A·配液下游单": true
+      }
+    },
+    {
+      "id": "A·分析甲回执",
+      "arrival": 0,
+      "due": 793,
+      "p": 100,
+      "weight": 0,
+      "owner": 8,
+      "eligible": [
+        8
+      ],
+      "stations": [
+        8
+      ],
+      "requires": {
+        "A·下游委托": true
+      }
+    },
+    {
+      "id": "A·分析乙回执",
+      "arrival": 0,
+      "due": 793,
+      "p": 75,
+      "weight": 0,
+      "owner": 9,
+      "eligible": [
+        8,
+        9
+      ],
+      "stations": [
+        9
+      ],
+      "requires": {
+        "A·下游委托": true
+      }
+    },
+    {
+      "id": "A·汇审",
+      "arrival": 0,
+      "due": 793,
+      "p": 100,
+      "weight": 0,
+      "owner": 10,
+      "eligible": [
+        10
+      ],
+      "stations": [
+        10
+      ],
+      "requires": {
+        "A·分析甲回执": true,
+        "A·分析乙回执": true
+      }
+    },
+    {
+      "id": "A·补件受理",
+      "arrival": 0,
+      "due": 793,
+      "p": 100,
+      "weight": 0,
+      "owner": 1,
+      "eligible": [
+        1,
+        7
+      ],
+      "stations": [
+        1
+      ],
+      "requires": {
+        "A·分析甲回执": true,
+        "A·分析乙回执": false
+      }
+    },
+    {
+      "id": "A·补件复核",
+      "arrival": 0,
+      "due": 793,
+      "p": 100,
+      "weight": 0,
+      "owner": 10,
+      "eligible": [
+        10
+      ],
+      "stations": [
+        10
+      ],
+      "requires": {
+        "A·补件受理": true
+      }
+    },
+    {
+      "id": "A·交付",
+      "arrival": 0,
+      "due": 793,
+      "p": 100,
+      "weight": 1,
+      "owner": 10,
+      "eligible": [
+        10
+      ],
+      "stations": [
+        10
+      ],
+      "requires": {
+        "A·汇审": true
+      }
+    },
+    {
+      "id": "A·补件交付",
+      "arrival": 0,
+      "due": 793,
+      "p": 100,
+      "weight": 1,
+      "owner": 10,
+      "eligible": [
+        10
+      ],
+      "stations": [
+        10
+      ],
+      "requires": {
+        "A·补件复核": true
+      }
+    },
+    {
+      "id": "B·受理",
+      "arrival": 68,
+      "due": 802,
+      "p": 100,
+      "weight": 0,
+      "owner": 1,
+      "eligible": [
+        1,
+        7
+      ],
+      "stations": [
+        1
+      ],
+      "requires": {}
+    },
+    {
+      "id": "B·物资核对",
+      "arrival": 68,
+      "due": 802,
+      "p": 100,
+      "weight": 0,
+      "owner": 7,
+      "eligible": [
+        1,
+        6,
+        7
+      ],
+      "stations": [
+        7
+      ],
+      "requires": {
+        "B·受理": true,
+        "公共·开班确认": true
+      }
+    },
+    {
+      "id": "B·配液上游单",
+      "arrival": 68,
+      "due": 802,
+      "p": 100,
+      "weight": 0,
+      "owner": 2,
+      "eligible": [
+        2,
+        4,
+        7
+      ],
+      "stations": [
+        2
+      ],
+      "requires": {
+        "B·受理": true,
+        "公共·开班确认": true
+      }
+    },
+    {
+      "id": "B·配液下游单",
+      "arrival": 68,
+      "due": 802,
+      "p": 100,
+      "weight": 0,
+      "owner": 2,
+      "eligible": [
+        2,
+        4,
+        7
+      ],
+      "stations": [
+        2
+      ],
+      "requires": {
+        "B·受理": true,
+        "公共·开班确认": true
+      }
+    },
+    {
+      "id": "B·上游委托",
+      "arrival": 68,
+      "due": 802,
+      "p": 100,
+      "weight": 0,
+      "owner": 3,
+      "eligible": [
+        3,
+        4
+      ],
+      "stations": [
+        3,
+        4
+      ],
+      "requires": {
+        "B·配液上游单": true,
+        "B·物资核对": true
+      }
+    },
+    {
+      "id": "B·下游委托",
+      "arrival": 68,
+      "due": 802,
+      "p": 100,
+      "weight": 0,
+      "owner": 5,
+      "eligible": [
+        5,
+        6
+      ],
+      "stations": [
+        5,
+        6
+      ],
+      "requires": {
+        "B·上游委托": true,
+        "B·配液下游单": true
+      }
+    },
+    {
+      "id": "B·分析甲回执",
+      "arrival": 68,
+      "due": 802,
+      "p": 100,
+      "weight": 0,
+      "owner": 8,
+      "eligible": [
+        8
+      ],
+      "stations": [
+        8
+      ],
+      "requires": {
+        "B·下游委托": true
+      }
+    },
+    {
+      "id": "B·分析乙回执",
+      "arrival": 68,
+      "due": 802,
+      "p": 75,
+      "weight": 0,
+      "owner": 9,
+      "eligible": [
+        8,
+        9
+      ],
+      "stations": [
+        9
+      ],
+      "requires": {
+        "B·下游委托": true
+      }
+    },
+    {
+      "id": "B·汇审",
+      "arrival": 68,
+      "due": 802,
+      "p": 100,
+      "weight": 0,
+      "owner": 10,
+      "eligible": [
+        10
+      ],
+      "stations": [
+        10
+      ],
+      "requires": {
+        "B·分析甲回执": true,
+        "B·分析乙回执": true
+      }
+    },
+    {
+      "id": "B·补件受理",
+      "arrival": 68,
+      "due": 802,
+      "p": 100,
+      "weight": 0,
+      "owner": 1,
+      "eligible": [
+        1,
+        7
+      ],
+      "stations": [
+        1
+      ],
+      "requires": {
+        "B·分析甲回执": true,
+        "B·分析乙回执": false
+      }
+    },
+    {
+      "id": "B·补件复核",
+      "arrival": 68,
+      "due": 802,
+      "p": 100,
+      "weight": 0,
+      "owner": 10,
+      "eligible": [
+        10
+      ],
+      "stations": [
+        10
+      ],
+      "requires": {
+        "B·补件受理": true
+      }
+    },
+    {
+      "id": "B·交付",
+      "arrival": 68,
+      "due": 802,
+      "p": 100,
+      "weight": 1,
+      "owner": 10,
+      "eligible": [
+        10
+      ],
+      "stations": [
+        10
+      ],
+      "requires": {
+        "B·汇审": true
+      }
+    },
+    {
+      "id": "B·补件交付",
+      "arrival": 68,
+      "due": 802,
+      "p": 100,
+      "weight": 1,
+      "owner": 10,
+      "eligible": [
+        10
+      ],
+      "stations": [
+        10
+      ],
+      "requires": {
+        "B·补件复核": true
+      }
+    },
+    {
+      "id": "C·受理",
+      "arrival": 136,
+      "due": 862,
+      "p": 100,
+      "weight": 0,
+      "owner": 1,
+      "eligible": [
+        1,
+        7
+      ],
+      "stations": [
+        1
+      ],
+      "requires": {}
+    },
+    {
+      "id": "C·物资核对",
+      "arrival": 136,
+      "due": 862,
+      "p": 100,
+      "weight": 0,
+      "owner": 7,
+      "eligible": [
+        1,
+        6,
+        7
+      ],
+      "stations": [
+        7
+      ],
+      "requires": {
+        "C·受理": true,
+        "公共·开班确认": true
+      }
+    },
+    {
+      "id": "C·配液上游单",
+      "arrival": 136,
+      "due": 862,
+      "p": 100,
+      "weight": 0,
+      "owner": 2,
+      "eligible": [
+        2,
+        4,
+        7
+      ],
+      "stations": [
+        2
+      ],
+      "requires": {
+        "C·受理": true,
+        "公共·开班确认": true
+      }
+    },
+    {
+      "id": "C·配液下游单",
+      "arrival": 136,
+      "due": 862,
+      "p": 100,
+      "weight": 0,
+      "owner": 2,
+      "eligible": [
+        2,
+        4,
+        7
+      ],
+      "stations": [
+        2
+      ],
+      "requires": {
+        "C·受理": true,
+        "公共·开班确认": true
+      }
+    },
+    {
+      "id": "C·上游委托",
+      "arrival": 136,
+      "due": 862,
+      "p": 100,
+      "weight": 0,
+      "owner": 4,
+      "eligible": [
+        3,
+        4
+      ],
+      "stations": [
+        4
+      ],
+      "requires": {
+        "C·配液上游单": true,
+        "C·物资核对": true
+      }
+    },
+    {
+      "id": "C·下游委托",
+      "arrival": 136,
+      "due": 862,
+      "p": 100,
+      "weight": 0,
+      "owner": 5,
+      "eligible": [
+        5,
+        6
+      ],
+      "stations": [
+        5,
+        6
+      ],
+      "requires": {
+        "C·上游委托": true,
+        "C·配液下游单": true
+      }
+    },
+    {
+      "id": "C·分析甲回执",
+      "arrival": 136,
+      "due": 862,
+      "p": 100,
+      "weight": 0,
+      "owner": 8,
+      "eligible": [
+        8
+      ],
+      "stations": [
+        8
+      ],
+      "requires": {
+        "C·下游委托": true
+      }
+    },
+    {
+      "id": "C·分析乙回执",
+      "arrival": 136,
+      "due": 862,
+      "p": 75,
+      "weight": 0,
+      "owner": 9,
+      "eligible": [
+        8,
+        9
+      ],
+      "stations": [
+        9
+      ],
+      "requires": {
+        "C·下游委托": true
+      }
+    },
+    {
+      "id": "C·汇审",
+      "arrival": 136,
+      "due": 862,
+      "p": 100,
+      "weight": 0,
+      "owner": 10,
+      "eligible": [
+        10
+      ],
+      "stations": [
+        10
+      ],
+      "requires": {
+        "C·分析甲回执": true,
+        "C·分析乙回执": true
+      }
+    },
+    {
+      "id": "C·补件受理",
+      "arrival": 136,
+      "due": 862,
+      "p": 100,
+      "weight": 0,
+      "owner": 1,
+      "eligible": [
+        1,
+        7
+      ],
+      "stations": [
+        1
+      ],
+      "requires": {
+        "C·分析甲回执": true,
+        "C·分析乙回执": false
+      }
+    },
+    {
+      "id": "C·补件复核",
+      "arrival": 136,
+      "due": 862,
+      "p": 100,
+      "weight": 0,
+      "owner": 10,
+      "eligible": [
+        10
+      ],
+      "stations": [
+        10
+      ],
+      "requires": {
+        "C·补件受理": true
+      }
+    },
+    {
+      "id": "C·交付",
+      "arrival": 136,
+      "due": 862,
+      "p": 100,
+      "weight": 1,
+      "owner": 10,
+      "eligible": [
+        10
+      ],
+      "stations": [
+        10
+      ],
+      "requires": {
+        "C·汇审": true
+      }
+    },
+    {
+      "id": "C·补件交付",
+      "arrival": 136,
+      "due": 862,
+      "p": 100,
+      "weight": 1,
+      "owner": 10,
+      "eligible": [
+        10
+      ],
+      "stations": [
+        10
+      ],
+      "requires": {
+        "C·补件复核": true
+      }
+    },
+    {
+      "id": "X·受理",
+      "arrival": 35,
+      "due": 435,
+      "p": 100,
+      "weight": 0,
+      "owner": 1,
+      "eligible": [
+        1,
+        7
+      ],
+      "stations": [
+        1
+      ],
+      "requires": {}
+    },
+    {
+      "id": "X·分析甲回执",
+      "arrival": 35,
+      "due": 435,
+      "p": 100,
+      "weight": 0,
+      "owner": 8,
+      "eligible": [
+        8
+      ],
+      "stations": [
+        8
+      ],
+      "requires": {
+        "X·受理": true
+      }
+    },
+    {
+      "id": "X·分析乙回执",
+      "arrival": 35,
+      "due": 435,
+      "p": 75,
+      "weight": 0,
+      "owner": 9,
+      "eligible": [
+        8,
+        9
+      ],
+      "stations": [
+        9
+      ],
+      "requires": {
+        "X·受理": true
+      }
+    },
+    {
+      "id": "X·汇审",
+      "arrival": 35,
+      "due": 435,
+      "p": 100,
+      "weight": 0,
+      "owner": 10,
+      "eligible": [
+        10
+      ],
+      "stations": [
+        10
+      ],
+      "requires": {
+        "X·分析甲回执": true,
+        "X·分析乙回执": true
+      }
+    },
+    {
+      "id": "X·补件受理",
+      "arrival": 35,
+      "due": 435,
+      "p": 100,
+      "weight": 0,
+      "owner": 1,
+      "eligible": [
+        1,
+        7
+      ],
+      "stations": [
+        1
+      ],
+      "requires": {
+        "X·分析甲回执": true,
+        "X·分析乙回执": false
+      }
+    },
+    {
+      "id": "X·补件复核",
+      "arrival": 35,
+      "due": 435,
+      "p": 100,
+      "weight": 0,
+      "owner": 10,
+      "eligible": [
+        10
+      ],
+      "stations": [
+        10
+      ],
+      "requires": {
+        "X·补件受理": true
+      }
+    },
+    {
+      "id": "X·交付",
+      "arrival": 35,
+      "due": 435,
+      "p": 100,
+      "weight": 1,
+      "owner": 10,
+      "eligible": [
+        10
+      ],
+      "stations": [
+        10
+      ],
+      "requires": {
+        "X·汇审": true
+      }
+    },
+    {
+      "id": "X·补件交付",
+      "arrival": 35,
+      "due": 435,
+      "p": 100,
+      "weight": 1,
+      "owner": 10,
+      "eligible": [
+        10
+      ],
+      "stations": [
+        10
+      ],
+      "requires": {
+        "X·补件复核": true
+      }
+    }
+  ],
+  "draws": {
+    "公共·开班确认": {
+      "ok": true,
+      "setup": 3,
+      "delay": 2
+    },
+    "A·受理": {
+      "ok": true,
+      "setup": 5,
+      "delay": 12
+    },
+    "A·物资核对": {
+      "ok": true,
+      "setup": 5,
+      "delay": 5
+    },
+    "A·配液上游单": {
+      "ok": true,
+      "setup": 1,
+      "delay": 2
+    },
+    "A·配液下游单": {
+      "ok": true,
+      "setup": 1,
+      "delay": 12
+    },
+    "A·上游委托": {
+      "ok": true,
+      "setup": 5,
+      "delay": 8
+    },
+    "A·下游委托": {
+      "ok": true,
+      "setup": 5,
+      "delay": 8
+    },
+    "A·分析甲回执": {
+      "ok": true,
+      "setup": 3,
+      "delay": 12
+    },
+    "A·分析乙回执": {
+      "ok": false,
+      "setup": 1,
+      "delay": 8
+    },
+    "A·汇审": {
+      "ok": true,
+      "setup": 3,
+      "delay": 8
+    },
+    "A·补件受理": {
+      "ok": true,
+      "setup": 2,
+      "delay": 8
+    },
+    "A·补件复核": {
+      "ok": true,
+      "setup": 3,
+      "delay": 8
+    },
+    "A·交付": {
+      "ok": true,
+      "setup": 5,
+      "delay": 2
+    },
+    "A·补件交付": {
+      "ok": true,
+      "setup": 5,
+      "delay": 2
+    },
+    "B·受理": {
+      "ok": true,
+      "setup": 5,
+      "delay": 12
+    },
+    "B·物资核对": {
+      "ok": true,
+      "setup": 3,
+      "delay": 12
+    },
+    "B·配液上游单": {
+      "ok": true,
+      "setup": 5,
+      "delay": 2
+    },
+    "B·配液下游单": {
+      "ok": true,
+      "setup": 2,
+      "delay": 5
+    },
+    "B·上游委托": {
+      "ok": true,
+      "setup": 1,
+      "delay": 12
+    },
+    "B·下游委托": {
+      "ok": true,
+      "setup": 2,
+      "delay": 12
+    },
+    "B·分析甲回执": {
+      "ok": true,
+      "setup": 1,
+      "delay": 12
+    },
+    "B·分析乙回执": {
+      "ok": false,
+      "setup": 5,
+      "delay": 8
+    },
+    "B·汇审": {
+      "ok": true,
+      "setup": 5,
+      "delay": 8
+    },
+    "B·补件受理": {
+      "ok": true,
+      "setup": 5,
+      "delay": 12
+    },
+    "B·补件复核": {
+      "ok": true,
+      "setup": 2,
+      "delay": 8
+    },
+    "B·交付": {
+      "ok": true,
+      "setup": 1,
+      "delay": 2
+    },
+    "B·补件交付": {
+      "ok": true,
+      "setup": 5,
+      "delay": 12
+    },
+    "C·受理": {
+      "ok": true,
+      "setup": 3,
+      "delay": 12
+    },
+    "C·物资核对": {
+      "ok": true,
+      "setup": 5,
+      "delay": 12
+    },
+    "C·配液上游单": {
+      "ok": true,
+      "setup": 1,
+      "delay": 8
+    },
+    "C·配液下游单": {
+      "ok": true,
+      "setup": 5,
+      "delay": 2
+    },
+    "C·上游委托": {
+      "ok": true,
+      "setup": 3,
+      "delay": 12
+    },
+    "C·下游委托": {
+      "ok": true,
+      "setup": 5,
+      "delay": 12
+    },
+    "C·分析甲回执": {
+      "ok": true,
+      "setup": 3,
+      "delay": 12
+    },
+    "C·分析乙回执": {
+      "ok": true,
+      "setup": 1,
+      "delay": 5
+    },
+    "C·汇审": {
+      "ok": true,
+      "setup": 5,
+      "delay": 5
+    },
+    "C·补件受理": {
+      "ok": true,
+      "setup": 1,
+      "delay": 2
+    },
+    "C·补件复核": {
+      "ok": true,
+      "setup": 5,
+      "delay": 2
+    },
+    "C·交付": {
+      "ok": true,
+      "setup": 2,
+      "delay": 5
+    },
+    "C·补件交付": {
+      "ok": true,
+      "setup": 1,
+      "delay": 8
+    },
+    "X·受理": {
+      "ok": true,
+      "setup": 3,
+      "delay": 5
+    },
+    "X·分析甲回执": {
+      "ok": true,
+      "setup": 3,
+      "delay": 12
+    },
+    "X·分析乙回执": {
+      "ok": false,
+      "setup": 2,
+      "delay": 5
+    },
+    "X·汇审": {
+      "ok": true,
+      "setup": 2,
+      "delay": 8
+    },
+    "X·补件受理": {
+      "ok": true,
+      "setup": 5,
+      "delay": 5
+    },
+    "X·补件复核": {
+      "ok": true,
+      "setup": 3,
+      "delay": 12
+    },
+    "X·交付": {
+      "ok": true,
+      "setup": 2,
+      "delay": 5
+    },
+    "X·补件交付": {
+      "ok": true,
+      "setup": 1,
+      "delay": 2
+    }
+  },
+  "rules": {
+    "profiles": [
+      {
+        "worker": 1,
+        "zones": [
+          1,
+          7
+        ],
+        "preferred": 1,
+        "shift": 17,
+        "duration": 139,
+        "skill": 6
+      },
+      {
+        "worker": 2,
+        "zones": [
+          2
+        ],
+        "preferred": 2,
+        "shift": 34,
+        "duration": 139,
+        "skill": 6
+      },
+      {
+        "worker": 3,
+        "zones": [
+          3,
+          4
+        ],
+        "preferred": 3,
+        "shift": 51,
+        "duration": 139,
+        "skill": 6
+      },
+      {
+        "worker": 4,
+        "zones": [
+          4,
+          3,
+          2
+        ],
+        "preferred": 4,
+        "shift": 68,
+        "duration": 139,
+        "skill": 6
+      },
+      {
+        "worker": 5,
+        "zones": [
+          5,
+          6
+        ],
+        "preferred": 5,
+        "shift": 85,
+        "duration": 139,
+        "skill": 6
+      },
+      {
+        "worker": 6,
+        "zones": [
+          6,
+          5,
+          7
+        ],
+        "preferred": 6,
+        "shift": 102,
+        "duration": 139,
+        "skill": 6
+      },
+      {
+        "worker": 7,
+        "zones": [
+          7,
+          1,
+          2
+        ],
+        "preferred": 7,
+        "shift": 119,
+        "duration": 139,
+        "skill": 6
+      },
+      {
+        "worker": 8,
+        "zones": [
+          8,
+          9
+        ],
+        "preferred": 8,
+        "shift": 136,
+        "duration": 139,
+        "skill": 6
+      },
+      {
+        "worker": 9,
+        "zones": [
+          9
+        ],
+        "preferred": 9,
+        "shift": 153,
+        "duration": 139,
+        "skill": 6
+      },
+      {
+        "worker": 10,
+        "zones": [
+          10
+        ],
+        "preferred": 10,
+        "shift": 10,
+        "duration": 139,
+        "skill": 6
+      }
+    ],
+    "rights": [
+      "priority",
+      "lead",
+      "assign",
+      "negotiate",
+      "zone",
+      "duty"
+    ],
+    "policy": {
+      "priority": "conditional",
+      "arbitration": "rotate",
+      "persistence": "event",
+      "fallback": true
+    },
+    "pickup_order": "ready",
+    "cooperation": true,
+    "communication": 2,
+    "rest_after": 64,
+    "rest_length": 7,
+    "lease": 40,
+    "cleanup": 2,
+    "supply": 9,
+    "replenish": 9,
+    "practice": true,
+    "relays": [
+      {
+        "station": 2,
+        "slot": 49
+      },
+      {
+        "station": 3,
+        "slot": 50
+      },
+      {
+        "station": 4,
+        "slot": 51
+      },
+      {
+        "station": 5,
+        "slot": 52
+      },
+      {
+        "station": 6,
+        "slot": 53
+      },
+      {
+        "station": 8,
+        "slot": 54
+      },
+      {
+        "station": 9,
+        "slot": 55
+      }
+    ]
+  },
+  "private_sensors": true,
+  "prior": {
+    "timing": {
+      "setup": [
+        1,
+        2,
+        3,
+        5
+      ],
+      "delay": [
+        2,
+        5,
+        8,
+        12
+      ]
+    }
+  },
+  "channels": [
+    "ask",
+    "camera",
+    "panel"
+  ],
+  "away": [
+    [
+      2,
+      90,
+      135
+    ]
+  ],
+  "outages": [
+    [
+      9,
+      180,
+      230
+    ]
+  ],
+  "handoff": [
+    [
+      0,
+      5
+    ]
+  ],
+  "goals": [
+    {
+      "at": 0,
+      "version": 1,
+      "direction": "max",
+      "unit": "projects",
+      "settle": "sum",
+      "rule": [
+        "*",
+        [
+          "*",
+          "ok",
+          "weight"
+        ],
+        [
+          "<=",
+          "tick",
+          "due"
+        ]
+      ]
+    }
+  ]
+}

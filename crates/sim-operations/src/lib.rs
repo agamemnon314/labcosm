@@ -11,6 +11,8 @@ mod camera;
 mod dispatch;
 mod legacy;
 mod staff;
+mod tour;
+pub use tour::LabTour;
 pub mod strategy;
 #[cfg(test)]
 mod tests;
@@ -613,6 +615,18 @@ impl Session {
             .map(|_| ())
     }
     pub fn advance(&mut self, input: Value) -> Result<(), String> {
+        self.submit_batch(input)?;
+        loop {
+            self.advance_one();
+            if self.finished() || self.at_boundary() {
+                return Ok(());
+            }
+        }
+    }
+    fn at_boundary(&self) -> bool {
+        self.tick().is_multiple_of(self.c.period / 8)
+    }
+    fn submit_batch(&mut self, input: Value) -> Result<(), String> {
         if self.finished() {
             return Err("session ended".into());
         }
@@ -651,22 +665,19 @@ impl Session {
                 self.b.query(&self.c, q, &view, tick)
             }
         }
-        loop {
-            let t = self.tick();
-            let view = self.w.view();
-            if let Some(r) = &self.c.rules {
-                self.office
-                    .work(&self.c, &mut self.b, &mut self.w, &view, r, t);
-            } else {
-                self.b.work(&self.c, &mut self.w, &view, t);
-            }
-            self.w.step_tick();
-            self.arrive();
-            if self.finished() || self.tick().is_multiple_of(self.c.period / 8) {
-                break;
-            }
-        }
         Ok(())
+    }
+    fn advance_one(&mut self) {
+        let t = self.tick();
+        let view = self.w.view();
+        if let Some(r) = &self.c.rules {
+            self.office
+                .work(&self.c, &mut self.b, &mut self.w, &view, r, t);
+        } else {
+            self.b.work(&self.c, &mut self.w, &view, t);
+        }
+        self.w.step_tick();
+        self.arrive();
     }
 }
 /// Obtain an actual launch receipt on a discarded copy without ticking the live world.

@@ -262,6 +262,12 @@ impl PdLabApp {
                                     self.open_editor();
                                 }
 
+                                if menu_button(ui, "十人实验室 · 观战") {
+                                    match tour::Spectator::open() {
+                                        Ok(tour) => self.tour = Some(tour),
+                                        Err(err) => self.error = Some(err),
+                                    }
+                                }
                                 display_settings(ui);
                                 if crate::platform::can_quit_app() && menu_button(ui, "退出应用")
                                 {

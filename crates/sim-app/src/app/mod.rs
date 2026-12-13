@@ -38,6 +38,7 @@ mod shell_world;
 #[cfg(not(target_arch = "wasm32"))]
 mod smoke;
 mod targeting;
+mod tour;
 mod world_canvas;
 
 use crate::camera::MapCamera;
@@ -92,6 +93,7 @@ enum Destination {
 
 pub struct PdLabApp {
     desk: Option<operations::Desk>,
+    tour: Option<tour::Spectator>,
     active: Option<Session>,
     generation: u64,
     page: Page,
@@ -116,6 +118,7 @@ impl Default for PdLabApp {
     fn default() -> Self {
         Self {
             desk: None,
+            tour: None,
             active: None,
             generation: 0,
             page: Page::Main,
@@ -202,6 +205,17 @@ impl PdLabApp {
 impl eframe::App for PdLabApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let now = ctx.input(|i| i.time);
+        if self.tour.is_some() {
+            #[cfg(not(target_arch = "wasm32"))]
+            smoke::tick_smoke_capture(self, ctx);
+            let hidden = self.hidden || ctx.input(|i| i.viewport().minimized.unwrap_or(false));
+            if self.tour.as_mut().unwrap().show(ctx, now, hidden) {
+                self.tour = None;
+                Self::clear_world_input(ctx);
+                ctx.request_repaint();
+            }
+            return;
+        }
         if self.desk.is_some() {
             #[cfg(not(target_arch = "wasm32"))]
             smoke::tick_smoke_capture(self, ctx);

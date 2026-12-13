@@ -287,6 +287,19 @@ pub(super) fn configure_smoke_mode(
     now: f64,
 ) {
     let mode = smoke_preset.as_deref().unwrap_or("s12");
+    if mode == "lab10" {
+        let mut tour = super::tour::Spectator::open().expect("bundled tour");
+        tour.seek_for_smoke(234);
+        app.tour = Some(tour);
+        app.smoke = Some(SmokeRunner {
+            out_dir: dir,
+            file_name: "lab10.png".into(),
+            frames: 0,
+            requested: false,
+            saved: false,
+        });
+        return;
+    }
     if mode == "operations" {
         let mut desk = super::operations::Desk::new();
         desk.step(
