@@ -46,13 +46,11 @@ impl State {
                         return Err("missing process start".into())
                     }
             let data = json!({"process":process.id,"station":r.station,"worker":r.person});
-            self.steps
-                .get_mut(&s.id)
-                .unwrap()
-                .running
-                .as_mut()
-                .unwrap()
-                .process = Some(process.id);
+            // The physical process retains the station. The operator's accepted
+            // assistance ends with setup and must not reserve them for the cycle.
+            let step = self.steps.get_mut(&s.id).unwrap();
+            step.running.as_mut().unwrap().process = Some(process.id);
+            step.request = None;
             self.record(t, "setup_complete", e, Some(s), Some(j), data);
             return Ok(true);
         }
@@ -149,19 +147,23 @@ impl State {
             });
         }
         while let Some(event) = c.events.get(self.cursor).filter(|e| e.tick == t) {
-            self.wake = true;
             let outcome = match &event.change {
                 Change::Away { worker, until } => {
                     let end = self.away.entry(*worker).or_default();
+                    self.wake |= *until > *end;
                     *end = (*end).max(*until);
                     json!({"until":end})
                 }
                 Change::Fault { station } => {
-                    json!(w.apply_intervention(WorldIntervention::FaultStation {
-                        station_id: *station
-                    }))
+                    let result = w.apply_intervention(WorldIntervention::FaultStation {
+                        station_id: *station,
+                    });
+                    self.wake |= matches!(result, CommandOutcome::EquipmentUpdated { .. });
+                    json!(result)
                 }
                 Change::Withdraw { id } => {
+                    // Only an actual withdrawal creates a public wake via record().
+                    // Rejected attempts remain in the trusted trace.
                     let e = c.experiments.iter().find(|e| e.id == *id).unwrap();
                     let o = self.orders.get_mut(id).unwrap();
                     if o.completed.is_some() && !o.withdrawn && !o.delivered {
@@ -239,6 +241,7 @@ impl State {
         self.settle(c, w)
     }
 }
+
 pub(in crate::shift) fn run(args: &[String], raw: &str) -> Result<(), String> {
     let base = Path::new(&args[0]);
     let case: Case = serde_json::from_str(raw).map_err(|e| e.to_string())?;
@@ -335,4 +338,69 @@ pub(in crate::shift) fn run(args: &[String], raw: &str) -> Result<(), String> {
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn automatic_cycle_releases_helper_before_releasing_station() {
+        let mut case: Case =
+            serde_json::from_str(include_str!("../../../../../scenarios/shifts/handoff.json"))
+                .unwrap();
+        let scene: ScenarioDef =
+            serde_json::from_str(include_str!("../../../../../scenarios/shifts/pair.json"))
+                .unwrap();
+        let mut world = World::new_physical_only(scene.split().0).unwrap();
+        let steps = &mut case.experiments[0].steps;
+        steps.remove(0);
+        steps[0].after.clear();
+        steps[0].auto_ticks = Some(4);
+        let helper = steps[0].choices[0].0;
+        let id = steps[0].id.clone();
+        let mut state = case.init(&world).unwrap();
+        for _ in 0..3 {
+            state
+                .advance(&case, &mut world, "none", false, None)
+                .unwrap();
+        }
+        let step = &state.steps[&id];
+        assert!(step.running.as_ref().unwrap().process.is_some());
+        assert!(!step.committed_to(helper));
+        assert!(step.done.is_none());
+        assert_eq!(state.facts.last().unwrap()["kind"], "setup_complete");
+    }
+
+    #[test]
+    fn unpublished_or_rejected_event_has_no_observable_wakeup() {
+        let mut case: Case =
+            serde_json::from_str(include_str!("../../../../../scenarios/shifts/handoff.json"))
+                .unwrap();
+        let scene: ScenarioDef =
+            serde_json::from_str(include_str!("../../../../../scenarios/shifts/pair.json"))
+                .unwrap();
+        let mut world = World::new_physical_only(scene.split().0).unwrap();
+        let work = &mut case.experiments[0];
+        work.id = "later".into();
+        work.known = 5;
+        work.arrival = 6;
+        case.events = serde_json::from_value(json!([
+            {"kind":"withdraw","id":"later","tick":1},
+            {"kind":"away","worker":2,"tick":2,"until":6},
+            {"kind":"away","worker":2,"tick":3,"until":4},
+            {"kind":"fault","station":1,"tick":4}
+        ]))
+        .unwrap();
+        let mut state = case.init(&world).unwrap();
+        for expected in [true, false, true, false, true, true, true] {
+            state.events(&case, &mut world);
+            assert_eq!(state.wake, expected, "tick {:?}", world.now_tick());
+            state.wake = false;
+            world.step_tick();
+            state.settle(&case, &world).unwrap();
+        }
+        assert_eq!(state.cursor, 4);
+        assert!(state.facts.is_empty());
+    }
 }

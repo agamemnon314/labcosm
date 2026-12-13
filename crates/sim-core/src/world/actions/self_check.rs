@@ -17,11 +17,7 @@ impl World {
                 let st = &self.stations[self
                     .station_idx(station_id)
                     .ok_or(ActionBlock::UnknownStation)?];
-                if st.equipment.named_start
-                    || st.equipment.remote_console.is_some()
-                    || st.physical_mode.is_some()
-                    || st.equipment.thermal_cycle.is_some()
-                {
+                if !st.supports_direct_self_check() {
                     return Err(ActionBlock::ModeUnavailable);
                 }
                 self.check_action(&ManualCheck {

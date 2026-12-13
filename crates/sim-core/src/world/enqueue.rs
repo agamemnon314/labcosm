@@ -528,6 +528,20 @@ impl World {
         if let Some(rejection) = self.manual_station_block(w_idx, st_idx, station_id) {
             return rejection;
         }
+        self.launch_admitted_manual_check(worker_id, station_id, duration)
+    }
+
+    /// The legacy command always enforces shifts. SubmitAction has already rechecked
+    /// the physical action against the world's explicit schedule policy.
+    pub(in crate::world) fn launch_admitted_manual_check(
+        &mut self,
+        worker_id: WorkerId,
+        station_id: StationId,
+        duration: u64,
+    ) -> CommandOutcome {
+        let w_idx = self.worker_idx(worker_id).expect("admitted operator");
+        let st_idx = self.station_idx(station_id).expect("admitted station");
+        let now = self.now_tick();
         let worker_pos = self.workers[w_idx].pos;
         let interaction_pos = self.stations[st_idx].interaction_pos;
         let Some(steps) = self

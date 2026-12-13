@@ -3,6 +3,7 @@ mod extensions;
 mod material;
 mod path;
 mod reservation;
+mod self_check;
 mod structure;
 mod workflow;
 
@@ -30,6 +31,7 @@ impl World {
         self.validate_airlocks()?;
         self.validate_reservation_invariants(&ids.stations, &ids.workers)?;
         self.validate_material_invariants(&ids.stations, &ids.slots)?;
+        self.validate_direct_self_checks()?;
         if self.has_workflow() {
             self.validate_workflow_invariants(&ids)?;
         }

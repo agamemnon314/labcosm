@@ -1,4 +1,5 @@
 //! Build one inbox per worker. Policy sees neither the case nor another person's scores.
+use super::super::policy::local;
 use super::*;
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -11,22 +12,28 @@ enum Intent<'a> {
     Repair(S, u64),
 }
 struct Offer<'a> {
-    e: &'a Experiment,
-    s: &'a Step,
+    id: &'a str,
+    due: u64,
+    source: Source,
+    auto_ticks: Option<u64>,
+    witness: bool,
+    choices: Vec<local::Choice>,
+    unclaimed: bool,
     invited: bool,
-    forced: Option<S>,
+    forced: bool,
     ask: Option<P>,
     committed: bool,
     remaining: u64,
 }
 struct Inbox<'a> {
     obs: WorkerObservation,
+    repair: Option<(S, u64)>,
     offers: Vec<Offer<'a>>,
     estimates: Map<S, u64>,
     disable_wait: bool,
 }
 impl State {
-    fn inbox<'a>(&self, c: &'a Case, obs: WorkerObservation) -> Inbox<'a> {
+    fn inbox<'a>(&self, c: &'a Case, obs: WorkerObservation, world: &World) -> Inbox<'a> {
         let p = obs.worker.id;
         let t = obs.tick.0;
         let mut offers = vec![];
@@ -55,26 +62,41 @@ impl State {
                 if !invited && !x.forced.map_or(responsible, |f| f.0 == p) {
                     continue;
                 }
-                let can = s.choices.iter().any(|a| a.0 == p);
+                let choices = local::choices(
+                    world,
+                    &obs,
+                    &s.choices,
+                    x.forced.map(|f| f.1),
+                    s.witness.is_some(),
+                    s.auto_ticks,
+                );
+                // A local admission failure can invalidate every declared option,
+                // even when the worker has the general skill for the step.
+                let can = choices.iter().any(|choice| {
+                    matches!(choice.access, local::Access::Open | local::Access::Busy)
+                });
                 let mut ask = None;
                 if x.request.is_none() {
-                    if !can {
-                        if lead != Some(p) {
-                            continue;
-                        }
+                    if !can && x.forced.is_none() && s.witness.is_none() {
                         let eligible: Vec<_> = s
                             .choices
                             .iter()
+                            // An observed outage blocks everyone on that station.
+                            // An unseen panel or my own denial says nothing about a peer.
+                            .filter(|a| {
+                                local::panel_access(&obs, a.1) != local::Access::Unavailable
+                            })
                             .map(|a| a.0)
                             .collect::<Set<_>>()
                             .into_iter()
-                            .filter(|q| !self.away.contains_key(q))
+                            .filter(|q| *q != p && !self.away.contains_key(q))
                             .collect();
-                        if eligible.is_empty() {
+                        if !eligible.is_empty() {
+                            ask = Some(eligible[x.generation as usize % eligible.len()]);
+                        } else if choices.is_empty() {
                             continue;
                         }
-                        ask = Some(eligible[x.generation as usize % eligible.len()]);
-                    } else {
+                    } else if can {
                         ask = s.witness;
                     }
                 } else if !invited && s.witness.is_none() {
@@ -94,10 +116,15 @@ impl State {
                     }
                 }
                 offers.push(Offer {
-                    e,
-                    s,
+                    id: &s.id,
+                    due: e.due,
+                    source: e.source,
+                    auto_ticks: s.auto_ticks,
+                    witness: s.witness == Some(p),
+                    choices,
+                    unclaimed: lead.is_none() && s.witness.is_none(),
                     invited,
-                    forced: x.forced.map(|f| f.1),
+                    forced: x.forced.is_some(),
                     ask,
                     committed: x.request.as_ref().is_some_and(|r| r.accepted),
                     remaining: path.values().max().unwrap() + e.confirm,
@@ -105,6 +132,7 @@ impl State {
             }
         }
         Inbox {
+            repair: local::repair(world, &obs),
             obs,
             offers,
             estimates,
@@ -124,18 +152,23 @@ impl<'a> Inbox<'a> {
     ) {
         let (rank, bias) = preference;
         let obs = &self.obs;
-        let p = obs.worker.id;
         let t = obs.tick.0;
-        let id = offer.s.id.as_str();
-        for &(actor, station, duration) in &offer.s.choices {
-            if actor != p || offer.forced.is_some_and(|f| f != station) {
+        let id = offer.id;
+        for &local::Choice {
+            station,
+            duration,
+            access,
+        } in &offer.choices
+        {
+            if let local::Access::Blocked(reason) = access {
+                options.push(json!({"step":id,"station":station,"excluded":reason}));
                 continue;
             }
             let Some(a) = obs.stations.iter().find(|a| a.station_id == station) else {
                 options.push(json!({"step":id,"station":station,"excluded":"unseen"}));
                 continue;
             };
-            if a.fault || a.under_repair || a.supply_interrupted || !a.output_samples.is_empty() {
+            if access == local::Access::Unavailable {
                 options.push(json!({"step":id,"station":station,"excluded":"unavailable"}));
                 continue;
             }
@@ -152,7 +185,7 @@ impl<'a> Inbox<'a> {
                 + u64::from(obs.worker.pos.y.abs_diff(a.interaction_spots[0].y));
             let wait = if a.process_id.is_some() {
                 Some(a.ticks_remaining.max(1))
-            } else if a.occupied_by_worker.is_some() {
+            } else if access == local::Access::Busy {
                 self.estimates.get(&station).copied()
             } else {
                 Some(0)
@@ -160,8 +193,8 @@ impl<'a> Inbox<'a> {
             if self.disable_wait && wait != Some(0) {
                 continue;
             }
-            let cost = walk + duration + offer.s.auto_ticks.unwrap_or(0) + wait.unwrap_or(1);
-            let slack = offer.e.due as i64 - (t + cost + offer.remaining) as i64;
+            let cost = walk + duration + offer.auto_ticks.unwrap_or(0) + wait.unwrap_or(1);
+            let slack = offer.due as i64 - (t + cost + offer.remaining) as i64;
             let switch = i64::from(mem.last.is_some_and(|x| x != station));
             let experience = i64::from(*profile.experience.get(&station).unwrap_or(&0))
                 + i64::from(*mem.practice.get(&station).unwrap_or(&0)).min(4);
@@ -180,29 +213,23 @@ impl<'a> Inbox<'a> {
  "bias":bias,"switch":switch,"experience":experience,"priority":rank,"score":score}));
         }
     }
-    fn choose(self, profile: &Profile, mem: &Memory) -> (Option<Intent<'a>>, Vec<Value>) {
-        let obs = &self.obs;
-        let p = obs.worker.id;
+    fn choose(
+        self,
+        profile: &Profile,
+        mem: &Memory,
+        joint: &mut local::JointOptions<'a>,
+    ) -> (Option<Intent<'a>>, Vec<Value>) {
         let mut options = vec![];
-        if let Some(panel) = obs.stations.iter().find(|s| {
-            s.fault
-                && !s.under_repair
-                && s.occupied_by_worker.is_none()
-                && s.interaction_spots.contains(&obs.worker.pos)
-                && s.service_generation.is_some()
-        }) {
+        if let Some((station, generation)) = self.repair {
             return (
-                Some(Intent::Repair(
-                    panel.station_id,
-                    panel.service_generation.unwrap(),
-                )),
-                vec![json!({"fault":panel.station_id})],
+                Some(Intent::Repair(station, generation)),
+                vec![json!({"fault":station})],
             );
         }
         let mut proposals = vec![];
         for offer in &self.offers {
-            let id = offer.s.id.as_str();
-            let rank = if offer.forced.is_some() {
+            let id = offer.id;
+            let rank = if offer.forced {
                 3
             } else if offer.committed {
                 2
@@ -211,15 +238,18 @@ impl<'a> Inbox<'a> {
             };
             let bias = if offer.invited {
                 i64::from(profile.help)
-            } else if offer.e.source == Source::Public {
+            } else if offer.source == Source::Public {
                 0
             } else {
                 i64::from(profile.responsibility)
             };
             if let Some(helper) = offer.ask {
-                proposals.push((rank, 100 + bias, Intent::Ask(id, helper)));
+                // Organising another unclaimed experiment is a fallback. It must
+                // not displace this person's own work or existing commitments.
+                let priority = if offer.unclaimed { 0 } else { rank };
+                proposals.push((priority, 100 + bias, Intent::Ask(id, helper)));
                 options.push(
-                    json!({"step":id,"ask":helper,"reason":"missing qualification or witness"}),
+                    json!({"step":id,"ask":helper,"reason":"no local option or witness needed"}),
                 );
                 continue;
             }
@@ -228,7 +258,7 @@ impl<'a> Inbox<'a> {
                 options.push(json!({"step":id,"decline":true}));
                 continue;
             }
-            if offer.invited && offer.s.witness == Some(p) {
+            if offer.invited && offer.witness {
                 proposals.push((rank, 100 + bias, Intent::Help(id)));
                 options.push(json!({"step":id,"witness":true}));
                 continue;
@@ -241,6 +271,11 @@ impl<'a> Inbox<'a> {
                 &mut proposals,
                 &mut options,
             );
+        }
+        for &(_, score, intent) in &proposals {
+            if let Intent::Work(step, station, duration) = intent {
+                joint.add(step, station, duration, score);
+            }
         }
         // Stable declaration order breaks exact ties, including eligible stations.
         let best = proposals
@@ -345,7 +380,12 @@ impl State {
             );
         }
     }
-    fn proposals<'a>(&mut self, c: &'a Case, w: &mut World) -> Map<P, Intent<'a>> {
+    fn proposals<'a>(
+        &mut self,
+        c: &'a Case,
+        w: &mut World,
+        joint: &mut Map<P, local::JointOptions<'a>>,
+    ) -> Map<P, Intent<'a>> {
         let t = w.now_tick().0;
         let mut proposed = Map::new();
         for (&p, profile) in &c.people {
@@ -356,8 +396,9 @@ impl State {
             if obs.worker.busy || !obs.worker.on_duty {
                 continue;
             }
-            let inbox = self.inbox(c, obs);
-            let (intent, options) = inbox.choose(profile, &self.memory[&p]);
+            let inbox = self.inbox(c, obs, w);
+            let (intent, options) =
+                inbox.choose(profile, &self.memory[&p], joint.entry(p).or_default());
             if !options.is_empty() {
                 self.decisions
                     .push(json!({"tick":t,"worker":p,"options":options,"intent":intent}));
@@ -370,8 +411,20 @@ impl State {
     }
     pub fn decide(&mut self, c: &Case, w: &mut World) {
         let t = w.now_tick().0;
-        let proposed = self.proposals(c, w);
-        for (&p, &intent) in &proposed {
+        let mut joint = Map::new();
+        let proposed = self.proposals(c, w, &mut joint);
+        // Everyone has chosen independently. A successful direct claim takes
+        // precedence over asking for help on an as yet unclaimed experiment.
+        // A rejected attempt leaves it open. Retain worker ID order within each pass.
+        let unclaimed: Set<_> = c
+            .experiments
+            .iter()
+            .filter(|e| self.orders[&e.id].lead.is_none())
+            .flat_map(|e| e.steps.iter().map(|s| s.id.as_str()))
+            .collect();
+        let mut arbitration: Vec<_> = proposed.iter().collect();
+        arbitration.sort_by_key(|(_, i)| matches!(i, Intent::Ask(id,_) if unclaimed.contains(id)));
+        for (&p, &intent) in arbitration {
             let id = match intent {
                 Intent::Repair(station_id, generation) => {
                     let action = PhysicalAction::Maintain {
@@ -428,11 +481,20 @@ impl State {
             let Intent::Work(_, station, duration) = intent else {
                 continue;
             };
-            if let Some(h) = s.witness
-                && !matches!(proposed.get(&h),Some(Intent::Help(k)) if *k==id)
-            {
-                continue;
-            }
+            let (station, duration) = if let Some(h) = s.witness {
+                if !matches!(proposed.get(&h),Some(Intent::Help(k)) if *k==id) {
+                    continue;
+                }
+                match joint.get_mut(&p).unwrap().resolve(w, id, p, h) {
+                    Ok(pair) => pair,
+                    Err(reason) => {
+                        self.decisions.push(json!({"tick":t,"worker":p,"step":id,"station":station,"outcome":{"Err":reason}}));
+                        continue;
+                    }
+                }
+            } else {
+                (station, duration)
+            };
             if let Some(r) = &x.request
                 && !r.accepted
             {

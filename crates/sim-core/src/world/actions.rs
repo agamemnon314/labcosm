@@ -467,7 +467,7 @@ impl World {
             duration_ticks,
         } = action
         {
-            return self.start_manual_check(operator, station_id, Some(duration_ticks));
+            return self.launch_admitted_manual_check(operator, station_id, duration_ticks);
         }
         if let PhysicalAction::DefinedCheck {
             station_id,

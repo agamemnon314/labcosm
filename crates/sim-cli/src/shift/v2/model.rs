@@ -72,6 +72,15 @@ pub(super) struct Exec {
     pub paused: bool,
     pub forced: Option<(P, S)>,
 }
+impl Exec {
+    pub fn committed_to(&self, worker: P) -> bool {
+        self.forced.is_some_and(|(p, _)| p == worker)
+            || self
+                .request
+                .as_ref()
+                .is_some_and(|r| r.accepted && r.to == worker)
+    }
+}
 #[derive(Serialize, Deserialize)]
 pub(super) struct Run {
     pub person: P,

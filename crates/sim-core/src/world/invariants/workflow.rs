@@ -394,9 +394,10 @@ impl World {
         for st in &self.stations {
             if let Some(proc) = &st.autonomous_process {
                 let binding = wf.process_bindings.get(&proc.id);
+                // Sample-free, unbound self-checks are validated in both world modes.
                 if binding.is_none()
+                    && proc.sample_id.is_some()
                     && (proc.setup_job_id.0 == 0
-                        || proc.sample_id.is_none()
                         || (proc.stage != crate::ProcessStage::CompletedInChamber
                             && st.physical_mode != Some(proc.mode)))
                 {
