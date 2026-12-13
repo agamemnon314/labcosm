@@ -29,6 +29,8 @@ struct Input {
     draws: Map<String, Draw>,
     goals: Vec<Value>,
     channels: Vec<String>,
+    #[serde(default)]
+    private_sensors: bool,
     prior: Value,
     away: Vec<(P, u64, u64)>,
     outages: Vec<(S, u64, u64)>,
@@ -620,6 +622,13 @@ impl Session {
         if let Some(r) = &self.c.rules {
             self.office
                 .submit(&self.c, &mut self.b, &view, r, tick, &input)?;
+            if self.c.private_sensors && input.get("handover").is_some_and(|x| !x.is_null()) {
+                // A new manager never inherits the previous manager's camera,
+                // point queries or replies already travelling through the office.
+                self.office.camera = None;
+                self.office.pending.clear();
+                self.b.messages.clear();
+            }
             self.journal.push(input);
         } else {
             let reply: Reply = serde_json::from_value(input).map_err(|e| e.to_string())?;

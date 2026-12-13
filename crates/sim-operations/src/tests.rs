@@ -433,3 +433,27 @@ fn only_delivered_camera_frames_can_be_rendered() {
     idle(&mut s);
     assert!(s.recorded_camera(30, 1).is_err());
 }
+#[test]
+fn private_handover_drops_in_flight_queries_and_following() {
+    for kind in ["camera", "ask", "panel"] {
+        let mut s = world(|v| {
+            v["private_sensors"] = json!(true);
+            v["rules"]["communication"] = json!(12);
+        });
+        let mut q = batch(&s);
+        q["observe"] = json!({"kind":kind,"target":1});
+        s.advance(q).unwrap();
+        let mut h = batch(&s);
+        h["handover"] = json!("ai");
+        s.advance(h).unwrap();
+        for _ in 0..3 {
+            assert_eq!(s.observe()["messages"], json!([]));
+            idle(&mut s);
+        }
+        let mut fresh = batch(&s);
+        fresh["observe"] = json!({"kind":kind,"target":1});
+        s.advance(fresh).unwrap();
+        idle(&mut s);
+        assert_eq!(s.observe()["messages"][0]["tick"], 50);
+    }
+}
