@@ -256,6 +256,13 @@ impl World {
         )
     }
 
+    /// The same personal view as `observe_worker`, without building nearby
+    /// panels, material inventories or the world's event history.
+    #[must_use]
+    pub fn observe_person(&self, id: crate::WorkerId) -> Option<WorkerView> {
+        Some(self.project_worker_with(&self.workers[self.worker_idx(id)?], false))
+    }
+
     pub fn observe_worker(&self, id: crate::WorkerId) -> Option<WorkerObservation> {
         let worker = &self.workers[self.worker_idx(id)?];
         let worker_room = self.environment.room_at(worker.pos);

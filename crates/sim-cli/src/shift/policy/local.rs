@@ -18,6 +18,7 @@ pub(in crate::shift) enum Access {
     Busy,
     Open,
     Blocked(ActionBlock),
+    OutsideWindow,
 }
 
 pub(in crate::shift) fn panel_access(obs: &WorkerObservation, station: StationId) -> Access {
@@ -200,6 +201,16 @@ impl<'a> JointOptions<'a> {
         operator: WorkerId,
         witness: WorkerId,
     ) -> Result<(StationId, u64), ActionBlock> {
+        self.resolve_checked(id, operator, witness, |action| world.check_action(action))
+    }
+
+    pub fn resolve_checked<E>(
+        &mut self,
+        id: &str,
+        operator: WorkerId,
+        witness: WorkerId,
+        check: impl Fn(&PhysicalAction) -> Result<(), E>,
+    ) -> Result<(StationId, u64), E> {
         self.candidates
             .sort_by_key(|entry| std::cmp::Reverse(entry.3));
         let mut blocked = None;
@@ -207,7 +218,7 @@ impl<'a> JointOptions<'a> {
             if step != id {
                 continue;
             }
-            match world.check_action(&PhysicalAction::JointCheck {
+            match check(&PhysicalAction::JointCheck {
                 operator,
                 witness,
                 station_id,
@@ -225,33 +236,31 @@ impl<'a> JointOptions<'a> {
 }
 
 pub(in crate::shift) fn repair(world: &World, obs: &WorkerObservation) -> Option<(StationId, u64)> {
-    repair_if(world, obs, |_| true)
+    repair_if(world, obs, |_, _| true)
 }
 
 pub(in crate::shift) fn repair_if(
     world: &World,
     obs: &WorkerObservation,
-    needed: impl Fn(StationId) -> bool,
+    needed: impl Fn(StationId, u64) -> bool,
 ) -> Option<(StationId, u64)> {
-    obs.stations
-        .iter()
-        .filter(|panel| needed(panel.station_id))
-        .find_map(|panel| {
-            let generation = panel.service_generation?;
-            if !panel.fault
-                || panel.under_repair
-                || panel.occupied_by_worker.is_some()
-                || !panel.interaction_spots.contains(&obs.worker.pos)
-            {
-                return None;
-            }
-            world
-                .check_action(&PhysicalAction::Maintain {
-                    operator: obs.worker.id,
-                    station_id: panel.station_id,
-                    generation,
-                })
-                .ok()?;
-            Some((panel.station_id, generation))
-        })
+    obs.stations.iter().find_map(|panel| {
+        let generation = panel.service_generation?;
+        if !panel.fault
+            || panel.under_repair
+            || panel.occupied_by_worker.is_some()
+            || !panel.interaction_spots.contains(&obs.worker.pos)
+            || !needed(panel.station_id, generation)
+        {
+            return None;
+        }
+        world
+            .check_action(&PhysicalAction::Maintain {
+                operator: obs.worker.id,
+                station_id: panel.station_id,
+                generation,
+            })
+            .ok()?;
+        Some((panel.station_id, generation))
+    })
 }
