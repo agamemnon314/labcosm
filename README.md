@@ -1,18 +1,14 @@
 # Labcosm
 
-**A deterministic, spatial laboratory simulator for autonomous science.**
+**A deterministic spatial simulator for laboratory operations.**
 
-[当前进度](docs/status.md) · [开发入口](START_HERE.md) · [构建与验证](docs/development.md)
+[当前进度](docs/status.md) · [开发入口](START_HERE.md) · [运行班次](docs/shift.md) · [构建与验证](docs/development.md)
 
-*Labcosm — laboratory + microcosm.*
+Labcosm 是 AI4Lab 的实验室世界引擎。人员、设备、物料与空间按同一时钟演化。将管理者从现场移走后，自治班组仍能依据收到的消息和局部规则工作。外部策略可以提出调整，由世界在动作发生前复查。
 
-**先有世界，再有任务；先有物理规律，再有智能决策。**
+**目前可以做什么**　用桌面或 WebGL2 客户端操作现场，也可以通过无头 CLI 重放班次。单工位协议 `operations-pilot-v1` 允许在工时不确定、结果延迟送达时比较调度决策。它与多人班组分开运行。指定抽样后，世界可确定性复现同一经历。
 
-Labcosm 是 AI4Lab 的实验室世界引擎。它将人员、设备、物料、房间与时间建模为持续演化、相互作用的实体，让人类、优化算法和未来的自主科研智能体能够在同一个可观察、可操作、可重放的世界中开展实验。
-
-当前的目标不是做一个更复杂的排程系统，而是构建一个足够可信的虚拟实验室：管理策略可以被替换，物理事实不能被随意改写。
-
-[Physical World Core v1.0.0](https://github.com/agamemnon314/pd-world/tree/physical-core-v1.0.0) · [快速开始](#快速开始) · [架构契约](docs/architecture.md) · [验收记录](docs/stages/S20.9-acceptance.md) · [开发指南](docs/development.md)
+[Physical World Core v1.0.0](https://github.com/agamemnon314/labcosm/tree/physical-core-v1.0.0) · [快速开始](#快速开始) · [架构契约](docs/architecture.md) · [验收记录](docs/stages/S20.9-acceptance.md) · [开发指南](docs/development.md)
 
 ## 为什么需要一个实验室世界？
 
@@ -24,7 +20,7 @@ Labcosm 是 AI4Lab 的实验室世界引擎。它将人员、设备、物料、�
 
 例如，一次气闸出口阻塞可以使人员无法离开、样品无法及时入库，进而增加冷链暴露。这个结果来自空间、通行与物料保护机制的共同作用，而不是任务图预先指定的结果。
 
-这种环境将成为实验设计（BO）、实验室运营（APS）与自主科研 Agent 研究的共同基础。上述决策系统不是当前核心的必选组成部分。
+候选实验、成功概率、依赖和业务目标可以由外部系统提供。模拟器负责产生可观察的执行后果。管理策略的训练、工具生成和经济目标的评分由外部程序负责。
 
 ## 设计原则
 
@@ -54,13 +50,15 @@ Labcosm 是 AI4Lab 的实验室世界引擎。它将人员、设备、物料、�
 ```mermaid
 flowchart TD
     H["Human / GUI"]
-    A["Agent / BO / APS · future integrations"]
+    A["External policy"]
+    S["sim-cli shift · observations and action checks"]
     W["Optional WorkflowRuntime<br/>TaskGraph · SOP · dispatch"]
     P["WorkerPort<br/>local observation · identity-bound actions"]
     I["Trusted host<br/>commands · interventions · global diagnostics"]
     C["Physical World Core<br/>action admission · deterministic tick · physical events"]
     H --> I
-    A -.-> P
+    A <-->|JSON Lines| S
+    S <--> I
     W <-->|checked actions / events| C
     P <-->|actions / observations| C
     I <-->|commands / views| C
@@ -72,11 +70,11 @@ flowchart TD
 - **Optional workflow** — `WorkflowRuntime` 在物理核心之上维护 TaskGraph、SOP、订单和派工逻辑，通过动作与事件交互，不要求每个物理过程绑定一个业务任务。两种运行模式共享 `advance_interval` 推进逻辑。
 - **Presentation** — 当前桌面与浏览器共用 Rust/egui 客户端。后续引擎与美术路线开放。界面通过只读投影表现设备工况、人员动作、气闸相位和物料流转，也支持手动物理操作及布局编辑。
 
-这里的 Agent、BO、APS 指未来接入方向，不表示已提供完整智能体、优化器或通用 Mod 加载器。详细依赖方向与状态归属见[架构契约](docs/architecture.md)。
+外部程序通过 [CLI 班次会话](docs/shift.md)读取可见事实并提出动作。WorkerPort 是物理层的人员入口。宿主保管未公开结果。详见[架构契约](docs/architecture.md)。
 
 ## 快速开始
 
-项目原名 PD World。桌面可执行文件已更名为 `labcosm`；旧仓库链接、本地数据目录及持久化标识暂保留历史名称，冻结版保留 V7 快照协议。[S21.1 开发分支](docs/stages/S21.1-operation-effects.md)使用 V8，历史 V7 快照须使用冻结版打开。
+项目原名 PD World。当前主干使用 V8 快照，桌面程序名为 `labcosm`。历史 V7 快照请用 [Physical World Core v1.0.0 冻结版](https://github.com/agamemnon314/labcosm/tree/physical-core-v1.0.0) 打开。
 
 在仓库根目录运行。Rust 版本与目标由 [rust-toolchain.toml](rust-toolchain.toml) 固定；Web 工具链及 Windows 环境说明见[开发指南](docs/development.md)。
 
@@ -131,9 +129,18 @@ cargo run --release --locked -p sim-cli -- run \
 
 CLI 支持 `--save-snapshot`、`--load-snapshot` 和 `--commands-json`；WASM 也提供纯物理构造入口。普通运行无需安装 RimWorld。
 
-## 当前基线与验证
+### 4. 无头运营实验
 
-**Physical World Core v1.0.0** 已在 S20.9 冻结，采用 V7 快照协议。冻结提交通过了 [GitHub Actions CI](https://github.com/agamemnon314/pd-world/actions/runs/48561483929)。
+```sh
+cargo test --locked -p sim-cli --test operations
+cargo run --locked -p sim-cli -- shift scenarios/shifts/team.json team-trace.json
+```
+
+第一条检查物理释放、延迟报告、截止边界和无效动作。第二条生成单步班次轨迹。多人协作、预演与共享工位各自的观察和命令格式见[协议指南](docs/shift.md)。这些检查无需联网调用模型。
+
+## 历史冻结基线与验证
+
+**Physical World Core v1.0.0** 已在 S20.9 冻结，采用 V7 快照协议。冻结提交通过了 [GitHub Actions CI](https://github.com/agamemnon314/labcosm/actions/runs/48561483929)。
 
 | 验证项目 | S20.9 记录 |
 | --- | --- |
@@ -157,7 +164,7 @@ python3 scripts/check-facility-load.py
 
 Labcosm 借鉴优秀模拟经营游戏的世界机制，但不将其游戏规则直接等同于实验室物理规律。RimWorld 是目前最深入的源码机制研究参考；Factorio 与 Oxygen Not Included 提供补充设计思路。
 
-每个新机制按照[研究驱动开发流程](docs/research/workflow.md)演进：定义最小问题、核实参考证据、必要时做实机实验、设计独立机制与手算反例、实施并验证。参考来源、方法级证据与指纹见[研究索引](docs/research/README.md)。专有游戏本体、反编译源码与素材不属于本项目。
+借鉴游戏机制或陈述具体行为时，按照[参考研究流程](docs/research/workflow.md)核查源码和必要的实机证据。普通开发按[改动影响](AGENTS.md)验证。专有游戏本体、反编译源码与素材不进入仓库。
 
 工程采用四个 Rust crate：
 
@@ -184,9 +191,7 @@ python3 scripts/research/test-physical-architecture.py
 
 ## 后续方向与边界
 
-Physical World Core v1 是一个研究原型的冻结基线，不是已经完成的 Autonomous Lab。
-
-后续探索将建立在同一世界上：完善科学实验结果与测量模型，研究智能体的观察、操作和实验能力，引入 BO 与 APS 等决策系统，并探索独立组织规则。具体策略应作为上层扩展，而非物理世界的固有假设。
+当前运营实验覆盖合成世界中的局部决策和受检执行。真实实验室的外部数据接入、人员行为校准、任意目标变更和生产部署仍需独立验证。
 
 现阶段不宣称真实实验室数字孪生精度、GMP 生产控制适用性、连续流体/压差仿真、全厂产能验证或自主科研闭环已经完成。更多范围说明见[当前进度](docs/status.md)。
 

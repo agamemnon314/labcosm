@@ -2,6 +2,16 @@
 
 这里记录当前 Rust 工作区和 Web 构建方式。开发规则见 [AGENTS.md](../AGENTS.md)。Windows 便携工具链环境下，Cargo、Node 与 npm 命令可加 `.\scripts\dev-run.cmd` 前缀。
 
+## 无头实验
+
+在根目录运行以下命令。第一项构建宿主，第二项覆盖共享工位的三组回归，第三项运行旧版单步班次。完整协议与交互格式见[无头班次](shift.md)。
+
+```sh
+cargo build --locked -p sim-cli
+cargo test --locked -p sim-cli --test operations
+cargo run --locked -p sim-cli -- shift scenarios/shifts/team.json team-trace.json
+```
+
 ## 工具链
 
 - Rust：`1.100.1`（锁定于 [rust-toolchain.toml](../rust-toolchain.toml)，含 `rustfmt`、`clippy` 与 `wasm32-unknown-unknown` target）。
