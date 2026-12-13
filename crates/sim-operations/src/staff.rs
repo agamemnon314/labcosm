@@ -4,7 +4,16 @@ use strategy::{Attention, Policy};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+pub(super) struct Relay {
+    pub(super) station: S,
+    pub(super) slot: StorageSlotId,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct Rules {
+    #[serde(default)]
+    relays: Vec<Relay>,
     pub(super) policy: Policy,
     pub(super) lease: u64,
     pub(super) practice: bool,
@@ -29,6 +38,16 @@ pub(super) struct Profile {
     pub(super) skill: u32,
 }
 impl Rules {
+    pub(super) fn is_relay(&self, id: StorageSlotId) -> bool {
+        self.relays.iter().any(|link| link.slot == id)
+    }
+    pub(super) fn relay(&self, station: S) -> Option<StorageSlotId> {
+        self.relays
+            .iter()
+            .find(|link| link.station == station)
+            .map(|link| link.slot)
+    }
+
     pub(super) fn on_duty(&self, p: P, t: u64, period: u64) -> bool {
         self.profiles
             .iter()
@@ -77,6 +96,18 @@ impl Office {
         };
         let Some(r) = &c.rules else { return Ok(office) };
         let valid = |s: S| view.stations.iter().any(|v| v.id == s);
+        let mut destinations = Set::new();
+        let mut sources = Set::new();
+        for link in &r.relays {
+            if !valid(link.station)
+                || !sources.insert(link.station)
+                || !destinations.insert(link.slot)
+                || !c.scene.storage_slots.iter().any(|s| s.id == link.slot)
+                || c.scene.samples.iter().any(|s| s.home_slot == link.slot)
+            {
+                return Err("invalid relay station or slot".into());
+            }
+        }
         if r.policy.cooperation != strategy::Cooperation::Immediate
             || r.policy.prediction == strategy::Prediction::Reply
             || r.policy.learning == strategy::Learning::Feedback
@@ -130,10 +161,13 @@ impl Office {
             return Err("invalid staff, work, goal or operating rules".into());
         }
         for station in std::iter::once(&c.scene.station).chain(&c.scene.extra_stations) {
-            if station.physical_mode.is_none_or(|mode| {
-                mode.start_trigger != sim_core::StartTrigger::ExplicitStart
-                    || mode.completion_disposition != sim_core::CompletionDisposition::EjectToOutput
-            }) {
+            if station.equipment.output_capacity == Some(0)
+                || station.physical_mode.is_none_or(|mode| {
+                    mode.start_trigger != sim_core::StartTrigger::ExplicitStart
+                        || mode.completion_disposition
+                            != sim_core::CompletionDisposition::EjectToOutput
+                })
+            {
                 return Err("v2 requires explicit start and automatic output".into());
             }
         }

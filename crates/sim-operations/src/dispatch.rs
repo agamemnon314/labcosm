@@ -279,7 +279,61 @@ impl Office {
         t: u64,
     ) {
         b.start_loaded(c, w, view, t);
+        for door in w.airlocks() {
+            *self
+                .activity
+                .entry("threshold_queue_ticks".into())
+                .or_default() += door.queue.len() as u64;
+            *self
+                .activity
+                .entry("threshold_occupied_ticks".into())
+                .or_default() += door.occupants.len() as u64;
+        }
         self.organize(c, b, r, t);
+        // A confirmed take reserves its downstream shelf until physical placement.
+        // Occupancy then belongs to World until the next carrier really picks up.
+        let mut reserved: Set<_> = b
+            .cards
+            .iter()
+            .filter(|x| x.collected && x.staged.is_none() && x.returned.is_none())
+            .filter_map(|x| x.route.and_then(|s| r.relay(s)))
+            .collect();
+        reserved.extend(
+            view.storage_slots
+                .iter()
+                .filter(|s| s.occupant.is_some())
+                .map(|s| s.id)
+                .filter(|id| r.is_relay(*id)),
+        );
+        // One approach per station. A chamber and its discharge shelf can progress
+        // concurrently. Do not send a third carrier into a full downstream route.
+        // A carrier may wait for autonomous ejection only if it needs no
+        // human unload first. Never commit the last free hands to that cycle.
+        let mut intake_busy: Set<_> = view
+            .stations
+            .iter()
+            .filter(|s| {
+                match w.equipment(s.id).and_then(|e| e.output_capacity) {
+                    // Undeclared buffers share the chamber with the finished item.
+                    None => s.process.is_some() || !s.output_samples.is_empty(),
+                    Some(cap) => s.process.is_some() && s.output_samples.len() >= cap as usize,
+                }
+            })
+            .map(|s| s.id)
+            .collect();
+        let mut in_process = Set::new();
+        for x in &b.cards {
+            if let Some(station) = x.route {
+                if x.loaded.is_none() {
+                    intake_busy.insert(station);
+                } else if !x.collected {
+                    in_process.insert(station);
+                }
+            }
+        }
+        let blocked = |s, reserved: &Set<StorageSlotId>| {
+            r.relay(s).is_some_and(|slot| reserved.contains(&slot))
+        };
         let mut suggestions = vec![];
         let mut worked = Set::new();
         let available: Vec<_> = b
@@ -325,7 +379,7 @@ impl Office {
                     priority: x.priority,
                     due: j.due,
                 };
-                let rack = || {
+                let rack = |slot_id| {
                     c.scene
                         .storage_slots
                         .iter()
@@ -355,6 +409,10 @@ impl Office {
                             dock(station_id),
                         ))
                     } else {
+                        let slot_id = r
+                            .relay(station_id)
+                            .filter(|_| x.staged.is_none())
+                            .unwrap_or(slot_id);
                         offers.push(offer(
                             station_id,
                             4,
@@ -363,13 +421,31 @@ impl Office {
                                 sample_id,
                                 slot_id,
                             },
-                            rack(),
+                            rack(slot_id),
                         ))
                     }
+                } else if obs.worker.carried_sample.is_none()
+                    && let (Some(station), Some(at)) = (x.route, x.staged)
+                    && t >= at + r.communication
+                    && allowed(station)
+                    && let Some(slot_id) = r.relay(station)
+                    && view.samples[i].location == (SampleLocation::StorageSlot { slot_id })
+                {
+                    offers.push(offer(
+                        station,
+                        3,
+                        PhysicalAction::PickupSample {
+                            worker_id,
+                            sample_id,
+                            slot_id,
+                        },
+                        rack(slot_id),
+                    ))
                 } else if obs.worker.carried_sample.is_none()
                     && let Some((at, station_id, process_id)) = x.output
                     && at <= t
                     && allowed(station_id)
+                    && !blocked(station_id, &reserved)
                 {
                     offers.push(offer(
                         station_id,
@@ -391,7 +467,11 @@ impl Office {
                         continue;
                     }
                     for &s in &j.stations {
-                        if allowed(s) && x.promise.is_none_or(|(_, z)| z == s) {
+                        if allowed(s)
+                            && x.promise.is_none_or(|(_, z)| z == s)
+                            && !intake_busy.contains(&s)
+                            && !(in_process.contains(&s) && blocked(s, &reserved))
+                        {
                             offers.push(offer(
                                 s,
                                 if x.promise.is_some() { 2 } else { 1 },
@@ -400,7 +480,7 @@ impl Office {
                                     sample_id,
                                     slot_id,
                                 },
-                                rack(),
+                                rack(slot_id),
                             ))
                         }
                     }
@@ -416,15 +496,18 @@ impl Office {
         let mut claimed = Set::new();
         for (p, options) in suggestions {
             for (retry, Intent { i, station, action }) in options.into_iter().enumerate() {
-                let picking = matches!(action, PhysicalAction::PickupSample { .. });
+                // A relay pickup continues the existing route and never buys new stock.
+                let picking = b.cards[i].route.is_none()
+                    && matches!(action, PhysicalAction::PickupSample { .. });
+                let unloading = matches!(action, PhysicalAction::TakeFromRun { .. });
                 let denied = claimed.contains(&i)
+                    || unloading && blocked(station, &reserved)
                     || b.cards[i].walking.is_some_and(|who| who != p)
                     || picking
                         && (self.stock == 0
                             || self.clean.get(&station).is_some_and(|&at| at > t)
-                            || b.cards
-                                .iter()
-                                .any(|x| x.route == Some(station) && x.loaded.is_none()));
+                            || intake_busy.contains(&station)
+                            || in_process.contains(&station) && blocked(station, &reserved));
                 let person = self.persons.get_mut(&p).unwrap();
                 let me = r.profiles.iter().find(|q| q.worker == p).unwrap();
                 let left = if me.duration == c.period {
@@ -457,8 +540,10 @@ impl Office {
                         b.cards[i].walking = Some(p)
                     }
                     if picking {
+                        intake_busy.insert(station);
                         b.cards[i].route = Some(station);
                         b.cards[i].expires = None;
+                        *self.activity.entry("issued".into()).or_default() += 1;
                         self.stock -= 1
                     }
                     // Handling a device draws on attention as well as elapsed duty time.
@@ -484,6 +569,9 @@ impl Office {
                     }
                     worked.insert(p);
                     if matches!(action, PhysicalAction::TakeFromRun { .. }) {
+                        if let Some(slot) = r.relay(station) {
+                            reserved.insert(slot);
+                        }
                         b.cards[i].collected = true;
                         b.cards[i].output = None;
                     }
