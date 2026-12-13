@@ -1,5 +1,11 @@
 # 无头班次与运营协议
 
+## 复杂班组研究入口 · operations-team-v1
+
+运行 `cargo test --locked -p sim-cli --test team` 检查真实样品搬运和延迟结果。使用 `sim-cli shift case.json trace.json` 启动。每班分八个决策时点，回复带 tick、当前目标 version 和 commands 数组，空数组交还自治。工单依赖由已送达报告开放。可信运行器负责渲染局部相机投影、隔离模型和计分，不得将原始输入、相机图元或完整轨迹交给受测程序。
+
+该入口独立组合现有 World 的移动、取放、装卸、自动加工和输出位。它用班组名单、离岗窗口和延迟求助模拟分工，未接入完整 shift-v2 疲劳与组织制度。当前可从头回放，不能直接载入旧班次断点。
+
 `sim-cli shift` 根据输入版本选用会话。单步交付用 `shift-v1`，多步骤协作用 `shift-v2`，已知规则预演用其 `forecast-v1` 扩展。研发实验使用独立的 `research-v1`。比较共享工位的条件调度时使用以下协议。
 
 ## 共享工位 · operations-pilot-v1
