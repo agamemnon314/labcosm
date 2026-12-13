@@ -62,6 +62,34 @@ class History(unittest.TestCase):
         self.commit({"docs/research/note.md": "notes"})
         self.assertEqual(self.verify(), 1)
 
+    def anchor_on_branch(self):
+        git(self.repo, "switch", "-qc", "branch")
+        self.base = self.commit({"docs/anchor.md": "initial research"})
+
+    def test_branch_anchor(self):
+        self.anchor_on_branch()
+        self.complete()
+        git(self.repo, "switch", "-q", "main")
+        git(self.repo, "merge", "-q", "--no-ff", "branch", "-m", "merge")
+        self.assertEqual(self.verify(), 1)
+
+    def test_branch_anchor_with_extra_change(self):
+        self.anchor_on_branch()
+        self.complete()
+        git(self.repo, "switch", "-q", "main")
+        git(self.repo, "merge", "-q", "--no-ff", "--no-commit", "branch")
+        self.commit({"src/common.py": "hidden edit"})
+        with self.assertRaisesRegex(ValueError, "review combined"):
+            self.verify()
+
+    def test_branch_anchor_with_unclosed_review(self):
+        self.anchor_on_branch()
+        self.implement()
+        git(self.repo, "switch", "-q", "main")
+        git(self.repo, "merge", "-q", "--no-ff", "branch", "-m", "merge")
+        with self.assertRaisesRegex(ValueError, "review combined"):
+            self.verify()
+
     def test_late_research(self):
         self.commit({"src/common.py": "unreviewed"})
         self.complete()
