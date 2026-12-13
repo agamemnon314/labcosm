@@ -1,0 +1,19 @@
+{
+  "author": "codex",
+  "mechanism": "首次合并首父早于研究锚点时，仅允许完整已审次父原树。三仓使用同一个已复核检查器。",
+  "counterexample": "首次合并夹带一行、次父尚待复核、首父偏离基点或反向缺父仍须被拒绝，合法合并可验证。",
+  "sources": [],
+  "review": {
+    "by": "review_operations",
+    "finding": "独立复现 95474b1 的首父在锚点前，次父和合并树完全一致。建议仅接受已审次父并用 tree 号复核。"
+  },
+  "paths": [
+    "scripts/research/check_transfer.py",
+    "scripts/research/test_transfer.py"
+  ],
+  "tests": {
+    "scripts/research/test_transfer.py": "test_branch_anchor"
+  },
+  "origin": "independent",
+  "design_basis": "Git DAG. A..B excludes A and all ancestors. Require strict ancestry of the omitted first parent plus an unchanged reviewed tree. The design repository first merge 95474b1 demonstrates this topology."
+}
