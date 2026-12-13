@@ -20,6 +20,28 @@ fn trace(name: &str, extra: &[&str]) -> Value {
 }
 
 #[test]
+fn a_service_fault_releases_the_ticket_for_a_new_attempt() {
+    let run = trace("disruption", &[]);
+    let task: Vec<_> = run["facts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["id"] == "normal")
+        .collect();
+    let kinds: Vec<_> = task.iter().map(|r| r["kind"].as_str().unwrap()).collect();
+    assert_eq!(
+        kinds,
+        [
+            "start", "stopped", "release", "start", "physical", "release", "delivery"
+        ]
+    );
+    assert_eq!(task[1]["tick"], 2);
+    assert_ne!(task[0]["job"], task[3]["job"]);
+    assert!(task[..3].iter().all(|r| r["job"] == task[0]["job"]));
+    assert!(task[3..].iter().all(|r| r["job"] == task[3]["job"]));
+}
+
+#[test]
 fn unassisted_competition_and_cooperation() {
     let a = trace("team", &[]);
     let decisions = a["decisions"].as_array().unwrap();
