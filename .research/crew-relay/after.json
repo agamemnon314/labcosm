@@ -1,0 +1,12 @@
+{
+  "prepared": "7968a5a4f8abf305f30511f6273bb3e2f0ddbb9c",
+  "tested": "bcb454b4ab37cbea81fd7f96ab48080a1d7fcb3a",
+  "call_path": "Session::advance → Office::work → physical action → Board::update → report → practice fork",
+  "observed": "14 Rust tests passed including real interrupted startup and report after thirteen observed ticks. Independent capacity probes succeeded for shared output, one and two slots. Zero capacity correctly rejected.",
+  "mutation": "Without shelf reservation the only eligible person carried a second item indefinitely. Without chamber and outlet checks both eligible carriers could be trapped. Both failures reproduced against prior builds.",
+  "limitations": "Only synthetic development timing and custody were tested. Legacy manifests without timing support still use stress forks. Passing these checks does not establish autonomous business performance or visual transfer.",
+  "review": {
+    "by": "contract_review",
+    "finding": "Reviewer found and re-tested downstream deadlocks, missing buffer semantics, shelf occupancy, time and identity tampering. No open implementation blocker. Matrix outcomes require separate assessment."
+  }
+}
