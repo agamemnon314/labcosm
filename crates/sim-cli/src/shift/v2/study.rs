@@ -21,6 +21,10 @@ pub(super) struct Study {
     ablate: Vec<Treatment>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub calendar: Option<CalendarPolicy>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub organization: Vec<Scope>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy: Option<Policy>,
 }
 
 impl Study {

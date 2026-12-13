@@ -9,6 +9,7 @@ enum Intent<'a> {
     Ask(&'a str, P),
     Help(&'a str),
     Decline(&'a str),
+    Petition(&'a str, Right),
     Repair(S, u64),
 }
 struct Offer<'a> {
@@ -18,6 +19,7 @@ struct Offer<'a> {
     auto_ticks: Option<u64>,
     witness: bool,
     requires_witness: bool,
+    gate: Gate,
     invited_witness: Option<P>,
     choices: Vec<local::Choice>,
     unclaimed: bool,
@@ -35,6 +37,7 @@ struct Inbox<'a> {
     disable_wait: bool,
     defer_requests: bool,
     neutral_help: bool,
+    policy: Policy,
 }
 
 impl Step {
@@ -80,6 +83,13 @@ impl Calendar {
     }
 }
 impl State {
+    fn cooling(&self, p: P, id: &str, q: P, t: u64) -> bool {
+        self.memory[&p]
+            .retry_peer
+            .get(id)
+            .and_then(|peers| peers.get(&q))
+            .is_some_and(|next| t < *next)
+    }
     fn inbox<'a>(&self, c: &'a Case, obs: WorkerObservation, world: &World) -> Inbox<'a> {
         let p = obs.worker.id;
         let t = obs.tick.0;
@@ -106,7 +116,11 @@ impl State {
                     continue;
                 }
                 let invited = x.request.as_ref().is_some_and(|r| r.to == p);
-                let responsible = lead.map_or_else(|| e.leads.contains(&p), |l| l == p);
+                let (assigned, executor) = self.role(e, s);
+                let responsible = lead.map_or_else(
+                    || e.leads.contains(&p) && assigned.is_none_or(|a| a == p),
+                    |l| l == p,
+                );
                 if !invited && !x.forced.map_or(responsible, |f| f.0 == p) {
                     continue;
                 }
@@ -118,6 +132,10 @@ impl State {
                     s.witness.is_some(),
                     s.auto_ticks,
                 );
+                let execute = self.gate(e, s, p, Right::Execute, t);
+                if executor.is_some_and(|a| a != p) || execute == Gate::Deny && !invited {
+                    choices.clear();
+                }
                 if !self.calendar.is_disabled() && s.witness.is_none() {
                     for choice in &mut choices {
                         if choice.access == local::Access::Open
@@ -153,7 +171,12 @@ impl State {
                             .map(|a| a.0)
                             .collect::<Set<_>>()
                             .into_iter()
-                            .filter(|q| *q != p && !self.away.contains_key(q))
+                            .filter(|q| {
+                                *q != p
+                                    && !self.away.contains_key(q)
+                                    && !self.cooling(p, &s.id, *q, t)
+                                    && executor.is_none_or(|a| a == *q)
+                            })
                             .collect();
                         if !eligible.is_empty() {
                             ask = Some(eligible[x.generation as usize % eligible.len()]);
@@ -162,6 +185,7 @@ impl State {
                         }
                     } else if let Some(h) = s.witness {
                         if !choices.iter().any(|c| c.access == local::Access::Open)
+                            || self.cooling(p, &s.id, h, t)
                             || (x.generation > 0 && self.away.contains_key(&h))
                         {
                             continue;
@@ -184,7 +208,15 @@ impl State {
                         );
                     }
                 }
+                let gate = if ask.is_some() {
+                    self.gate(e, s, p, Right::Delegate, t)
+                } else if invited && (s.witness == Some(p) || execute == Gate::Allow) {
+                    self.gate(e, s, p, Right::Accept, t)
+                } else {
+                    execute
+                };
                 offers.push(Offer {
+                    gate,
                     id: &s.id,
                     due: e.due,
                     source: e.source,
@@ -226,6 +258,7 @@ impl State {
             estimates,
             disable_wait: c.disable_wait || self.ablates(Treatment::A07),
             defer_requests: self.ablates(Treatment::A03),
+            policy: self.policy(),
             neutral_help: self.ablates(Treatment::A04),
         }
     }
@@ -267,7 +300,8 @@ impl<'a> Inbox<'a> {
                 continue;
             }
             let key = format!("{id}/{}", station.0);
-            if let Some(r) = mem.retry.get(&key)
+            if self.policy.learning != Learning::None
+                && let Some(r) = mem.retry.get(&key)
                 && r.generation == a.service_generation
                 && r.until > t
                 && a.occupied_by_worker.is_some()
@@ -292,11 +326,29 @@ impl<'a> Inbox<'a> {
             let switch = i64::from(mem.last.is_some_and(|x| x != station));
             let experience = i64::from(*profile.experience.get(&station).unwrap_or(&0))
                 + i64::from(*mem.practice.get(&station).unwrap_or(&0)).min(4);
-            let score = bias + 4 * i64::from(profile.prefer == station) + experience
-                - 2 * switch
-                - 5 * cost as i64
-                - 3 * slack.clamp(-20, 10)
-                - if wait.is_none() { 80 } else { 0 };
+            let (experience, switch) = if self.policy.learning == Learning::None {
+                (0, 0)
+            } else {
+                (experience, switch)
+            };
+            let score = self.policy.score(
+                bias + 4 * i64::from(profile.prefer == station) + experience - 2 * switch,
+                cost,
+                slack,
+                wait.is_none(),
+            );
+            let channel = if wait != Some(0) {
+                Channel::Wait
+            } else if offer.invited {
+                Channel::Invitation
+            } else {
+                Channel::Direct
+            };
+            let rank = self.policy.rank(
+                rank,
+                channel,
+                (self.policy.prediction != Prediction::None).then_some(slack),
+            );
             let intent = if wait == Some(0) {
                 Intent::Work(id, station, duration)
             } else {
@@ -312,6 +364,8 @@ impl<'a> Inbox<'a> {
         profile: &Profile,
         mem: &Memory,
         joint: &mut local::JointOptions<'a>,
+        attention: Option<&mut Attention>,
+        alternatives: &mut Vec<Intent<'a>>,
     ) -> (Option<local::Selection<'a, Intent<'a>>>, Vec<Value>) {
         let mut options = vec![];
         if let Some((station, generation)) = self.repair {
@@ -347,10 +401,20 @@ impl<'a> Inbox<'a> {
             } else {
                 i64::from(profile.responsibility)
             };
+            let message = self.policy.rank(rank, Channel::Message, None);
+            if offer.gate != Gate::Allow {
+                if let Gate::Apply(right) = offer.gate {
+                    proposals.push((message, bias, Intent::Petition(id, right)));
+                    options.push(json!({"step":id,"petition":right}));
+                } else {
+                    options.push(json!({"step":id,"excluded":"permission"}));
+                }
+                continue;
+            }
             if let Some(helper) = offer.ask {
                 // Organising another unclaimed experiment is a fallback. It must
                 // not displace this person's own work or existing commitments.
-                let priority = if offer.unclaimed { 0 } else { rank };
+                let priority = if offer.unclaimed { 0 } else { message };
                 proposals.push((priority, 100 + bias, Intent::Ask(id, helper)));
                 options.push(
                     json!({"step":id,"ask":helper,"reason":"no local option or witness needed"}),
@@ -358,12 +422,16 @@ impl<'a> Inbox<'a> {
                 continue;
             }
             if offer.invited && !offer.committed && profile.help < 0 {
-                proposals.push((rank, 90, Intent::Decline(id)));
+                proposals.push((message, 90, Intent::Decline(id)));
                 options.push(json!({"step":id,"decline":true}));
                 continue;
             }
             if offer.invited && offer.witness {
-                proposals.push((rank, 100 + bias, Intent::Help(id)));
+                proposals.push((
+                    self.policy.rank(rank, Channel::Invitation, None),
+                    100 + bias,
+                    Intent::Help(id),
+                ));
                 options.push(json!({"step":id,"witness":true}));
                 continue;
             }
@@ -382,6 +450,34 @@ impl<'a> Inbox<'a> {
                 .any(|(_, _, i)| matches!(i, Intent::Work(..)))
         {
             proposals.retain(|(_,_,i)| !matches!(i, Intent::Ask(id,_) if self.offers.iter().any(|o| o.id == *id && !o.forced && !o.committed && !o.requires_witness)));
+        }
+        if let Some(memory) = attention
+            && memory.select(self.policy.persistence, &mut proposals, |i| match i {
+                Intent::Wait(id, s, _) => json!({"wait":[id,s]}),
+                _ => json!(i),
+            })
+        {
+            options.push(json!({"retained":true}));
+        }
+        if self.policy.fallback {
+            proposals.sort_by_key(|(tier, score, _)| std::cmp::Reverse((*tier, *score)));
+            if let Some(&(tier, _, Intent::Work(first, ..))) = proposals.first()
+                && !invitations.contains_key(first)
+            {
+                alternatives.extend(
+                    proposals
+                        .iter()
+                        .skip(1)
+                        .filter_map(|&(rank, _, i)| match i {
+                            Intent::Work(id, ..)
+                                if rank == tier && !invitations.contains_key(id) =>
+                            {
+                                Some(i)
+                            }
+                            _ => None,
+                        }),
+                );
+            }
         }
         for &(_, score, intent) in &proposals {
             if let Intent::Work(step, station, duration) = intent {
@@ -482,11 +578,14 @@ impl State {
         c: &'a Case,
         w: &mut World,
         joint: &mut Map<P, local::JointOptions<'a>>,
+        alternatives: &mut Map<P, Vec<Intent<'a>>>,
     ) -> Map<P, Intent<'a>> {
         let t = w.now_tick().0;
         let mut proposed = Map::new();
+        let reviewed = self.review(c, w);
+        let policy = self.policy();
         for (&p, profile) in &c.people {
-            if self.away.contains_key(&p) || self.wait.contains_key(&p) {
+            if reviewed.contains(&p) || self.away.contains_key(&p) || self.wait.contains_key(&p) {
                 continue;
             }
             let obs = w.worker_port(p).unwrap().observe();
@@ -494,8 +593,14 @@ impl State {
                 continue;
             }
             let inbox = self.inbox(c, obs, w);
-            let (intent, options) =
-                inbox.choose(profile, &self.memory[&p], joint.entry(p).or_default());
+            let (intent, options) = inbox.choose(
+                profile,
+                &self.memory[&p],
+                joint.entry(p).or_default(),
+                (policy.persistence != Persistence::Reconsider)
+                    .then(|| self.attention.entry(p).or_default()),
+                alternatives.entry(p).or_default(),
+            );
             if !options.is_empty() {
                 self.decisions
                     .push(json!({"tick":t,"worker":p,"options":options,"intent":intent.as_ref().map(|i|i.first)}));
@@ -526,7 +631,8 @@ impl State {
     pub fn decide(&mut self, c: &Case, w: &mut World) {
         let t = w.now_tick().0;
         let mut joint = Map::new();
-        let proposed = self.proposals(c, w, &mut joint);
+        let mut alternatives = Map::new();
+        let proposed = self.proposals(c, w, &mut joint, &mut alternatives);
         // Everyone has chosen independently. A successful direct claim takes
         // precedence over asking for help on an as yet unclaimed experiment.
         // A rejected attempt leaves it open. Retain worker ID order within each pass.
@@ -540,8 +646,36 @@ impl State {
         if self.ablates(Treatment::A06) {
             arbitration.reverse();
         }
+        if self.policy().arbitration == Arbitration::Rotate && !arbitration.is_empty() {
+            let n = arbitration.len();
+            arbitration.rotate_left(t as usize % n);
+        }
         arbitration.sort_by_key(|(_, i)| matches!(i, Intent::Ask(id,_) if unclaimed.contains(id)));
-        for (&p, &intent) in arbitration {
+        let mut turns = std::collections::VecDeque::from(
+            arbitration
+                .iter()
+                .map(|&(&p, &i)| (p, i, false))
+                .collect::<Vec<_>>(),
+        );
+        while let Some((p, intent, retry)) = turns.pop_front() {
+            if retry {
+                if w.observe_person(p).is_none_or(|a| a.busy) {
+                    continue;
+                }
+                self.decisions
+                    .push(json!({"tick":t,"worker":p,"fallback":intent}));
+            } else if let Some(more) = alternatives.get(&p)
+                && let Intent::Work(id, ..) = intent
+                && !c
+                    .experiments
+                    .iter()
+                    .flat_map(|e| &e.steps)
+                    .any(|s| s.id == id && s.witness.is_some())
+            {
+                for &backup in more.iter().rev() {
+                    turns.push_front((p, backup, true));
+                }
+            }
             let id = match intent {
                 Intent::Repair(station_id, generation) => {
                     let action = PhysicalAction::Maintain {
@@ -564,7 +698,10 @@ impl State {
                     continue;
                 }
                 Intent::Wait(..) | Intent::Help(..) => continue,
-                Intent::Ask(id, _) | Intent::Decline(id) | Intent::Work(id, ..) => id,
+                Intent::Petition(id, _)
+                | Intent::Ask(id, _)
+                | Intent::Decline(id)
+                | Intent::Work(id, ..) => id,
             };
             let (e, s) = c
                 .experiments
@@ -578,6 +715,10 @@ impl State {
             {
                 self.decisions
                     .push(json!({"tick":t,"worker":p,"lost_claim":id}));
+                continue;
+            }
+            if let Intent::Petition(_, right) = intent {
+                self.petition(t, e, s, p, right);
                 continue;
             }
             if let Intent::Ask(_, to) = intent {
@@ -605,6 +746,15 @@ impl State {
             let Intent::Work(_, station, duration) = intent else {
                 continue;
             };
+            if self.gate(e, s, p, Right::Execute, t) != Gate::Allow
+                || self.role(e, s).1.is_some_and(|a| a != p)
+                || x.request.as_ref().is_some_and(|r| {
+                    self.gate(e, s, r.to, Right::Accept, t) != Gate::Allow
+                        || r.to != s.witness.unwrap_or(p)
+                })
+            {
+                continue;
+            }
             let (station, duration) = if let Some(h) = s.witness {
                 if !matches!(proposed.get(&h),Some(Intent::Help(k)) if *k==id) {
                     continue;
@@ -628,6 +778,14 @@ impl State {
                 }
                 (station, duration)
             };
+            if self.policy().fallback
+                && let Err(reason) = w.check_action(&s.action(p, station, duration))
+            {
+                self.decisions.push(
+                    json!({"tick":t,"worker":p,"step":id,"station":station,"blocked":reason}),
+                );
+                continue;
+            }
             if let Some(r) = &x.request
                 && !r.accepted
             {

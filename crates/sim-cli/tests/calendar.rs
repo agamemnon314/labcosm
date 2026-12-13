@@ -171,6 +171,32 @@ fn calendar_is_optional_and_validates_real_worker_configuration() {
 }
 
 #[test]
+fn a_legacy_checkpoint_cannot_hide_a_ledger_behind_an_absent_policy() {
+    let fixture = Fixture::new();
+    let world = room();
+    let c = case(108, 3, 115);
+    let snapshot = |name, policy: Option<&Value>| {
+        fixture
+            .run(&world, &c, policy, &["--save-at", "109", name], None)
+            .unwrap();
+        serde_json::from_slice::<Value>(&fs::read(fixture.0.join(name)).unwrap()).unwrap()
+    };
+    let mut legacy = snapshot("legacy", None);
+    let study = snapshot("study", Some(&json!({})));
+    assert!(legacy["state"].get("calendar").is_none());
+    legacy["state"]["calendar"] = study["state"]["calendar"].clone();
+    legacy["state"]["calendar"]["policy"] = Value::Null;
+    fs::write(fixture.0.join("forged"), legacy.to_string()).unwrap();
+    let failure = fixture
+        .run(&world, &c, None, &["--resume", "forged"], None)
+        .unwrap_err();
+    assert!(
+        failure.contains("checkpoint diverges from replay"),
+        "{failure}"
+    );
+}
+
+#[test]
 fn lunch_gate_includes_travel_and_setup_but_not_unattended_time() {
     let world = room();
     let ordinary = run(&world, &case(142, 2, 165), json!({}));

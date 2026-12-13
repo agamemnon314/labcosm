@@ -57,7 +57,9 @@ struct Interval {
 
 impl Calendar {
     pub(super) fn is_disabled(&self) -> bool {
-        self.policy.is_none()
+        // Checkpoint replay compares the serialized state. An injected ledger
+        // without a policy must stay visible in that comparison.
+        self.policy.is_none() && self.workers.is_empty()
     }
 
     pub(super) fn prepare(
