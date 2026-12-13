@@ -244,7 +244,7 @@ impl State {
             self.record(t, kind, e, Some(s), None, data);
         }
     }
-    fn advance(
+    pub(super) fn advance(
         &mut self,
         c: &Case,
         w: &mut World,
@@ -259,12 +259,16 @@ impl State {
         {
             self.wake = false;
             let reply = if let Some(log) = replay {
-                Some(&log.get(self.frames.len()).ok_or("missing reply")?["reply"])
+                Some(log.get(self.frames.len()).ok_or("missing reply")?)
             } else {
                 None
             };
             self.manage(c, w, mode, profiles, reply)?;
         }
+        self.progress(c, w)
+    }
+
+    pub(super) fn progress(&mut self, c: &Case, w: &mut World) -> Result<(), String> {
         self.decide(c, w);
         self.calendar.account(w);
         w.step_tick();
@@ -285,6 +289,7 @@ pub(in crate::shift) fn run(args: &[String], raw: &str) -> Result<(), String> {
         resume,
         fork,
         study,
+        forecast,
     } = super::super::parse_options(args, true)?;
     let study = study.map(Study::load).transpose()?;
     let mut config = json!({"case":case,"scene":scene,"mode":mode,"profiles":profiles});
@@ -298,11 +303,18 @@ pub(in crate::shift) fn run(args: &[String], raw: &str) -> Result<(), String> {
         .map(|policy| Calendar::prepare(&mut scenario, policy, case.horizon))
         .transpose()?
         .unwrap_or_default();
+    let capability = if let Some(kind) = forecast {
+        config["forecast"] = json!(kind);
+        Some(Forecast::new(kind, &scenario, study.as_ref())?)
+    } else {
+        None
+    };
     let mut initial = World::new_physical_only(scenario.split().0).map_err(|e| e.to_string())?;
 
     let mut prefix = case.init(&initial)?;
     prefix.study = study.clone();
     prefix.calendar = calendar.clone();
+    prefix.forecast = capability.clone();
     let (mut world, mut state) = if let Some(file) = resume {
         let saved: Checkpoint =
             serde_json::from_str(&read(Path::new(file))?).map_err(|e| e.to_string())?;
@@ -329,6 +341,7 @@ pub(in crate::shift) fn run(args: &[String], raw: &str) -> Result<(), String> {
         prefix = prior.init(&initial)?;
         prefix.study = study.clone();
         prefix.calendar = calendar;
+        prefix.forecast = capability;
         while initial.now_tick().0 < at {
             prefix.advance(
                 &prior,
@@ -380,6 +393,9 @@ pub(in crate::shift) fn run(args: &[String], raw: &str) -> Result<(), String> {
         if !s.organization.is_empty() {
             report["office"] = state.office.report();
         }
+    }
+    if let Some(kind) = forecast {
+        report["forecast_mode"] = json!(kind);
     }
     if !state.calendar.is_disabled() {
         report["calendar"] = state.calendar.report(&world);

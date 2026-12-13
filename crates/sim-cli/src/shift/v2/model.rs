@@ -1,5 +1,5 @@
 use super::*;
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Case {
     pub version: String,
@@ -15,7 +15,7 @@ pub(super) struct Case {
     #[serde(default)]
     pub disable_wait: bool,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Experiment {
     pub id: String,
@@ -29,7 +29,7 @@ pub(super) struct Experiment {
     pub confirm: u64,
     pub steps: Vec<Step>,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Step {
     pub id: String,
@@ -48,7 +48,7 @@ pub(super) struct Step {
     #[serde(default)]
     pub interruptible: bool,
 }
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Clone, Serialize, Deserialize, Default)]
 pub(super) struct Order {
     pub lead: Option<P>,
     pub failed: bool,
@@ -56,7 +56,7 @@ pub(super) struct Order {
     pub delivered: bool,
     pub withdrawn: bool,
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Request {
     pub from: P,
     pub to: P,
@@ -65,7 +65,7 @@ pub(super) struct Request {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub responded: bool,
 }
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Clone, Serialize, Deserialize, Default)]
 pub(super) struct Exec {
     pub generation: u64,
     pub request: Option<Request>,
@@ -83,7 +83,7 @@ impl Exec {
                 .is_some_and(|r| r.accepted && r.to == worker)
     }
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Run {
     pub person: P,
     pub station: S,
@@ -93,7 +93,7 @@ pub(super) struct Run {
     pub stopping: bool,
     pub process: Option<sim_core::ProcessId>,
 }
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Clone, Serialize, Deserialize, Default)]
 pub(super) struct Memory {
     pub last: Option<S>,
     pub practice: Map<S, u32>,
@@ -101,7 +101,7 @@ pub(super) struct Memory {
     #[serde(default, skip_serializing_if = "Map::is_empty")]
     pub retry_peer: Map<String, Map<P, u64>>,
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Retry {
     pub until: u64,
     pub count: u64,
@@ -109,6 +109,8 @@ pub(super) struct Retry {
 }
 #[derive(Serialize, Deserialize, Default)]
 pub(super) struct State {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forecast: Option<Forecast>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub study: Option<Study>,
     #[serde(default, skip_serializing_if = "Calendar::is_disabled")]

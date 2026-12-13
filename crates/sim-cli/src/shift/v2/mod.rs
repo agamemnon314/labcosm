@@ -17,6 +17,8 @@ use std::{
 mod calendar;
 mod communication;
 mod decisions;
+mod forecast;
+use forecast::Forecast;
 mod model;
 mod organization;
 mod strategy;
