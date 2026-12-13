@@ -9,9 +9,20 @@ pub(super) struct Relay {
     pub(super) slot: StorageSlotId,
 }
 
+#[derive(Copy, Clone, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum PickupOrder {
+    #[default]
+    Queue,
+    Ready,
+    Nearby,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Rules {
+    #[serde(default)]
+    pub(super) pickup_order: PickupOrder,
     #[serde(default)]
     relays: Vec<Relay>,
     pub(super) policy: Policy,
