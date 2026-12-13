@@ -4,7 +4,7 @@
 
 ### forecast-v1
 
-在 v2 会话加 `--session assign --profiles --forecast known`，全权时换成 `full`。支持默认班组和可选日历。首帧 forecast.rules 给出布局、设备、班表和规则，每帧 forecast.announced 给出新公告的完整依赖，facts 给出上次观察后的公开事实，remaining 为剩余查询轮数。真实输入表、退回的外部事件、未公告工单不下发。
+在 v2 会话加 `--session assign --profiles --forecast known`，全权时换成 `full`。支持默认班组和可选日历。首帧 forecast.rules 给出布局、设备、班表和规则，每帧 forecast.announced 给出新公告的完整依赖，facts 给出上次观察后的公开事实，remaining 为剩余查询轮数。全权组对就绪单人步骤另收到 open_choices，列出当拍通过物理及班窗预检的人机组合，正式提交仍需复核。真实输入表、退回的外部事件、未公告工单不下发。
 
 每次观察可先发一行 `{"version":"forecast-v1","tick":0,"plans":[[],[{"kind":"assign","id":"E1","worker":2}]]}`，tick 必须匹配。每场最多 24 轮，每帧至多一次，每次 1–8 个不同的动作序列。返回同版本同拍的 branches，按输入顺序给出每条指令的 results、已公告实验 delivery（未交为 null）、额外人拍 extra、执行 timeline 和模拟 ticks。首拍执行指令后保持管理静默直至终点。然后照常发送一次 shift-v2 回复，宿主逐条重新检查。单条拒绝不会撤销同批其他有效指令。双人见证需先明确负责人，指定操作者必须是负责人，尚未兑现的见证操作指令阻止冲突改派。
 

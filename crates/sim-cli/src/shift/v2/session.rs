@@ -288,6 +288,21 @@ impl State {
                 }
                 if mode == "full" {
                     step["forced"] = json!(x.forced);
+                    // Share the same current admission check with every full
+                    // manager. A witness still decides independently at start.
+                    if self.forecast.is_some() && s.witness.is_none() && self.ready(e, s, t) {
+                        let open: Vec<_> = s
+                            .choices
+                            .iter()
+                            .copied()
+                            .filter(|&(p, m, d)| {
+                                let action = s.action(p, m, d);
+                                w.check_action(&action).is_ok()
+                                    && self.calendar.admit(w, &action).is_ok()
+                            })
+                            .collect();
+                        step["open_choices"] = json!(open);
+                    }
                 }
                 steps.push(step);
             }
