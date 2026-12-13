@@ -220,20 +220,8 @@ impl Calendar {
             _ => {
                 // A distant panel may have a weighted route or a detour. Use
                 // the actual launch receipt without advancing or mutating World.
-                let CommandOutcome::Accepted {
-                    start_tick,
-                    expected_end_tick,
-                    ..
-                } = world
-                    .clone()
-                    .apply_command(Command::SubmitAction { action: *action })
-                else {
-                    return Err("physical_block");
-                };
-                expected_end_tick
-                    .0
-                    .checked_sub(start_tick.0)
-                    .and_then(|ticks| ticks.checked_sub(automatic))
+                sim_operations::launch_ticks(world, action)?
+                    .checked_sub(automatic)
                     .ok_or("invalid_forecast")?
             }
         };

@@ -1,5 +1,7 @@
 # 开发指南
 
+经营练习见[接口与边界](operations.md)。运行 `cargo test --locked -p sim-operations` 和 `python3 scripts/check-operations.py`，原生截图预设为 `--smoke-screenshot artifacts/operations --smoke-preset operations`。Web 使用相同主菜单入口。
+
 这里记录当前 Rust 工作区和 Web 构建方式。开发规则见 [AGENTS.md](../AGENTS.md)。Windows 便携工具链环境下，Cargo、Node 与 npm 命令可加 `.\scripts\dev-run.cmd` 前缀。
 
 ## 无头实验

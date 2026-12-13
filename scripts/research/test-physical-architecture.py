@@ -11,6 +11,10 @@ GUARDS = runpy.run_path(str(Path(__file__).resolve().parents[1] / "check-archite
 
 
 class GuardCommand(unittest.TestCase):
+    def test_operations_authority_and_counterexamples(self):
+        check = Path(__file__).resolve().parents[1] / "check-operations.py"
+        runpy.run_path(str(check))["main"]()
+
     def test_enforcement_depends_on_ownership_layering_and_api(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

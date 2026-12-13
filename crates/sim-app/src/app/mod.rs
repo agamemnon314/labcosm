@@ -4,6 +4,7 @@ mod command_tests;
 mod commands;
 pub(crate) mod input;
 pub(crate) mod maps;
+mod operations;
 mod physical_demo;
 mod roster;
 #[cfg(test)]
@@ -90,6 +91,7 @@ enum Destination {
 }
 
 pub struct PdLabApp {
+    desk: Option<operations::Desk>,
     active: Option<Session>,
     generation: u64,
     page: Page,
@@ -113,6 +115,7 @@ pub struct PdLabApp {
 impl Default for PdLabApp {
     fn default() -> Self {
         Self {
+            desk: None,
             active: None,
             generation: 0,
             page: Page::Main,
@@ -199,6 +202,16 @@ impl PdLabApp {
 impl eframe::App for PdLabApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let now = ctx.input(|i| i.time);
+        if self.desk.is_some() {
+            #[cfg(not(target_arch = "wasm32"))]
+            smoke::tick_smoke_capture(self, ctx);
+            if self.desk.as_mut().unwrap().show(ctx, now) {
+                self.desk = None;
+                Self::clear_world_input(ctx);
+                ctx.request_repaint();
+            }
+            return;
+        }
         let generation = self.generation;
         self.poll_saves(ctx, now);
         if self.page == Page::Confirm && self.active.as_ref().is_some_and(|s| !s.is_dirty()) {

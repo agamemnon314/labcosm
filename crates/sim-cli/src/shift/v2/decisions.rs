@@ -654,10 +654,7 @@ impl State {
         if self.ablates(Treatment::A06) {
             arbitration.reverse();
         }
-        if self.policy().arbitration == Arbitration::Rotate && !arbitration.is_empty() {
-            let n = arbitration.len();
-            arbitration.rotate_left(t as usize % n);
-        }
+        self.policy().arbitrate(&mut arbitration, t);
         arbitration.sort_by_key(|(_, i)| matches!(i, Intent::Ask(id,_) if unclaimed.contains(id)));
         let mut turns = std::collections::VecDeque::from(
             arbitration
