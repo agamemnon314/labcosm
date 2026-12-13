@@ -1,0 +1,108 @@
+{
+  "continual": {
+    "repository": "https://github.com/sethkarten/continual-harness",
+    "commit": "3cf048511c1f488ad72a689dd4b7bb03d80204bf",
+    "files": {
+      "agents/utils/harness_evolver.py": "29414e694886d163376b5c6d0db61d9af5feea04bfffa0805e517a9fb4861563",
+      "agents/PokeAgent.py": "44bcbe9775824bc75562f5b2c940f85028d968db3b614b632e55876decc2088b",
+      "run.py": "16f81a309a8e55090aa1c587164dffa792327cada60fedc29a5a893ab2ba9617"
+    },
+    "symbols": {
+      "agents/utils/harness_evolver.py": {
+        "HarnessEvolver.should_evolve": 98,
+        "HarnessEvolver.evolve": 115
+      }
+    }
+  },
+  "cradle": {
+    "repository": "https://github.com/BAAI-Agents/Cradle",
+    "commit": "d7752fccf890d8d3818cd1d435f3705f604a1339",
+    "files": {
+      "cradle/provider/video/video_recorder.py": "34ded5ccd965af20191e470022461b7959829ca0a3ae2fa36cfc910abf876260",
+      "cradle/provider/process/self_reflection.py": "b0cd49b6564591af5bb58708ce52f820ff5ebb7c8dce4571879e25821b57fcff",
+      "cradle/environment/skill_registry.py": "b34cd9a7254ec1bf7509eb4bcba185395c071914b654dda737a328beea3658da"
+    },
+    "symbols": {
+      "cradle/provider/video/video_recorder.py": {
+        "FrameBuffer.get_frames_to_latest": 48,
+        "FrameBuffer.get_frames": 63
+      }
+    }
+  },
+  "deepseek": {
+    "repository": "https://github.com/deepseek-ai/deepseek-harness",
+    "commit": "bb6cdc38265d7e445b9ae6e18ff025cc918a9b87",
+    "files": {
+      "packages/compaction/compaction/src/tool-pairing.ts": "30916d32b421553a7753aa56f5e5890bdfa2bf41b0ce3c8f42bd529fd2da4b9a",
+      "packages/compaction/compaction-basic/src/region.ts": "bd81d81b57f6d5512e0c6cd03e8cffc16a994af76c23e52ce92f94e1e4f5db72",
+      "packages/compaction/compaction-basic/src/index.ts": "4885b50d9a9abb1247d60870427024556601300ae3428a384d050c7ce526acf9"
+    },
+    "symbols": {
+      "packages/compaction/compaction/src/tool-pairing.ts": {
+        "toolPairingBalancedBefore": 112,
+        "toolPairingBalancedAfter": 124
+      }
+    }
+  },
+  "voyager": {
+    "repository": "https://github.com/MineDojo/Voyager",
+    "commit": "55e45a880755d0c8c66ca7fb5fe7962ac8974f89",
+    "files": {
+      "voyager/agents/skill.py": "1029c13a2857f55b66ca677a52bc8c60bcfe115c7a860c51acc7d8eab40e31bc",
+      "voyager/voyager.py": "4051b817ac3b044de12d456e03f162869715e675f5f8b2bd372491662710a59c"
+    },
+    "symbols": {
+      "voyager/agents/skill.py": {
+        "SkillManager.programs": 53,
+        "SkillManager.retrieve_skills": 114
+      }
+    }
+  },
+  "fle": {
+    "repository": "https://github.com/JackHopkins/factorio-learning-environment",
+    "commit": "e2a829d22a635a9a111d21bf5523e09e903ae145",
+    "files": {
+      "fle/eval/algorithms/mcts/evaluator.py": "f2c8c92b4043b2bee92298078f663d3a147cd26f9486a95cb86dac7734580b30",
+      "fle/eval/algorithms/independent/trajectory_runner.py": "58a971c8706641cbd0097c85ac39b5ab4c50ea3aef574436ac6b7e7c284fc0fc"
+    },
+    "symbols": {
+      "fle/eval/algorithms/mcts/evaluator.py": {
+        "Evaluator.evaluate_batch": 73
+      }
+    }
+  },
+  "rle": {
+    "repository": "https://github.com/AppSprout-dev/RLE",
+    "commit": "3d67d1beeb04b18be2c886b986db4cd1d9ec2d3f",
+    "files": {
+      "src/rle/orchestration/game_loop.py": "e4ac0cdae09634abe54b0c736b02b5108cfde8aaf1d684588d4439aa1bac5ed8",
+      "src/rle/scoring/composite.py": "ef44834c64a40fa840349434d88478011477e146f788c4f8a52a19691e15f1e6"
+    },
+    "symbols": {
+      "src/rle/scoring/composite.py": {
+        "CompositeScorer.final_score": 66
+      }
+    }
+  },
+  "rimworld": {
+    "version": "1.7.5028 rev893",
+    "files": {
+      "RimWorld/JobGiver_Work.cs": "023df11f3406889374c344f52845686ff1878182a677965bf8424f14fda799f1",
+      "RimWorld/Pawn_WorkSettings.cs": "a22fee2a3f23dba91ff0289885034868159c25b4cf9e21cd61842bd2840fc8b9",
+      "RimWorld/SkillRecord.cs": "1aa6b58a75b998cb40f84136c41cbdd67502526eb4a2cccc2f7455627ae76f0a",
+      "Data/Core/Defs/WorkGiverDefs/WorkGivers.xml": "fb7066001bb87f1533e0708c915ad5d81c02388e9cb94bd6b6ff5d469e89147c"
+    },
+    "symbols": {
+      "RimWorld/Pawn_WorkSettings.cs": {
+        "Pawn_WorkSettings.CacheWorkGiversInOrder": 207
+      },
+      "RimWorld/JobGiver_Work.cs": {
+        "JobGiver_Work.TryIssueJobPackage": 49,
+        "JobGiver_Work.PawnCanUseWorkGiver": 268
+      },
+      "RimWorld/SkillRecord.cs": {
+        "SkillRecord.Learn": 256
+      }
+    }
+  }
+}
