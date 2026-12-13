@@ -120,13 +120,19 @@ def verify(root, base, tip="HEAD", catalog=None):
     closed = 0
     for line in history.splitlines():
         sha, *parents = line.split()
+        # The anchor itself can be the first research commit on a topic branch.
+        # base..head excludes its ancestors, including the first merge's main parent.
+        if len(parents) == 2 and parents[0] not in states and parents[1] in states:
+            subprocess.run(["git", "-C", root, "merge-base", "--is-ancestor", parents[0], base],
+                           check=True)
+            states[parents[0]] = None
         require(parents and all(p in states for p in parents), "history must include research base")
         parent = parents[0]
         pending = states[parent]
         if len(parents) > 1:
             # A normal GitHub merge of a current branch must preserve the reviewed tree.
             require(len(parents) == 2 and all(states[p] is None for p in parents)
-                    and not changed(root, parents[1], sha), "rebase and review combined changes")
+                    and git(root, "rev-parse", parents[1]+"^{tree}") == git(root, "rev-parse", sha+"^{tree}"), "rebase and review combined changes")
             subprocess.run(["git", "-C", root, "merge-base", "--is-ancestor", parent, parents[1]],
                            check=True)
             states[sha] = None
