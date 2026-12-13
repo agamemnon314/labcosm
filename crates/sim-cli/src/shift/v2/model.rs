@@ -96,6 +96,8 @@ pub(super) struct Memory {
     pub last: Option<S>,
     pub practice: Map<S, u32>,
     pub retry: Map<String, Retry>,
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub retry_peer: Map<String, Map<P, u64>>,
 }
 #[derive(Serialize, Deserialize)]
 pub(super) struct Retry {
@@ -109,6 +111,10 @@ pub(super) struct State {
     pub study: Option<Study>,
     #[serde(default, skip_serializing_if = "Calendar::is_disabled")]
     pub calendar: Calendar,
+    #[serde(default, skip_serializing_if = "Office::empty")]
+    pub office: Office,
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub attention: Map<P, Attention>,
     pub orders: Map<String, Order>,
     pub steps: Map<String, Exec>,
     pub memory: Map<P, Memory>,

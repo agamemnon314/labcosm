@@ -213,7 +213,21 @@ impl State {
     pub fn revoke(&mut self, t: u64, e: &Experiment, s: &Step, kind: &str) {
         let x = self.steps.get_mut(&s.id).unwrap();
         if let Some(r) = x.request.take() {
-            let data = json!({"generation":x.generation,"from":r.from,"to":r.to});
+            let generation = x.generation;
+            if self.policy().learning == Learning::Feedback && matches!(kind, "expired" | "decline")
+            {
+                let cooldown = if self.ablates(Treatment::A05) { 8 } else { 4 };
+                self.memory
+                    .get_mut(&r.from)
+                    .unwrap()
+                    .retry_peer
+                    .entry(s.id.clone())
+                    .or_default()
+                    .entry(r.to)
+                    .and_modify(|next| *next = (*next).max(t + cooldown))
+                    .or_insert(t + cooldown);
+            }
+            let data = json!({"generation":generation,"from":r.from,"to":r.to});
             self.record(t, kind, e, Some(s), None, data);
         }
     }
@@ -262,6 +276,7 @@ pub(in crate::shift) fn run(args: &[String], raw: &str) -> Result<(), String> {
     let study = study.map(Study::load).transpose()?;
     let mut config = json!({"case":case,"scene":scene,"mode":mode,"profiles":profiles});
     if let Some(s) = &study {
+        Scope::validate(&s.organization, &case)?;
         config["study"] = json!(s);
     }
     let calendar = study
@@ -346,6 +361,9 @@ pub(in crate::shift) fn run(args: &[String], raw: &str) -> Result<(), String> {
     "world_digest":world.state_digest(),"event_cursor":state.cursor,"receipts":["start","physical","setup_complete","release","delivery","stopped","withdrawn","ask","accept","expired","decline","stale","assign","direct","window_failed"]});
     if let Some(s) = &study {
         report["study"] = json!(s);
+        if !s.organization.is_empty() {
+            report["office"] = state.office.report();
+        }
     }
     if !state.calendar.is_disabled() {
         report["calendar"] = state.calendar.report(&world);

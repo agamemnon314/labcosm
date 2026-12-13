@@ -17,6 +17,10 @@ use std::{
 mod calendar;
 mod decisions;
 mod model;
+mod organization;
+mod strategy;
+use organization::{Gate, Office, Right, Scope};
+use strategy::*;
 mod runner;
 mod session;
 mod study;

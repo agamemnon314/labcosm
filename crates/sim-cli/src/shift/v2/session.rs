@@ -119,6 +119,14 @@ impl State {
                 if !e.leads.contains(&worker) {
                     return Err("ineligible");
                 }
+                if e.steps.iter().any(|s| {
+                    self.role(e, s).0.is_some_and(|a| a != worker)
+                        || self.gate(e, s, worker, Right::Transfer, t) != Gate::Allow
+                        || o.lead
+                            .is_some_and(|p| self.gate(e, s, p, Right::Transfer, t) != Gate::Allow)
+                }) {
+                    return Err("transfer_denied");
+                }
                 let from = o.lead;
                 if from == Some(worker) {
                     return Err("unchanged");
@@ -142,6 +150,20 @@ impl State {
                 station,
                 ..
             } => {
+                if let Some(s) = e.steps.iter().find(|s| s.id == step) {
+                    let (lead, executor) = self.role(e, s);
+                    if executor.is_some_and(|a| a != worker)
+                        || o.lead.is_none() && lead.is_some_and(|a| a != worker)
+                        || self.gate(e, s, worker, Right::Execute, t) != Gate::Allow
+                        || o.lead.is_some_and(|a| {
+                            a != worker
+                                && (self.gate(e, s, a, Right::Delegate, t) != Gate::Allow
+                                    || self.gate(e, s, worker, Right::Accept, t) != Gate::Allow)
+                        })
+                    {
+                        return Err("permission_denied");
+                    }
+                }
                 if !self.calendar.is_disabled() {
                     let person = w.observe_person(worker).ok_or("ineligible")?;
                     if !person.on_duty || person.recovering_fatigue {
