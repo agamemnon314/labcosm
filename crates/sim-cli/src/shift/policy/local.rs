@@ -1,6 +1,7 @@
 //! Host-side admission for both protocols. Only project the acting person's
 //! choices. Ranking cannot inspect the world or another person's decisions.
 use sim_core::{ActionBlock, PhysicalAction, StationId, WorkerId, WorkerObservation, World};
+use std::collections::BTreeMap;
 
 pub(in crate::shift) struct Choice {
     pub station: StationId,
@@ -48,6 +49,14 @@ pub(in crate::shift) fn choices(
             // Never probe a hidden panel, a busy station that may be worth
             // waiting for, or the other person's availability before consent.
             let mut access = panel_access(obs, station);
+            if joint
+                && obs
+                    .stations
+                    .iter()
+                    .any(|panel| panel.station_id == station && panel.interaction_spots.len() < 2)
+            {
+                access = Access::Unavailable;
+            }
             if access == Access::Open && !joint {
                 let action = match auto_ticks {
                     Some(ticks) => PhysicalAction::SetupSelfCheck {
@@ -73,6 +82,102 @@ pub(in crate::shift) fn choices(
             }
         })
         .collect()
+}
+
+/// A worker consents to roles only if a joint action won locally. Alternatives
+/// must be at the same priority (an instruction cannot be displaced by a favor).
+/// Only an invitation already in the inbox can supply a role.
+pub(in crate::shift) struct Role<'a> {
+    pub id: &'a str,
+    pub due: u64,
+    /// Some for the operator, None for the volunteer.
+    pub witness: Option<WorkerId>,
+}
+
+pub(in crate::shift) struct Selection<'a, I> {
+    pub first: I,
+    fallback: Option<I>,
+    roles: Vec<(Role<'a>, I)>,
+}
+
+impl<'a, I: Copy> Selection<'a, I> {
+    pub fn single(first: I) -> Self {
+        Self {
+            first,
+            fallback: Some(first),
+            roles: vec![],
+        }
+    }
+
+    pub fn rank(
+        mut options: Vec<(i32, i64, I)>,
+        role: impl Fn(I) -> Option<Role<'a>>,
+    ) -> Option<Self> {
+        options.sort_by_key(|&(rank, score, _)| std::cmp::Reverse((rank, score)));
+        let &(priority, _, first) = options.first()?;
+        if role(first).is_none() {
+            return Some(Self::single(first));
+        }
+        let mut roles = vec![];
+        let mut fallback = None;
+        for (rank, _, intent) in options {
+            if rank != priority {
+                break;
+            }
+            if let Some(role) = role(intent) {
+                roles.push((role, intent));
+            } else {
+                fallback.get_or_insert(intent);
+            }
+        }
+        Some(Self {
+            first,
+            fallback,
+            roles,
+        })
+    }
+}
+
+/// Resolve reciprocal invitations after all independent choices. Break cycles
+/// by the common deadline and step identity. Check physical admission only
+/// after consent and before excluding either person from other pairs.
+pub(in crate::shift) fn coordinate<I: Copy>(
+    proposals: &BTreeMap<WorkerId, Selection<'_, I>>,
+    mut admissible: impl FnMut(WorkerId, &str, WorkerId) -> bool,
+) -> BTreeMap<WorkerId, I> {
+    let mut pairs = vec![];
+    for (&operator, selection) in proposals {
+        for (role, work) in &selection.roles {
+            if let Some(witness) = role.witness
+                && let Some(peer) = proposals.get(&witness)
+                && let Some((_, help)) = peer
+                    .roles
+                    .iter()
+                    .find(|(r, _)| r.id == role.id && r.witness.is_none())
+            {
+                pairs.push(((role.due, role.id), operator, witness, *work, *help));
+            }
+        }
+    }
+    pairs.sort_by_key(|p| p.0);
+    // Admission considers all the operator's panels in preference order.
+    pairs.dedup_by(|a, b| a.0 == b.0 && a.1 == b.1);
+    let mut chosen = BTreeMap::new();
+    for ((_, id), operator, witness, work, help) in pairs {
+        if !chosen.contains_key(&operator)
+            && !chosen.contains_key(&witness)
+            && admissible(operator, id, witness)
+        {
+            chosen.insert(operator, work);
+            chosen.insert(witness, help);
+        }
+    }
+    for (&p, selection) in proposals {
+        if let Some(intent) = selection.fallback {
+            chosen.entry(p).or_insert(intent);
+        }
+    }
+    chosen
 }
 
 /// The operator can propose several stations for the same joint step. Only

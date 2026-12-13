@@ -1,7 +1,7 @@
 //! Build one inbox per worker. Policy sees neither the case nor another person's scores.
 use super::super::policy::local;
 use super::*;
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum Intent<'a> {
     Work(&'a str, S, u64),
@@ -17,6 +17,7 @@ struct Offer<'a> {
     source: Source,
     auto_ticks: Option<u64>,
     witness: bool,
+    invited_witness: Option<P>,
     choices: Vec<local::Choice>,
     unclaimed: bool,
     invited: bool,
@@ -96,8 +97,13 @@ impl State {
                         } else if choices.is_empty() {
                             continue;
                         }
-                    } else if can {
-                        ask = s.witness;
+                    } else if let Some(h) = s.witness {
+                        if !choices.iter().any(|c| c.access == local::Access::Open)
+                            || (x.generation > 0 && self.away.contains_key(&h))
+                        {
+                            continue;
+                        }
+                        ask = Some(h);
                     }
                 } else if !invited && s.witness.is_none() {
                     continue;
@@ -121,10 +127,11 @@ impl State {
                     source: e.source,
                     auto_ticks: s.auto_ticks,
                     witness: s.witness == Some(p),
+                    invited_witness: s.witness.filter(|_| x.request.is_some()),
                     choices,
                     unclaimed: lead.is_none() && s.witness.is_none(),
                     invited,
-                    forced: x.forced.is_some(),
+                    forced: x.forced.is_some() && !invited,
                     ask,
                     committed: x.request.as_ref().is_some_and(|r| r.accepted),
                     remaining: path.values().max().unwrap() + e.confirm,
@@ -218,17 +225,23 @@ impl<'a> Inbox<'a> {
         profile: &Profile,
         mem: &Memory,
         joint: &mut local::JointOptions<'a>,
-    ) -> (Option<Intent<'a>>, Vec<Value>) {
+    ) -> (Option<local::Selection<'a, Intent<'a>>>, Vec<Value>) {
         let mut options = vec![];
         if let Some((station, generation)) = self.repair {
             return (
-                Some(Intent::Repair(station, generation)),
+                Some(local::Selection::single(Intent::Repair(
+                    station, generation,
+                ))),
                 vec![json!({"fault":station})],
             );
         }
         let mut proposals = vec![];
+        let mut invitations = Map::new();
         for offer in &self.offers {
             let id = offer.id;
+            if let Some(h) = offer.invited_witness {
+                invitations.insert(id, (offer.due, h));
+            }
             let rank = if offer.forced {
                 3
             } else if offer.committed {
@@ -278,11 +291,18 @@ impl<'a> Inbox<'a> {
             }
         }
         // Stable declaration order breaks exact ties, including eligible stations.
-        let best = proposals
-            .into_iter()
-            .rev()
-            .max_by_key(|a| (a.0, a.1))
-            .map(|a| a.2);
+        let best = local::Selection::rank(proposals, |intent| {
+            let id = match intent {
+                Intent::Work(id, ..) | Intent::Help(id) => id,
+                _ => return None,
+            };
+            let &(due, helper) = invitations.get(id)?;
+            Some(local::Role {
+                id,
+                due,
+                witness: matches!(intent, Intent::Work(..)).then_some(helper),
+            })
+        });
         (best, options)
     }
 }
@@ -401,13 +421,27 @@ impl State {
                 inbox.choose(profile, &self.memory[&p], joint.entry(p).or_default());
             if !options.is_empty() {
                 self.decisions
-                    .push(json!({"tick":t,"worker":p,"options":options,"intent":intent}));
+                    .push(json!({"tick":t,"worker":p,"options":options,"intent":intent.as_ref().map(|i|i.first)}));
             }
             if let Some(i) = intent {
                 proposed.insert(p, i);
             }
         }
-        proposed
+        let selected = local::coordinate(&proposed, |p, id, h| {
+            if let Err(reason) = joint.get_mut(&p).unwrap().resolve(w, id, p, h) {
+                self.decisions
+                    .push(json!({"tick":t,"worker":p,"step":id,"blocked":reason}));
+                return false;
+            }
+            true
+        });
+        for (p, selection) in proposed {
+            if selected.get(&p) != Some(&selection.first) {
+                self.decisions
+                    .push(json!({"tick":t,"worker":p,"coordinated":selected.get(&p)}));
+            }
+        }
+        selected
     }
     pub fn decide(&mut self, c: &Case, w: &mut World) {
         let t = w.now_tick().0;

@@ -3,7 +3,7 @@ use super::*;
 use sim_core::WorkerObservation;
 use std::collections::BTreeSet;
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 enum Intent<'a> {
     Work(&'a str, StationId, u64),
     Help(&'a str),
@@ -18,6 +18,7 @@ struct Offer<'a> {
     release: u64,
     help: bool,
     joint: bool,
+    invited_helper: Option<WorkerId>,
     forced: bool,
     reserved: bool,
     skilled: bool,
@@ -74,6 +75,7 @@ impl State {
                     release: w.release,
                     help,
                     joint: w.helper.is_some(),
+                    invited_helper: w.helper.filter(|_| x.invited),
                     skilled,
                     forced: !help && x.go,
                     reserved: help && self.reserved(case, obs.tick.0, &w.id, p, None),
@@ -93,27 +95,31 @@ impl<'a> Inbox<'a> {
         profile: &Profile,
         obs: &WorkerObservation,
         joint: &mut local::JointOptions<'a>,
-    ) -> (Intent<'a>, Vec<Value>) {
+    ) -> (local::Selection<'a, Intent<'a>>, Vec<Value>) {
         let t = obs.tick.0;
         let mut considered = vec![];
         let forced = self.offers.iter().any(|offer| offer.forced);
         if !forced && let Some((station, generation)) = self.repair {
             return (
-                Intent::Repair(station, generation),
+                local::Selection::single(Intent::Repair(station, generation)),
                 vec![json!({"fault":station})],
             );
         }
-        let mut best = (i64::MIN, Intent::Wait);
+        let mut candidates = vec![];
+        let mut invitations = BTreeMap::new();
         for w in self.offers {
             if w.release > t || (forced && !w.forced) {
                 considered.push(json!({"id":w.id,"blocked":"release_or_instruction"}));
                 continue;
             }
+            if let Some(helper) = w.invited_helper {
+                invitations.insert(w.id, (w.due, helper));
+            }
             if w.help {
                 let score = i64::from(profile.help);
                 considered.push(json!({"id":w.id,"help":score}));
-                if score >= 0 && score > best.0 && !w.reserved {
-                    best = (score, Intent::Help(w.id))
+                if score >= 0 && !w.reserved {
+                    candidates.push((1, score, Intent::Help(w.id)));
                 }
                 continue;
             }
@@ -159,19 +165,32 @@ impl<'a> Inbox<'a> {
                 if w.joint {
                     joint.add(w.id, station, duration, score);
                 }
-                if score > best.0 {
-                    best = (score, Intent::Work(w.id, station, duration))
-                }
+                candidates.push((1, score, Intent::Work(w.id, station, duration)));
             }
         }
-        (best.1, considered)
+        let selection = local::Selection::rank(candidates, |intent| {
+            let id = match intent {
+                Intent::Work(id, ..) | Intent::Help(id) => id,
+                _ => return None,
+            };
+            let &(due, helper) = invitations.get(id)?;
+            Some(local::Role {
+                id,
+                due,
+                witness: matches!(intent, Intent::Work(..)).then_some(helper),
+            })
+        });
+        (
+            selection.unwrap_or_else(|| local::Selection::single(Intent::Wait)),
+            considered,
+        )
     }
 }
 
 impl State {
     pub(super) fn decide(&mut self, case: &Case, world: &mut World) {
         let t = world.now_tick().0;
-        let mut choices = BTreeMap::new();
+        let mut proposals = BTreeMap::new();
         let mut joint = BTreeMap::new();
         for &p in case.people.keys() {
             let obs = world.worker_port(p).unwrap().observe();
@@ -180,7 +199,10 @@ impl State {
                 || self.away.contains_key(&p)
                 || self.wait.contains_key(&p)
             {
-                (Intent::Wait, vec![json!({"unavailable":true})])
+                (
+                    local::Selection::single(Intent::Wait),
+                    vec![json!({"unavailable":true})],
+                )
             } else {
                 self.inbox(case, &obs, world).choose(
                     &case.people[&p],
@@ -189,8 +211,22 @@ impl State {
                 )
             };
             self.decisions
-                .push(json!({"tick":t,"worker":p,"options":options,"intent":choice}));
-            choices.insert(p, choice);
+                .push(json!({"tick":t,"worker":p,"options":options,"intent":choice.first}));
+            proposals.insert(p, choice);
+        }
+        let choices = local::coordinate(&proposals, |p, id, h| {
+            if let Err(reason) = joint.get_mut(&p).unwrap().resolve(world, id, p, h) {
+                self.decisions
+                    .push(json!({"tick":t,"worker":p,"id":id,"blocked":reason}));
+                return false;
+            }
+            true
+        });
+        for (p, selection) in proposals {
+            if choices.get(&p) != Some(&selection.first) {
+                self.decisions
+                    .push(json!({"tick":t,"worker":p,"coordinated":choices.get(&p)}));
+            }
         }
         let mut claimed = BTreeSet::new();
         for (&p, &choice) in &choices {

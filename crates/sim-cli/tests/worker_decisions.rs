@@ -312,6 +312,103 @@ fn in_progress_repair_is_waitable_by_another_operator() {
 }
 
 #[test]
+fn reciprocal_witnesses_resolve_by_shared_deadline_without_overriding_refusal() {
+    let mut world = room();
+    world["station"]["extra_interaction_pos"] = json!([{"x":3,"y":3}]);
+    world["extra_stations"][0]["extra_interaction_pos"] = json!([{"x":7,"y":3}]);
+    world["extra_stations"][1]["extra_interaction_pos"] = json!([{"x":11,"y":3}]);
+    let workers = [17, 41, 79];
+    for version in ["shift-v1", "shift-v2"] {
+        for n in [2, 3] {
+            let mut input = case(version, json!([]));
+            input["horizon"] = json!(60);
+            let mut work = Vec::new();
+            for i in 0..n {
+                let operator = workers[i];
+                let helper = workers[(i + 1) % n];
+                let id = format!("joint-{i}");
+                let station = [31, 61, 89][i];
+                let choices = json!([[operator, station, 1]]);
+                let mut job = json!({"id":id,"source":"personal","owner":operator,
+                    "known":0,"arrival":0,"due": if i==1 {30} else {40}});
+                if version == "shift-v1" {
+                    job["choices"] = choices;
+                    job["helper"] = json!(helper);
+                    job["release"] = json!(0);
+                } else {
+                    job["leads"] = json!([operator]);
+                    job["steps"] =
+                        json!([{"id":format!("part-{i}"),"choices":choices,"witness":helper}]);
+                }
+                work.push(job);
+            }
+            input[if version == "shift-v1" {
+                "work"
+            } else {
+                "experiments"
+            }] = json!(work);
+            for help in [5, 150, -1] {
+                for person in input["people"].as_object_mut().unwrap().values_mut() {
+                    person["help"] = json!(help);
+                }
+                let trace = run(&world, &input);
+                let facts = trace["facts"].as_array().unwrap();
+                let starts: Vec<_> = facts.iter().filter(|f| f["kind"] == "start").collect();
+                if help < 0 {
+                    assert!(starts.is_empty());
+                } else {
+                    assert_eq!(starts.len(), n, "{version}, help={help}");
+                    assert_eq!(starts[0]["id"], "joint-1");
+                    assert!(
+                        starts
+                            .iter()
+                            .all(|s| s["data"]["members"].as_object().unwrap().len() == 2)
+                    );
+                    assert_eq!(facts.iter().filter(|f| f["kind"] == "delivery").count(), n);
+                    if n == 2 {
+                        // The earlier invitation is impossible for its witness.
+                        // Neither person should lose the other, admissible role.
+                        let mut denied = world.clone();
+                        denied["extra_stations"][0]["required_skills"] = json!(16);
+                        denied["worker"]["skills"] = json!(0);
+                        let trace = run(&denied, &input);
+                        let delivered: Vec<_> = trace["facts"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .filter(|f| f["kind"] == "delivery")
+                            .map(|f| &f["id"])
+                            .collect();
+                        assert_eq!(delivered, vec!["joint-0"]);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn joint_check_needs_a_second_visible_position_before_inviting_anyone() {
+    for version in ["shift-v1", "shift-v2"] {
+        let mut input = case(version, json!([[17, 31, 1]]));
+        if version == "shift-v1" {
+            input["work"][0]["helper"] = json!(41);
+        } else {
+            input["experiments"][0]["steps"][0]["witness"] = json!(41);
+        }
+        let trace = run(&room(), &input);
+        assert!(trace["facts"].as_array().unwrap().is_empty());
+        assert!(
+            trace["decisions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|d| d.get("ask").is_none())
+        );
+    }
+}
+
+#[test]
 fn joint_station_is_selected_after_consent_and_must_admit_both_people() {
     let mut world = room();
     world["station"]["extra_interaction_pos"] = json!([{"x":3,"y":3}]);
