@@ -78,6 +78,7 @@ impl World {
             }
         }
         let (paused_jobs, managed_jobs) = H::jobs(self);
+        state_freed |= self.interrupt_faulted_checks(now, &managed_jobs);
         let frozen_coop_jobs = self.compute_frozen_coop_jobs(now, &managed_jobs);
         for w_idx in 0..self.workers.len() {
             if blocked.contains(&self.workers[w_idx].id) {

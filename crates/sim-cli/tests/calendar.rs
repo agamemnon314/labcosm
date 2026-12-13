@@ -303,7 +303,7 @@ fn a_witness_and_an_operator_must_each_fit_the_joint_reservation() {
 }
 
 #[test]
-fn repairs_must_fit_and_an_unexpected_hold_stays_with_the_same_job() {
+fn repairs_must_fit_and_a_fault_releases_both_workers_before_the_break() {
     let mut repair = case(143, 1, 164);
     repair["events"] = json!([{"kind":"fault","tick":143,"station":1}]);
     let mut world = room();
@@ -316,14 +316,29 @@ fn repairs_must_fit_and_an_unexpected_hold_stays_with_the_same_job() {
     let mut delayed = case(141, 2, 147);
     delayed["experiments"][0]["steps"][0]["witness"] = json!(2);
     delayed["events"] = json!([{"kind":"fault","tick":143,"station":1}]);
-    let hold = run(&room(), &delayed, json!({}));
-    assert_eq!(facts(&hold, "start").len(), 1);
-    assert!(facts(&hold, "delivery").is_empty());
+    let interrupted = run(&room(), &delayed, json!({}));
+    let started = facts(&interrupted, "start");
+    assert_eq!(started.len(), 1);
+    assert_eq!(started[0]["tick"], 142);
+    for kind in ["stopped", "release"] {
+        let receipt = facts(&interrupted, kind);
+        assert_eq!(receipt.len(), 1);
+        assert_eq!(receipt[0]["tick"], 144);
+        assert_eq!(receipt[0]["job"], started[0]["job"]);
+    }
+    assert!(facts(&interrupted, "physical").is_empty());
+    assert!(facts(&interrupted, "delivery").is_empty());
     for id in ["1", "2"] {
-        let ledger = &hold["calendar"]["workers"][id];
-        assert_eq!(ledger["in_flight_ticks"], 3);
+        let ledger = &interrupted["calendar"]["workers"][id];
+        assert_eq!(ledger["regular_ticks"], 2);
+        assert_eq!(ledger["in_flight_ticks"], 0);
         assert_eq!(ledger["overtime_ticks"], 0);
-        assert_eq!(ledger["intervals"][0]["job"], ledger["intervals"][1]["job"]);
+        assert_eq!(ledger["intervals"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            ledger["intervals"][0]["job"],
+            started[0]["data"]["members"][id]
+        );
+        assert_eq!(ledger["intervals"][0]["end"], 144);
     }
 }
 

@@ -326,3 +326,99 @@ impl Ledger {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sim_core::{ShiftWindow, SupplyLossPolicy, WorkerErgonomics};
+
+    #[test]
+    fn a_supply_pause_can_extend_the_same_two_physical_jobs_beyond_their_shift() {
+        let mut scene: ScenarioDef =
+            serde_json::from_str(include_str!("../../../../../scenarios/shifts/pair.json"))
+                .unwrap();
+        scene.station.equipment.supply_loss = SupplyLossPolicy::Pause;
+        scene.schedule_policy.enforce_shift_on_physical_actions = true;
+        scene
+            .schedule_policy
+            .enforce_fatigue_rest_on_physical_actions = true;
+        for person in std::iter::once(&mut scene.worker).chain(&mut scene.extra_workers) {
+            person.shift = Some(ShiftSchedule {
+                cycle_ticks: 20,
+                on_duty: vec![ShiftWindow {
+                    start_tick: 0,
+                    end_tick: 5,
+                }],
+            });
+            person.ergonomics = Some(WorkerErgonomics {
+                initial_fatigue_permille: 0,
+                work_fatigue_per_tick_permille: 10,
+                move_fatigue_per_tick_permille: 5,
+                sterile_suit_fatigue_bonus_permille: 0,
+                idle_recovery_per_tick_permille: 100,
+                rest_room_recovery_per_tick_permille: 100,
+                rest_threshold_permille: 800,
+                resume_threshold_permille: 400,
+                enforce_cleanroom_gown: true,
+            });
+        }
+        let mut calendar = Calendar::prepare(&mut scene, &CalendarPolicy::default(), 10).unwrap();
+        let mut w = World::new_physical_only(scene.split().0).unwrap();
+        let action = PhysicalAction::JointCheck {
+            operator: P(1),
+            witness: P(2),
+            station_id: S(1),
+            duration_ticks: 3,
+            witness_skill: SkillMask::NONE,
+        };
+        calendar.admit(&w, &action).unwrap();
+        assert!(matches!(
+            w.apply_command(Command::SubmitAction { action }),
+            CommandOutcome::Accepted {
+                expected_end_tick: SimTick(5),
+                ..
+            }
+        ));
+        let members = w.cooperative_sessions()[0].members.clone();
+        assert_eq!(members.len(), 2);
+        // The witness needs two ticks to arrive. Supply drops after one
+        // productive tick and comes back one tick after the shift ends.
+        while w.now_tick().0 < 10 {
+            let t = w.now_tick().0;
+            if matches!(t, 3 | 6) {
+                let change = WorldIntervention::SetStationSupply {
+                    station_id: S(1),
+                    available: t == 6,
+                };
+                assert!(matches!(
+                    w.apply_intervention(change),
+                    CommandOutcome::EquipmentUpdated { .. }
+                ));
+            }
+            calendar.account(&w);
+            w.step_tick();
+        }
+        let report = calendar.report(&w);
+        let v = w.view();
+        assert!(v.cancellations.is_empty());
+        assert!(v.reservations.is_empty());
+        for member in members {
+            assert!(
+                v.completions
+                    .iter()
+                    .any(|r| r.job_id == member.job && r.completed_tick == SimTick(8))
+            );
+            let row = &report["workers"][member.worker.0.to_string()];
+            assert_eq!(row["regular_ticks"], 5);
+            assert_eq!(row["overtime_ticks"], 0);
+            assert_eq!(row["in_flight_ticks"], 3);
+            let intervals = row["intervals"].as_array().unwrap();
+            assert_eq!(intervals.len(), 2);
+            assert_eq!(intervals[0]["job"], json!(member.job));
+            assert_eq!(intervals[1]["job"], json!(member.job));
+            assert_eq!(intervals[1]["kind"], "in_flight");
+            assert_eq!(intervals[1]["start"], 5);
+            assert_eq!(intervals[1]["end"], 8);
+        }
+    }
+}
