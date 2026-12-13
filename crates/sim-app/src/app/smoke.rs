@@ -287,6 +287,22 @@ pub(super) fn configure_smoke_mode(
     now: f64,
 ) {
     let mode = smoke_preset.as_deref().unwrap_or("s12");
+    if mode == "operations" {
+        let mut desk = super::operations::Desk::new();
+        desk.step(
+            vec![],
+            Some(serde_json::json!({"kind":"camera","target":1})),
+        );
+        app.desk = Some(desk);
+        app.smoke = Some(SmokeRunner {
+            out_dir: dir,
+            file_name: "operations.png".into(),
+            frames: 0,
+            requested: false,
+            saved: false,
+        });
+        return;
+    }
     let spec = spec_for_mode(mode);
     let scene = spec.preset.load_scenario();
     let name = scene.title.clone();

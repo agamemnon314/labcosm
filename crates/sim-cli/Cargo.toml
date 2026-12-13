@@ -7,6 +7,7 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+sim-operations = { path = "../sim-operations" }
 serde.workspace = true
 serde_json.workspace = true
 sim-core = { path = "../sim-core" }

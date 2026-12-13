@@ -1,5 +1,9 @@
 # Labcosm 架构契约与边界规范（Architecture Contract）
 
+### 运营会话的状态归属
+
+[operations-world-v2](operations.md) 由 sim-operations::Session 绑定唯一 World 和时钟。Board 持有工单履历、承诺、报告、交付和在途取件记录。Office 持有信箱、授权代次、请求去重、班窗、负担、经验、注意、清理与供给配额。物料位置、路径、设备占用与动作回执始终属于 sim-core。模拟层不依赖 UI 或 CLI。两个适配器只持有会话句柄、输入和展示状态。旧 team-v1 排序保留作兼容。脚本 check-operations.py 只检查入口和已知反例，真实信息边界由行为测试验证。
+
 ### operations-pilot-v1 共享工位
 
 独立 CLI 会话 `shift/v2/operations.rs` 持有一次性外部选项、密封抽样、运行中作业与物理 JobId 的关联、待报告队列及已交付历史。S1 物理 World 独占时间、人员和工位，只有实际完成回执能启动报告倒计时。管理者只读已送达历史与可选工单。目标和计分在外部运行器。开发入口仅支持从头重放，不持久化断点，不改变旧协议。

@@ -2104,6 +2104,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sim-core",
+ "sim-operations",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -2117,6 +2118,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sim-core",
+ "sim-operations",
 ]
 
 [[package]]
@@ -2125,6 +2127,15 @@ version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "sim-operations"
+version = "0.3.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sim-core",
 ]
 
 [[package]]

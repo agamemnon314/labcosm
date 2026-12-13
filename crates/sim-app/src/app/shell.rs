@@ -225,12 +225,22 @@ impl PdLabApp {
                             .insert(egui::TextStyle::Body, egui::FontId::proportional(15.0));
                         ui.spacing_mut().item_spacing = Vec2::new(10.0, 10.0);
                         ui.add_space(6.0);
-                        ui.label(
-                            RichText::new(title)
-                                .size(if launch { 47. } else { 27. })
-                                .strong()
-                                .color(theme::TEXT_PRIMARY),
-                        );
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(
+                                RichText::new(title)
+                                    .size(if launch { 47. } else { 27. })
+                                    .strong()
+                                    .color(theme::TEXT_PRIMARY),
+                            );
+                            if self.page == Page::Main
+                                && ui
+                                    .button("经营练习")
+                                    .on_hover_text("进入三班实验室经营练习")
+                                    .clicked()
+                            {
+                                self.desk = Some(super::operations::Desk::new());
+                            }
+                        });
                         if launch {
                             ui.label(
                                 RichText::new("实 验 室 世 界")
@@ -251,6 +261,7 @@ impl PdLabApp {
                                 if menu_button(ui, "布局编辑器") {
                                     self.open_editor();
                                 }
+
                                 display_settings(ui);
                                 if crate::platform::can_quit_app() && menu_button(ui, "退出应用")
                                 {

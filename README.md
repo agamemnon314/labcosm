@@ -2,7 +2,7 @@
 
 **A deterministic spatial simulator for laboratory operations.**
 
-[复杂班组研究入口](docs/shift.md)已连接真实物料搬运、设备占用、协作改派和延迟报告。使用无头会话复核，普通客户端保持原有行为。
+[复杂班组研究入口](docs/shift.md)已连接真实物料搬运、设备占用、协作改派和延迟报告。桌面和 Web 主菜单的[经营练习](docs/operations.md)与无头 CLI 共用运营会话。
 
 [当前进度](docs/status.md) · [开发入口](START_HERE.md) · [运行班次](docs/shift.md) · [构建与验证](docs/development.md)
 
