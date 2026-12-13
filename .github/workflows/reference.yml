@@ -1,0 +1,34 @@
+name: Mechanism evidence
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+          path: candidate
+      - name: Require current base and verify history with the base checker
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -n "$BASE" ] && ! [[ "$BASE" =~ ^0+$ ]]; then
+            git -C candidate merge-base --is-ancestor "$BASE" HEAD
+            if [ "$BASE" != "c64377fd9357e7b45cd8cd946c72acc189ab5d53" ]; then
+              mkdir trusted
+              git -C candidate archive "$BASE" scripts/research/check_transfer.py research/v3/sources.json | tar -xC trusted
+              python3 -B trusted/scripts/research/check_transfer.py labcosm candidate
+            fi
+          fi
+          python3 -B candidate/scripts/research/test_transfer.py
+          python3 -B candidate/scripts/research/check_transfer.py labcosm candidate
