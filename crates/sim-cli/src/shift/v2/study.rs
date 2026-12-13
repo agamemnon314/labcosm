@@ -19,6 +19,8 @@ pub(super) struct Study {
     version: String,
     #[serde(default)]
     ablate: Vec<Treatment>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub calendar: Option<CalendarPolicy>,
 }
 
 impl Study {

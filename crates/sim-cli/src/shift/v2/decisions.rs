@@ -36,6 +36,49 @@ struct Inbox<'a> {
     defer_requests: bool,
     neutral_help: bool,
 }
+
+impl Step {
+    pub(super) fn action(&self, operator: P, station_id: S, duration_ticks: u64) -> PhysicalAction {
+        if let Some(witness) = self.witness {
+            PhysicalAction::JointCheck {
+                operator,
+                witness,
+                station_id,
+                witness_skill: SkillMask::NONE,
+                duration_ticks,
+            }
+        } else if let Some(auto_ticks) = self.auto_ticks {
+            PhysicalAction::SetupSelfCheck {
+                operator,
+                station_id,
+                setup_ticks: duration_ticks,
+                auto_ticks,
+            }
+        } else {
+            PhysicalAction::ManualCheck {
+                operator,
+                station_id,
+                duration_ticks,
+            }
+        }
+    }
+}
+
+impl Calendar {
+    fn resolve_joint(
+        &self,
+        options: &mut local::JointOptions<'_>,
+        world: &World,
+        id: &str,
+        operator: P,
+        witness: P,
+    ) -> Result<(S, u64), Value> {
+        options.resolve_checked(id, operator, witness, |action| {
+            world.check_action(action).map_err(|e| json!(e))?;
+            self.admit(world, action).map_err(|e| json!(e))
+        })
+    }
+}
 impl State {
     fn inbox<'a>(&self, c: &'a Case, obs: WorkerObservation, world: &World) -> Inbox<'a> {
         let p = obs.worker.id;
@@ -67,7 +110,7 @@ impl State {
                 if !invited && !x.forced.map_or(responsible, |f| f.0 == p) {
                     continue;
                 }
-                let choices = local::choices(
+                let mut choices = local::choices(
                     world,
                     &obs,
                     &s.choices,
@@ -75,6 +118,18 @@ impl State {
                     s.witness.is_some(),
                     s.auto_ticks,
                 );
+                if !self.calendar.is_disabled() && s.witness.is_none() {
+                    for choice in &mut choices {
+                        if choice.access == local::Access::Open
+                            && self
+                                .calendar
+                                .admit(world, &s.action(p, choice.station, choice.duration))
+                                .is_err()
+                        {
+                            choice.access = local::Access::OutsideWindow;
+                        }
+                    }
+                }
                 // A local admission failure can invalidate every declared option,
                 // even when the worker has the general skill for the step.
                 let can = (self.ablates(Treatment::A02) && !choices.is_empty())
@@ -147,11 +202,22 @@ impl State {
                 });
             }
         }
-        let repair = local::repair_if(world, &obs, |station| {
-            !targeted
+        let repair = local::repair_if(world, &obs, |station, generation| {
+            (!targeted
                 || offers
                     .iter()
-                    .any(|o| o.choices.iter().any(|ch| ch.station == station))
+                    .any(|o| o.choices.iter().any(|ch| ch.station == station)))
+                && self
+                    .calendar
+                    .admit(
+                        world,
+                        &PhysicalAction::Maintain {
+                            operator: p,
+                            station_id: station,
+                            generation,
+                        },
+                    )
+                    .is_ok()
         });
         Inbox {
             repair,
@@ -186,6 +252,10 @@ impl<'a> Inbox<'a> {
         {
             if let local::Access::Blocked(reason) = access {
                 options.push(json!({"step":id,"station":station,"excluded":reason}));
+                continue;
+            }
+            if access == local::Access::OutsideWindow {
+                options.push(json!({"step":id,"station":station,"excluded":"calendar_window"}));
                 continue;
             }
             let Some(a) = obs.stations.iter().find(|a| a.station_id == station) else {
@@ -346,28 +416,7 @@ impl State {
     ) {
         let t = w.now_tick().0;
         let id = s.id.as_str();
-        let action = if let Some(h) = s.witness {
-            PhysicalAction::JointCheck {
-                operator: p,
-                witness: h,
-                station_id: station,
-                witness_skill: SkillMask::NONE,
-                duration_ticks: duration,
-            }
-        } else if let Some(auto_ticks) = s.auto_ticks {
-            PhysicalAction::SetupSelfCheck {
-                operator: p,
-                station_id: station,
-                setup_ticks: duration,
-                auto_ticks,
-            }
-        } else {
-            PhysicalAction::ManualCheck {
-                operator: p,
-                station_id: station,
-                duration_ticks: duration,
-            }
-        };
+        let action = s.action(p, station, duration);
         let outcome = w
             .check_action(&action)
             .map(|_| w.apply_command(Command::SubmitAction { action }));
@@ -441,7 +490,7 @@ impl State {
                 continue;
             }
             let obs = w.worker_port(p).unwrap().observe();
-            if obs.worker.busy || !obs.worker.on_duty {
+            if obs.worker.busy || !self.calendar.available(&obs) {
                 continue;
             }
             let inbox = self.inbox(c, obs, w);
@@ -456,7 +505,10 @@ impl State {
             }
         }
         let selected = local::coordinate(&proposed, |p, id, h| {
-            if let Err(reason) = joint.get_mut(&p).unwrap().resolve(w, id, p, h) {
+            if let Err(reason) =
+                self.calendar
+                    .resolve_joint(joint.get_mut(&p).unwrap(), w, id, p, h)
+            {
                 self.decisions
                     .push(json!({"tick":t,"worker":p,"step":id,"blocked":reason}));
                 return false;
@@ -497,6 +549,12 @@ impl State {
                         station_id,
                         generation,
                     };
+                    if let Err(reason) = self.calendar.admit(w, &action) {
+                        self.decisions.push(
+                            json!({"tick":t,"worker":p,"repair":station_id,"blocked":reason}),
+                        );
+                        continue;
+                    }
                     let result = w
                         .check_action(&action)
                         .map(|_| w.apply_command(Command::SubmitAction { action }));
@@ -551,7 +609,10 @@ impl State {
                 if !matches!(proposed.get(&h),Some(Intent::Help(k)) if *k==id) {
                     continue;
                 }
-                match joint.get_mut(&p).unwrap().resolve(w, id, p, h) {
+                match self
+                    .calendar
+                    .resolve_joint(joint.get_mut(&p).unwrap(), w, id, p, h)
+                {
                     Ok(pair) => pair,
                     Err(reason) => {
                         self.decisions.push(json!({"tick":t,"worker":p,"step":id,"station":station,"outcome":{"Err":reason}}));
@@ -559,6 +620,12 @@ impl State {
                     }
                 }
             } else {
+                if let Err(reason) = self.calendar.admit(w, &s.action(p, station, duration)) {
+                    self.decisions.push(
+                        json!({"tick":t,"worker":p,"step":id,"station":station,"blocked":reason}),
+                    );
+                    continue;
+                }
                 (station, duration)
             };
             if let Some(r) = &x.request

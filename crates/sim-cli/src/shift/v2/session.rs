@@ -141,7 +141,26 @@ impl State {
                 worker,
                 station,
                 ..
-            } => self.request_start(e, t, step, worker, station),
+            } => {
+                if !self.calendar.is_disabled() {
+                    let person = w.observe_person(worker).ok_or("ineligible")?;
+                    if !person.on_duty || person.recovering_fatigue {
+                        return Err("calendar_unavailable");
+                    }
+                    // A request cannot grant a witness's consent. Joint
+                    // admission runs when both workers volunteer.
+                    if let Some(s) = e.steps.iter().find(|s| s.id == step && s.witness.is_none())
+                        && let Some(&(_, _, duration)) =
+                            s.choices.iter().find(|c| c.0 == worker && c.1 == station)
+                    {
+                        let action = s.action(worker, station, duration);
+                        if w.check_action(&action).is_ok() {
+                            self.calendar.admit(w, &action)?;
+                        }
+                    }
+                }
+                self.request_start(e, t, step, worker, station)
+            }
             Directive::Stop { step, job, .. } => {
                 let s = e.steps.iter().find(|s| s.id == step).ok_or("unknown")?;
                 if !s.interruptible {
@@ -185,8 +204,12 @@ impl State {
             .workers
             .iter()
             .map(|p| {
-                json!({"id":p.id,"busy":p.busy,"on_duty":p.on_duty,"skills":p.skills,"pos":p.pos,
- "away":self.away.get(&p.id),"wait":self.wait.get(&p.id),"practice":self.memory[&p.id].practice})
+                let mut person = json!({"id":p.id,"busy":p.busy,"on_duty":p.on_duty,"skills":p.skills,"pos":p.pos,
+ "away":self.away.get(&p.id),"wait":self.wait.get(&p.id),"practice":self.memory[&p.id].practice});
+                if !self.calendar.is_disabled() {
+                    person["recovering_fatigue"] = json!(p.recovering_fatigue);
+                }
+                person
             })
             .collect();
         let stations: Vec<_> = v.stations.iter().map(|s| {

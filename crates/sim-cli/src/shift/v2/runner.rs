@@ -227,7 +227,9 @@ impl State {
     ) -> Result<(), String> {
         self.events(c, w);
         let t = w.now_tick().0;
-        if mode != "none" && (self.wake || self.next.is_some_and(|n| n <= t)) {
+        if mode != "none"
+            && (self.wake || self.next.is_some_and(|n| n <= t) || self.calendar.changed(w))
+        {
             self.wake = false;
             let reply = if let Some(log) = replay {
                 Some(&log.get(self.frames.len()).ok_or("missing reply")?["reply"])
@@ -237,6 +239,7 @@ impl State {
             self.manage(c, w, mode, profiles, reply)?;
         }
         self.decide(c, w);
+        self.calendar.account(w);
         w.step_tick();
         self.settle(c, w)
     }
@@ -247,7 +250,7 @@ pub(in crate::shift) fn run(args: &[String], raw: &str) -> Result<(), String> {
     let case: Case = serde_json::from_str(raw).map_err(|e| e.to_string())?;
     let manifest: Value = serde_json::from_str(raw).map_err(|e| e.to_string())?;
     let scene = read(&base.parent().unwrap().join(&case.world))?;
-    let scenario: ScenarioDef = serde_json::from_str(&scene).map_err(|e| e.to_string())?;
+    let mut scenario: ScenarioDef = serde_json::from_str(&scene).map_err(|e| e.to_string())?;
     let super::super::Options {
         mode,
         profiles,
@@ -261,10 +264,17 @@ pub(in crate::shift) fn run(args: &[String], raw: &str) -> Result<(), String> {
     if let Some(s) = &study {
         config["study"] = json!(s);
     }
+    let calendar = study
+        .as_ref()
+        .and_then(|s| s.calendar.as_ref())
+        .map(|policy| Calendar::prepare(&mut scenario, policy, case.horizon))
+        .transpose()?
+        .unwrap_or_default();
     let mut initial = World::new_physical_only(scenario.split().0).map_err(|e| e.to_string())?;
 
     let mut prefix = case.init(&initial)?;
     prefix.study = study.clone();
+    prefix.calendar = calendar.clone();
     let (mut world, mut state) = if let Some(file) = resume {
         let saved: Checkpoint =
             serde_json::from_str(&read(Path::new(file))?).map_err(|e| e.to_string())?;
@@ -290,6 +300,7 @@ pub(in crate::shift) fn run(args: &[String], raw: &str) -> Result<(), String> {
         }
         prefix = prior.init(&initial)?;
         prefix.study = study.clone();
+        prefix.calendar = calendar;
         while initial.now_tick().0 < at {
             prefix.advance(
                 &prior,
@@ -335,6 +346,9 @@ pub(in crate::shift) fn run(args: &[String], raw: &str) -> Result<(), String> {
     "world_digest":world.state_digest(),"event_cursor":state.cursor,"receipts":["start","physical","setup_complete","release","delivery","stopped","withdrawn","ask","accept","expired","decline","stale","assign","direct","window_failed"]});
     if let Some(s) = &study {
         report["study"] = json!(s);
+    }
+    if !state.calendar.is_disabled() {
+        report["calendar"] = state.calendar.report(&world);
     }
     fs::write(
         &args[1],

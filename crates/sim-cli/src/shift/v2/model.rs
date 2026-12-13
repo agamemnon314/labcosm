@@ -107,6 +107,8 @@ pub(super) struct Retry {
 pub(super) struct State {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub study: Option<Study>,
+    #[serde(default, skip_serializing_if = "Calendar::is_disabled")]
+    pub calendar: Calendar,
     pub orders: Map<String, Order>,
     pub steps: Map<String, Exec>,
     pub memory: Map<P, Memory>,

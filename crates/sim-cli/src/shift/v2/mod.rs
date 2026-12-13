@@ -14,11 +14,13 @@ use std::{
     fs,
     path::Path,
 };
+mod calendar;
 mod decisions;
 mod model;
 mod runner;
 mod session;
 mod study;
+use calendar::{Calendar, CalendarPolicy};
 use model::*;
 pub(super) use runner::run;
 use study::{Study, Treatment};
