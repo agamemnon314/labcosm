@@ -103,3 +103,7 @@ cargo test --locked -p sim-cli
 ```sh
 cargo run --locked -p sim-app --example shift_review -- comparison.json
 ```
+
+## 研发会话
+
+同一条 `sim-cli shift input.json trace.json` 命令按 version 选择 research-v1。输入由 project、lab（shift-v2 配方模板）、truth（密封目标与联合潜在结果）组成。见[公开协议](https://github.com/agamemnon314/ai4lab-design/blob/main/interfaces/research-v1.md)。只将标准输出的公开帧和 preview 方法交给受测策略。各行 JSON 请求均带当前 tick。op 为 run 时 batch 是有序能力 ID 数组，空数组表示等待。preview 的 paths 是一到 512 条各含一至三批的路径，每帧最多八次查询，仅返回运营时序。finish 提交从零计的 target。完整回放包含密封信息，限事后审计。

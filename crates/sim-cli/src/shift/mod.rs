@@ -356,8 +356,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
     }
     let base = Path::new(&args[0]);
     let raw = read(base)?;
-    if serde_json::from_str::<Value>(&raw).map_err(|e| e.to_string())?["version"] == "shift-v2" {
-        return v2::run(args, &raw);
+    match serde_json::from_str::<Value>(&raw).map_err(|e| e.to_string())?["version"].as_str() {
+        Some("shift-v2") => return v2::run(args, &raw),
+        Some("research-v1") => return v2::research(args, &raw),
+        _ => {}
     }
     let case: Case = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
     let manifest: Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
