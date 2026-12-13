@@ -62,7 +62,7 @@ impl Forecast {
 impl State {
     // Fresh output ledgers. Default team has no applications, attention
     // or communication policy. Branches never own a forecast capability.
-    fn branch(&self, c: &Case, oracle: bool) -> Self {
+    pub(super) fn branch(&self, c: &Case, oracle: bool) -> Self {
         Self {
             orders: c
                 .experiments
