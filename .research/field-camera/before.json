@@ -1,0 +1,31 @@
+{
+  "author": "codex",
+  "mechanism": "Use the actual Labcosm draw_world pipeline for a station camera recorded on the host journal. Gate on delivered capture, role and epoch, filter before drawing. Confirm observations without advancing the live clock. Enable trusted prefix practice with independent resampling.",
+  "counterexample": "A camera message that is not delivered yet, crossed a handover, did not exist at that tick, or points elsewhere must not render. Out-of-view staff and future sample slots must not affect pixels. A prior capture cannot be a new observation or authorize a practice fork.",
+  "sources": [
+    {
+      "project": "cradle",
+      "version": "d7752fccf890d8d3818cd1d435f3705f604a1339",
+      "path": "cradle/provider/video/video_recorder.py",
+      "sha256": "34ded5ccd965af20191e470022461b7959829ca0a3ae2fa36cfc910abf876260",
+      "symbol": "FrameBuffer.get_frames_to_latest:48-55",
+      "expected": "The requested end is inclusive. Gaps stay gaps. An omitted capture cannot be reconstructed by following a new camera back into the past."
+    }
+  ],
+  "review": {
+    "by": "review_operations",
+    "finding": "Board::query only emits nearby coordinates. Future samples are already in storage. Do not render the whole world then crop. Replay only captured and delivered frames, with an epoch guard. The original Cradle buffer does not implement access control."
+  },
+  "paths": [
+    "crates/sim-operations/src/lib.rs",
+    "crates/sim-operations/src/camera.rs",
+    "crates/sim-operations/src/tests.rs",
+    "crates/sim-app/src/bin/field-camera.rs",
+    "crates/sim-app/src/lib.rs",
+    "crates/sim-app/src/field_camera.rs",
+    "crates/sim-cli/src/shift/v2/team.rs"
+  ],
+  "tests": {
+    "crates/sim-operations/src/tests.rs": "only_delivered_camera_frames_can_be_rendered"
+  }
+}
