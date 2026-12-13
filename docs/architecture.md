@@ -1,5 +1,9 @@
 # Labcosm 架构契约与边界规范（Architecture Contract）
 
+### shift-v2 预演的状态归属
+
+可选的 `State.forecast` 只持有公开规则、事实读取游标、查询次数及可信宿主选择的信息模式。它随管理帧一起落入断点，恢复时用原始输入重新求值。管理帧是请求、回答及唯一提交的记录。真实物理时间仍由 World 持有。查询借用只读真实世界，在独立副本执行同一命令、结算、人员决策和物理推进，临时分支不持有会话或查询能力。正常预演只复制已披露工单的执行状态，移除全部外部事件，保留当前离岗期限、承诺、技能记忆和日历。可信回放的模式单独写入轨迹，见[班次协议](shift.md)。
+
 > 当前快照为 V8，冻结版 Physical World Core v1 使用 V7。纯物理入口只装配空间、人员、设备、库存、物理事件与三层准入控制；`WorkflowRuntime`（`TaskGraph`、SOP 订单、调度策略与任务关联账本）收拢为可选上层客户端，通过事件游标订阅与受检物理动作接口交互。原型边界见 [状态页](status.md)，阶段验收见 [S17 评审](stages/S17-review.md)、[S17.9–S20.4 验收](stages/S20-implementation-review.md) 与 [S20.5–S20.8 阶段卡](README.md)。
 
 > [架构检查](../scripts/check-architecture.py)在 [CI](../.github/workflows/ci.yml) 中执行写入归属、依赖方向和公开 API 检查。下文记录当前实现。客户端语言、引擎、美术和构建工具均可重新评估。

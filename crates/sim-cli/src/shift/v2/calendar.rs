@@ -252,6 +252,13 @@ impl Calendar {
         }
     }
 
+    pub(super) fn extra_ticks(&self) -> u64 {
+        self.workers
+            .values()
+            .map(|x| x.overtime_ticks + x.in_flight_ticks)
+            .sum()
+    }
+
     pub(super) fn report(&self, world: &World) -> Value {
         let Some(policy) = &self.policy else {
             return Value::Null;

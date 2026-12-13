@@ -222,6 +222,7 @@ struct Options<'a> {
     resume: Option<&'a String>,
     fork: bool,
     study: Option<&'a String>,
+    forecast: Option<&'a str>,
 }
 fn parse_options(args: &[String], allow_fork: bool) -> Result<Options<'_>, String> {
     let mut mode = "none";
@@ -230,6 +231,7 @@ fn parse_options(args: &[String], allow_fork: bool) -> Result<Options<'_>, Strin
     let mut resume = None;
     let mut fork = false;
     let mut study = None;
+    let mut forecast = None;
     let mut it = args[2..].iter();
     let mut seen = std::collections::BTreeSet::new();
     while let Some(flag) = it.next() {
@@ -251,6 +253,9 @@ fn parse_options(args: &[String], allow_fork: bool) -> Result<Options<'_>, Strin
                     it.next().ok_or("missing path")?,
                 ))
             }
+            "--forecast" if allow_fork => {
+                forecast = Some(it.next().ok_or("missing forecast mode")?.as_str())
+            }
             "--study" if allow_fork => study = Some(it.next().ok_or("missing study policy")?),
             "--fork" if allow_fork => {
                 fork = true;
@@ -267,7 +272,11 @@ fn parse_options(args: &[String], allow_fork: bool) -> Result<Options<'_>, Strin
         return Err("a counterfactual must replay from its original checkpoint".into());
     }
 
+    if forecast.is_some() && (!profiles || !matches!(forecast, Some("known" | "oracle"))) {
+        return Err("forecast needs a profiled v2 manager and known or oracle".into());
+    }
     Ok(Options {
+        forecast,
         mode,
         profiles,
         save,

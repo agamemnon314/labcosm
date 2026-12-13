@@ -10,7 +10,7 @@ struct Reply {
 }
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-enum Directive {
+pub(super) enum Directive {
     Assign {
         id: String,
         worker: P,
@@ -46,6 +46,7 @@ impl State {
             || !s.choices.iter().any(|x| x.0 == worker && x.1 == station)
             || self.away.contains_key(&worker)
             || o.lead.is_none() && !e.leads.contains(&worker)
+            || s.witness.is_some() && o.lead != Some(worker)
         {
             return Err("ineligible");
         }
@@ -120,7 +121,9 @@ impl State {
                     return Err("ineligible");
                 }
                 if e.steps.iter().any(|s| {
-                    self.role(e, s).0.is_some_and(|a| a != worker)
+                    s.witness.is_some()
+                        && self.steps[&s.id].forced.is_some_and(|(p, _)| p != worker)
+                        || self.role(e, s).0.is_some_and(|a| a != worker)
                         || self.gate(e, s, worker, Right::Transfer, t) != Gate::Allow
                         || o.lead
                             .is_some_and(|p| self.gate(e, s, p, Right::Transfer, t) != Gate::Allow)
@@ -212,6 +215,24 @@ impl State {
             Directive::Wait { .. } => unreachable!(),
         }
     }
+    pub(super) fn execute(
+        &mut self,
+        c: &Case,
+        w: &mut World,
+        mode: &str,
+        actions: Vec<Directive>,
+    ) -> Result<(), String> {
+        self.replies.clear();
+        for d in actions {
+            let result = match self.apply(c, w, mode, d) {
+                Ok(info) => json!({"ok":true,"info":info}),
+                Err(reason) => json!({"ok":false,"reason":reason}),
+            };
+            self.replies.push(result);
+        }
+        self.settle(c, w)
+    }
+
     pub fn manage(
         &mut self,
         c: &Case,
@@ -267,6 +288,21 @@ impl State {
                 }
                 if mode == "full" {
                     step["forced"] = json!(x.forced);
+                    // Share the same current admission check with every full
+                    // manager. A witness still decides independently at start.
+                    if self.forecast.is_some() && s.witness.is_none() && self.ready(e, s, t) {
+                        let open: Vec<_> = s
+                            .choices
+                            .iter()
+                            .copied()
+                            .filter(|&(p, m, d)| {
+                                let action = s.action(p, m, d);
+                                w.check_action(&action).is_ok()
+                                    && self.calendar.admit(w, &action).is_ok()
+                            })
+                            .collect();
+                        step["open_choices"] = json!(open);
+                    }
                 }
                 steps.push(step);
             }
@@ -282,16 +318,34 @@ impl State {
         if profiles {
             msg["profiles"] = json!(c.people);
         }
-        let raw = if let Some(r) = replay {
-            r.clone()
-        } else {
+        if let Some(f) = &mut self.forecast {
+            msg["forecast"] = f.observe(c, t, &self.facts);
+        }
+        let exchange = |msg: &Value| -> Result<Value, String> {
             println!("{msg}");
             io::stdout().flush().map_err(|e| e.to_string())?;
             let mut line = String::new();
             io::stdin()
                 .read_line(&mut line)
                 .map_err(|e| e.to_string())?;
-            serde_json::from_str(&line).map_err(|e| format!("bad reply: {e}"))?
+            serde_json::from_str(&line).map_err(|e| format!("bad reply: {e}"))
+        };
+        let incoming = match replay {
+            Some(frame) => frame.get("request").unwrap_or(&frame["reply"]).clone(),
+            None => exchange(&msg)?,
+        };
+        let mut frame = json!({"observation":msg});
+        let raw = if incoming["version"] == "forecast-v1" {
+            let response = self.preview(c, w, mode, &incoming)?;
+            let commit = match replay {
+                Some(frame) => frame["reply"].clone(),
+                None => exchange(&response)?,
+            };
+            frame["request"] = incoming;
+            frame["response"] = response;
+            commit
+        } else {
+            incoming
         };
         let reply: Reply = serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
         if reply.version != "shift-v2"
@@ -303,23 +357,61 @@ impl State {
         if self.next.is_some_and(|n| n <= t) || reply.next_tick.is_some() {
             self.next = reply.next_tick
         }
-        self.replies.clear();
-        for d in reply.actions {
-            let result = match self.apply(c, w, mode, d) {
-                Ok(info) => json!({"ok":true,"info":info}),
-                Err(reason) => json!({"ok":false,"reason":reason}),
-            };
-            self.replies.push(result);
-        }
-        self.frames
-            .push(json!({"observation":msg,"reply":raw,"results":self.replies}));
-        self.settle(c, w)
+        self.execute(c, w, mode, reply.actions)?;
+        frame["reply"] = raw;
+        frame["results"] = json!(self.replies);
+        self.frames.push(frame);
+        Ok(())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn joint_operator_requires_the_current_lead_even_before_consent() {
+        let mut case: Case =
+            serde_json::from_str(include_str!("../../../../../scenarios/shifts/handoff.json"))
+                .unwrap();
+        let scene: ScenarioDef =
+            serde_json::from_str(include_str!("../../../../../scenarios/shifts/trio.json"))
+                .unwrap();
+        let mut world = World::new_physical_only(scene.split().0).unwrap();
+        for p in [P(3), P(4)] {
+            case.people.insert(p, case.people[&P(1)].clone());
+        }
+        let work = &mut case.experiments[0];
+        work.steps.truncate(1);
+        work.steps[0].witness = Some(P(4));
+        work.steps[0].choices.push((P(2), S(1), 1));
+        let mut state = case.init(&world).unwrap();
+        let e = &case.experiments[0];
+        let start = |worker| Directive::Start {
+            id: e.id.clone(),
+            step: e.steps[0].id.clone(),
+            worker,
+            station: S(1),
+        };
+        assert_eq!(
+            state.apply(&case, &mut world, "full", start(P(2))),
+            Err("ineligible")
+        );
+        assert!(state.apply(&case, &mut world, "full", start(P(1))).is_ok());
+        assert_eq!(
+            state.apply(
+                &case,
+                &mut world,
+                "full",
+                Directive::Assign {
+                    id: e.id.clone(),
+                    worker: P(2)
+                }
+            ),
+            Err("transfer_denied")
+        );
+        assert_eq!(state.orders[&e.id].lead, Some(P(1)));
+    }
 
     #[test]
     fn accepted_help_prevents_conflicting_manager_starts() {

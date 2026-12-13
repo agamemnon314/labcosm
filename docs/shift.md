@@ -2,6 +2,14 @@
 
 ## 多步骤自治班次 · shift-v2
 
+### forecast-v1
+
+在 v2 会话加 `--session assign --profiles --forecast known`，全权时换成 `full`。支持默认班组和可选日历。首帧 forecast.rules 给出布局、设备、班表和规则，每帧 forecast.announced 给出新公告的完整依赖，facts 给出上次观察后的公开事实，remaining 为剩余查询轮数。全权组对就绪单人步骤另收到 open_choices，列出当拍通过物理及班窗预检的人机组合，正式提交仍需复核。真实输入表、退回的外部事件、未公告工单不下发。
+
+每次观察可先发一行 `{"version":"forecast-v1","tick":0,"plans":[[],[{"kind":"assign","id":"E1","worker":2}]]}`，tick 必须匹配。每场最多 24 轮，每帧至多一次，每次 1–8 个不同的动作序列。返回同版本同拍的 branches，按输入顺序给出每条指令的 results、已公告实验 delivery（未交为 null）、额外人拍 extra、执行 timeline 和模拟 ticks。首拍执行指令后保持管理静默直至终点。然后照常发送一次 shift-v2 回复，宿主逐条重新检查。单条拒绝不会撤销同批其他有效指令。双人见证需先明确负责人，指定操作者必须是负责人，尚未兑现的见证操作指令阻止冲突改派。
+
+只有可信评测端能选择 `--forecast oracle`。它保留全部外部未来，仅用于事后重演及 F 对照。两种模式均在可信轨迹 forecast_mode 标记。策略端仅取得公开流与受限查询函数。此处信任启动器，不提供隔离任意恶意本机程序的安全沙箱。断点恢复重算每个查询并严格对比。
+
 [两人手算例](../scenarios/shifts/handoff.json)、[四人三站](../scenarios/shifts/autonomous_team_01.json)和[连续三班](../scenarios/shifts/continuous_03.json)随源码提供。CLI 读取 version 并分派。v1 走原入口，不自动改写历史输入。两种版本均只用于合成世界。
 
 ```sh

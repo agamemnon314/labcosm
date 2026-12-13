@@ -28,6 +28,9 @@ pub(super) struct Study {
 }
 
 impl Study {
+    pub(super) fn default_treatments(&self) -> bool {
+        self.ablate.is_empty()
+    }
     pub fn load(file: &String) -> Result<Self, String> {
         let settings: Self =
             serde_json::from_str(&read(Path::new(file))?).map_err(|e| e.to_string())?;
