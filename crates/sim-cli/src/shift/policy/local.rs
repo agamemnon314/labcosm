@@ -225,22 +225,33 @@ impl<'a> JointOptions<'a> {
 }
 
 pub(in crate::shift) fn repair(world: &World, obs: &WorkerObservation) -> Option<(StationId, u64)> {
-    obs.stations.iter().find_map(|panel| {
-        let generation = panel.service_generation?;
-        if !panel.fault
-            || panel.under_repair
-            || panel.occupied_by_worker.is_some()
-            || !panel.interaction_spots.contains(&obs.worker.pos)
-        {
-            return None;
-        }
-        world
-            .check_action(&PhysicalAction::Maintain {
-                operator: obs.worker.id,
-                station_id: panel.station_id,
-                generation,
-            })
-            .ok()?;
-        Some((panel.station_id, generation))
-    })
+    repair_if(world, obs, |_| true)
+}
+
+pub(in crate::shift) fn repair_if(
+    world: &World,
+    obs: &WorkerObservation,
+    needed: impl Fn(StationId) -> bool,
+) -> Option<(StationId, u64)> {
+    obs.stations
+        .iter()
+        .filter(|panel| needed(panel.station_id))
+        .find_map(|panel| {
+            let generation = panel.service_generation?;
+            if !panel.fault
+                || panel.under_repair
+                || panel.occupied_by_worker.is_some()
+                || !panel.interaction_spots.contains(&obs.worker.pos)
+            {
+                return None;
+            }
+            world
+                .check_action(&PhysicalAction::Maintain {
+                    operator: obs.worker.id,
+                    station_id: panel.station_id,
+                    generation,
+                })
+                .ok()?;
+            Some((panel.station_id, generation))
+        })
 }

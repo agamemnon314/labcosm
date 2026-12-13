@@ -219,6 +219,7 @@ struct Options<'a> {
     save: Option<(u64, &'a String)>,
     resume: Option<&'a String>,
     fork: bool,
+    study: Option<&'a String>,
 }
 fn parse_options(args: &[String], allow_fork: bool) -> Result<Options<'_>, String> {
     let mut mode = "none";
@@ -226,6 +227,7 @@ fn parse_options(args: &[String], allow_fork: bool) -> Result<Options<'_>, Strin
     let mut save = None;
     let mut resume = None;
     let mut fork = false;
+    let mut study = None;
     let mut it = args[2..].iter();
     let mut seen = std::collections::BTreeSet::new();
     while let Some(flag) = it.next() {
@@ -247,6 +249,7 @@ fn parse_options(args: &[String], allow_fork: bool) -> Result<Options<'_>, Strin
                     it.next().ok_or("missing path")?,
                 ))
             }
+            "--study" if allow_fork => study = Some(it.next().ok_or("missing study policy")?),
             "--fork" if allow_fork => {
                 fork = true;
                 resume = Some(it.next().ok_or("missing checkpoint")?)
@@ -268,6 +271,7 @@ fn parse_options(args: &[String], allow_fork: bool) -> Result<Options<'_>, Strin
         save,
         resume,
         fork,
+        study,
     })
 }
 

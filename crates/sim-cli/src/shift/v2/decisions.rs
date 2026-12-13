@@ -17,6 +17,7 @@ struct Offer<'a> {
     source: Source,
     auto_ticks: Option<u64>,
     witness: bool,
+    requires_witness: bool,
     invited_witness: Option<P>,
     choices: Vec<local::Choice>,
     unclaimed: bool,
@@ -32,12 +33,15 @@ struct Inbox<'a> {
     offers: Vec<Offer<'a>>,
     estimates: Map<S, u64>,
     disable_wait: bool,
+    defer_requests: bool,
+    neutral_help: bool,
 }
 impl State {
     fn inbox<'a>(&self, c: &'a Case, obs: WorkerObservation, world: &World) -> Inbox<'a> {
         let p = obs.worker.id;
         let t = obs.tick.0;
         let mut offers = vec![];
+        let targeted = self.ablates(Treatment::A08);
         let mut estimates = Map::new();
         for e in &c.experiments {
             if e.arrival > t || self.orders[&e.id].completed.is_some() {
@@ -73,12 +77,16 @@ impl State {
                 );
                 // A local admission failure can invalidate every declared option,
                 // even when the worker has the general skill for the step.
-                let can = choices.iter().any(|choice| {
-                    matches!(choice.access, local::Access::Open | local::Access::Busy)
-                });
+                let can = (self.ablates(Treatment::A02) && !choices.is_empty())
+                    || choices.iter().any(|choice| {
+                        matches!(choice.access, local::Access::Open | local::Access::Busy)
+                    });
                 let mut ask = None;
                 if x.request.is_none() {
                     if !can && x.forced.is_none() && s.witness.is_none() {
+                        if lead.is_none() && self.ablates(Treatment::A01) {
+                            continue;
+                        }
                         let eligible: Vec<_> = s
                             .choices
                             .iter()
@@ -127,6 +135,7 @@ impl State {
                     source: e.source,
                     auto_ticks: s.auto_ticks,
                     witness: s.witness == Some(p),
+                    requires_witness: s.witness.is_some(),
                     invited_witness: s.witness.filter(|_| x.request.is_some()),
                     choices,
                     unclaimed: lead.is_none() && s.witness.is_none(),
@@ -138,12 +147,20 @@ impl State {
                 });
             }
         }
+        let repair = local::repair_if(world, &obs, |station| {
+            !targeted
+                || offers
+                    .iter()
+                    .any(|o| o.choices.iter().any(|ch| ch.station == station))
+        });
         Inbox {
-            repair: local::repair(world, &obs),
+            repair,
             obs,
             offers,
             estimates,
-            disable_wait: c.disable_wait,
+            disable_wait: c.disable_wait || self.ablates(Treatment::A07),
+            defer_requests: self.ablates(Treatment::A03),
+            neutral_help: self.ablates(Treatment::A04),
         }
     }
 }
@@ -250,7 +267,11 @@ impl<'a> Inbox<'a> {
                 1
             };
             let bias = if offer.invited {
-                i64::from(profile.help)
+                if self.neutral_help {
+                    0
+                } else {
+                    i64::from(profile.help)
+                }
             } else if offer.source == Source::Public {
                 0
             } else {
@@ -284,6 +305,13 @@ impl<'a> Inbox<'a> {
                 &mut proposals,
                 &mut options,
             );
+        }
+        if self.defer_requests
+            && proposals
+                .iter()
+                .any(|(_, _, i)| matches!(i, Intent::Work(..)))
+        {
+            proposals.retain(|(_,_,i)| !matches!(i, Intent::Ask(id,_) if self.offers.iter().any(|o| o.id == *id && !o.forced && !o.committed && !o.requires_witness)));
         }
         for &(_, score, intent) in &proposals {
             if let Intent::Work(step, station, duration) = intent {
@@ -457,6 +485,9 @@ impl State {
             .flat_map(|e| e.steps.iter().map(|s| s.id.as_str()))
             .collect();
         let mut arbitration: Vec<_> = proposed.iter().collect();
+        if self.ablates(Treatment::A06) {
+            arbitration.reverse();
+        }
         arbitration.sort_by_key(|(_, i)| matches!(i, Intent::Ask(id,_) if unclaimed.contains(id)));
         for (&p, &intent) in arbitration {
             let id = match intent {
@@ -496,15 +527,16 @@ impl State {
                     continue;
                 }
                 self.orders.get_mut(&e.id).unwrap().lead.get_or_insert(p);
+                let until = t + if self.ablates(Treatment::A05) { 8 } else { 4 };
                 let x = self.steps.get_mut(id).unwrap();
                 x.generation += 1;
                 x.request = Some(Request {
                     from: p,
                     to,
-                    until: t + 4,
+                    until,
                     accepted: false,
                 });
-                let data = json!({"generation":x.generation,"from":p,"to":to,"until":t+4});
+                let data = json!({"generation":x.generation,"from":p,"to":to,"until":until});
                 self.record(t, "ask", e, Some(s), None, data);
                 continue;
             }
