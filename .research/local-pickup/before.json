@@ -1,0 +1,30 @@
+{
+  "author": "codex",
+  "mechanism": "Same-job pickup contention after physical output or handoff. Compare unchanged queue order with voluntary ready-first and self-reported proximity among current requests only. Predict fewer second approaches to the same handoff, without predicting reward. Hold external inputs, deadlines and authority fixed.",
+  "counterexample": "The early contender can fall back from a different first choice into a move while another person's first choice is a valid take on site. Check actual physical admission. If that take fails a calendar or capacity check, another volunteer must remain possible. Ties keep rotation. Never replace a person's higher-ranked option with an unoffered job.",
+  "origin": "independent",
+  "design_basis": "Board::update clears walking on arrival. On the 32-person autonomy trace 98199ba7, 97/162 completed unloads and 73/158 completed relay pickups involved multiple distinct approaches. Waiting increases exposure so these counts alone cannot establish causality. Compare first-active offers for one job only. Distance is the individual's own grid estimate, not a route oracle or global assignment. No new lock, weights or manager. Retain the original arbitration by default.",
+  "sources": [
+    {
+      "project": "rimworld",
+      "version": "1.7.5028 rev893",
+      "path": "RimWorld/JobGiver_Work.cs",
+      "sha256": "023df11f3406889374c344f52845686ff1878182a677965bf8424f14fda799f1",
+      "symbol": "JobGiver_Work.TryIssueJobPackage:49-266",
+      "expected": "Work settings and eligibility constrain an individual's candidate scan before the job is issued. Read CacheWorkGiversInOrder, HaulGeneral (no parent), TryMakePreToilReservations and MakeNewToils of HaulToCell (no parent), local v2 lock verified. No claim that the game compares workers or executes this arbitration."
+    }
+  ],
+  "review": {
+    "by": "review_operations",
+    "finding": "Identified the J1 unload race at tick 76 following output tick 68. Distant fallback claimants can beat a ready first choice. Inspect pending fallback against active options, keep orders private, and count previously unfinished handoffs separately."
+  },
+  "paths": [
+    "crates/sim-operations/src/dispatch.rs",
+    "crates/sim-operations/src/staff.rs",
+    "crates/sim-operations/src/tests.rs"
+  ],
+  "tests": {
+    "crates/sim-operations/src/tests.rs": "pickup_competition_preserves_ready_volunteers"
+  },
+  "experiment": "Public seed 71, unchanged normal autonomy 4/8/16/32 and 30 shifts, paired queue/ready/nearby. Keep every outcome. Report incomplete jobs, multi-worker approaches, output and relay waits, recovery and business score. Run the entire original matrix for nearby regardless of effect. Do not change the old gate or replace the negative result."
+}

@@ -327,3 +327,77 @@ fn reject_chamber_only_output_in_automatic_ejection_sessions() {
     v["scene"]["station"]["equipment"]["output_capacity"] = json!(0);
     assert!(Session::new(&v.to_string()).is_err());
 }
+
+fn pickup_case(order: &str, away: Value) -> Session {
+    world(|v| {
+        v["rules"]["pickup_order"] = json!(order);
+        v["rules"]["policy"]["arbitration"] = json!("stable");
+        v["rules"]["cooperation"] = json!(false);
+        v["rules"]["rest_after"] = json!(100);
+        for p in v["rules"]["profiles"].as_array_mut().unwrap() {
+            p["shift"] = json!(0);
+            p["duration"] = json!(80);
+        }
+        v["jobs"].as_array_mut().unwrap().truncate(1);
+        v["scene"]["samples"].as_array_mut().unwrap().truncate(1);
+        v["jobs"][0]["owner"] = json!(4);
+        v["jobs"][0]["eligible"] = json!([1, 2, 4]);
+        v["jobs"][0]["stations"] = json!([1]);
+        v["draws"] = json!({"J1":{"setup":2,"delay":4,"ok":true}});
+        v["away"] = away;
+        v["outages"] = json!([]);
+    })
+}
+
+#[test]
+fn pickup_competition_preserves_ready_volunteers() {
+    fn first_dispatch(mut s: Session) -> (u64, Value) {
+        while !s.finished() && !s.b.cards[0].collected {
+            idle(&mut s);
+        }
+        let mut actions =
+            s.b.log
+                .iter()
+                .filter(|e| e["job"] == "J1" && !e["physical"].is_null());
+        actions
+            .find(|e| e["action"]["kind"] == "load_chamber")
+            .unwrap();
+        let next = actions.next().unwrap();
+        (next["tick"].as_u64().unwrap(), next["action"].clone())
+    }
+    let (at, old) = first_dispatch(pickup_case("queue", json!([])));
+    assert_eq!(old["kind"], "move_worker");
+    assert_eq!(old["worker_id"], 1);
+    for mode in ["ready", "nearby"] {
+        let (tick, a) = first_dispatch(pickup_case(mode, json!([])));
+        assert_eq!(tick, at);
+        assert_eq!(a["kind"], "take_from_run");
+        assert_eq!(a["worker_id"], 4);
+    }
+    // The loader is now absent. The first volunteer is one cell farther
+    // from the equipment than the second. Ready alone must keep the tie.
+    for (mode, worker) in [("ready", 1), ("nearby", 2)] {
+        let (tick, a) = first_dispatch(pickup_case(mode, json!([[4, at, at + 2]])));
+        assert_eq!(tick, at);
+        assert_eq!(a["kind"], "move_worker");
+        assert_eq!(a["worker_id"], worker);
+    }
+    // The person on site cannot finish a two-tick unload before leaving.
+    // The next eligible volunteer may still approach in the same tick.
+    let mut short: Value = serde_json::from_str(&pickup_case("nearby", json!([])).raw).unwrap();
+    short["rules"]["profiles"][3]["duration"] = json!(at + 1);
+    short["scene"]["station"]["physical_mode"]["unload_ticks"] = json!(2);
+    let (tick, a) = first_dispatch(Session::new(&short.to_string()).unwrap());
+    assert_eq!(tick, at);
+    assert_eq!(a["kind"], "move_worker");
+    assert_eq!(a["worker_id"], 2);
+    let mut s = pickup_case("nearby", json!([]));
+    idle(&mut s);
+    let mut replay = Session::restore(&s.save()).unwrap();
+    while !s.finished() {
+        idle(&mut s);
+        idle(&mut replay);
+    }
+    assert_eq!(s.trace(), replay.trace());
+    assert_eq!(s.b.reports.len(), 1);
+}

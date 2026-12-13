@@ -185,12 +185,14 @@ impl Office {
 
 #[derive(Copy, Clone)]
 struct Intent {
+    approach: Option<u64>,
     i: usize,
     station: S,
     action: PhysicalAction,
 }
 #[derive(Copy, Clone)]
 struct Offer {
+    handoff: bool,
     i: usize,
     station: S,
     action: PhysicalAction,
@@ -199,6 +201,50 @@ struct Offer {
     priority: i32,
     due: u64,
 }
+// Each person exposes only the request they have reached in their own list.
+// A rejected action exposes the next one, which must compete again, even if
+// the first choice was for a different item. No claim survives this round.
+struct Requests {
+    worker: P,
+    options: Vec<Intent>,
+    retry: usize,
+}
+
+impl Requests {
+    fn current(&self) -> Intent {
+        self.options[self.retry]
+    }
+}
+
+// Compete only for the same ready output or staged item. Equal bids retain
+// the configured arbitration order. Grid distance is not a promised ETA.
+fn next_request(pending: &[Requests], rule: staff::PickupOrder) -> usize {
+    use staff::PickupOrder;
+    let first = pending[0].current();
+    if matches!(rule, PickupOrder::Queue) || first.approach.is_none() {
+        return 0;
+    }
+    pending
+        .iter()
+        .enumerate()
+        .filter_map(|(k, requests)| {
+            let next = requests.current();
+            if (next.i, next.station) != (first.i, first.station) {
+                return None;
+            }
+            let distance = next.approach?;
+            let bid = match rule {
+                PickupOrder::Ready => u64::from(distance != 0),
+                PickupOrder::Nearby => distance,
+                PickupOrder::Queue => unreachable!(),
+            };
+            Some((bid, k))
+        })
+        .min()
+        .unwrap()
+        .1
+}
+
 impl staff::Person {
     // No case, World, private draws, colleagues' calendar or remote station state here.
     fn choose(
@@ -251,6 +297,7 @@ impl staff::Person {
                 rank,
                 score,
                 Intent {
+                    approach: o.handoff.then_some(dist),
                     i: o.i,
                     station: o.station,
                     action,
@@ -371,6 +418,8 @@ impl Office {
                     continue;
                 }
                 let offer = |station: S, tier, action, destination| Offer {
+                    handoff: matches!(action, PhysicalAction::TakeFromRun { .. })
+                        || matches!(action, PhysicalAction::PickupSample {slot_id, ..} if r.is_relay(slot_id)),
                     i,
                     station,
                     action,
@@ -489,96 +538,107 @@ impl Office {
             let options = person.choose(me, obs.worker.pos, offers, r.policy, t);
             if let Some(first) = options.first() {
                 b.log.push(json!({"tick":t,"worker":worker_id,"intent":c.jobs[first.i].id,"station":first.station,"options":options.len()}));
-                suggestions.push((worker_id, options));
+                suggestions.push(Requests {
+                    worker: worker_id,
+                    options,
+                    retry: 0,
+                });
             }
         }
         r.policy.arbitrate(&mut suggestions, t);
         let mut claimed = Set::new();
-        for (p, options) in suggestions {
-            for (retry, Intent { i, station, action }) in options.into_iter().enumerate() {
-                // A relay pickup continues the existing route and never buys new stock.
-                let picking = b.cards[i].route.is_none()
-                    && matches!(action, PhysicalAction::PickupSample { .. });
-                let unloading = matches!(action, PhysicalAction::TakeFromRun { .. });
-                let denied = claimed.contains(&i)
-                    || unloading && blocked(station, &reserved)
-                    || b.cards[i].walking.is_some_and(|who| who != p)
-                    || picking
-                        && (self.stock == 0
-                            || self.clean.get(&station).is_some_and(|&at| at > t)
-                            || intake_busy.contains(&station)
-                            || in_process.contains(&station) && blocked(station, &reserved));
-                let person = self.persons.get_mut(&p).unwrap();
-                let me = r.profiles.iter().find(|q| q.worker == p).unwrap();
-                let left = if me.duration == c.period {
-                    u64::MAX
-                } else {
-                    me.duration - ((t + c.period - me.shift) % c.period)
-                };
-                if denied
-                    || matches!(action, PhysicalAction::LoadChamber { .. })
-                        && self.clean.get(&station).is_some_and(|&at| t < at)
-                    || w.check_action(&action).is_err()
-                    || left < c.period && !launch_ticks(w, &action).is_ok_and(|ticks| ticks <= left)
-                {
-                    person.blocked.insert((i, station), t + 2);
-                    *self
-                        .activity
-                        .entry(if denied {
-                            "contended".into()
-                        } else {
-                            "refused".into()
-                        })
-                        .or_default() += 1;
-                    continue;
+        while !suggestions.is_empty() {
+            let k = next_request(&suggestions, r.pickup_order);
+            let req = &suggestions[k];
+            let (p, retry) = (req.worker, req.retry);
+            let Intent {
+                i, station, action, ..
+            } = req.current();
+            // A relay pickup continues the existing route and never buys new stock.
+            let picking =
+                b.cards[i].route.is_none() && matches!(action, PhysicalAction::PickupSample { .. });
+            let unloading = matches!(action, PhysicalAction::TakeFromRun { .. });
+            let denied = claimed.contains(&i)
+                || unloading && blocked(station, &reserved)
+                || b.cards[i].walking.is_some_and(|who| who != p)
+                || picking
+                    && (self.stock == 0
+                        || self.clean.get(&station).is_some_and(|&at| at > t)
+                        || intake_busy.contains(&station)
+                        || in_process.contains(&station) && blocked(station, &reserved));
+            let person = self.persons.get_mut(&p).unwrap();
+            let me = r.profiles.iter().find(|q| q.worker == p).unwrap();
+            let left = if me.duration == c.period {
+                u64::MAX
+            } else {
+                me.duration - ((t + c.period - me.shift) % c.period)
+            };
+            if denied
+                || matches!(action, PhysicalAction::LoadChamber { .. })
+                    && self.clean.get(&station).is_some_and(|&at| t < at)
+                || w.check_action(&action).is_err()
+                || left < c.period && !launch_ticks(w, &action).is_ok_and(|ticks| ticks <= left)
+            {
+                person.blocked.insert((i, station), t + 2);
+                *self
+                    .activity
+                    .entry(if denied {
+                        "contended".into()
+                    } else {
+                        "refused".into()
+                    })
+                    .or_default() += 1;
+            } else if let CommandOutcome::Accepted { job_id, .. } =
+                w.apply_command(Command::SubmitAction { action })
+            {
+                claimed.insert(i);
+                if matches!(action, PhysicalAction::MoveWorker { .. }) {
+                    b.cards[i].walking = Some(p)
                 }
-                if let CommandOutcome::Accepted { job_id, .. } =
-                    w.apply_command(Command::SubmitAction { action })
-                {
-                    claimed.insert(i);
-                    if matches!(action, PhysicalAction::MoveWorker { .. }) {
-                        b.cards[i].walking = Some(p)
-                    }
-                    if picking {
-                        intake_busy.insert(station);
-                        b.cards[i].route = Some(station);
-                        b.cards[i].expires = None;
-                        *self.activity.entry("issued".into()).or_default() += 1;
-                        self.stock -= 1
-                    }
-                    // Handling a device draws on attention as well as elapsed duty time.
-                    // Familiar operators spend less effort. Travel and the machine clock are unchanged.
-                    if matches!(
+                if picking {
+                    intake_busy.insert(station);
+                    b.cards[i].route = Some(station);
+                    b.cards[i].expires = None;
+                    *self.activity.entry("issued".into()).or_default() += 1;
+                    self.stock -= 1
+                }
+                // Handling a device draws on attention as well as elapsed duty time.
+                // Familiar operators spend less effort. Travel and the machine clock are unchanged.
+                if matches!(
+                    action,
+                    PhysicalAction::TakeFromRun { .. } | PhysicalAction::LoadChamber { .. }
+                ) {
+                    let proficiency =
+                        me.skill + person.skill.get(&station).copied().unwrap_or_default();
+                    let effort = 12_u32.saturating_sub(proficiency);
+                    person.fatigue += u64::from(effort);
+                    *self.activity.entry("handling_effort".into()).or_default() +=
+                        u64::from(effort);
+                }
+                if r.policy.learning != Learning::None
+                    && matches!(
                         action,
                         PhysicalAction::TakeFromRun { .. } | PhysicalAction::LoadChamber { .. }
-                    ) {
-                        let proficiency =
-                            me.skill + person.skill.get(&station).copied().unwrap_or_default();
-                        let effort = 12_u32.saturating_sub(proficiency);
-                        person.fatigue += u64::from(effort);
-                        *self.activity.entry("handling_effort".into()).or_default() +=
-                            u64::from(effort);
-                    }
-                    if r.policy.learning != Learning::None
-                        && matches!(
-                            action,
-                            PhysicalAction::TakeFromRun { .. } | PhysicalAction::LoadChamber { .. }
-                        )
-                    {
-                        *person.skill.entry(station).or_default() += 1;
-                    }
-                    worked.insert(p);
-                    if matches!(action, PhysicalAction::TakeFromRun { .. }) {
-                        if let Some(slot) = r.relay(station) {
-                            reserved.insert(slot);
-                        }
-                        b.cards[i].collected = true;
-                        b.cards[i].output = None;
-                    }
-                    let j = &c.jobs[i];
-                    b.log.push(json!({"tick":t,"job":j.id,"lead":b.cards[i].lead.unwrap_or(j.owner),"physical":job_id,"action":action,"fallback":retry}));
-                    break;
+                    )
+                {
+                    *person.skill.entry(station).or_default() += 1;
                 }
+                worked.insert(p);
+                if matches!(action, PhysicalAction::TakeFromRun { .. }) {
+                    if let Some(slot) = r.relay(station) {
+                        reserved.insert(slot);
+                    }
+                    b.cards[i].collected = true;
+                    b.cards[i].output = None;
+                }
+                let j = &c.jobs[i];
+                b.log.push(json!({"tick":t,"job":j.id,"lead":b.cards[i].lead.unwrap_or(j.owner),"physical":job_id,"action":action,"fallback":retry}));
+                suggestions.remove(k);
+                continue;
+            }
+            suggestions[k].retry += 1;
+            if suggestions[k].retry == suggestions[k].options.len() {
+                suggestions.remove(k);
             }
         }
         for (&p, u) in &mut self.persons {
@@ -594,5 +654,52 @@ impl Office {
             };
             *self.activity.entry(phase.into()).or_default() += 1;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use staff::PickupOrder::*;
+
+    #[test]
+    fn fallback_reenters_the_same_pickup_competition() {
+        let request = |worker, i, distance| Intent {
+            i,
+            station: S(1),
+            approach: Some(distance),
+            action: if distance == 0 {
+                PhysicalAction::PickupSample {
+                    worker_id: P(worker),
+                    sample_id: SampleId(i as u32 + 1),
+                    slot_id: StorageSlotId(101),
+                }
+            } else {
+                PhysicalAction::MoveWorker {
+                    worker_id: P(worker),
+                    destination: GridPos { x: 1, y: 2 },
+                }
+            },
+        };
+        let mut requests = [
+            Requests {
+                worker: P(1),
+                options: vec![request(1, 1, 2), request(1, 0, 4)],
+                retry: 0,
+            },
+            Requests {
+                worker: P(2),
+                options: vec![request(2, 0, 0)],
+                retry: 0,
+            },
+        ];
+        // On-site interest in a different job cannot preempt the first choice.
+        assert_eq!(next_request(&requests, Nearby), 0);
+        requests[0].retry += 1;
+        assert_eq!(next_request(&requests, Queue), 0);
+        assert_eq!(next_request(&requests, Ready), 1);
+        assert_eq!(next_request(&requests, Nearby), 1);
+        requests[1].options[0] = request(2, 0, 4);
+        assert_eq!(next_request(&requests, Nearby), 0);
     }
 }
