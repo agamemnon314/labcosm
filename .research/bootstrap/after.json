@@ -1,0 +1,12 @@
+{
+  "prepared": "5e4b20395a49de571d70338aed03904b4a9b7fbb",
+  "tested": "66c9875e3206f3549a6386d407253362e0c33d94",
+  "call_path": "Git merge DAG → reviewed second parent and exact tree identity → three-repo history",
+  "observed": "Original 95474b1 now verifies as one completed pair. All 20 history and 9 integration tests passed.",
+  "mutation": "Injecting an extra file modification during the merge or omitting final review on the second parent is rejected.",
+  "limitations": "Requires a complete checkout and a current branch. Rebase or revise evidence on diverged histories.",
+  "review": {
+    "by": "contract_review",
+    "finding": "Independent reviewer verified actual ancestry, merge tree and hash, and reran the new merge and suite checks."
+  }
+}
