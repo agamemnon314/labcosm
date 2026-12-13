@@ -254,11 +254,17 @@ pub(in crate::shift) fn run(args: &[String], raw: &str) -> Result<(), String> {
         save,
         resume,
         fork,
+        study,
     } = super::super::parse_options(args, true)?;
-    let config = json!({"case":case,"scene":scene,"mode":mode,"profiles":profiles});
+    let study = study.map(Study::load).transpose()?;
+    let mut config = json!({"case":case,"scene":scene,"mode":mode,"profiles":profiles});
+    if let Some(s) = &study {
+        config["study"] = json!(s);
+    }
     let mut initial = World::new_physical_only(scenario.split().0).map_err(|e| e.to_string())?;
 
     let mut prefix = case.init(&initial)?;
+    prefix.study = study.clone();
     let (mut world, mut state) = if let Some(file) = resume {
         let saved: Checkpoint =
             serde_json::from_str(&read(Path::new(file))?).map_err(|e| e.to_string())?;
@@ -283,6 +289,7 @@ pub(in crate::shift) fn run(args: &[String], raw: &str) -> Result<(), String> {
             return Err("checkpoint configuration mismatch".into());
         }
         prefix = prior.init(&initial)?;
+        prefix.study = study.clone();
         while initial.now_tick().0 < at {
             prefix.advance(
                 &prior,
@@ -322,10 +329,13 @@ pub(in crate::shift) fn run(args: &[String], raw: &str) -> Result<(), String> {
         }
         state.advance(&case, &mut world, mode, profiles, None)?;
     }
-    let report = json!({"version":"shift-v2","case":case.id,"horizon":case.horizon,"mode":mode,"profiles":profiles,
+    let mut report = json!({"version":"shift-v2","case":case.id,"horizon":case.horizon,"mode":mode,"profiles":profiles,
     "manifest":manifest,"fact_count":state.facts.len(),
     "observed_until":world.now_tick(),"facts":state.facts,"decisions":state.decisions,"frames":state.frames,
     "world_digest":world.state_digest(),"event_cursor":state.cursor,"receipts":["start","physical","setup_complete","release","delivery","stopped","withdrawn","ask","accept","expired","decline","stale","assign","direct","window_failed"]});
+    if let Some(s) = &study {
+        report["study"] = json!(s);
+    }
     fs::write(
         &args[1],
         serde_json::to_vec(&report).map_err(|e| e.to_string())?,

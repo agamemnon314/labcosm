@@ -105,6 +105,8 @@ pub(super) struct Retry {
 }
 #[derive(Serialize, Deserialize, Default)]
 pub(super) struct State {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub study: Option<Study>,
     pub orders: Map<String, Order>,
     pub steps: Map<String, Exec>,
     pub memory: Map<P, Memory>,
