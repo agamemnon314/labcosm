@@ -10,7 +10,8 @@ macro_rules! dimension {
 }
 dimension!(Priority, Flat, Layered, Conditional);
 dimension!(Persistence, Reconsider, Keep, Event);
-dimension!(Prediction, Local, None);
+dimension!(Prediction, Local, None, Reply);
+dimension!(Cooperation, Immediate, Promise, Recover);
 dimension!(Learning, Practice, None, Feedback);
 dimension!(Arbitration, Stable, Rotate);
 #[derive(Debug, Default, Copy, Clone, Serialize, Deserialize)]
@@ -19,6 +20,7 @@ pub(super) struct Policy {
     pub priority: Priority,
     pub persistence: Persistence,
     pub prediction: Prediction,
+    pub cooperation: Cooperation,
     pub learning: Learning,
     pub arbitration: Arbitration,
     pub fallback: bool,

@@ -342,6 +342,7 @@ mod tests {
         let later = &e.steps[1];
         let (worker, station, _) = first.choices[0];
         state.steps.get_mut(&later.id).unwrap().request = Some(Request {
+            responded: false,
             from: e.leads[1],
             to: worker,
             until: 4,

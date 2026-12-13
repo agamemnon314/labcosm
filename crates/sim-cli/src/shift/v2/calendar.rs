@@ -268,7 +268,7 @@ impl Calendar {
     }
 }
 
-fn window_left(person: &WorkerView, tick: SimTick) -> Result<u64, &'static str> {
+pub(super) fn window_left(person: &WorkerView, tick: SimTick) -> Result<u64, &'static str> {
     if !person.on_duty || person.recovering_fatigue {
         return Err("calendar_unavailable");
     }

@@ -62,6 +62,8 @@ pub(super) struct Request {
     pub to: P,
     pub until: u64,
     pub accepted: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub responded: bool,
 }
 #[derive(Serialize, Deserialize, Default)]
 pub(super) struct Exec {
@@ -113,6 +115,8 @@ pub(super) struct State {
     pub calendar: Calendar,
     #[serde(default, skip_serializing_if = "Office::empty")]
     pub office: Office,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub communication: Vec<Value>,
     #[serde(default, skip_serializing_if = "Map::is_empty")]
     pub attention: Map<P, Attention>,
     pub orders: Map<String, Order>,
