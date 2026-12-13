@@ -1,0 +1,45 @@
+{
+  "author": "codex",
+  "mechanism": "保留人员局部排序。以显式中转槽作为可选运营规则，合格同事可自主接续，责任不变。真实物理归还才起算延报。练习中剔除与等待历史不符的抽样。",
+  "counterexample": "中转不得结算或二次扣库存。目的槽冲突应拒绝或排队，禁止审批无效槽。归还后已等 13 拍未报时总延迟应为 14，setup 已到期可当拍开机。",
+  "sources": [
+    {
+      "project": "rimworld",
+      "version": "1.7.5028 rev893",
+      "path": "RimWorld/JobGiver_Work.cs",
+      "sha256": "023df11f3406889374c344f52845686ff1878182a677965bf8424f14fda799f1",
+      "symbol": "JobGiver_Work.PawnCanUseWorkGiver:268-295",
+      "expected": "资格约束在选择前生效，不能因岗位可达就越权接手。"
+    },
+    {
+      "project": "rimworld",
+      "version": "1.7.5028 rev893",
+      "path": "RimWorld/JobGiver_Work.cs",
+      "sha256": "023df11f3406889374c344f52845686ff1878182a677965bf8424f14fda799f1",
+      "symbol": "JobGiver_Work.TryIssueJobPackage:49-266",
+      "expected": "扫描候选区分优先层，实际行动前仍要检查。"
+    },
+    {
+      "project": "fle",
+      "version": "e2a829d22a635a9a111d21bf5523e09e903ae145",
+      "path": "fle/eval/algorithms/mcts/evaluator.py",
+      "sha256": "f2c8c92b4043b2bee92298078f663d3a147cd26f9486a95cb86dac7734580b30",
+      "symbol": "Evaluator.evaluate_batch:73-130",
+      "expected": "两程序单实例只评一个，矩阵要按输入逐单元核对。"
+    }
+  ],
+  "review": {
+    "by": "review_operations",
+    "finding": "review_operations 指出满出料口和所有合格者都手持新件会死锁，暂存被当成归还，普通门并不互斥。已等 13 拍未报告的工单只能再等一拍。"
+  },
+  "paths": [
+    "crates/sim-operations/src/lib.rs",
+    "crates/sim-operations/src/staff.rs",
+    "crates/sim-operations/src/dispatch.rs",
+    "crates/sim-operations/src/tests.rs"
+  ],
+  "tests": {
+    "crates/sim-operations/src/tests.rs": "relay_is_not_delivery"
+  },
+  "local_evidence": "RimWorld rev893, verified local v2 lock. JobDriver_HaulToCell.TryMakePreToilReservations 56–63, MakeNewToils 76–141, Toils_Haul.PlaceHauledThingInCell 320–386. HaulToCell has no parent. Door inherits DoorBase and BuildingBase. Building_Door.BlocksPawn 472–479, Pawn_PathFollower.TryEnterNextPathCell 617–635. Inspect destination, check again before use. No original runtime claim. Our finite relay and crew rules are independent."
+}
