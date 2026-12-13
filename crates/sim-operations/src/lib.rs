@@ -7,6 +7,7 @@ use sim_core::{
     WorldIntervention,
 };
 use std::collections::{BTreeMap as Map, BTreeSet as Set};
+mod camera;
 mod dispatch;
 mod legacy;
 mod staff;

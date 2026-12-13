@@ -1,6 +1,8 @@
 pub mod app;
 pub mod art;
 pub mod camera;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod field_camera;
 pub mod hud;
 pub mod platform;
 pub mod theme;
