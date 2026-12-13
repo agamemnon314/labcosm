@@ -46,6 +46,29 @@ struct Job {
     stations: Vec<S>,
     requires: Map<String, bool>,
 }
+/// Public empirical support, optionally repeated to represent weights.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Timing {
+    setup: Vec<u64>,
+    delay: Vec<u64>,
+}
+fn conditioned(
+    support: &[u64],
+    lower: u64,
+    draw: &mut impl FnMut(u64) -> u64,
+) -> Result<u64, String> {
+    if support.iter().any(|t| !(1..=10000).contains(t)) {
+        return Err("invalid timing prior".into());
+    }
+    let valid = support.iter().copied().filter(|&t| t >= lower);
+    let n = valid.clone().count();
+    if n == 0 {
+        return Err("history outside timing prior".into());
+    }
+    Ok(valid.clone().nth(draw(n as u64) as usize).unwrap())
+}
+
 #[derive(Clone, Deserialize)]
 struct Draw {
     ok: bool,
@@ -88,6 +111,7 @@ struct Card {
     generation: u64,
     route: Option<S>,
     loaded: Option<u64>,
+    staged: Option<u64>,
     returned: Option<u64>,
     offered: Option<u64>,
 }
@@ -237,10 +261,19 @@ impl Board {
             let card = &mut self.cards[i];
             if card.returned.is_none()
                 && card.loaded.is_some()
-                && matches!(view.samples[i].location, SampleLocation::StorageSlot { .. })
+                && let SampleLocation::StorageSlot { slot_id } = view.samples[i].location
             {
-                card.returned = Some(t);
-                self.log.push(json!({"tick":t,"return":j.id}));
+                if slot_id == view.samples[i].home_slot {
+                    card.returned = Some(t);
+                    self.log.push(json!({"tick":t,"return":j.id}));
+                } else if card.staged.is_none()
+                    && let Some(station) = card.route
+                    && c.rules.as_ref().and_then(|r| r.relay(station)) == Some(slot_id)
+                {
+                    card.staged = Some(t);
+                    self.log
+                        .push(json!({"tick":t,"staged":j.id,"slot":slot_id}));
+                }
             }
             let draw = &c.draws[&j.id];
             if card.returned.is_some_and(|r| r + draw.delay == t) {
@@ -492,6 +525,13 @@ impl Session {
         let now = self.tick();
         self.journal.push(json!({"resample":seed}));
         let c = &mut self.c;
+        let timing: Option<Timing> = c
+            .prior
+            .get("timing")
+            .cloned()
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|_| "invalid timing prior")?;
         let mut state = seed;
         let mut draw = |n: u64| {
             state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
@@ -517,8 +557,39 @@ impl Session {
             }
             let d = c.draws.get_mut(&j.id).unwrap();
             d.ok = draw(100) < u64::from(j.p);
-            d.setup = self.b.cards[i].loaded.map_or(0, |at| now - at) + 1 + draw(5);
-            d.delay = self.b.cards[i].returned.map_or(0, |at| now - at) + 1 + draw(13);
+            let card = &self.b.cards[i];
+            let Some(ref timing) = timing else {
+                // Legacy manifests requested a stress fork without a duration model.
+                d.setup = card.loaded.map_or(0, |at| now - at) + 1 + draw(5);
+                d.delay = card.returned.map_or(0, |at| now - at) + 1 + draw(13);
+                continue;
+            };
+            // Reports have arrived, but this tick's startup attempts have not run.
+            // A supply interruption can postpone startup past readiness. Condition
+            // on the last uninterrupted opportunity, not on the hidden actual draw.
+            let pending = card
+                .route
+                .and_then(|s| self.w.process(s))
+                .is_some_and(|run| run.stage == ProcessStage::Loaded)
+                && !card.collected
+                && card.output.is_none();
+            let opportunity = card.loaded.filter(|_| pending).map_or(0, |at| {
+                let mut last = now;
+                for &(_, start, stop) in c
+                    .outages
+                    .iter()
+                    .rev()
+                    .filter(|&&(s, _, _)| Some(s) == card.route)
+                {
+                    if start < last && last <= stop {
+                        last = start;
+                    }
+                }
+                last.saturating_sub(at)
+            });
+            d.setup = conditioned(&timing.setup, opportunity, &mut draw)?;
+            let earliest = card.returned.map_or(1, |at| now - at + 1);
+            d.delay = conditioned(&timing.delay, earliest, &mut draw)?;
         }
         Ok(())
     }
