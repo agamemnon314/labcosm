@@ -227,7 +227,14 @@ fn parse_options(args: &[String], allow_fork: bool) -> Result<Options<'_>, Strin
     let mut resume = None;
     let mut fork = false;
     let mut it = args[2..].iter();
+    let mut seen = std::collections::BTreeSet::new();
     while let Some(flag) = it.next() {
+        if !seen.insert(flag) {
+            return Err(format!("duplicate option {flag}"));
+        }
+        if matches!(flag.as_str(), "--fork" | "--resume") && resume.is_some() {
+            return Err("choose exactly one checkpoint source".into());
+        }
         match flag.as_str() {
             "--session" => mode = it.next().ok_or("missing mode")?,
             "--profiles" => profiles = true,
@@ -262,6 +269,22 @@ fn parse_options(args: &[String], allow_fork: bool) -> Result<Options<'_>, Strin
         resume,
         fork,
     })
+}
+
+#[test]
+fn reject_ambiguous_replay_and_scope_options() {
+    for flags in [
+        "--resume a --fork b",
+        "--fork a --resume b",
+        "--session assign --session full",
+        "--save-at 2 a --save-at 6 b",
+    ] {
+        let args = format!("scenario out {flags}")
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        assert!(parse_options(&args, true).is_err(), "{flags}");
+    }
 }
 fn restore(
     case: &Case,

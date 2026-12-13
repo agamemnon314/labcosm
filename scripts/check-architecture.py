@@ -69,8 +69,9 @@ RE_PHYSICAL_EVENTS_DIRECT_MUT = re.compile(
 RE_PHYSICAL_EVENTS_PUSH = re.compile(r"\.physical_events\.push\(")
 RE_LOGS_PUSH = re.compile(r"\blogs\.push\(")
 RE_JOB_KIND = re.compile(r"\bJobKind::")
-RE_CRATE_WORLD = re.compile(r"\bcrate::world\b")
-RE_SUBMODULE_IMPORT = re.compile(rf"\bsim_core::(?:{SIM_CORE_SUBMODULES})::")
+ROOT_PATH = re.compile(r"\b(crate|sim_core)\s*::\s*(?:r#)?(\w+|\{)")
+TREE_TOKEN = re.compile(r"(?:r#)?(\w+)|[{},;]")
+ASSIGNMENT = re.compile(r"(?:<<|>>|[+\-*/%&|^])?=(?![=>])")
 
 DOMAIN_OR_BASE_SINGLE_FILES = {
     "crates/sim-core/src/ids.rs",
@@ -238,13 +239,35 @@ def iter_rust_files(repo_root: Path) -> list[Path]:
     return files
 
 
+def member_lines(code_lines: list[str]):
+    """Keep member chains and assignments together across Rust formatting breaks."""
+    pieces = []
+    start = 0
+    for lineno, raw in enumerate(code_lines, 1):
+        line = raw.strip()
+        if not line:
+            continue
+        if pieces and not (line.startswith((".", "(")) or pieces[-1].endswith(".")
+                           or ASSIGNMENT.match(line)):
+            yield start, "".join(pieces)
+            pieces = []
+        if not pieces:
+            start = lineno
+        pieces.append(re.sub(r"\s*\.\s*", ".", line))
+    if pieces:
+        yield start, "".join(pieces)
+
+
 def check_r2_single_writer(
     rel: str, code_lines: list[str], violations: list[tuple[str, str, int, str]]
 ) -> None:
     if not rel.startswith("crates/sim-core/src/"):
         return
 
-    for lineno, line in enumerate(code_lines, start=1):
+    for lineno, line in member_lines(code_lines):
+        # A compound assignment is also a write. Preserve comparisons and match arms.
+        line = re.sub(r"(?<=\w)\s+(?=\()", "", line.replace("=>", "  "))
+        line = re.sub(r"(?<=\w)\s*" + ASSIGNMENT.pattern, "= ", line)
         if rel != "crates/sim-core/src/world/physical_step.rs" and re.search(r"\.clock\s*\.\s*increment_tick\s*\(", line):
             violations.append(("R2", rel, lineno, "only the physical interval advances the world clock"))
         for owner, pattern, field in (
@@ -390,26 +413,59 @@ PURE_PHYSICAL_FILES = {
 }
 RE_WORKFLOW_SYMBOL = re.compile(
     r"\b(?:TaskId|SopId|TaskGraph|TaskBlockReason|DispatchPolicy|WorkflowRuntime|workflow_runtime|expect_wf|expect_wf_mut|Mount)\b"
-    r"|crate::task::|\bself\.(?:tasks|workflow|dispatch_policy)\b"
+    r"|\bself\.(?:tasks|workflow|dispatch_policy)\b"
 )
+
+
+def root_paths(code_lines: list[str], root: str):
+    """Return direct children of a Rust root path, ignoring aliases and nested children."""
+    source = "\n".join(code_lines)
+    for match in ROOT_PATH.finditer(source):
+        if match[1] != root:
+            continue
+        lineno = source.count("\n", 0, match.start()) + 1
+        if match[2] != "{":
+            yield lineno, {match[2]}
+            continue
+        children = set()
+        depth, first = 1, True
+        for token in TREE_TOKEN.finditer(source, match.end()):
+            if token[0] == ";":
+                break
+            if token[0] == "{":
+                depth += 1
+            elif token[0] == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            elif depth == 1:
+                if first and token[1]:
+                    children.add(token[1])
+                first = token[0] == ","
+        yield lineno, children
 
 
 def check_r3_layering(rel: str, code_lines: list[str], violations: list[tuple[str, str, int, str]]) -> None:
     physical = rel in PURE_PHYSICAL_FILES or any(rel.startswith(p) for p in PURE_PHYSICAL_PREFIXES)
+    workflow_lines = set()
     if physical:
-        for lineno, line in enumerate(code_lines, 1):
+        for lineno, line in member_lines(code_lines):
             if RE_WORKFLOW_SYMBOL.search(line):
-                violations.append(("R3", rel, lineno, "physical owner depends on workflow symbol or runtime"))
+                workflow_lines.add(lineno)
 
     is_domain_or_base = rel in DOMAIN_OR_BASE_SINGLE_FILES or any(
         rel.startswith(prefix) for prefix in DOMAIN_OR_BASE_DIRS
     )
-    if not is_domain_or_base:
+    if not (physical or is_domain_or_base):
         return
 
-    for lineno, line in enumerate(code_lines, start=1):
-        if RE_CRATE_WORLD.search(line):
+    for lineno, names in root_paths(code_lines, "crate"):
+        if physical and "task" in names:
+            workflow_lines.add(lineno)
+        if is_domain_or_base and "world" in names:
             violations.append(("R3", rel, lineno, "domain/base module references `crate::world`"))
+    for lineno in sorted(workflow_lines):
+        violations.append(("R3", rel, lineno, "physical owner depends on workflow symbol or runtime"))
 
 
 def check_r4_public_api(rel: str, code_lines: list[str], violations: list[tuple[str, str, int, str]]) -> None:
@@ -423,8 +479,8 @@ def check_r4_public_api(rel: str, code_lines: list[str], violations: list[tuple[
     if not is_external:
         return
 
-    for lineno, line in enumerate(code_lines, start=1):
-        if RE_SUBMODULE_IMPORT.search(line):
+    for lineno, names in root_paths(code_lines, "sim_core"):
+        if names.intersection(SIM_CORE_SUBMODULES.split("|")):
             violations.append(("R4", rel, lineno, "bypasses curated `sim_core::` root export"))
 
 

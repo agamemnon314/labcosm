@@ -196,6 +196,44 @@ try {
   server.close();
 }
 
+// Sample a screenshot of the composited canvas. WebGL can discard its framebuffer
+// before a readPixels call, so read the PNG in an independent 2D canvas.
+async function menuFrame(page, canvas) {
+  const png = await canvas.screenshot();
+  const pixels = await page.evaluate(async base64 => {
+    const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+    const ctx = new OffscreenCanvas(160, 90).getContext("2d");
+    ctx.drawImage(bitmap, 0, 0, 160, 90);
+    bitmap.close();
+    const data = ctx.getImageData(0, 0, 160, 90).data;
+    const luma = [];
+    for (let i = 0; i < data.length; i += 4) {
+      luma.push((data[i] + 2 * data[i + 1] + data[i + 2]) / 4);
+    }
+    return luma;
+  }, png.toString("base64"));
+  const mean = pixels.reduce((a, b) => a + b, 0) / pixels.length;
+  assert.ok(pixels.filter(v => Math.abs(v - mean) > 12).length > pixels.length / 100,
+    "menu frame is blank or almost uniform");
+  return pixels;
+}
+
+function frameDistance(a, b) {
+  return a.reduce((sum, v, i) => sum + Math.abs(v - b[i]), 0) / a.length;
+}
+
+async function waitForMenu(page, canvas, matches, reason) {
+  // A storage request may precede its first painted frame on slower runners.
+  const deadline = Date.now() + 5000;
+  do {
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve())));
+    const frame = await menuFrame(page, canvas);
+    if (matches(frame)) return frame;
+  } while (Date.now() < deadline);
+  assert.fail(reason);
+}
+
 // Current WebGL2 client smoke test. The storage probe and menu gesture below are
 // specific to this host. Neither the GUI file layout nor its HTML controls are a contract.
 async function checkBrowserClient(origin) {
@@ -249,17 +287,26 @@ async function checkBrowserClient(origin) {
     const canvas = page.locator("#pd-canvas");
     await canvas.waitFor({ state: "visible" });
     assert.ok(await canvas.evaluate(c => c.width > 0 && c.height > 0 && !!c.getContext("webgl2")));
-    const before = await canvas.screenshot();
+    const before = await menuFrame(page, canvas);
     assert.equal(await page.evaluate(() => window.listReads), 1, "expected one startup list read");
     // Open the save list in an empty profile, then check the actual request and visible result.
     await page.mouse.click(1000, 392, { delay: 90 });
     await page.waitForFunction(() => window.listReads > 1);
-    const after = await canvas.screenshot();
-    assert.ok(!before.equals(after), "save menu did not change the rendered canvas");
+    const after = await waitForMenu(page, canvas, f => frameDistance(before, f) > 1,
+      "save menu did not materially change the rendered canvas");
+    const transition = frameDistance(before, after);
     assert.equal(await page.evaluate(() => window.listReads), 2, "one click must load once");
+    await page.keyboard.press("Escape");
+    await waitForMenu(page, canvas, f => frameDistance(before, f) < transition / 2,
+      "Escape did not return to the main menu");
+    await page.mouse.click(1000, 392, { delay: 90 });
+    await page.waitForFunction(() => window.listReads > 2);
+    await waitForMenu(page, canvas, f => frameDistance(after, f) < transition / 2,
+      "reopening did not reproduce the save list");
+    assert.equal(await page.evaluate(() => window.listReads), 3, "reopening must load exactly once");
     assert.equal(await page.locator("#wasm-fatal-overlay").isVisible(), false);
     assert.deepEqual(errors, []);
-    console.log("[test:e2e] Chrome loaded the local WebGL2 client and opened the save list once.");
+    console.log("[test:e2e] Chrome opened, closed and reopened the WebGL2 save list, one read per click.");
   } catch (err) {
     if (errors.length) throw new Error(errors.join("\n"), { cause: err });
     throw err;

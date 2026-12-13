@@ -49,15 +49,12 @@ impl State {
         {
             return Err("ineligible");
         }
-        if self
-            .steps
-            .values()
-            .any(|x| x.forced.is_some_and(|(p, _)| p == worker))
+        if self.steps.values().any(|x| x.committed_to(worker))
             || self.steps[&step].forced.is_some()
             || self.steps[&step]
                 .request
                 .as_ref()
-                .is_some_and(|r| r.accepted && r.to != worker)
+                .is_some_and(|r| r.accepted)
         {
             return Err("committed");
         }
@@ -98,12 +95,7 @@ impl State {
                 if !c.people.contains_key(worker) || *until <= t || *until > c.horizon {
                     return Err("invalid_wait");
                 }
-                if self.steps.values().any(|x| {
-                    x.forced.is_some_and(|f| f.0 == *worker)
-                        || x.request
-                            .as_ref()
-                            .is_some_and(|r| r.accepted && r.to == *worker)
-                }) {
+                if self.steps.values().any(|x| x.committed_to(*worker)) {
                     return Err("committed");
                 }
                 self.wait.insert(*worker, *until);
@@ -277,5 +269,43 @@ impl State {
         self.frames
             .push(json!({"observation":msg,"reply":raw,"results":self.replies}));
         self.settle(c, w)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accepted_help_prevents_conflicting_manager_starts() {
+        let mut case: Case =
+            serde_json::from_str(include_str!("../../../../../scenarios/shifts/handoff.json"))
+                .unwrap();
+        let scene: ScenarioDef =
+            serde_json::from_str(include_str!("../../../../../scenarios/shifts/pair.json"))
+                .unwrap();
+        let world = World::new_physical_only(scene.split().0).unwrap();
+        // Both independent steps are eligible for the same helper. A prior
+        // acceptance must survive a competing directive on the other step.
+        let work = &mut case.experiments[0];
+        work.owner = Some(work.leads[1]);
+        work.steps[1].after.clear();
+        work.steps[1].choices = work.steps[0].choices.clone();
+        let mut state = case.init(&world).unwrap();
+        let e = &case.experiments[0];
+        let first = &e.steps[0];
+        let later = &e.steps[1];
+        let (worker, station, _) = first.choices[0];
+        state.steps.get_mut(&later.id).unwrap().request = Some(Request {
+            from: e.leads[1],
+            to: worker,
+            until: 4,
+            accepted: true,
+        });
+        assert_eq!(
+            state.request_start(e, 0, first.id.clone(), worker, station),
+            Err("committed")
+        );
+        assert!(state.facts.is_empty());
     }
 }

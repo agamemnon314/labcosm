@@ -108,6 +108,16 @@ impl ProcessRun {
 }
 
 impl StationState {
+    /// Direct self-checks run immediately, without a material or a configured operation.
+    pub(crate) fn supports_direct_self_check(&self) -> bool {
+        self.physical_mode.is_none()
+            && !self.equipment.named_start
+            && self.equipment.remote_console.is_none()
+            && self.equipment.thermal_cycle.is_none()
+            && self.equipment.operation.is_none()
+            && !self.equipment.joint_witness
+    }
+
     pub(crate) fn holds_finished_sample(&self, mode: Option<EquipmentModeSpec>) -> bool {
         self.output_capacity() == 0
             || mode

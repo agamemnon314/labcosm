@@ -52,6 +52,7 @@ class PhysicalBoundaries(unittest.TestCase):
 
     def test_physical_projection_cannot_read_dispatch(self):
         self.check_violation("world/projection.rs", "check_r3_layering", "let state = self.dispatch_policy.choose();")
+        self.check_violation("world/projection.rs", "check_r3_layering", "self\n  .dispatch_policy.choose();")
 
     def test_physical_station_cannot_import_tasks(self):
         self.check_violation("station/service.rs", "check_r3_layering", "use crate::task::TaskGraph;")
@@ -106,6 +107,52 @@ class PhysicalBoundaries(unittest.TestCase):
     def test_only_interval_advances_world_clock(self):
         self.check_violation("world/mod.rs", "check_r2_single_writer", "self.clock.increment_tick();")
         self.check_clean("world/physical_step.rs", "check_r2_single_writer", "self.clock.increment_tick();")
+
+    def test_formatted_writes_have_the_same_owner(self):
+        rule = "check_r2_single_writer"
+        for owner, source in [
+            ("world/physical_step.rs", "self.clock\n    .increment_tick();"),
+            ("world/physical_step.rs", "self . clock /* clock */ . increment_tick\n();"),
+            ("station/batch.rs", "s.machine_state =\n    MachineState::Idle;"),
+            ("ids.rs", "self.ids.next_job_id += 1;"),
+            ("ids.rs", "self.ids\n    .next_process_id\n    += 1;"),
+            ("material/ledger.rs", "ledger.in_stock /* adjustment */\n    -= 2;"),
+        ]:
+            with self.subTest(source=source):
+                self.check_violation("world/mod.rs", rule, source)
+                self.check_clean(owner, rule, source)
+        self.check_clean("world/mod.rs", rule, "a.status == b.status && id >= self.ids.next_job_id")
+        self.check_clean("world/mod.rs", rule, "let x = self.clock; // comment\nother.increment_tick();")
+
+    def test_match_arm_is_not_assignment(self):
+        self.check_clean("world/mod.rs", "check_r2_single_writer",
+                         "match x { x if x == y.status => true, _ => false }")
+
+    def test_nested_use_tree_keeps_root_boundaries(self):
+        rule = "check_r3_layering"
+        self.check_violation("world/physical_step.rs", rule, "use crate::{task::AtomicTaskSpec};")
+        self.check_violation("station/process.rs", rule,
+                             "use crate::{job::{lease::{JobLease}}, world::World};")
+        self.check_clean("station/process.rs", rule,
+                         "use crate::{job::{lease::{JobLease}, world}, World as task};")
+
+    def test_grouped_module_paths_and_aliases(self):
+        for tag, rule, path, root in [
+            ("R3", "check_r3_layering", "crates/sim-core/src/worker/example.rs", "crate"),
+            ("R4", "check_r4_public_api", "crates/sim-cli/src/main.rs", "sim_core"),
+        ]:
+            for suffix in ("::world as w", "::{world::World, WorkerId}",
+                           "::{WorkerId, other::{a::{b, c}}, r#world as w}",
+                           "::{ids::{WorkerId, StationId}, world::World}",
+                           "::{\n    WorkerId,\n    world::{World, WorldView},\n}", " :: world :: World"):
+                out = []
+                source = "// header\nuse " + root + suffix + ";"
+                GUARDS[rule](path, GUARDS["strip_comments_and_strings"](source), out)
+                self.assertEqual([(v[0], v[2]) for v in out], [(tag, 2)], source)
+            out = []
+            source = "use " + root + "::{World as world, WorkerId};\nlet x = world::thing();"
+            GUARDS[rule](path, GUARDS["strip_comments_and_strings"](source), out)
+            self.assertEqual(out, [])
 
     def test_raw_string_and_char_literal_stripping(self):
         self.check_clean("world/stations.rs", "check_r2_single_writer", 'let doc = r#"reag.in_stock = 0;"#;')
