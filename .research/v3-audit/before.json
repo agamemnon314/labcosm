@@ -1,0 +1,37 @@
+{
+  "author": "codex",
+  "mechanism": "独立设计 Git 历史检查，逐项核对行为变化的研究前置、源文件与已审实现。",
+  "counterexample": "若仅改名、替换测试、复用旧回执或同次提交伪造研究，检查应拒绝。",
+  "sources": [
+    {
+      "project": "fle",
+      "version": "e2a829d22a635a9a111d21bf5523e09e903ae145",
+      "path": "fle/eval/algorithms/mcts/evaluator.py",
+      "sha256": "f2c8c92b4043b2bee92298078f663d3a147cd26f9486a95cb86dac7734580b30",
+      "symbol": "Evaluator.evaluate_batch:73-130",
+      "expected": "上游探针两份程序一台实例返回两条，实际只评一个。"
+    },
+    {
+      "project": "deepseek",
+      "version": "bb6cdc38265d7e445b9ae6e18ff025cc918a9b87",
+      "path": "packages/compaction/compaction/src/tool-pairing.ts",
+      "sha256": "30916d32b421553a7753aa56f5e5890bdfa2bf41b0ce3c8f42bd529fd2da4b9a",
+      "symbol": "toolPairingBalancedAfter:100-130",
+      "expected": "上游探针双调用第二个结果前不允许切，配平数量不证明身份。"
+    }
+  ],
+  "review": {
+    "by": "review_operations",
+    "finding": "不能用只核对文件数量的旧检查证明方法已走到。必须核对版本、路径、反例和实际执行。"
+  },
+  "paths": [
+    "AGENTS.md",
+    ".github/workflows/reference.yml",
+    "scripts/research/check_transfer.py",
+    "scripts/research/test_transfer.py",
+    "research/v3/sources.json"
+  ],
+  "tests": {
+    "scripts/research/test_transfer.py": "test_late_research"
+  }
+}

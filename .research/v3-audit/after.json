@@ -1,0 +1,12 @@
+{
+  "prepared": "beb4b05246e4f7caf0040398782bb6dfe6d972b6",
+  "tested": "530b3016c826e209f5f31a9e0885865b7c747682",
+  "call_path": "PR head → check_transfer.verify → Git parent deltas → prior and check_regression",
+  "observed": "17 local Git histories passed including committed merge, stale metadata and late authoring.",
+  "mutation": "Commented declarations, empty test bodies and fake method names slipped through initially. AST and indexed method checks now reject all three.",
+  "limitations": "Cannot authenticate identity or prove comprehension. First installation needs independent review. Static Rust check is a coarse filter. Workflow installed separately via GitHub before implementation. Other implementation files compared byte for byte.",
+  "review": {
+    "by": "contract_review",
+    "finding": "Independent reviewer reproduced four bypasses, reran 17 histories after fixes and checked both pinned hashes."
+  }
+}

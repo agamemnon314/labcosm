@@ -57,3 +57,19 @@ confidential data and unlicensed assets outside tracked paths. Keep local search
 caches in ignored `artifacts/research/`. Verify provenance, redistribution rights
 and notices for new assets and dependencies. See [LICENSE](LICENSE), [NOTICE](NOTICE)
 and [THIRD_PARTY.md](THIRD_PARTY.md).
+
+## V3 mechanism evidence
+
+For changes to operations, observation, learning, shared interfaces, scenarios or
+their checks, follow the V3.1 protocol in the design repository. Inspect the
+pinned upstream method, its caller and data inheritance before editing. Write
+a falsifiable prediction and counterexample. Obtain independent research review.
+Commit `.research/<id>/before.json` separately, then implement and exercise the
+production path. Remove or bypass the mechanism in an isolated test to confirm
+the regression is detected. Have a different reviewer read the actual change and
+record findings, limitations and tested revision in a separate `after.json`.
+Independent designs must explain their basis. Do not turn a paper-only hypothesis
+into an implementation claim. Hashes, transcripts and matching labels alone do
+not demonstrate a working transfer. Keep proprietary and private material local.
+Preserve commit order on merge. Ordinary documentation and artwork need only
+the relevant checks. Never send live traces, secrets or private fixtures to CI.
