@@ -30,6 +30,7 @@ mod runner;
 pub(super) use research::research;
 mod session;
 mod study;
+pub(super) mod team;
 use calendar::{Calendar, CalendarPolicy};
 use model::*;
 pub(super) use runner::run;

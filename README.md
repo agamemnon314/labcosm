@@ -2,6 +2,8 @@
 
 **A deterministic spatial simulator for laboratory operations.**
 
+[复杂班组研究入口](docs/shift.md)已连接真实物料搬运、设备占用、协作改派和延迟报告。使用无头会话复核，普通客户端保持原有行为。
+
 [当前进度](docs/status.md) · [开发入口](START_HERE.md) · [运行班次](docs/shift.md) · [构建与验证](docs/development.md)
 
 Labcosm 是 AI4Lab 的实验室世界引擎。人员、设备、物料与空间按同一时钟演化。将管理者从现场移走后，自治班组仍能依据收到的消息和局部规则工作。外部策略可以提出调整，由世界在动作发生前复查。
