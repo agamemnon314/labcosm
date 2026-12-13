@@ -1,0 +1,12 @@
+{
+  "prepared": "9ee1b40c6d72ad49b1d84f06f73da14d8ff90d56",
+  "tested": "b1997cbbb7b437e5762dbaeed233eb7923fb1784",
+  "call_path": "Session::advance → delivered camera receipt → recorded_camera with prefix replay and epoch/target verification → filtered view → art::draw_world → native framebuffer or headless egui mesh. Trusted --practice uses the current public prefix and Session::practice.",
+  "observed": "18 operations tests passed. A 560px native and headless camera pair yielded mean absolute RGB channel delta 0.192/255 in a local renderer check. Later independent candidate replay confirmed withheld target, epoch and future-change invariance. Old mode retains legacy shared subscriptions. The development host requires private_sensors.",
+  "mutation": "Clearing the pending-reply cancellation breaks the handover test. Removing only the target match on messages still leaves the replayed subscription check. Removing both in the isolated copy breaks the wrong-target assertion.",
+  "limitations": "Anonymous station-local captures with static room geometry. No global observer or offscreen truth sent. Native and software rasterization are approximate. A practice fork removes new arrivals rather than predicting them. The new recorder is a native development adapter only.",
+  "review": {
+    "by": "contract_review",
+    "finding": "Found that old sensor subscriptions and delayed messages crossed handover. Retested all three channels after private epoch opt-in, old compatibility, delayed capture, wrong target, crossed role and hidden changes. No remaining blocker for this development test."
+  }
+}
