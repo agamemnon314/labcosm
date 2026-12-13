@@ -1,6 +1,6 @@
-# PD World 机制与算法知识库
+# Labcosm 机制与算法知识库
 
-维护基线：2026-12-07。此处是长期研究入口，不是依赖清单，也不是对所有参考资料的技术背书。新增或重构基础机制前，按主题查阅资料，并把可复核的结论沉淀回本目录。
+这里保存外部资料及其取证范围。借鉴游戏机制时按[研究流程](workflow.md)核实。当前运营实验的可执行依据是[会话协议](../shift.md)和[共享工位测试](../../crates/sim-cli/tests/operations.rs)。
 
 ## 证据层级
 
@@ -97,4 +97,4 @@ PD 的目标是可供管理者与科学 Agent 进行策略实验的世界，而�
 
 现有记录：[来源登记](source-register.md) · [源码审计](rimworld-source-audit.md) · [历史机制映射](rimworld-architecture-mapping.md) · [人员运行 ADR](../archive/legacy-v0.4/adr/0004-pawn-runtime-foundation.md)。
 
-> 2026-12-09：历史 1.0 对照资料中的旧运行时、接口和测试名称不代表 S16/UI3 主干。当前阶段实现以 [状态页](../status.md) 为准；RimWorld 1.7 证据链以 lockfile 为准，Factorio/ONI 尚未达到同等源码审计深度。后续应按领域纵向追踪完整状态、调用链、失败处理与资源归属，而非仅寻找类名相似的参考点。
+> 2026-12-09：历史 1.0 对照资料中的旧运行时、接口和测试名称不代表当前主干。当前阶段实现以 [状态页](../status.md) 为准；RimWorld 1.7 证据链以 lockfile 为准，Factorio/ONI 尚未达到同等源码审计深度。后续应按领域纵向追踪完整状态、调用链、失败处理与资源归属，而非仅寻找类名相似的参考点。

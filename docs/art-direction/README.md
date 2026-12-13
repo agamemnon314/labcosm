@@ -1,6 +1,6 @@
 # Labcosm　美术指导与制作手册
 
-AD1　·　2026-12-12　·　概念候选，待独立评审
+AD1 · 2026-12-12 · 离线概念候选。运行切片见 [AD2 夜班](../stages/AD2-night-shift.md)与 [AD3 现场操作](../stages/AD3-client.md)。此处保留原稿和当时的评审状态。
 
 [三版并排](compare.html)　/　[离线审片](index.html)　/　[对照总图](screens/comparison.jpg)　/　[本地取证与阶段卡](../stages/AD1-art-direction.md)
 

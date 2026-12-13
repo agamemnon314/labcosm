@@ -1,4 +1,20 @@
-# 确定性班次实验
+# 无头班次与运营协议
+
+`sim-cli shift` 根据输入版本选用会话。单步交付用 `shift-v1`，多步骤协作用 `shift-v2`，已知规则预演用其 `forecast-v1` 扩展。研发实验使用独立的 `research-v1`。比较共享工位的条件调度时使用以下协议。
+
+## 共享工位 · operations-pilot-v1
+
+```sh
+cargo test --locked -p sim-cli --test operations
+```
+
+[完整示例和断言](../crates/sim-cli/tests/operations.rs)由测试进程写入输入并逐行通信。自行接入时运行 `sim-cli shift case.json trace.json`。输入由可信宿主持有，包含版本、horizon、按前置关系排列的 jobs 和按作业 ID 密封的 draws。独立确定每项作业的工时与成功结果，执行顺序不会改变抽样。宿主实现见 [operations.rs](../crates/sim-cli/src/shift/v2/operations.rs)。
+
+1. 每次占用一名操作员和一台仪器，中途不可抢占。物理完成后资源先释放，过了作业的 delay 才报告结果。要求成功或失败的后继都必须等到报告。
+2. 需要外部决策时，标准输出给出 tick、ready 和 history。标准输入回复同拍的 JSON 行，如 `{"tick":0,"action":"wait"}`。动作可以是就绪 ID、等待一拍的 wait 或按最早截止自治的 auto。过期和非法动作被拒绝。
+3. 只有一项就绪且无待送报告时自动开工。到达 horizon 仍交付到期报告，不再开工。外部程序按实际报告及截止拍计分，终帧历史写入 trace.json。
+
+此入口从头运行，不支持班次断点恢复。固定抽样能复现执行，不能把未发生的结果提前发给策略。共享工位没有多人协商、物料搬运或临时插单。
 
 ## 多步骤自治班次 · shift-v2
 
@@ -106,4 +122,4 @@ cargo run --locked -p sim-app --example shift_review -- comparison.json
 
 ## 研发会话
 
-同一条 `sim-cli shift input.json trace.json` 命令按 version 选择 research-v1。输入由 project、lab（shift-v2 配方模板）、truth（密封目标与联合潜在结果）组成。见[公开协议](https://github.com/agamemnon314/ai4lab-design/blob/main/interfaces/research-v1.md)。只将标准输出的公开帧和 preview 方法交给受测策略。各行 JSON 请求均带当前 tick。op 为 run 时 batch 是有序能力 ID 数组，空数组表示等待。preview 的 paths 是一到 512 条各含一至三批的路径，每帧最多八次查询，仅返回运营时序。finish 提交从零计的 target。完整回放包含密封信息，限事后审计。
+同一条 `sim-cli shift input.json trace.json` 命令按 version 选择 research-v1。输入由 project、lab（shift-v2 配方模板）、truth（密封目标与联合潜在结果）组成。见[研发协议（需设计仓权限）](https://github.com/agamemnon314/ai4lab-design/blob/main/interfaces/research-v1.md)。只将标准输出的公开帧和 preview 方法交给受测策略。各行 JSON 请求均带当前 tick。op 为 run 时 batch 是有序能力 ID 数组，空数组表示等待。preview 的 paths 是一到 512 条各含一至三批的路径，每帧最多八次查询，仅返回运营时序。finish 提交从零计的 target。完整回放包含密封信息，限事后审计。

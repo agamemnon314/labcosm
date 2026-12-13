@@ -1,6 +1,10 @@
-# PD World — 验收与实测记录
+# Labcosm 验收与实测记录
 
 本页保存各版本的实测结果。当前检查命令见[开发指南](development.md)，旧结果仅适用于当时版本。
+
+## 共享工位
+
+[协议回归](../crates/sim-cli/tests/operations.rs)检查报告可见时间和非抢占、截止拍及终止、非法抽样和过期指令。用 `cargo test --locked -p sim-cli --test operations` 复验。这里验证宿主语义，外部策略的经营得分需要单独评测。
 
 ## 桌面与浏览器操作验收
 
