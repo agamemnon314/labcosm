@@ -213,6 +213,19 @@ impl State {
     pub fn revoke(&mut self, t: u64, e: &Experiment, s: &Step, kind: &str) {
         let x = self.steps.get_mut(&s.id).unwrap();
         if let Some(r) = x.request.take() {
+            if r.accepted
+                && x.running.is_none()
+                && self
+                    .study
+                    .as_ref()
+                    .and_then(|s| s.policy)
+                    .is_some_and(|p| p.cooperation != Cooperation::Immediate)
+            {
+                self.communication.push(
+                    json!({"tick":t,"kind":"released","step":s.id,"generation":x.generation,
+                        "sender":r.to,"recipient":r.from,"until":r.until}),
+                );
+            }
             let generation = x.generation;
             if self.policy().learning == Learning::Feedback && matches!(kind, "expired" | "decline")
             {
@@ -361,6 +374,9 @@ pub(in crate::shift) fn run(args: &[String], raw: &str) -> Result<(), String> {
     "world_digest":world.state_digest(),"event_cursor":state.cursor,"receipts":["start","physical","setup_complete","release","delivery","stopped","withdrawn","ask","accept","expired","decline","stale","assign","direct","window_failed"]});
     if let Some(s) = &study {
         report["study"] = json!(s);
+        if s.policy.is_some() {
+            report["communication"] = json!(state.communication);
+        }
         if !s.organization.is_empty() {
             report["office"] = state.office.report();
         }

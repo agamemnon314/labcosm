@@ -402,6 +402,11 @@ impl<'a> Inbox<'a> {
                 i64::from(profile.responsibility)
             };
             let message = self.policy.rank(rank, Channel::Message, None);
+            if offer.invited && !offer.committed && profile.help < 0 {
+                proposals.push((message, 90, Intent::Decline(id)));
+                options.push(json!({"step":id,"decline":true}));
+                continue;
+            }
             if offer.gate != Gate::Allow {
                 if let Gate::Apply(right) = offer.gate {
                     proposals.push((message, bias, Intent::Petition(id, right)));
@@ -419,11 +424,6 @@ impl<'a> Inbox<'a> {
                 options.push(
                     json!({"step":id,"ask":helper,"reason":"no local option or witness needed"}),
                 );
-                continue;
-            }
-            if offer.invited && !offer.committed && profile.help < 0 {
-                proposals.push((message, 90, Intent::Decline(id)));
-                options.push(json!({"step":id,"decline":true}));
                 continue;
             }
             if offer.invited && offer.witness {
@@ -592,7 +592,13 @@ impl State {
             if obs.worker.busy || !self.calendar.available(&obs) {
                 continue;
             }
-            let inbox = self.inbox(c, obs, w);
+            let mut inbox = self.inbox(c, obs, w);
+            if policy.cooperation != Cooperation::Immediate
+                && self.steps.values().any(|x| x.committed_to(p))
+            {
+                inbox.repair = None;
+                inbox.offers.retain(|o| self.steps[o.id].committed_to(p));
+            }
             let (intent, options) = inbox.choose(
                 profile,
                 &self.memory[&p],
@@ -632,6 +638,8 @@ impl State {
         let t = w.now_tick().0;
         let mut joint = Map::new();
         let mut alternatives = Map::new();
+        self.reply(c, w);
+        let mut viable = Set::new();
         let proposed = self.proposals(c, w, &mut joint, &mut alternatives);
         // Everyone has chosen independently. A successful direct claim takes
         // precedence over asking for help on an as yet unclaimed experiment.
@@ -697,7 +705,9 @@ impl State {
                     self.wake = true;
                     continue;
                 }
-                Intent::Wait(..) | Intent::Help(..) => continue,
+                Intent::Help(..) => continue,
+                Intent::Wait(..) if self.policy().cooperation == Cooperation::Immediate => continue,
+                Intent::Wait(id, ..) => id,
                 Intent::Petition(id, _)
                 | Intent::Ask(id, _)
                 | Intent::Decline(id)
@@ -717,6 +727,57 @@ impl State {
                     .push(json!({"tick":t,"worker":p,"lost_claim":id}));
                 continue;
             }
+            if let Intent::Wait(_, station, estimate) = intent {
+                if !self.ready(e, s, estimate) || x.request.as_ref().is_none_or(|r| r.to != p) {
+                    continue;
+                }
+                {
+                    let obs = w.observe_worker(p).unwrap();
+                    let Some(panel) = obs.stations.iter().find(|a| a.station_id == station) else {
+                        continue;
+                    };
+                    let pos = obs.worker.pos;
+                    let walk = panel
+                        .interaction_spots
+                        .first()
+                        .map(|dest| {
+                            u64::from(pos.x.abs_diff(dest.x)) + u64::from(pos.y.abs_diff(dest.y))
+                        })
+                        .unwrap_or_default();
+                    let Some(&(_, _, duration)) =
+                        s.choices.iter().find(|a| a.0 == p && a.1 == station)
+                    else {
+                        continue;
+                    };
+                    let duration = if s.auto_ticks.is_some() {
+                        duration
+                    } else {
+                        obs.worker.training.check_duration(duration)
+                    };
+                    if !w.qualified_operator(
+                        p,
+                        station,
+                        sim_core::SimTick(estimate),
+                        sim_core::SimTick(estimate + walk + duration),
+                    ) {
+                        continue;
+                    }
+                    if !self.calendar.is_disabled()
+                        && estimate.saturating_sub(t) + walk + duration
+                            > calendar::window_left(&obs.worker, obs.tick).unwrap_or_default()
+                    {
+                        continue;
+                    }
+                }
+                if x.request
+                    .as_ref()
+                    .is_some_and(|r| r.to == p && estimate < r.until)
+                {
+                    viable.insert(id);
+                }
+                self.promise(t, e, s, p, estimate);
+                continue;
+            }
             if let Intent::Petition(_, right) = intent {
                 self.petition(t, e, s, p, right);
                 continue;
@@ -730,6 +791,7 @@ impl State {
                 let x = self.steps.get_mut(id).unwrap();
                 x.generation += 1;
                 x.request = Some(Request {
+                    responded: false,
                     from: p,
                     to,
                     until,
@@ -778,7 +840,7 @@ impl State {
                 }
                 (station, duration)
             };
-            if self.policy().fallback
+            if (self.policy().fallback || self.policy().cooperation != Cooperation::Immediate)
                 && let Err(reason) = w.check_action(&s.action(p, station, duration))
             {
                 self.decisions.push(
@@ -786,20 +848,9 @@ impl State {
                 );
                 continue;
             }
-            if let Some(r) = &x.request
-                && !r.accepted
-            {
-                let data = json!({"generation":x.generation,"from":r.from,"to":r.to});
-                self.steps
-                    .get_mut(id)
-                    .unwrap()
-                    .request
-                    .as_mut()
-                    .unwrap()
-                    .accepted = true;
-                self.record(t, "accept", e, Some(s), None, data);
-            }
+            self.accept_request(t, e, s);
             self.commit_work(w, e, s, p, station, duration);
         }
+        self.close_promises(c, t, &viable);
     }
 }

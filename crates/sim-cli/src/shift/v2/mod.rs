@@ -15,6 +15,7 @@ use std::{
     path::Path,
 };
 mod calendar;
+mod communication;
 mod decisions;
 mod model;
 mod organization;

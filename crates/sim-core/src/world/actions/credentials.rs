@@ -12,6 +12,15 @@ impl World {
         station: StationId,
         phase: ActionPhase,
     ) -> ActionCheck {
+        self.credential_at(worker, station, phase, self.now_tick())
+    }
+    pub(super) fn credential_at(
+        &self,
+        worker: WorkerId,
+        station: StationId,
+        phase: ActionPhase,
+        tick: SimTick,
+    ) -> ActionCheck {
         let st = &self.stations[self
             .station_idx(station)
             .ok_or(ActionBlock::UnknownStation)?];
@@ -25,7 +34,7 @@ impl World {
             return Ok(());
         }
         let w = &self.workers[self.worker_idx(worker).ok_or(ActionBlock::UnknownWorker)?];
-        if !w.training.permits(rule, self.now_tick()) {
+        if !w.training.permits(rule, tick) {
             return Err(ActionBlock::InstitutionalCredential);
         }
         Ok(())

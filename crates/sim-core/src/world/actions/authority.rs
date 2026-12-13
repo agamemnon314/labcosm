@@ -1,6 +1,34 @@
 use super::{ActionBlock, ActionCheck, ActionPhase, World};
 use crate::{ProcessId, StationId, WorkerId};
 impl World {
+    /// Static and credential preconditions for a prospective operator, independent
+    /// of occupancy. Does not imply admission or reserve the station.
+    pub fn qualified_operator(
+        &self,
+        worker: WorkerId,
+        station: StationId,
+        start: crate::SimTick,
+        last: crate::SimTick,
+    ) -> bool {
+        let Some(p) = self.worker_idx(worker) else {
+            return false;
+        };
+        let Some(i) = self.station_idx(station) else {
+            return false;
+        };
+        (!self.institution.enforce_skills
+            || self.workers[p]
+                .skills
+                .satisfies(self.stations[i].required_skills))
+            && start <= last
+            && self
+                .credential_at(worker, station, ActionPhase::Start, start)
+                .is_ok()
+            && self
+                .credential_at(worker, station, ActionPhase::Ongoing, last)
+                .is_ok()
+    }
+
     pub fn diagnose_action(&self, action: super::PhysicalAction) -> super::ActionDiagnostic {
         super::ActionDiagnostic {
             action,
