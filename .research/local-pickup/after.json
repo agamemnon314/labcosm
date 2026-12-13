@@ -1,0 +1,12 @@
+{
+  "prepared": "96aa0b6a59163c174048d1f4bec4a3433b267308",
+  "tested": "167c20e15d8cf9ecb403fa443e878f7d965bc779",
+  "call_path": "Session::advance → Office::work → Person::choose → Policy::arbitrate → next_request for each actual attempt → calendar and World checks → apply_command → physical receipts.",
+  "observed": "16 sim-operations tests passed including after fallback, a two-tick unload with only one duty tick left, and session restore. 25 architecture counterexamples passed. 32-person seed 71 normal, 30 shifts: original 97 of 162 completed unloads with distinct workers approaching, ready 15 of 212, nearby 12 of 215. Separate comparisons preserve negative results.",
+  "mutation": "In an isolated copy replaced the production pickup_order argument with Queue. The real-session regression failed by admitting a walk instead of the expected take_from_run. Recompiled with scenarios included after an incomplete archive failed to build.",
+  "limitations": "Opt-in arbitration on voluntary handoff proposals only. Local Manhattan distance can misestimate travel. No guaranteed fairness or business benefit. No change to default order, model or management rights. No inference of optimality from this development seed.",
+  "review": {
+    "by": "contract_review",
+    "finding": "Reviewed candidate 167c20e. Independent old/new replays matched at four scales. Reproduced a distant fallback losing to an on-site take at identical physical prefix (16 people, one overload shift, diagnostic seed 92, tick 53), stable/rotate ties, ineligible and short-duty volunteers, repeatability, and rejected manager directive. No blocker. The reviewer did not run the full matrix."
+  }
+}
