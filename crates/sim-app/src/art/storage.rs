@@ -80,6 +80,109 @@ pub(super) fn draw_path_chevron(painter: &egui::Painter, from: Pos2, to: Pos2, c
     let _ = color;
 }
 
+/// The fixture stays put while its contents travel. Keep the case in the
+/// same rectangle used by map_targets, even when the shelf is only 12 px wide.
+struct Cabinet {
+    shell: Rect,
+    recess: Rect,
+    case: Option<Rect>,
+}
+
+impl Cabinet {
+    fn layout(cell: Rect, occupied: bool) -> Self {
+        let shell = super::part(cell, 0.055, 0.012, 0.89, 0.95);
+        let recess = super::part(cell, 0.15, 0.285, 0.70, 0.385);
+        let case = occupied.then(|| super::containers::case_rect(cell.center(), cell.width()));
+        Self {
+            shell,
+            recess,
+            case,
+        }
+    }
+
+    fn draw(&self, p: &egui::Painter, accent: Color32, highlight: bool) {
+        use super::part;
+        let r = self.shell;
+        let u = r.width();
+        let edge = (u * 0.035).clamp(0.8, 1.8);
+        let ink = Color32::from_rgb(23, 56, 79);
+        let steel = Color32::from_rgb(144, 181, 200);
+        let enamel = Color32::from_rgb(241, 251, 255);
+        let bay = self.recess;
+        // Raised top, shaded right return, and a projecting shelf over the drawer.
+        p.rect_filled(
+            r.translate(Vec2::new(0.045, 0.048) * u),
+            u * 0.06,
+            Color32::from_black_alpha(62),
+        );
+        p.rect_filled(r, u * 0.06, steel);
+        p.rect_filled(part(r, 0., 0., 1., 0.20), u * 0.04, enamel);
+        p.rect_filled(
+            part(r, 0., 0.18, 0.92, 0.76),
+            0.,
+            Color32::from_rgb(197, 222, 233),
+        );
+        p.rect_filled(part(r, 0., 0.14, 1., 0.115), 0., ink);
+        p.rect_filled(part(r, 0.09, 0.15, 0.34, 0.085), 0., accent);
+        p.rect_filled(bay, 0., Color32::from_rgb(28, 61, 85));
+        p.rect_filled(
+            part(bay, 0.055, 0.13, 0.89, 0.79),
+            0.,
+            Color32::from_rgb(68, 106, 131),
+        );
+        if let Some(case) = self.case {
+            p.rect_filled(part(bay, 0.10, 0.84, 0.8, 0.15), 0., enamel);
+            super::containers::draw_case(p, case, true);
+        }
+        p.rect_filled(part(r, 0.025, 0.695, 0.94, 0.065), 0., Color32::WHITE);
+        p.rect_filled(
+            part(r, 0.045, 0.76, 0.88, 0.18),
+            0.,
+            Color32::from_rgb(29, 121, 161),
+        );
+        p.rect_filled(part(r, 0.32, 0.775, 0.34, 0.055), 0., ink);
+        if u >= 21. {
+            p.rect_filled(part(r, 0.11, 0.052, 0.78, 0.033), 0., steel);
+            for i in 0..3 {
+                p.rect_filled(
+                    part(r, 0.10 + i as f32 * 0.065, 0.815, 0.027, 0.085),
+                    0.,
+                    ink,
+                );
+            }
+            p.rect_filled(
+                part(r, 0.755, 0.15, 0.14, 0.072),
+                0.,
+                if self.case.is_some() {
+                    Color32::from_rgb(92, 255, 220)
+                } else {
+                    steel
+                },
+            );
+        }
+        p.rect_stroke(r, u * 0.06, (edge, ink));
+        if highlight {
+            p.rect_stroke(r.shrink(edge), u * 0.04, (edge, accent));
+        }
+    }
+}
+
+#[test]
+fn case_on_shelf_matches_pick_target() {
+    for u in [9., 14., 40., 96.] {
+        let cell = Rect::from_min_size(egui::pos2(18., 22.), Vec2::splat(u));
+        let empty = Cabinet::layout(cell, false);
+        let full = Cabinet::layout(cell, true);
+        assert_eq!(empty.shell, full.shell);
+        assert!(cell.contains_rect(full.shell));
+        assert!(full.shell.contains_rect(full.recess));
+        assert!(empty.case.is_none());
+        let case = full.case.unwrap();
+        assert!(full.recess.contains_rect(case));
+        assert_eq!(case, super::containers::case_rect(cell.center(), u));
+    }
+}
+
 pub(super) fn draw_storage_slot(
     painter: &egui::Painter,
     proj: &CameraProjection,
@@ -88,7 +191,8 @@ pub(super) fn draw_storage_slot(
 ) {
     let cell_r = proj.cell_rect(slot.pos.x, slot.pos.y);
     let cell = cell_r.width();
-    let rack = cell_r.shrink(cell * 0.12_f32);
+    let cabinet = Cabinet::layout(cell_r, slot.occupant.is_some());
+    let rack = cabinet.shell;
 
     if proj.diagnostics {
         let inter_c = proj
@@ -112,29 +216,17 @@ pub(super) fn draw_storage_slot(
     } else {
         cond_border
     };
-    painter.rect_filled(
-        rack.translate(Vec2::new(cell * 0.04_f32, cell * 0.06_f32)),
-        Rounding::same(4.0),
-        Color32::from_rgba_unmultiplied(8, 12, 18, 85),
+    cabinet.draw(
+        painter,
+        effective_border,
+        room_power_lost || slot.storage_condition != StorageCondition::Ambient,
     );
-    painter.rect_filled(rack, Rounding::same(4.0), Color32::from_rgb(42, 52, 64));
-    painter.rect_stroke(
-        rack,
-        Rounding::same(4.0),
-        Stroke::new(1.5_f32, effective_border),
-    );
-    let bay = rack.shrink(cell * 0.10_f32);
-    painter.rect_filled(bay, Rounding::same(3.0), Color32::from_rgb(20, 29, 40));
-
-    let item_rect = super::containers::case_rect(bay.center(), cell);
     let sample = slot
         .occupant
         .and_then(|id| view.samples.iter().find(|s| s.id == id));
-    if slot.occupant.is_some() {
-        super::containers::draw_case(painter, item_rect, true);
-    }
     if proj.diagnostics
         && let Some(s) = sample
+        && let Some(item_rect) = cabinet.case
     {
         draw_container_glyph_protected(
             painter,

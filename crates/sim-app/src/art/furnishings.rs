@@ -2,10 +2,10 @@ use super::{BONE, INK, LIT, TEAL, part, plate};
 use eframe::egui::{Color32, Painter, Rect, Stroke, vec2};
 use sim_core::FurnitureKind;
 
-const STEEL: Color32 = Color32::from_rgb(174, 188, 194);
-const PALE: Color32 = Color32::from_rgb(220, 223, 217);
-const BLACK: Color32 = Color32::from_rgb(43, 50, 56);
-const RIM: Color32 = Color32::from_rgb(76, 90, 98);
+const STEEL: Color32 = Color32::from_rgb(179, 209, 225);
+const PALE: Color32 = Color32::from_rgb(235, 248, 253);
+const BLACK: Color32 = Color32::from_rgb(35, 61, 84);
+const RIM: Color32 = Color32::from_rgb(62, 101, 128);
 
 fn area(r: Rect, l: f32, t: f32, right: f32, b: f32) -> Rect {
     Rect::from_min_max(r.lerp_inside(vec2(l, t)), r.lerp_inside(vec2(right, b)))
@@ -41,12 +41,12 @@ pub(super) fn draw(p: &Painter, rect: Rect, kind: FurnitureKind) {
                 plate(
                     p,
                     area(r, 0.20, 0.21, 0.80, 0.71),
-                    Color32::from_rgb(132, 82, 49),
+                    Color32::from_rgb(51, 106, 151),
                 );
                 plate(
                     p,
                     area(r, 0.13, 0.06, 0.87, 0.32),
-                    Color32::from_rgb(154, 103, 64),
+                    Color32::from_rgb(78, 147, 187),
                 );
             } else {
                 p.circle(c, rad, BLACK, (rad * 0.13, INK));
@@ -75,12 +75,12 @@ pub(super) fn draw(p: &Painter, rect: Rect, kind: FurnitureKind) {
             p.rect_filled(
                 area(r, 0.21, 0.12, 0.80, 0.93),
                 2.0,
-                Color32::from_rgb(210, 174, 62),
+                Color32::from_rgb(191, 222, 234),
             );
             p.rect_filled(
                 area(r, 0.16, 0.07, 0.84, 0.34),
                 2.0,
-                Color32::from_rgb(75, 116, 99),
+                Color32::from_rgb(35, 118, 135),
             );
         }
         FurnitureKind::Cart | FurnitureKind::Console => draw_table(p, r, kind),
@@ -100,9 +100,9 @@ fn draw_shelves(p: &Painter, r: Rect) {
         for i in 0..cols {
             let door = part(r, i as f32 * w, j as f32 * h, w, h).shrink(u * 0.035);
             let tint = if j % 2 == 0 {
-                Color32::from_rgb(109, 128, 135)
+                Color32::from_rgb(177, 210, 228)
             } else {
-                Color32::from_rgb(86, 106, 119)
+                Color32::from_rgb(130, 176, 201)
             };
             plate(p, door, tint);
             if u > 28. {
@@ -119,12 +119,12 @@ fn draw_shelves(p: &Painter, r: Rect) {
 
 fn draw_worktop(p: &Painter, r: Rect, kind: FurnitureKind) {
     let u = r.width().min(r.height());
-    let wood = kind == FurnitureKind::Worktable;
+    let worktable = kind == FurnitureKind::Worktable;
     plate(
         p,
         r,
-        if wood {
-            Color32::from_rgb(103, 73, 53)
+        if worktable {
+            Color32::from_rgb(53, 108, 145)
         } else {
             TEAL
         },
@@ -133,13 +133,13 @@ fn draw_worktop(p: &Painter, r: Rect, kind: FurnitureKind) {
     plate(
         p,
         r,
-        if wood {
-            Color32::from_rgb(169, 127, 87)
+        if worktable {
+            Color32::from_rgb(233, 247, 252)
         } else {
-            Color32::from_rgb(162, 166, 151)
+            Color32::from_rgb(185, 215, 223)
         },
     );
-    if wood && u > 26. {
+    if worktable && u > 26. {
         for y in [0.32, 0.68] {
             p.rect_filled(
                 part(r, 0.015, y, 0.97, 0.016),
@@ -159,7 +159,7 @@ fn draw_worktop(p: &Painter, r: Rect, kind: FurnitureKind) {
         }
         return;
     }
-    if wood {
+    if worktable {
         for i in 0..3 {
             let sheet = part(
                 r,

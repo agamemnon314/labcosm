@@ -77,9 +77,8 @@ pub(super) fn grounds(p: &Painter, proj: &CameraProjection) {
     for y in top..=bottom {
         for x in left..=right {
             let k = grain(x * stride, y * stride);
-            let green = (k % 30) as u8;
-            let dry = ((k >> 8) % 25) as u8;
-            let c = Color32::from_rgb(74 + dry, 71 + green, 49 + green / 2);
+            let light = (k % 19) as u8;
+            let c = Color32::from_rgb(51 + light, 135 + light, 125 + light);
             let pos = proj.world_to_screen(vec2((x * stride) as f32, (y * stride) as f32));
             let i = mesh.vertices.len() as u32;
             mesh.colored_vertex(pos, c);
@@ -92,41 +91,64 @@ pub(super) fn grounds(p: &Painter, proj: &CameraProjection) {
     p.add(mesh);
     let w = proj.room.width as i32;
     let h = proj.room.height as i32;
-    let step = if u < 8. {
-        4
-    } else if u < 16. {
-        2
-    } else {
-        1
-    };
-    let start = |a: f32| (a.floor() as i32 - 2).div_euclid(step as i32) * step as i32;
-    for y in (start(lo.y)..=hi.y.ceil() as i32 + 1).step_by(step) {
-        for x in (start(lo.x)..=hi.x.ceil() as i32 + 1).step_by(step) {
-            if (0..w).contains(&x) && (0..h).contains(&y) {
-                continue;
-            }
+    // A narrow maintenance apron separates the exterior wall from the lawn.
+    // It is clipped to the outside of the world and has no interaction cells.
+    let start = |a: f32| (a.floor() as i32 - 2).div_euclid(2) * 2;
+    let grid = Rect::from_min_max(proj.cell_rect(0, 0).min, proj.cell_rect(w - 1, h - 1).max);
+    let verge = grid.expand(2.05 * u);
+    for y in (start(lo.y)..=hi.y.ceil() as i32 + 1).step_by(2) {
+        for x in (start(lo.x)..=hi.x.ceil() as i32 + 1).step_by(2) {
             let k = grain(x, y);
             let dx = (k % 97) as f32 / 97.;
             let dy = ((k >> 8) % 89) as f32 / 89.;
             let c = proj.world_to_screen(vec2(x as f32 + dx, y as f32 + dy));
-            let r = u;
-            p.add(Shape::ellipse_filled(
-                c,
-                vec2(0.24 + dy, 0.12 + dx * 0.5) * r,
-                Color32::from_black_alpha(12),
-            ));
-            let tuft = (k >> 16) % 27;
-            if tuft < 3 {
-                scrub(p, c, r * (0.27 + dx * 0.72), k);
-            } else if tuft < 9 {
-                for i in 0..3 {
-                    let d = vec2((i as f32 - 1.) * 0.09, -0.12 - dy * (0.36 - i as f32 * 0.1));
-                    p.line_segment([c, c + d * r], (r * 0.046, Color32::from_black_alpha(65)));
-                }
-            } else {
-                let tone = Color32::from_white_alpha(7 + (k % 22) as u8);
-                p.line_segment([c, c + vec2(0.06 + dy * 0.1, -0.05) * r], (r * 0.056, tone));
+            if verge.contains(c) {
+                continue;
             }
+            let edge_distance = (x + 3)
+                .abs()
+                .min((x - w - 2).abs())
+                .min((y + 3).abs())
+                .min((y - h - 2).abs());
+            if (k >> 16).is_multiple_of(5) || (edge_distance <= 1 && (x + y).rem_euclid(6) == 0) {
+                scrub(p, c, u * (0.59 + dx * 0.60), k);
+            } else if u >= 12. {
+                for i in [-1., 0., 1.] {
+                    let foot = c + vec2(i * 0.11, 0.) * u;
+                    p.line_segment(
+                        [foot, foot + vec2(i * 0.07, -0.15 - dy * 0.12) * u],
+                        ((0.04 * u).max(0.7), Color32::from_white_alpha(42)),
+                    );
+                }
+            }
+        }
+    }
+    let slabs = Color32::from_rgb(136, 170, 181);
+    let curb = Color32::from_rgb(181, 207, 218);
+    let shadow = Color32::from_rgba_unmultiplied(6, 55, 70, 90);
+    for (outer, inner, paint) in [
+        (2.05, 1.95, shadow),
+        (1.95, 1.83, curb),
+        (1.83, 1.05, slabs),
+        (1.05, 0., shadow),
+    ] {
+        let width = (outer - inner) * u;
+        p.rect_stroke(grid.expand((outer + inner) * 0.5 * u), 0., (width, paint));
+    }
+    let span = grid.expand(1.85 * u);
+    let joint = (1., Color32::from_black_alpha(35));
+    for x in (0..w).step_by(2) {
+        let sx = proj.cell_rect(x, 0).left();
+        for y in [span.top(), span.bottom() - 0.85 * u] {
+            let at = egui::pos2(sx, y);
+            p.line_segment([at, at + vec2(0., 0.85) * u], joint);
+        }
+    }
+    for y in (0..h).step_by(2) {
+        let sy = proj.cell_rect(0, y).top();
+        for x in [span.left(), span.right() - 0.85 * u] {
+            let at = egui::pos2(x, sy);
+            p.line_segment([at, at + vec2(0.85, 0.) * u], joint);
         }
     }
 }
@@ -137,11 +159,10 @@ fn scrub(p: &Painter, c: egui::Pos2, u: f32, seed: u32) {
         vec2(0.9, 0.53) * u,
         Color32::from_black_alpha(74),
     ));
-    let dry = seed % 3 == 1;
-    let colors = if dry {
-        [[60, 57, 29], [97, 94, 44], [132, 121, 60]]
+    let colors = if seed % 3 == 1 {
+        [[23, 94, 84], [48, 145, 113], [111, 204, 150]]
     } else {
-        [[35, 48, 27], [61, 76, 37], [91, 103, 55]]
+        [[19, 77, 80], [24, 117, 104], [60, 173, 131]]
     };
     for i in 0..7 {
         let dir = egui::Vec2::angled(i as f32 * 1.9 + seed as u8 as f32);
@@ -156,7 +177,7 @@ fn scrub(p: &Painter, c: egui::Pos2, u: f32, seed: u32) {
             })
             .collect();
         let edge = if i < 3 {
-            Color32::from_rgb(35, 39, 23)
+            Color32::from_rgb(22, 84, 81)
         } else {
             Color32::from_black_alpha(24)
         };
@@ -182,14 +203,14 @@ pub(super) fn draw_linked_walls(p: &Painter, proj: &CameraProjection, mask: &Wal
                 p.rect_filled(
                     Rect::from_min_size(r.left_bottom(), vec2(1., 0.24) * proj.cell_px),
                     0.,
-                    Color32::from_black_alpha(62),
+                    Color32::from_rgba_unmultiplied(24, 64, 93, 55),
                 );
             }
             if !mask.is_wall(x + 1, y) {
                 p.rect_filled(
                     Rect::from_min_size(r.right_top(), vec2(0.105, 1.) * proj.cell_px),
                     0.,
-                    Color32::from_black_alpha(42),
+                    Color32::from_rgba_unmultiplied(24, 64, 93, 36),
                 );
             }
         }

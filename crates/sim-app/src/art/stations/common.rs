@@ -183,12 +183,12 @@ pub(super) fn draw_station_chassis(
     }
     plate(painter, r, TEAL);
     let deck = Rect::from_min_max(r.min, r.max - Vec2::Y * st.short_side * 0.15);
-    let wood = archetype == EquipmentArchetype::ReportDesk;
+    let desk = archetype == EquipmentArchetype::ReportDesk;
     plate(
         painter,
         deck,
-        if wood {
-            Color32::from_rgb(167, 119, 80)
+        if desk {
+            Color32::from_rgb(187, 210, 227)
         } else {
             BONE
         },
@@ -210,7 +210,7 @@ pub(super) fn draw_station_chassis(
                 0.,
                 Color32::from_white_alpha(80),
             );
-            if bay > 0 && !wood {
+            if bay > 0 && !desk {
                 for j in 0..4 {
                     painter.rect_filled(
                         part(door, 0.52 + j as f32 * 0.09, 0.35, 0.046, 0.42),

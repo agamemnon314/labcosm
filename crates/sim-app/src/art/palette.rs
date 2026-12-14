@@ -4,12 +4,12 @@ use sim_core::{WorkerRole, WorkerView};
 
 pub(super) const WARN_YELLOW_BG_SOLID: Color32 = Color32::from_rgb(56, 38, 12);
 
-pub(super) const INK: Color32 = Color32::from_rgb(24, 34, 39);
-pub(super) const RIM: Color32 = Color32::from_rgb(70, 77, 76);
-pub(super) const BONE: Color32 = Color32::from_rgb(219, 207, 181);
-pub(super) const LIT: Color32 = Color32::from_rgb(253, 238, 202);
-pub(super) const TEAL: Color32 = Color32::from_rgb(52, 82, 85);
-pub(super) const BRASS: Color32 = Color32::from_rgb(184, 130, 77);
+pub(super) const INK: Color32 = Color32::from_rgb(20, 45, 68);
+pub(super) const RIM: Color32 = Color32::from_rgb(64, 100, 125);
+pub(super) const BONE: Color32 = Color32::from_rgb(220, 238, 246);
+pub(super) const LIT: Color32 = Color32::from_rgb(251, 254, 255);
+pub(super) const TEAL: Color32 = Color32::from_rgb(35, 104, 130);
+pub(super) const BRASS: Color32 = Color32::from_rgb(212, 142, 77);
 
 #[derive(Copy, Clone, Debug)]
 pub(super) struct WorkerPalette {
@@ -23,11 +23,11 @@ pub(super) struct WorkerPalette {
 pub(super) fn palette_for(w: &WorkerView) -> WorkerPalette {
     use WorkerRole::*;
     let (coat, trim) = match w.role {
-        PurificationSpecialist => ([232, 225, 205], [44, 105, 108]),
-        QcAnalyst => ([198, 216, 218], [54, 86, 108]),
-        ProcessEngineer => ([203, 178, 129], [116, 77, 42]),
-        LabTechnician => ([105, 141, 136], [35, 69, 72]),
-        Generalist => ([100, 123, 149], [48, 60, 78]),
+        PurificationSpecialist => ([245, 252, 255], [0, 137, 147]),
+        QcAnalyst => ([209, 244, 240], [18, 95, 121]),
+        ProcessEngineer => ([164, 199, 234], [39, 72, 141]),
+        LabTechnician => ([126, 211, 205], [18, 92, 101]),
+        Generalist => ([244, 251, 255], [26, 108, 172]),
     };
     let n = w.id.0 as usize;
     let hair = [

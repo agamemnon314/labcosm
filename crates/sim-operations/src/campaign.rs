@@ -102,6 +102,23 @@ impl Campaign {
             serde_json::from_str::<Value>(tour::LAB).unwrap()["scene"].take(),
         )
         .map_err(|e| e.to_string())?;
+        // The tour generator paints a window on both sides of the aisle when
+        // two desks share a column. Retire that paint with the old windows,
+        // before replacing the slots. Keep other floor finishes and zones.
+        for zone in &mut scene.room_zones {
+            if zone
+                .floor_markings
+                .iter()
+                .any(|m| scene.storage_slots.iter().any(|s| s.pos == m.pos))
+            {
+                zone.floor_markings.retain(|m| {
+                    m.kind != sim_core::FloorMarkingKind::YellowOutline
+                        || m.size != sim_core::FootprintSize::default()
+                        || !scene.storage_slots.iter().any(|s| s.pos.x == m.pos.x)
+                        || !scene.storage_slots.iter().any(|s| s.pos.y == m.pos.y)
+                });
+            }
+        }
         scene.samples.truncate(8);
         scene.storage_slots.truncate(8);
         // Three aisle layouts relocate the physical handoff points.
@@ -546,6 +563,36 @@ pub fn exchange(game: &mut Option<Campaign>, line: &str) -> Result<Value, String
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn new_handoffs_replace_old_paint_in_every_layout() {
+        for layout in 0..3 {
+            let game = Campaign::new(Config {
+                version: "operations-demo-v1".into(),
+                seed: 71,
+                layout,
+                environment: 3,
+                horizon: 960,
+            })
+            .unwrap();
+            let view = game.floor();
+            assert_eq!(view.storage_slots.len(), 8);
+            let mut positions = Set::new();
+            for slot in &view.storage_slots {
+                assert!(positions.insert((slot.pos.x, slot.pos.y)));
+                assert!(slot.occupant.is_some());
+                assert_eq!(slot.pos.x, slot.interaction_pos.x);
+                assert_eq!(slot.pos.y.abs_diff(slot.interaction_pos.y), 1);
+            }
+            assert!(
+                !view
+                    .rooms
+                    .iter()
+                    .flat_map(|r| &r.floor_markings)
+                    .any(|m| m.kind == sim_core::FloorMarkingKind::YellowOutline
+                        && m.size == sim_core::FootprintSize::default())
+            );
+        }
+    }
     #[test]
     fn parallel_gate_needs_both_returns() {
         let mut g = Campaign::new(Config {
