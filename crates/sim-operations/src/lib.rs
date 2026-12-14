@@ -8,6 +8,7 @@ use sim_core::{
 };
 use std::collections::{BTreeMap as Map, BTreeSet as Set};
 mod camera;
+pub mod campaign;
 mod dispatch;
 mod legacy;
 mod staff;
@@ -676,9 +677,14 @@ impl Session {
         } else {
             self.b.work(&self.c, &mut self.w, &view, t);
         }
-        self.w.step_tick();
+        advance_physics(&mut self.w);
         self.arrive();
     }
+}
+/// Common physical boundary for both office policies and the campaign queues.
+/// No transport or decision code owns an independent simulator tick.
+fn advance_physics(world: &mut World) {
+    world.step_tick();
 }
 /// Obtain an actual launch receipt on a discarded copy without ticking the live world.
 pub fn launch_ticks(world: &World, action: &PhysicalAction) -> Result<u64, &'static str> {

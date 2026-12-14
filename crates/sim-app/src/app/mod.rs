@@ -1,3 +1,4 @@
+mod campaign;
 mod command_provider;
 #[cfg(test)]
 mod command_tests;
@@ -94,6 +95,7 @@ enum Destination {
 pub struct PdLabApp {
     desk: Option<operations::Desk>,
     tour: Option<tour::Spectator>,
+    campaign: Option<campaign::Viewer>,
     active: Option<Session>,
     generation: u64,
     page: Page,
@@ -119,6 +121,7 @@ impl Default for PdLabApp {
         Self {
             desk: None,
             tour: None,
+            campaign: None,
             active: None,
             generation: 0,
             page: Page::Main,
@@ -205,6 +208,17 @@ impl PdLabApp {
 impl eframe::App for PdLabApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let now = ctx.input(|i| i.time);
+        if self.campaign.is_some() {
+            #[cfg(not(target_arch = "wasm32"))]
+            smoke::tick_smoke_capture(self, ctx);
+            let hidden = self.hidden || ctx.input(|i| i.viewport().minimized.unwrap_or(false));
+            if self.campaign.as_mut().unwrap().show(ctx, now, hidden) {
+                self.campaign = None;
+                Self::clear_world_input(ctx);
+                ctx.request_repaint();
+            }
+            return;
+        }
         if self.tour.is_some() {
             #[cfg(not(target_arch = "wasm32"))]
             smoke::tick_smoke_capture(self, ctx);

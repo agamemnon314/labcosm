@@ -258,13 +258,19 @@ impl PdLabApp {
                                     self.open_catalog();
                                 }
                                 self.main_saves(ui);
-                                ui.columns(2, |cols| {
+                                ui.columns(3, |cols| {
                                     if menu_button(&mut cols[0], "布局编辑器") {
                                         self.open_editor();
                                     }
-                                    if menu_button(&mut cols[1], "十人 · 工单演示") {
+                                    if menu_button(&mut cols[1], "工单演示") {
                                         match tour::Spectator::open() {
                                             Ok(tour) => self.tour = Some(tour),
+                                            Err(err) => self.error = Some(err),
+                                        }
+                                    }
+                                    if menu_button(&mut cols[2], "经营挑战") {
+                                        match campaign::Viewer::open() {
+                                            Ok(viewer) => self.campaign = Some(viewer),
                                             Err(err) => self.error = Some(err),
                                         }
                                     }

@@ -30,6 +30,35 @@ impl Picture {
         if !(1..=3).contains(&q.zoom) || q.pan.iter().any(|d| d.unsigned_abs() > 3) {
             return Err("invalid lens".into());
         }
+        // Only a recorded, completed development prefix can enter this path.
+        let saved: serde_json::Value = serde_json::from_str(&q.save).map_err(|e| e.to_string())?;
+        if saved["config"]["version"] == "operations-demo-v1" {
+            let mut replay = sim_operations::campaign::Campaign::new(
+                serde_json::from_value(saved["config"].clone()).map_err(|e| e.to_string())?,
+            )?;
+            let plans = saved["plans"].as_array().ok_or("missing journal")?;
+            if q.tick > plans.len() as u64 * 20 || q.tick > 10000 {
+                return Err("not an observed tick".into());
+            }
+            for t in 0..q.tick {
+                if t % 20 == 0 {
+                    replay.submit(&plans[t as usize / 20])?;
+                }
+                replay.step();
+            }
+            let mut scene = replay.floor();
+            scene.station = scene
+                .stations
+                .iter()
+                .find(|s| s.id.0 == q.target)
+                .ok_or("unknown game camera")?
+                .clone();
+            return Ok(Self {
+                scene,
+                zoom: q.zoom,
+                pan: q.pan,
+            });
+        }
         let session = sim_operations::Session::restore(&q.save)?;
         Ok(Self {
             scene: session.recorded_camera(q.tick, q.target)?,

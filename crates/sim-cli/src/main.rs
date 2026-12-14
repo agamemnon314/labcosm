@@ -278,6 +278,21 @@ fn cmd_run(args: &[String]) -> ExitCode {
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     match args.first().map(String::as_str) {
+        Some("campaign") => {
+            use std::io::{BufRead, Write};
+            let mut game = None;
+            for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+                let result = sim_operations::campaign::exchange(&mut game, &line);
+                println!(
+                    "{}",
+                    result.unwrap_or_else(|e| serde_json::json!({"error":e}))
+                );
+                if std::io::stdout().flush().is_err() {
+                    return ExitCode::FAILURE;
+                }
+            }
+            ExitCode::SUCCESS
+        }
         Some("validate") => cmd_validate(&args),
         Some("shift") => match shift::run(&args[1..]) {
             Ok(()) => ExitCode::SUCCESS,

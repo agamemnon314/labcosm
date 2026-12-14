@@ -1,5 +1,7 @@
 # Labcosm
 
+**Release 1.0 开发分支** · 从主菜单选择 [经营挑战](docs/campaign.md)，同步观看十人班组的经营回放。内置项目、设备需求和反馈全部为游戏设定。观看不需要 Python 或模型密钥。
+
 **A deterministic spatial simulator for laboratory operations.**
 
 [复杂班组研究入口](docs/shift.md)已连接真实物料搬运、设备占用、协作改派和延迟报告。桌面和 Web 主菜单的[经营练习](docs/operations.md)与无头 CLI 共用运营会话。
