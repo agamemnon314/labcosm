@@ -1,0 +1,12 @@
+{
+  "prepared": "b6cf247847bc80fc1b04d64b32a65427e7933671",
+  "tested": "f4be64c8ff89a3976ea7c69deaeae5bd578dc90b",
+  "call_path": "Campaign projects walkable cells, physical occupancy and separate work leases. Picture uses a validated v2 command prefix and the real scene renderer. The viewer replaces checked lanes under one clock. The exporter validates play provenance, warm-up replays and aggregated held-out records.",
+  "observed": "Desktop and WebGL2 clients rendered the same campaign. Inspected the actual v2 image requested by the third author and reproduced its SHA from the delivered prefix. Tested twelve replay selections, actual public author changes at tick 960, experimental-only score panel and unchanged opening. All four client tests and sixteen Web tests passed on the final text revision.",
+  "mutation": "Separate isolated negative controls removed the held reservation projection, camera horizon guard and game configuration check. All three failed the corresponding tests. Reviewer independently rejected five malformed replay variants and reproduced the game selection arithmetic.",
+  "limitations": "Public comparison cases 73, 78 and 80 were selected after inspection. Aggregated results are exploratory because of provider fingerprint changes, timing feedback and a budget-limited last review. Only public games and aggregate outcomes are distributed. Neither visual benefit nor real facility validity is established.",
+  "review": {
+    "by": "campus_view_review",
+    "finding": "Checked twenty-three public recordings and 1127 windows against replay and audited state ownership and grade separation. The reviewed scenario label initially included game 71 in the first gain/loss selection range. Confirmed the 72 to 83 correction on f4be64c and docs. Public aggregates alone cannot reconstruct private seed rows."
+  }
+}
