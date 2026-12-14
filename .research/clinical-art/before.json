@@ -1,0 +1,26 @@
+{
+  "author": "codex",
+  "origin": "independent",
+  "sources": [],
+  "mechanism": "Make existing storage fixtures and their contents legible as separate objects in a cool, daylit lab. Remove only obsolete tour handoff markings when assembling a campaign copy.",
+  "design_basis": "At 688e1e3, Campaign::new replaces tour slots but inherits window_x markings from scripts/lab10.py. check_transfer requires the adjacent interaction position. The map draws a flat black square at the blocked slot and art::hit_test shares case_rect. Change those visuals and the palettes in the common render path while retaining the authoritative game and client targets.",
+  "counterexample": "An empty cabinet must remain visible without a case. A case must be centered at its selectable location. Removing only marks exactly matching the old bins leaves one stray square across the aisle. All layouts must retain eight real slots and no old window marks.",
+  "review": {
+    "by": "release_research_review",
+    "finding": "Independently traced the read-only floor, drawing, selection and interaction cells. Preserve status and diagnostics. The tour generator painted nine old markers for eight handoff sites due to shared x coordinates. Confine marker cleanup to the campaign copy."
+  },
+  "paths": [
+    "crates/sim-app/src/art/storage.rs",
+    "crates/sim-app/src/art/environment.rs",
+    "crates/sim-app/src/art/walls.rs",
+    "crates/sim-app/src/art/palette.rs",
+    "crates/sim-app/src/theme.rs",
+    "crates/sim-app/src/art/furnishings.rs",
+    "crates/sim-app/src/art/stations/common.rs",
+    "crates/sim-operations/src/campaign.rs"
+  ],
+  "tests": {
+    "crates/sim-operations/src/campaign.rs": "new_handoffs_replace_old_paint_in_every_layout",
+    "crates/sim-app/src/art/storage.rs": "case_on_shelf_matches_pick_target"
+  }
+}
