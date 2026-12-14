@@ -10,6 +10,7 @@ const EDGE: usize = 560;
 
 pub struct Picture {
     scene: WorldView,
+    seats: Option<Vec<sim_core::WorkerId>>,
     zoom: u8,
     pan: [i8; 2],
 }
@@ -32,7 +33,11 @@ impl Picture {
         }
         // Only a recorded, completed development prefix can enter this path.
         let saved: serde_json::Value = serde_json::from_str(&q.save).map_err(|e| e.to_string())?;
-        if saved["config"]["version"] == "operations-demo-v1" {
+        let campus = saved["config"]["version"] == "operations-demo-v2";
+        if campus || saved["config"]["version"] == "operations-demo-v1" {
+            if q.tick > saved["config"]["horizon"].as_u64().unwrap_or_default() {
+                return Err("camera beyond episode".into());
+            }
             let mut replay = sim_operations::campaign::Campaign::new(
                 serde_json::from_value(saved["config"].clone()).map_err(|e| e.to_string())?,
             )?;
@@ -47,6 +52,14 @@ impl Picture {
                 replay.step();
             }
             let mut scene = replay.floor();
+            let seats = campus.then(|| {
+                scene
+                    .workers
+                    .iter()
+                    .filter(|w| replay.seated(w))
+                    .map(|w| w.id)
+                    .collect()
+            });
             scene.station = scene
                 .stations
                 .iter()
@@ -55,21 +68,53 @@ impl Picture {
                 .clone();
             return Ok(Self {
                 scene,
+                seats,
                 zoom: q.zoom,
                 pan: q.pan,
             });
         }
         let session = sim_operations::Session::restore(&q.save)?;
         Ok(Self {
+            seats: None,
             scene: session.recorded_camera(q.tick, q.target)?,
             zoom: q.zoom,
             pan: q.pan,
         })
     }
-    pub fn paint(&self, ctx: &Context) {
-        let screen = ctx.screen_rect();
+    fn lens(&self, screen: Rect) -> (CameraProjection, Rect) {
         let center = self.scene.station.footprint_pos;
         let size = screen.width().min(screen.height());
+        // A neutral v2 camera shows the full public facility. A pan inspects
+        // a 13-cell neighbourhood with 4-cell steps, including interior rooms.
+        if self.seats.is_some() {
+            let extent = egui::vec2(self.scene.room.width as f32, self.scene.room.height as f32);
+            let overview = self.pan == [0, 0] && self.zoom == 1;
+            let span = if overview {
+                extent.x.max(extent.y) + 1.0
+            } else {
+                13.0 / f32::from(self.zoom)
+            };
+            let eye = if overview {
+                extent * 0.5
+            } else {
+                egui::vec2(
+                    center.x as f32 + 0.5 + 4.0 * f32::from(self.pan[0]),
+                    center.y as f32 + 0.5 + 4.0 * f32::from(self.pan[1]),
+                )
+                .max(Vec2::splat(span * 0.5))
+                .min(extent - Vec2::splat(span * 0.5))
+            };
+            let cell = size / span;
+            return (
+                CameraProjection {
+                    diagnostics: false,
+                    room: self.scene.room,
+                    board_origin: screen.center() - eye * cell,
+                    cell_px: cell,
+                },
+                screen,
+            );
+        }
         let cell = size / 7.0 * f32::from(self.zoom);
         let offset = Vec2::new(center.x as f32 + 0.5, center.y as f32 + 0.5);
         let pan = Vec2::new(f32::from(self.pan[0]), f32::from(self.pan[1]));
@@ -81,12 +126,17 @@ impl Picture {
             board_origin: screen.center() - (offset + pan) * cell,
             cell_px: cell,
         };
+        (proj, clip)
+    }
+    pub fn paint(&self, ctx: &Context) {
+        let screen = ctx.screen_rect();
+        let (proj, clip) = self.lens(screen);
         let bg = ctx.layer_painter(egui::LayerId::background());
         bg.rect_filled(screen, 0.0, Color32::BLACK);
         let mut visuals = VisualStateTracker::default();
         let time = self.scene.now_tick.0 as f64;
         visuals.reset_from_view(&self.scene, time, false);
-        art::draw_world(
+        art::draw_scene(
             &bg.with_clip_rect(clip),
             &self.scene,
             &visuals,
@@ -96,11 +146,23 @@ impl Picture {
             &TasksUiState::default(),
             time,
             0.0,
+            self.seats.as_deref(),
         );
+        if self.seats.is_some() {
+            let target = self.scene.station.interaction_pos;
+            bg.circle_stroke(
+                proj.cell_rect(target.x, target.y).center(),
+                proj.cell_px * 0.6,
+                (2., Color32::from_rgb(255, 196, 67)),
+            );
+        }
     }
 
     pub fn headless(&self) -> Result<egui::ColorImage, String> {
         let ctx = Context::default();
+        if self.seats.is_some() {
+            crate::theme::configure_fonts_and_style(&ctx, None);
+        }
         let input = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::splat(EDGE as f32))),
             ..Default::default()
@@ -190,4 +252,30 @@ pub fn write_png(path: &Path, image: &egui::ColorImage) -> Result<(), String> {
         .map_err(|e| e.to_string())?
         .write_image_data(image.as_raw())
         .map_err(|e| e.to_string())
+}
+
+#[test]
+fn campus_camera_rejects_unseen_time() {
+    use serde_json::json;
+    let path = std::env::temp_dir().join(format!("campus-camera-{}.json", std::process::id()));
+    let load = |tick: u64, n: usize| {
+        let save = json!({"config":{"version":"operations-demo-v2","horizon":20,"layout":0,"seed":11,"environment":1},"plans":vec![json!({"tick":0});n]});
+        fs::write(
+            &path,
+            json!({"save":save.to_string(),"target":1,"tick":tick,"zoom":1,"pan":[0,0]})
+                .to_string(),
+        )
+        .unwrap();
+        Picture::load(&path)
+    };
+    let picture = load(20, 1).unwrap();
+    assert!(picture.seats.is_some());
+    let (proj, clip) = picture.lens(Rect::from_min_size(Pos2::ZERO, Vec2::splat(EDGE as f32)));
+    for slot in &picture.scene.storage_slots {
+        let pos = slot.pos;
+        assert!(clip.contains_rect(proj.cell_rect(pos.x, pos.y)));
+    }
+    assert!(load(20, 0).is_err());
+    assert_eq!(load(21, 2).err().as_deref(), Some("camera beyond episode"));
+    fs::remove_file(path).unwrap();
 }

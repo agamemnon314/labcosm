@@ -200,6 +200,10 @@ impl Campaign {
     pub fn floor(&self) -> WorldView {
         self.world.view()
     }
+    /// Already accepted and completed events only. The desk owns this history.
+    pub fn actions(&self) -> &[Value] {
+        &self.desk.log
+    }
     pub fn seated(&self, worker: &sim_core::WorkerView) -> bool {
         self.standby.seated(worker)
     }
@@ -350,6 +354,55 @@ impl Campaign {
         "work":d.lines.iter().filter(|l|d.leases.contains_key(&l.id)).collect::<Vec<_>>(),
         "receipts":d.receipts,"cost":d.spent+d.labour+d.occupied,"stats":{"worker":d.labour,"machine":d.occupied,"move":d.moving,"material":d.spent,"blocked":d.waits}});
         if self.config.version == "operations-demo-v2" {
+            status["version"] = self.config.version.clone().into();
+            for (station, live) in status["stations"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .zip(&v.stations)
+            {
+                station["held_by"] = d
+                    .lines
+                    .iter()
+                    .find(|l| l.task.station == live.id && l.started.is_some() && l.done.is_none())
+                    .map(|l| json!([l.id, l.index]))
+                    .unwrap_or(Value::Null);
+            }
+            status["leases"] = json!(d.leases);
+            status["stores"] =
+                json!(v.storage_slots.iter().enumerate().map(|(carrier,slot)| json!({
+                "carrier":carrier,"pos":slot.interaction_pos,"occupied":slot.occupant.is_some(),
+                "location":v.samples[carrier].location
+            })).collect::<Vec<_>>());
+            // Static map is emitted once per opening. The host reattaches it to later policy frames.
+            if self.tick() == 0 {
+                let mut tiles = vec![vec!['.'; v.room.width as usize]; v.room.height as usize];
+                let zones: Vec<_> = v
+                    .rooms
+                    .iter()
+                    .enumerate()
+                    .map(|(index, room)| {
+                        let key = char::from_u32('A' as u32 + index as u32).unwrap();
+                        for p in &room.cells {
+                            tiles[p.y as usize][p.x as usize] = key;
+                        }
+                        json!({"key":key,"name":room.name,"kind":room.kind})
+                    })
+                    .collect();
+                for (y, row) in tiles.iter_mut().enumerate() {
+                    for (x, ch) in row.iter_mut().enumerate() {
+                        let p = sim_core::GridPos {
+                            x: x as _,
+                            y: y as _,
+                        };
+                        if !self.world.can_reach(p, p) {
+                            *ch = '#';
+                        }
+                    }
+                }
+                status["facility"] = json!({"zones":zones,"doors":v.doors,
+                    "grid":tiles.into_iter().map(|r|r.into_iter().collect::<String>()).collect::<Vec<_>>()});
+            }
             status["stats"]["rest_travel"] = self.standby.travel_ticks.into();
         }
         status
@@ -768,5 +821,41 @@ mod tests {
         );
         req["tick"] = g.tick().into();
         assert!(g.submit(&req).is_err());
+    }
+    #[test]
+    fn campus_discloses_lease_separately() {
+        let mut g = Campaign::new(Config {
+            version: "operations-demo-v2".into(),
+            seed: 71,
+            layout: 0,
+            environment: 1,
+            horizon: 960,
+        })
+        .unwrap();
+        let opening = g.observe();
+        assert!(
+            opening["facility"]["grid"][0]
+                .as_str()
+                .unwrap()
+                .contains('#')
+        );
+        assert_eq!(opening["stores"].as_array().unwrap().len(), 8);
+        assert!(opening.get("seed").is_none());
+        g.submit(&json!({"tick":0,"add":[{"id":"test","project":"p","tasks":[
+            {"stations":[1],"station":1,"worker":1,"needs":[],"effort":1}]}]}))
+            .unwrap();
+        g.step();
+        assert!(g.observe()["stations"][0]["held_by"].is_null());
+        while g.tick() < 200 && g.desk.lines[0].started.is_none() {
+            g.step();
+        }
+        let f = g.observe();
+        assert_eq!(f["stations"][0]["held_by"], json!(["test", 0]));
+        assert_eq!(f["stations"][0]["busy"], false);
+        while g.tick() < 960 && g.desk.receipts.is_empty() {
+            g.step();
+        }
+        assert_eq!(g.observe()["stations"][0]["held_by"], Value::Null);
+        assert_eq!(g.observe()["leases"], json!({}));
     }
 }

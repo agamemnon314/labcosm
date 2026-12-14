@@ -1,9 +1,11 @@
 //! A single viewer clock drives recorded decisions through the authoritative world.
+mod story;
 use super::{MapCamera, TasksUiState, VisualStateTracker, egui};
 use crate::art;
 use egui::{Align2, Color32, FontId, RichText, vec2};
 use serde_json::Value;
 use sim_operations::campaign::Campaign;
+use story::Story;
 const INK: Color32 = Color32::from_rgb(12, 22, 32);
 const CARD: Color32 = Color32::from_rgb(25, 41, 54);
 const MINT: Color32 = Color32::from_rgb(105, 227, 198);
@@ -27,7 +29,10 @@ fn name(r: &Value) -> &'static str {
         Some("C") => "C   滚动规划",
         Some("D0") => "D   AI 首版",
         Some("D1") => "D   AI 静态开发",
-        Some("D2") => "D   AI 游戏学习",
+        Some("D2") => "D   AI 旧工具",
+        Some("Before") => "改进前   ·   原工具",
+        Some("After") => "改进后   ·   AI 新工具",
+        Some("Adapted") => "D   AI 试玩改进",
         _ => "未识别",
     }
 }
@@ -143,7 +148,7 @@ impl Lane {
         text(
             area.right_top() + vec2(-12., 16.),
             Align2::RIGHT_CENTER,
-            format!("达标 {}/4     成本 {}", row["count"], status["cost"]),
+            story::progress(row, &status["cost"]),
             Color32::WHITE,
         );
         let mut map = area.shrink(4.);
@@ -183,6 +188,45 @@ impl Lane {
             0.,
             campus.then_some(seated.as_slice()),
         );
+        if matches!(
+            self.record["label"].as_str(),
+            Some("Before" | "After" | "Adapted" | "D2")
+        ) || detail
+        {
+            let commands = row["plan"]["add"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .flat_map(|a| a["tasks"].as_array().into_iter().flatten())
+                .chain(row["plan"]["edit"].as_array().into_iter().flatten());
+            let paint = painter.with_clip_rect(map);
+            for task in commands {
+                if let Some(pos) = view
+                    .stations
+                    .iter()
+                    .find(|s| task["station"] == s.id.0)
+                    .map(|s| s.interaction_pos)
+                {
+                    paint.circle_stroke(
+                        proj.cell_rect(pos.x, pos.y).center(),
+                        proj.cell_px * 0.51,
+                        (2., self.tint),
+                    );
+                }
+                if let Some(pos) = view
+                    .workers
+                    .iter()
+                    .find(|w| task["worker"] == w.id.0)
+                    .map(|w| w.pos)
+                {
+                    paint.circle_stroke(
+                        proj.cell_rect(pos.x, pos.y).center(),
+                        proj.cell_px * 0.65,
+                        (2., self.tint),
+                    );
+                }
+            }
+        }
         let working = status["staff"]
             .as_array()
             .unwrap()
@@ -221,6 +265,7 @@ impl Lane {
     }
 }
 pub(super) struct Viewer {
+    story: Story,
     lanes: Vec<Lane>,
     tick: u64,
     end: u64,
@@ -233,9 +278,7 @@ pub(super) struct Viewer {
     tab: usize,
 }
 impl Viewer {
-    pub(super) fn open() -> Result<Self, String> {
-        let records: Vec<Value> =
-            serde_json::from_str(include_str!("../../campaign.json")).map_err(|e| e.to_string())?;
+    fn make_lanes(records: Vec<Value>) -> Result<Vec<Lane>, String> {
         let mut lanes = vec![];
         let end = records
             .first()
@@ -253,12 +296,19 @@ impl Viewer {
                 visuals: VisualStateTracker::default(),
             });
         }
+        Ok(lanes)
+    }
+    pub(super) fn open() -> Result<Self, String> {
+        let story = Story::load()?;
+        let lanes = Self::make_lanes(story.records(story.chapter)?)?;
+        let rate = if lanes.len() == 2 { 32 } else { 16 };
         Ok(Self {
+            story,
             lanes,
             tick: 0,
-            end,
+            end: 960,
             playing: true,
-            rate: 16,
+            rate,
             focus: None,
             fraction: 0.,
             last: 0.,
@@ -281,6 +331,10 @@ impl Viewer {
     }
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn preview(&mut self, detail: bool) {
+        if !detail && let Err(e) = self.change_chapter(story::Chapter::Learn) {
+            self.err = Some(e);
+            return;
+        }
         self.seek(360);
         self.playing = false;
         if detail {
@@ -346,7 +400,7 @@ impl Viewer {
                     }
                     self.playing = !self.playing;
                 }
-                for r in [16, 64, 256] {
+                for r in [16, 32, 64, 256] {
                     ui.selectable_value(&mut self.rate, r, format!("{}×", r / 16));
                 }
                 ui.label(format!(
@@ -357,6 +411,7 @@ impl Viewer {
                 ));
             });
             ui.add_space(6.);
+            self.chapters(ui);
             if let Some(e) = &self.err {
                 ui.colored_label(GOLD, e);
             }
@@ -381,7 +436,7 @@ impl Viewer {
                     self.playing = false;
                     self.seek((self.tick / 20 + 1) * 20);
                 }
-                ui.label(format!("窗口 {cursor}/{}", self.end / 20));
+                ui.label(format!("剩余 {} 拍", self.end - self.tick));
             });
             ui.add_space(6.);
         });
@@ -506,17 +561,32 @@ impl Viewer {
                                         "暂停"
                                     } else if s["busy"] == true {
                                         "占用"
+                                    } else if !s["held_by"].is_null() {
+                                        "已预订"
                                     } else {
                                         "空闲"
                                     }
                                 ));
                             }
                         }
-                        2 => decision(ui, row),
+                        2 => {
+                            decision(ui, row);
+                            story::activity(ui,l);
+                        },
                         _ => {
                             let m = &l.record["growth"];
-                            if m.is_null() {
-                                ui.label("固定对照策略，无模型开发记录。");
+                            if matches!(l.record["label"].as_str(),Some("Before"|"After")) {
+                                ui.strong("入库取还与个人队列");
+                                ui.label(self.story.data["observation"].as_str().unwrap_or_default());
+                                ui.label(self.story.data["change"].as_str().unwrap_or_default());
+                                ui.label("同条件对照，展示第一轮工具取舍。此处为真实试玩记录，不代表留出任务表现。");
+                                ui.label(format!("程序版本    {}",&l.record["asset"].as_str().unwrap()[..10]));
+                            } else if m.is_null() {
+                                if matches!(l.record["label"].as_str(),Some("D2"|"Adapted")) {
+                                    ui.label("冻结程序的公开案例。「AI 如何改版」展示第一位作者的六轮开发。");
+                                } else {
+                                    ui.label("固定对照策略，无模型开发记录。");
+                                }
                             } else {
                                 ui.colored_label(
                                     VIOLET,
@@ -525,7 +595,9 @@ impl Viewer {
                                         &m["selected"].as_str().unwrap()[..10]
                                     ),
                                 );
-                                if l.record["config"]["version"] == "operations-demo-v2" {
+                                if l.record["label"] == "Adapted" {
+                                    ui.label(format!("新版任务复盘 {} 轮    技能执行 {} 次",m["versions"].as_array().map_or(0,Vec::len), m["uses"]));
+                                } else if l.record["config"]["version"] == "operations-demo-v2" {
                                     ui.label(
                                         "以下为原场景的开发记录。本局使用冻结工具，未重新训练。",
                                     );
@@ -591,6 +663,8 @@ impl Viewer {
                 let rect = ui.max_rect().shrink(5.);
                 if let Some(i) = self.focus {
                     self.lanes[i].draw(ui, rect, self.tick, now, dt as f32, true);
+                } else if self.lanes.len() == 2 {
+                    self.pair_scene(ui, rect, now, dt as f32);
                 } else {
                     let size = rect.size() * 0.5;
                     for (i, l) in self.lanes.iter_mut().enumerate() {
@@ -606,17 +680,9 @@ impl Viewer {
                             self.focus = Some(i);
                         }
                     }
-                    if self.lanes.len() < 4 {
-                        ui.painter().text(
-                            rect.center() + size * 0.5,
-                            Align2::CENTER_CENTER,
-                            "D   尚未附加冻结的 AI 程序",
-                            FontId::proportional(18.),
-                            VIOLET,
-                        );
-                    }
                 }
             });
+        self.results(ctx);
         exit
     }
 }
@@ -626,6 +692,7 @@ mod tests {
     #[test]
     fn campus_recording_replays_every_window() {
         let mut viewer = Viewer::open().unwrap();
+        viewer.change_chapter(story::Chapter::Original).unwrap();
         assert_eq!(viewer.lanes.len(), 4);
         let mut seated = false;
         let mut change = false;
