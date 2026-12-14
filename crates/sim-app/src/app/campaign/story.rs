@@ -522,7 +522,7 @@ impl Viewer {
                     } else if c == Duel {
                         "公开复赛   ·   相同开局与外部目标"
                     } else {
-                        "公开精选   ·   按种子顺序选择首个交付差异案例"
+                        "公开精选   ·   第 72–83 局中首个同方向案例"
                     });
                     &self.story.data["public_cases"]
                 };
