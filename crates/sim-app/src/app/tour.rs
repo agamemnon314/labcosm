@@ -77,7 +77,7 @@ impl Spectator {
             ui.horizontal_wrapped(|ui| {
                 exit = ui.button("返回主菜单").clicked();
                 ui.label(RichText::new("十人实验室").size(21.).strong().color(MINT));
-                ui.label("班组自治");
+                ui.label("虚构工单演示");
                 ui.separator();
                 if self.session.finished() || self.error.is_some() {
                     if ui.button("重新观看").clicked() {

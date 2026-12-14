@@ -75,9 +75,10 @@ def facility(jobs, windows):
                                  pos=pos(right, y+5)))
         rooms.append(dict(id=len(rooms)+1, name=name, kind=kind, seed_pos=pos(left, y+3),
                           furnishings=fixtures))
+    window_x = {DESKS[i-1][5] for i in windows}
     rooms[0]["floor_markings"] = [
         dict(kind="yellow_outline", pos=pos(x, 8 if y == 1 else 12))
-        for _, _, _, y, _, x in DESKS if x in set(DESKS[i-1][5] for i in windows)]
+        for _, _, _, y, _, x in DESKS if x in window_x]
     for i, (job, window) in enumerate(zip(jobs, windows, strict=True), 1):
         name = job["id"]
         _, _, _, y, _, x = DESKS[window-1]
@@ -116,11 +117,15 @@ def generate(seed=SEED, projects=3):
     def issue(name, stations, window, arrival, due, needs=(), *, negative=None, p=100, value=0):
         # No dispatch here. The game's local office selects the actual person and station.
         eligible = [i for i, (_, zones) in enumerate(STAFF, 1) if set(stations) <= set(zones)]
+        # Ownership follows the primary duty in the roster, never a desk's number.
+        leads = [i for i in eligible if STAFF[i-1][1][0] == stations[0]]
+        if len(leads) != 1:
+            raise ValueError(f"{name} needs one qualified primary lead")
         required = dict.fromkeys(needs, True)
         if negative:
             required[negative] = False
         jobs.append(dict(id=name, arrival=arrival, due=due, p=p, weight=value,
-                         owner=stations[0], eligible=eligible, stations=stations, requires=required))
+                         owner=leads[0], eligible=eligible, stations=stations, requires=required))
         draws[name] = dict(ok=rng.randrange(100) < p, setup=rng.choice(SETUP), delay=rng.choice(DELAY))
         windows.append(window)
         return name
@@ -143,7 +148,7 @@ def generate(seed=SEED, projects=3):
             support = ticket("物资核对", [7], 1, [entry, common])
             north = ticket("配液上游单", [2], 2, [entry, common])
             south = ticket("配液下游单", [2], 2, [entry, common])
-            # A customer may restrict its ticket to one service desk.
+            # A fictional customer may restrict a ticket to one service desk.
             options = random.Random(seed+i).choice([[3, 4], [4], [3]])
             up = ticket("上游委托", options, 2, [north, support])
             source = ticket("下游委托", [5, 6], 3, [up, south])

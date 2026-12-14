@@ -6,7 +6,9 @@ import subprocess
 import tempfile
 import unittest
 
-from lab10 import BUNDLE, encode, generate
+from unittest.mock import patch
+
+from lab10 import BUNDLE, STAFF, encode, generate
 
 
 def play(case):
@@ -72,6 +74,14 @@ class LabTest(unittest.TestCase):
         frame, _ = play(case)
         self.assertNotIn("A·分析乙回执", [r["id"] for r in frame["reports"]])
         verify_join(frame, "A")
+
+    def test_owner_follows_roster(self):
+        roster = list(reversed(STAFF))
+        with patch("lab10.STAFF", roster):
+            case = generate()
+        for job in case["jobs"]:
+            self.assertIn(job["owner"], job["eligible"])
+            self.assertEqual(roster[job["owner"]-1][1][0], job["stations"][0])
 
     def test_bundle_and_physical_chain(self):
         case = generate()
