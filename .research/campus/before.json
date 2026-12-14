@@ -1,0 +1,32 @@
+{
+  "author": "codex",
+  "origin": "independent",
+  "sources": [],
+  "mechanism": "Version the operations demo. Store all carriers inside dedicated rooms. Use a changing area on both routes to the clean room and checked walks to shared, individually reserved lounge seats. Record new decisions with the original policies.",
+  "design_basis": "The current demo hard codes hallway slots and skips workers with no runnable head. Reuse S16 gowning dwell and effective_room_condition, WorkerControl::Stop, real navigation, projected seat positions and existing fixtures. No real process claims or new training.",
+  "counterexample": "A longer path must cost time. No direct clean-room shortcut, repeated gown changes, seats on blocked tiles, double bookings, sitting while carrying or ignoring a ready collection during an idle walk. Recordings cannot reuse old costs.",
+  "review": {
+    "by": "release_research_review",
+    "finding": "Checked the S16 and campaign code paths. Resolve the next room from the active path inside a changing area, keep dwell and airlock safe points, reserve an accessible seat approach rather than moving into blocked furniture, recall only the matching idle job and check the actual room protection source."
+  },
+  "paths": [
+    "crates/sim-core/src/catalog/environment.rs",
+    "crates/sim-core/src/world/ergo_exec.rs",
+    "crates/sim-core/src/worker.rs",
+    "crates/sim-core/src/world/view.rs",
+    "crates/sim-operations/src/campaign.rs",
+    "crates/sim-operations/src/campaign/facility.rs",
+    "crates/sim-operations/src/campaign/standby.rs",
+    "crates/sim-app/src/art/environment.rs",
+    "crates/sim-app/src/art/pawn.rs",
+    "crates/sim-app/src/art/mod.rs",
+    "crates/sim-app/src/app/campaign.rs",
+    "crates/sim-app/campaign.json",
+    "scripts/record-campus.py"
+  ],
+  "tests": {
+    "crates/sim-operations/src/campaign/facility.rs": "stores_and_changing_room_are_physical",
+    "crates/sim-operations/src/campaign/standby.rs": "idle_staff_sit_and_resume_work",
+    "crates/sim-app/src/app/campaign.rs": "campus_recording_replays_every_window"
+  }
+}
