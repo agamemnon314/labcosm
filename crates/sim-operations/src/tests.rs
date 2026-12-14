@@ -457,3 +457,31 @@ fn private_handover_drops_in_flight_queries_and_following() {
         assert_eq!(s.observe()["messages"][0]["tick"], 50);
     }
 }
+
+#[test]
+fn ten_person_tour_matches_shift() {
+    let mut tour = LabTour::open().unwrap();
+    let mut shift = Session::new(tour::LAB).unwrap();
+    assert_eq!(tour.floor().workers.len(), 10);
+    assert_eq!(tour.floor().stations.len(), 10);
+    assert_eq!(tour.floor().rooms.len(), 9);
+    assert_eq!(tour.observe(), shift.observe());
+    while !shift.finished() {
+        idle(&mut shift);
+        while tour.0.tick() < shift.tick() {
+            let tick = tour.0.tick();
+            tour.step().unwrap();
+            assert_eq!(tour.0.tick(), tick + 1);
+        }
+        assert_eq!(tour.floor(), shift.w.view());
+        assert_eq!(tour.observe(), shift.observe());
+    }
+    assert!(tour.finished());
+    let delivered: Vec<_> = tour.deliveries().map(|(name, _, _)| name).collect();
+    assert_eq!(delivered.len(), 4);
+    for code in ["A·", "B·", "C·", "X·"] {
+        assert_eq!(delivered.iter().filter(|n| n.starts_with(code)).count(), 1);
+    }
+    tour.step().unwrap();
+    assert_eq!(tour.0.trace(), shift.trace());
+}

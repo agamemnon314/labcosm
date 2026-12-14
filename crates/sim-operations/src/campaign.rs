@@ -1,0 +1,637 @@
+//! Synthetic operations-demo-v1. Only World owns positions, machines and time.
+//! The trusted campaign driver owns research and sends no hidden outcomes here.
+use super::*;
+use SampleLocation::*;
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Config {
+    pub version: String,
+    pub layout: usize,
+    pub environment: u32,
+    pub seed: u64,
+    pub horizon: u64,
+}
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Task {
+    stations: Vec<S>,
+    needs: Vec<usize>,
+    worker: P,
+    station: S,
+    effort: u64,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Package {
+    id: String,
+    project: String,
+    tasks: Vec<Task>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Edit {
+    id: String,
+    index: usize,
+    worker: P,
+    station: S,
+    position: usize,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Plan {
+    tick: u64,
+    #[serde(default)]
+    add: Vec<Package>,
+    #[serde(default)]
+    edit: Vec<Edit>,
+    #[serde(default)]
+    cancel: Vec<String>,
+}
+#[derive(Clone, Serialize)]
+struct Line {
+    id: String,
+    project: String,
+    index: usize,
+    task: Task,
+    carrier: usize,
+    started: Option<u64>,
+    loaded: Option<u64>,
+    taken: bool,
+    done: Option<u64>,
+    reason: String,
+}
+#[derive(Clone, Default)]
+struct Desk {
+    lines: Vec<Line>,
+    queues: Map<P, Vec<usize>>,
+    // A carrier belongs to one attempt until every member returns.
+    leases: Map<String, Vec<usize>>,
+    retired: Set<String>,
+    receipts: Vec<Value>,
+    log: Vec<Value>,
+    labour: u64,
+    occupied: u64,
+    moving: u64,
+    spent: u64,
+    waits: Map<String, u64>,
+}
+pub struct Campaign {
+    config: Config,
+    world: World,
+    desk: Desk,
+    scene: ScenarioDef,
+    people: Map<P, Vec<S>>,
+}
+fn mix(seed: u64, key: &str) -> u64 {
+    key.bytes().fold(seed.wrapping_add(17), |v, b| {
+        (v ^ b as u64).wrapping_mul(1099511628211)
+    })
+}
+impl Campaign {
+    pub fn new(config: Config) -> Result<Self, String> {
+        if config.version != "operations-demo-v1"
+            || config.layout > 2
+            || !(1..=3).contains(&config.environment)
+            || !(20..=10000).contains(&config.horizon)
+            || !config.horizon.is_multiple_of(20)
+        {
+            return Err("invalid configuration".into());
+        }
+        let mut scene: ScenarioDef = serde_json::from_value(
+            serde_json::from_str::<Value>(tour::LAB).unwrap()["scene"].take(),
+        )
+        .map_err(|e| e.to_string())?;
+        scene.samples.truncate(8);
+        scene.storage_slots.truncate(8);
+        // Three aisle layouts relocate the physical handoff points.
+        for (i, (item, slot)) in scene
+            .samples
+            .iter_mut()
+            .zip(&mut scene.storage_slots)
+            .enumerate()
+        {
+            item.name = format!("周转件 {}", i + 1);
+            slot.name = format!("交接位 {}", i + 1);
+            let x = [1, 6, 13, 16, 26, 30, 9, 34][(i + config.layout * 3) % 8];
+            slot.pos.x = x;
+            slot.interaction_pos.x = x;
+            slot.pos.y = if (i + config.layout).is_multiple_of(2) {
+                8
+            } else {
+                12
+            };
+            slot.interaction_pos.y = if slot.pos.y == 8 { 9 } else { 11 };
+        }
+        let pairs = [[1, 7], [2, 10], [3, 4], [5, 6], [8, 9]];
+        let mut people = Map::new();
+        for (i, w) in std::iter::once(&mut scene.worker)
+            .chain(&mut scene.extra_workers)
+            .enumerate()
+        {
+            let team = i / 2;
+            let name = w.name.split('·').next().unwrap_or("").to_owned();
+            w.name = format!(
+                "{}·{}",
+                name,
+                ["仓储", "配液", "上游", "下游", "测试"][team]
+            );
+            people.insert(w.id, pairs[team].map(S).to_vec());
+        }
+        for s in std::iter::once(&mut scene.station).chain(&mut scene.extra_stations) {
+            s.name = [
+                "仓储甲",
+                "配液甲",
+                "上游甲",
+                "上游乙",
+                "下游甲",
+                "下游乙",
+                "仓储乙",
+                "测试甲",
+                "测试乙",
+                "配液乙",
+            ][s.id.0 as usize - 1]
+                .into();
+            if config.environment == 2 && [3, 4, 8, 9].contains(&s.id.0) {
+                s.physical_mode.as_mut().unwrap().auto_ticks *= 2;
+            }
+        }
+        let world =
+            World::new_physical_only(scene.clone().split().0).map_err(|e| format!("{e:?}"))?;
+        Ok(Self {
+            config,
+            scene,
+            world,
+            desk: Desk::default(),
+            people,
+        })
+    }
+    pub fn floor(&self) -> WorldView {
+        self.world.view()
+    }
+    pub fn tick(&self) -> u64 {
+        self.world.now_tick().0
+    }
+    fn valid(&self, task: &Task) -> bool {
+        self.people
+            .get(&task.worker)
+            .is_some_and(|s| s.contains(&task.station))
+            && task.stations.contains(&task.station)
+            && (1..=8).contains(&task.effort)
+    }
+    fn validate(&self, req: &Value) -> Result<Desk, String> {
+        let p: Plan = serde_json::from_value(req.clone()).map_err(|e| e.to_string())?;
+        if p.tick != self.tick() || p.tick >= self.config.horizon || !p.tick.is_multiple_of(20) {
+            return Err("expired decision".into());
+        }
+        let mut d = self.desk.clone();
+        d.receipts.clear();
+        for id in p.cancel {
+            if !d.leases.contains_key(&id)
+                || d.lines.iter().any(|l| l.id == id && l.started.is_some())
+            {
+                return Err("cannot cancel committed work".into());
+            }
+            let mut next = 0;
+            let positions: Vec<_> = d
+                .lines
+                .iter()
+                .map(|l| {
+                    if l.id == id {
+                        None
+                    } else {
+                        next += 1;
+                        Some(next - 1)
+                    }
+                })
+                .collect();
+            for q in d.queues.values_mut() {
+                *q = q.iter().filter_map(|&i| positions[i]).collect();
+            }
+            d.lines.retain(|l| l.id != id);
+            d.leases.remove(&id);
+        }
+        for a in p.add {
+            if a.id.is_empty()
+                || a.id.len() > 96
+                || d.leases.contains_key(&a.id)
+                || d.retired.contains(&a.id)
+                || a.tasks.is_empty()
+                || a.tasks.len() > 16
+            {
+                return Err("invalid attempt".into());
+            }
+            let mut lanes: Vec<Vec<usize>> = vec![];
+            let mut carriers = vec![];
+            let mut ancestors: Vec<Set<usize>> = vec![];
+            for (i, task) in a.tasks.into_iter().enumerate() {
+                if !self.valid(&task) || task.needs.iter().any(|&k| k >= i) {
+                    return Err("invalid assignment or dependency".into());
+                }
+                let mut reach = Set::new();
+                for &j in &task.needs {
+                    reach.insert(j);
+                    reach.extend(&ancestors[j]);
+                }
+                let lane = lanes
+                    .iter()
+                    .position(|v| reach.contains(v.last().unwrap()))
+                    .unwrap_or(lanes.len());
+                if lane == lanes.len() {
+                    let token = (0..self.scene.samples.len())
+                        .find(|k| {
+                            !d.leases
+                                .values()
+                                .flatten()
+                                .chain(carriers.iter())
+                                .any(|v| v == k)
+                        })
+                        .ok_or("inventory exhausted")?;
+                    carriers.push(token);
+                    lanes.push(vec![]);
+                }
+                lanes[lane].push(i);
+                ancestors.push(reach);
+                d.queues.entry(task.worker).or_default().push(d.lines.len());
+                d.lines.push(Line {
+                    id: a.id.clone(),
+                    project: a.project.clone(),
+                    index: i,
+                    task,
+                    carrier: carriers[lane],
+                    started: None,
+                    loaded: None,
+                    taken: false,
+                    done: None,
+                    reason: "queued".into(),
+                });
+            }
+            d.leases.insert(a.id, carriers);
+        }
+        for edit in p.edit {
+            let i = d
+                .lines
+                .iter()
+                .position(|l| {
+                    l.id == edit.id
+                        && l.index == edit.index
+                        && l.started.is_none()
+                        && !d.retired.contains(&l.id)
+                })
+                .ok_or("unknown or committed")?;
+            let task = &mut d.lines[i].task;
+            d.queues.get_mut(&task.worker).unwrap().retain(|x| *x != i);
+            task.worker = edit.worker;
+            task.station = edit.station;
+            if !self.valid(task) {
+                return Err("credential or station".into());
+            }
+            let q = d.queues.entry(task.worker).or_default();
+            if edit.position > q.len() {
+                return Err("queue index".into());
+            }
+            q.insert(edit.position, i);
+        }
+        Ok(d)
+    }
+    pub fn submit(&mut self, req: &Value) -> Result<(), String> {
+        self.desk = self.validate(req)?;
+        Ok(())
+    }
+    pub fn observe(&self) -> Value {
+        let v = self.floor();
+        let d = &self.desk;
+        let staff:Vec<_>=v.workers.iter().map(|w|json!({"id":w.id,"name":w.name,"stations":self.people[&w.id],"pos":w.pos,"busy":w.busy,"period":160,"break_start":150-13*w.id.0,"break_length":10,"queue":d.queues.get(&w.id).into_iter().flatten().map(|&i|(&d.lines[i].id,d.lines[i].index)).collect::<Vec<_>>()})).collect();
+        let stations:Vec<_>=v.stations.iter().zip(std::iter::once(&self.scene.station).chain(&self.scene.extra_stations)).map(|(s,def)|json!({"id":s.id,"name":s.name,"auto":def.physical_mode.as_ref().map(|m|m.auto_ticks),"busy":s.is_busy,"offline":s.supply_interrupted,"pos":s.interaction_pos})).collect();
+        json!({"tick":self.tick(),"horizon":self.config.horizon,"staff":staff,"stations":stations,
+        "free":self.scene.samples.len()-d.leases.values().map(Vec::len).sum::<usize>(),
+        "work":d.lines.iter().filter(|l|d.leases.contains_key(&l.id)).collect::<Vec<_>>(),
+        "receipts":d.receipts,"cost":d.spent+d.labour+d.occupied,"stats":{"worker":d.labour,"machine":d.occupied,"move":d.moving,"material":d.spent,"blocked":d.waits}})
+    }
+    pub fn step(&mut self) {
+        let t = self.tick();
+        if t >= self.config.horizon {
+            return;
+        }
+        if self.config.environment == 3 {
+            for s in 1..=10 {
+                let phase = (t + mix(self.config.seed, &s.to_string()) % 140) % 240;
+                if phase == 0 || phase == 36 {
+                    self.world
+                        .apply_intervention(WorldIntervention::SetStationSupply {
+                            station_id: S(s),
+                            available: phase != 0,
+                        });
+                }
+            }
+        }
+        let v = self.floor();
+        let d = &mut self.desk;
+        d.labour += v.workers.iter().filter(|w| w.busy).count() as u64;
+        d.occupied += v.stations.iter().filter(|s| s.is_busy).count() as u64;
+        let mut locked = Set::new();
+        let mut release = vec![];
+        for (i, l) in d.lines.iter_mut().enumerate() {
+            if l.started.is_none() || l.done.is_some() {
+                continue;
+            }
+            let token = &v.samples[l.carrier];
+            let station = l.task.station;
+            match token.location {
+                InsideStation { station_id } => {
+                    let at = *l.loaded.get_or_insert(t);
+                    l.reason = "machine".into();
+                    let jitter = mix(self.config.seed, &format!("{}/{}", l.id, l.index))
+                        % if self.config.environment == 3 { 22 } else { 5 };
+                    if let Some(run) = self.world.process(station_id)
+                        && run.stage == ProcessStage::Loaded
+                        && t >= at + l.task.effort + jitter
+                    {
+                        let action = PhysicalAction::StartProcess {
+                            station_id,
+                            process_id: run.id,
+                        };
+                        if self.world.check_action(&action).is_ok() {
+                            self.world.apply_command(Command::SubmitAction { action });
+                        }
+                    }
+                }
+                StorageSlot { slot_id } if l.taken && slot_id == token.home_slot => {
+                    l.done = Some(t);
+                    l.reason = "delivered".into();
+                    d.log
+                        .push(json!({"tick":t,"id":l.id,"index":l.index,"returned":token.id}));
+                    release.push(l.id.clone());
+                    continue;
+                }
+                StationOutput { .. } => l.reason = "collection".into(),
+                _ => {}
+            }
+            locked.insert(station);
+            if l.loaded.is_some() {
+                d.queues
+                    .entry(l.task.worker)
+                    .or_default()
+                    .retain(|x| *x != i);
+            }
+        }
+        for id in release {
+            if d.leases.contains_key(&id)
+                && d.lines
+                    .iter()
+                    .filter(|l| l.id == id)
+                    .all(|l| l.done.is_some())
+            {
+                let l = d.lines.iter().find(|l| l.id == id).unwrap();
+                d.receipts
+                    .push(json!({"id":id,"project":l.project,"tick":t}));
+                d.leases.remove(&id);
+                d.retired.insert(id);
+            }
+        }
+        for worker in &v.workers {
+            if worker.busy {
+                continue;
+            }
+            let worker_id = worker.id;
+            // Collecting a released machine is a continuation, not an opportunistic new job.
+            let continuation = d.lines.iter().position(|l| {
+                l.task.worker == worker_id
+                    && l.started.is_some()
+                    && l.done.is_none()
+                    && matches!(
+                        v.samples[l.carrier].location,
+                        CarriedBy { .. } | StationOutput { .. }
+                    )
+                    && (worker.carried_sample.is_none()
+                        || worker.carried_sample == Some(v.samples[l.carrier].id))
+            });
+            let Some(i) = continuation.or_else(|| d.queues.get(&worker_id)?.first().copied())
+            else {
+                continue;
+            };
+            let a = &d.lines[i];
+            let available = a
+                .task
+                .needs
+                .iter()
+                .all(|&j| d.lines[i - a.index + j].done.is_some());
+            let l = &mut d.lines[i];
+            let item = &v.samples[l.carrier];
+            let sample_id = item.id;
+            let station_id = l.task.station;
+            let s = &v.stations[station_id.0 as usize - 1];
+            let home = item.home_slot;
+            let rack = self.scene.storage_slots[l.carrier].interaction_pos;
+            let mut wait = |why: &str| {
+                l.reason = why.to_owned();
+                *d.waits.entry(why.to_owned()).or_default() += 1;
+            };
+            if !available {
+                wait("dependency");
+                continue;
+            }
+            if l.started.is_none() {
+                if (t + u64::from(worker_id.0) * 13) % 160 >= 150 {
+                    wait("off_shift");
+                    continue;
+                }
+                if locked.contains(&station_id) || s.supply_interrupted {
+                    wait("station");
+                    continue;
+                }
+            }
+            let (mut action, dest) = match item.location {
+                StorageSlot { slot_id } if l.started.is_none() => (
+                    PhysicalAction::PickupSample {
+                        worker_id,
+                        sample_id,
+                        slot_id,
+                    },
+                    rack,
+                ),
+                CarriedBy { worker_id: p } if p == worker_id && l.taken => (
+                    PhysicalAction::PlaceSample {
+                        worker_id,
+                        sample_id,
+                        slot_id: home,
+                    },
+                    rack,
+                ),
+                CarriedBy { worker_id: p } if p == worker_id => (
+                    PhysicalAction::LoadChamber {
+                        worker_id,
+                        sample_id,
+                        station_id,
+                    },
+                    s.interaction_pos,
+                ),
+                StationOutput { .. } => {
+                    let Some(process_id) = self.world.sample_process(sample_id) else {
+                        continue;
+                    };
+                    (
+                        PhysicalAction::TakeFromRun {
+                            worker_id,
+                            station_id,
+                            sample_id,
+                            process_id,
+                        },
+                        s.interaction_pos,
+                    )
+                }
+                _ => continue,
+            };
+            if worker.pos != dest {
+                action = PhysicalAction::MoveWorker {
+                    worker_id,
+                    destination: dest,
+                };
+            }
+            if self.world.check_action(&action).is_err() {
+                wait("physical");
+                continue;
+            }
+            if let CommandOutcome::Accepted { job_id, .. } =
+                self.world.apply_command(Command::SubmitAction { action })
+            {
+                if matches!(action, PhysicalAction::MoveWorker { .. }) {
+                    d.moving += 1;
+                }
+                if matches!(action, PhysicalAction::PickupSample { .. }) {
+                    l.started = Some(t);
+                    d.spent += l.task.effort;
+                    locked.insert(station_id);
+                }
+                if matches!(action, PhysicalAction::TakeFromRun { .. }) {
+                    l.taken = true;
+                }
+                l.reason = "handling".into();
+                d.log.push(
+                    json!({"tick":t,"id":l.id,"index":l.index,"physical":job_id,"action":action}),
+                );
+            }
+        }
+        advance_physics(&mut self.world);
+    }
+}
+
+pub fn exchange(game: &mut Option<Campaign>, line: &str) -> Result<Value, String> {
+    let q: Value = serde_json::from_str(line).map_err(|e| e.to_string())?;
+    if q["op"] == "open" && game.is_none() {
+        *game = Some(Campaign::new(
+            serde_json::from_value(q["config"].clone()).map_err(|e| e.to_string())?,
+        )?);
+    }
+    let g = game.as_mut().ok_or("open first")?;
+    match q["op"].as_str() {
+        Some("open") if g.tick() == 0 => {}
+        Some("check") => {
+            g.validate(&q["plan"])?;
+            return Ok(json!({"ok":true}));
+        }
+        Some("advance") => {
+            g.submit(&q["plan"])?;
+            for _ in 0..20 {
+                g.step();
+            }
+        }
+        Some("audit") => {
+            return Ok(json!({"actions":g.desk.log,"physical":g.world.physical_events()}));
+        }
+        _ => return Err("invalid operation".into()),
+    }
+    Ok(g.observe())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn parallel_gate_needs_both_returns() {
+        let mut g = Campaign::new(Config {
+            version: "operations-demo-v1".into(),
+            seed: 5,
+            layout: 1,
+            environment: 1,
+            horizon: 960,
+        })
+        .unwrap();
+        let req = json!({"tick":0,"add":[{"id":"pair","project":"p","tasks":[
+            {"stations":[1],"station":1,"worker":1,"needs":[],"effort":1},
+            {"stations":[3],"station":3,"worker":5,"needs":[],"effort":1},
+            {"stations":[5],"station":5,"worker":7,"needs":[0,1],"effort":1}
+        ]}]});
+        g.submit(&req).unwrap();
+        assert_eq!(g.observe()["free"], 6);
+        g.world
+            .apply_intervention(WorldIntervention::SetStationSupply {
+                station_id: S(3),
+                available: false,
+            });
+        for _ in 0..240 {
+            g.step();
+        }
+        assert!(g.desk.lines[0].done.is_some());
+        assert!(g.desk.lines[1].done.is_none());
+        assert!(
+            g.desk.lines[2].started.is_none(),
+            "other carrier still outstanding"
+        );
+        assert!(g.desk.receipts.is_empty());
+        g.world
+            .apply_intervention(WorldIntervention::SetStationSupply {
+                station_id: S(3),
+                available: true,
+            });
+        for _ in 0..400 {
+            g.step();
+        }
+        assert_eq!(g.desk.receipts.len(), 1);
+        assert!(g.desk.lines[2].started >= g.desk.lines[1].done);
+    }
+    #[test]
+    fn carrier_must_return_before_join() {
+        let mut g = Campaign::new(Config {
+            version: "operations-demo-v1".into(),
+            seed: 5,
+            layout: 0,
+            environment: 1,
+            horizon: 960,
+        })
+        .unwrap();
+        let mut req = json!({"tick":0,"add":[{"id":"ticket","project":"p","tasks":[
+            {"stations":[1],"station":1,"worker":1,"needs":[],"effort":1},
+            {"stations":[3],"station":3,"worker":5,"needs":[0],"effort":1}
+        ]}]});
+        let mut bad = req.clone();
+        bad["add"][0]["tasks"][0]["worker"] = 8.into();
+        assert!(g.submit(&bad).is_err());
+        assert!(g.desk.lines.is_empty());
+        g.submit(&req).unwrap();
+        assert_eq!(g.observe()["free"], 7);
+        for _ in 0..600 {
+            g.step();
+            if !g.desk.receipts.is_empty() {
+                break;
+            }
+        }
+        let a = &g.desk.lines;
+        assert!(
+            a[0].done.is_some() && a[1].started >= a[0].done,
+            "{:?}",
+            g.observe()
+        );
+        assert_eq!(g.desk.receipts.len(), 1);
+        assert_eq!(g.observe()["free"], 8);
+        assert_eq!(
+            g.desk
+                .log
+                .iter()
+                .filter(|e| e.get("returned").is_some())
+                .count(),
+            2
+        );
+        req["tick"] = g.tick().into();
+        assert!(g.submit(&req).is_err());
+    }
+}

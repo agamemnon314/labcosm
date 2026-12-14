@@ -258,10 +258,23 @@ impl PdLabApp {
                                     self.open_catalog();
                                 }
                                 self.main_saves(ui);
-                                if menu_button(ui, "布局编辑器") {
-                                    self.open_editor();
-                                }
-
+                                ui.columns(3, |cols| {
+                                    if menu_button(&mut cols[0], "布局编辑器") {
+                                        self.open_editor();
+                                    }
+                                    if menu_button(&mut cols[1], "工单演示") {
+                                        match tour::Spectator::open() {
+                                            Ok(tour) => self.tour = Some(tour),
+                                            Err(err) => self.error = Some(err),
+                                        }
+                                    }
+                                    if menu_button(&mut cols[2], "经营挑战") {
+                                        match campaign::Viewer::open() {
+                                            Ok(viewer) => self.campaign = Some(viewer),
+                                            Err(err) => self.error = Some(err),
+                                        }
+                                    }
+                                });
                                 display_settings(ui);
                                 if crate::platform::can_quit_app() && menu_button(ui, "退出应用")
                                 {

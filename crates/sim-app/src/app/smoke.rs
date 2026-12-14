@@ -287,6 +287,32 @@ pub(super) fn configure_smoke_mode(
     now: f64,
 ) {
     let mode = smoke_preset.as_deref().unwrap_or("s12");
+    if mode == "campaign" || mode == "campaign-detail" {
+        let mut viewer = super::campaign::Viewer::open().expect("campaign replay");
+        viewer.preview(mode == "campaign-detail");
+        app.campaign = Some(viewer);
+        app.smoke = Some(SmokeRunner {
+            out_dir: dir,
+            file_name: format!("{mode}.png"),
+            frames: 0,
+            requested: false,
+            saved: false,
+        });
+        return;
+    }
+    if mode == "lab10" {
+        let mut tour = super::tour::Spectator::open().expect("bundled tour");
+        tour.seek_for_smoke(234);
+        app.tour = Some(tour);
+        app.smoke = Some(SmokeRunner {
+            out_dir: dir,
+            file_name: "lab10.png".into(),
+            frames: 0,
+            requested: false,
+            saved: false,
+        });
+        return;
+    }
     if mode == "operations" {
         let mut desk = super::operations::Desk::new();
         desk.step(

@@ -1,0 +1,28 @@
+{
+  "author": "codex",
+  "origin": "independent",
+  "sources": [],
+  "mechanism": "A generated ten-person service lab with a shared support desk, different qualified pools, full projects and overlapping service requests. Both positive receipts open the joint review at the later report. A negative receipt activates only the exception route. A watch-only client bound to the bundled fixture must match an empty-command CLI session exactly.",
+  "design_basis": "NIBRT virtual tour identifies functional spaces and the contract comparability case describes a combined report. TU Wien 2019-07 industrial tasks have uneven qualification pools. These motivate the abstractions only. Original geography, ten people, gates and ticks. At Labcosm e36f17210975a81253b36fce018a477e3d4320b0, sim-cli shift/v2/team::run calls Session::advance, Office::work then World::step_tick then Session::arrive. Board::update checks all reported booleans, Office::project emits offer ticks. Input::validate ties job index to home slot, Rules::profiles supply station zones. No new personnel policy or real laboratory process.",
+  "counterexample": "Drop a required second receipt while delaying it. An independently specified join check must reject early offer. Invert the second result and ensure missing does not mean false. A spectator must not affect the physical journal or grant any live session new observation rights.",
+  "review": {
+    "by": "review_operations",
+    "finding": "Separate announced jobs from offered commitments. Gate on exact truth values and report delivery, test opposite orders, score project endpoints. Check eligible people against station zones. Existing desk assumes four people, two stations, 240 ticks. Use a separate spectator with no authority over the desk."
+  },
+  "paths": [
+    "scripts/lab10.py",
+    "scripts/test_lab10.py",
+    "crates/sim-operations/lab10.json",
+    "crates/sim-operations/src/lib.rs",
+    "crates/sim-operations/src/tour.rs",
+    "crates/sim-operations/src/tests.rs",
+    "crates/sim-app/src/app/mod.rs",
+    "crates/sim-app/src/app/shell.rs",
+    "crates/sim-app/src/app/smoke.rs",
+    "crates/sim-app/src/app/tour.rs"
+  ],
+  "tests": {
+    "scripts/test_lab10.py": "test_join_waits_for_both_reports",
+    "crates/sim-operations/src/tests.rs": "ten_person_tour_matches_shift"
+  }
+}
