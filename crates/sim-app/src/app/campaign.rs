@@ -629,22 +629,26 @@ mod tests {
         assert_eq!(viewer.lanes.len(), 4);
         let mut seated = false;
         let mut change = false;
-        for tick in (0..=viewer.end).step_by(20) {
+        // Changing takes fewer ticks than one decision window.
+        for tick in 0..=viewer.end {
             viewer.seek(tick);
             assert!(viewer.err.is_none(), "{:?}", viewer.err);
             for lane in &viewer.lanes {
                 assert_eq!(lane.record["config"]["version"], "operations-demo-v2");
                 let state = lane.session.observe();
-                let row = &lane.record["rows"][tick as usize / 20];
-                assert_eq!(row["cost"], state["cost"]);
-                assert_eq!(row["tick"], state["tick"]);
+                if tick.is_multiple_of(20) {
+                    let row = &lane.record["rows"][tick as usize / 20];
+                    assert_eq!(row["cost"], state["cost"]);
+                    assert_eq!(row["tick"], state["tick"]);
+                }
                 for w in state["staff"].as_array().unwrap() {
                     seated |= w["seated"] == true;
                     change |= w["changing"].as_u64().unwrap() > 0;
                 }
             }
         }
-        assert!(seated && change);
+        assert!(seated, "no actual seating in playback");
+        assert!(change, "no changing-room dwell in playback");
     }
     #[test]
     fn replay_agrees_with_campaign() {

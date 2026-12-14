@@ -1,5 +1,5 @@
 //! Non-productive travel uses a checked physical move. A seat is booked from
-//! acceptance until recall. No destination, position or clock lives here.
+//! acceptance until recall. World owns all physical locations and the clock.
 use super::*;
 use sim_core::{FurnitureKind, GridPos, JobId, RoomZoneKind, WorkerControl, WorkerView};
 
@@ -138,13 +138,60 @@ impl Standby {
 }
 
 #[test]
+fn recall_waits_for_the_changing_room_and_door() {
+    let mut g = facility::test_game(1);
+    let id = P(5);
+    let action = PhysicalAction::MoveWorker {
+        worker_id: id,
+        destination: g.floor().stations[2].interaction_pos,
+    };
+    assert!(matches!(
+        g.world.apply_command(Command::SubmitAction { action }),
+        CommandOutcome::Accepted { .. }
+    ));
+    while g.floor().workers[4].busy && g.tick() < 90 {
+        advance_physics(&mut g.world);
+    }
+    let mut saw_door = false;
+    let mut saw_change = false;
+    let mut recalled = false;
+    for _ in 0..80 {
+        g.step();
+        let v = g.floor();
+        let w = &v.workers[4];
+        if !g.standby.walking(w) {
+            continue;
+        }
+        let t = g.tick();
+        if w.gowning_ticks_left > 0 || v.doors.iter().any(|d| d.pos == w.pos) {
+            saw_change |= w.gowning_ticks_left > 0;
+            saw_door |= v.doors.iter().any(|d| d.pos == w.pos);
+            g.standby.recall(&mut g.world, &v, w, &mut g.desk.log, t);
+            assert!(g.standby.walking(&g.floor().workers[4]));
+        } else if saw_change
+            && v.room_at(w.pos)
+                .is_some_and(|r| r.kind == RoomZoneKind::GeneralLab)
+        {
+            g.standby.recall(&mut g.world, &v, w, &mut g.desk.log, t);
+            assert!(!g.standby.seats.contains_key(&id));
+            assert!(w.gown.is_default());
+            recalled = true;
+            break;
+        }
+    }
+    assert!(saw_door && saw_change && recalled);
+}
+
+#[test]
 fn idle_staff_sit_and_resume_work() {
     let mut g = facility::test_game(0);
     for _ in 0..IDLE_GRACE {
         g.step();
     }
     assert!(g.standby.seats.is_empty());
-    for _ in IDLE_GRACE..80 {
+    g.step();
+    assert_eq!(g.standby.travel_ticks, 10);
+    for _ in IDLE_GRACE + 1..80 {
         g.step();
     }
     let mut used = Set::new();
@@ -200,12 +247,20 @@ fn ready_work_recalls_an_in_flight_break() {
     for _ in 0..20 {
         g.step();
     }
-    let w = g
-        .floor()
+    let v = g.floor();
+    let w = v
         .workers
-        .into_iter()
-        .find(|w| g.standby.walking(w))
+        .iter()
+        .find(|w| {
+            g.standby.walking(w)
+                && w.path_remaining.len() > 2
+                && v.room_at(w.pos)
+                    .is_some_and(|r| r.kind != RoomZoneKind::ChangingRoom)
+                && w.airlock_ticks_left == 0
+                && w.gown_transition.is_none()
+        })
         .unwrap();
+    let seat = g.standby.seats[&w.id].approach;
     let job = w.active_job_id.unwrap();
     let station = g.people[&w.id][0];
     g.submit(
@@ -214,7 +269,17 @@ fn ready_work_recalls_an_in_flight_break() {
         ]}]}),
     )
     .unwrap();
-    for _ in 0..190 {
+    g.step();
+    assert!(!g.standby.seats.contains_key(&w.id));
+    let after = g
+        .floor()
+        .workers
+        .into_iter()
+        .find(|p| p.id == w.id)
+        .unwrap();
+    assert_ne!(after.pos, seat);
+    assert_ne!(after.active_job_id, Some(job));
+    for _ in 0..189 {
         g.step();
     }
     assert!(

@@ -373,10 +373,7 @@ impl Campaign {
         }
         let v = self.floor();
         let d = &mut self.desk;
-        let rest_walks = v.workers.iter().filter(|w| self.standby.walking(w)).count() as u64;
-        self.standby.travel_ticks += rest_walks;
-        d.labour += v.workers.iter().filter(|w| w.busy).count() as u64 - rest_walks;
-        d.occupied += v.stations.iter().filter(|s| s.is_busy).count() as u64;
+        let campus = self.config.version == "operations-demo-v2";
         let mut locked = Set::new();
         let mut release = vec![];
         for (i, l) in d.lines.iter_mut().enumerate() {
@@ -438,7 +435,6 @@ impl Campaign {
             }
         }
         for worker in &v.workers {
-            let campus = self.config.version == "operations-demo-v2";
             if worker.busy && !self.standby.walking(worker) {
                 continue;
             }
@@ -577,6 +573,17 @@ impl Campaign {
                 );
             }
         }
+        // Bill the interval about to execute, including one-tick moves.
+        // Historical v1 recordings sampled just before dispatch.
+        let interval = if campus { self.world.view() } else { v };
+        for w in &interval.workers {
+            if self.standby.walking(w) {
+                self.standby.travel_ticks += 1;
+            } else if w.busy {
+                d.labour += 1;
+            }
+        }
+        d.occupied += interval.stations.iter().filter(|s| s.is_busy).count() as u64;
         advance_physics(&mut self.world);
     }
 }

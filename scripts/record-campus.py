@@ -31,7 +31,10 @@ def main():
     sys.path.insert(0, os.getcwd())
     from pd_agent.campaign.run import configure
     from pd_agent.campaign.study import recording
-    from pd_agent.field.ledger import encode
+    from pd_agent.field.ledger import digest, encode
+
+    if digest(asset["payload"]) != asset["hash"]:
+        raise ValueError("frozen payload does not match its digest")
 
     case = configure(seed=71, environment=3, quality="Q2", goal="count")
     case["config"]["version"] = "operations-demo-v2"

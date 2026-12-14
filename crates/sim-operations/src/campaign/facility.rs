@@ -162,6 +162,10 @@ pub(super) fn build(scene: &mut ScenarioDef, layout: usize) {
             } else {
                 (35, F::Console)
             };
+            let table = if left == 0 { F::Worktable } else { F::Console };
+            for (x, y) in [(2, 11), (4, 11), (3, 14)] {
+                furniture.push(fixture(table, start + x, y));
+            }
             furniture.push(fixture(desk, edge, 12));
             furniture.push(fixture(F::Worktable, edge, 14));
             furniture.push(fixture(F::Display, edge, 11));

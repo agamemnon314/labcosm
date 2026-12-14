@@ -125,6 +125,35 @@ pub(crate) fn draw_scene(
     }
 }
 
+fn draw_lounge_table(p: &egui::Painter, r: Rect, counter: bool) {
+    let u = r.width();
+    let wood = egui::Color32::from_rgb(203, 156, 113);
+    let rim = egui::Color32::from_rgb(64, 62, 76);
+    let white = egui::Color32::from_rgb(250, 248, 236);
+    if counter {
+        p.rect_filled(r.shrink(0.03 * u), u * 0.08, rim);
+        p.rect_filled(part(r, 0.11, 0.08, 0.78, 0.23), 0., TEAL);
+        p.rect_filled(part(r, 0.19, 0.36, 0.62, 0.48), 0., INK);
+        p.rect_filled(part(r, 0.34, 0.55, 0.31, 0.22), u * 0.04, white);
+        p.circle_stroke(
+            r.center() + Vec2::new(0.18, 0.14) * u,
+            u * 0.075,
+            (1., white),
+        );
+    } else {
+        let c = r.center() + Vec2::Y * u * 0.09;
+        p.circle(c, 0.44 * u, wood, ((u * 0.055).max(0.8), rim));
+        p.circle_filled(c + Vec2::X * 0.14 * u, 0.16 * u, white);
+        p.circle_filled(
+            c + Vec2::X * 0.14 * u,
+            0.095 * u,
+            egui::Color32::from_rgb(98, 65, 53),
+        );
+        p.rect_filled(part(r, 0.2, 0.31, 0.23, 0.35), 1., TEAL);
+        p.rect_filled(part(r, 0.2, 0.31, 0.19, 0.32), 1., white);
+    }
+}
+
 fn draw_furniture_and_pipeline(
     painter: &egui::Painter,
     view: &WorldView,
@@ -152,7 +181,17 @@ fn draw_furniture_and_pipeline(
                 ) {
                     contact(painter, rect);
                 }
-                furnishings::draw(painter, rect, item.kind);
+                if campus
+                    && room.kind == sim_core::RoomZoneKind::OfficeRest
+                    && matches!(
+                        item.kind,
+                        sim_core::FurnitureKind::Worktable | sim_core::FurnitureKind::Counter
+                    )
+                {
+                    draw_lounge_table(painter, rect, item.kind == sim_core::FurnitureKind::Counter);
+                } else {
+                    furnishings::draw(painter, rect, item.kind);
+                }
             }
         }
     }
