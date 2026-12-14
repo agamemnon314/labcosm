@@ -116,7 +116,11 @@ impl Campaign {
             let x = [1, 6, 13, 16, 26, 30, 9, 34][(i + config.layout * 3) % 8];
             slot.pos.x = x;
             slot.interaction_pos.x = x;
-            slot.pos.y = if (i + config.layout).is_multiple_of(2) { 8 } else { 12 };
+            slot.pos.y = if (i + config.layout).is_multiple_of(2) {
+                8
+            } else {
+                12
+            };
             slot.interaction_pos.y = if slot.pos.y == 8 { 9 } else { 11 };
         }
         let pairs = [[1, 7], [2, 10], [3, 4], [5, 6], [8, 9]];
