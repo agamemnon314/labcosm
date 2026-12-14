@@ -1,0 +1,12 @@
+{
+  "prepared": "b0b16151a3d634cf321c4603202f80b1f659c4e3",
+  "tested": "24901b6b6a937f975376317e0889cf9c15051a47",
+  "call_path": "sim-cli shift → Session::advance → submit_batch / advance_one → Office::work → World::step_tick → Board::update. Bundled LabTour uses the same batch at each boundary and advances a single tick per step. Spectator draws the exhibition only.",
+  "observed": "Fictional game only. Rust 19 operations and 66 app tests passed including exact observation and physical state at decision boundaries plus the whole trace. Four Python CLI checks passed. Native smoke and WebGL2 viewer exercised. Adding a menu row initially displaced the save-list target, so the two entries now share a row. Unchanged web E2E and 16 parity/client tests passed. 48 candidate tickets, 39 reports, four late deliveries on the bundled case.",
+  "mutation": "With each side separately delayed and its edge removed, the real adapter admitted an early review and the independent timing check rejected it. Missing and negative reports differed. Conversely, replacing all workstation archetypes and names while preserving IDs, occupancy and eligibility left all 315 events, 1041 log entries and 39 reports unchanged. The visual equipment types alone do not establish distinct operational mechanisms.",
+  "limitations": "No field validation. Preallocated independent tokens and Boolean prerequisites fail to represent inter-ticket material continuity. The office assembles candidates from a shared board before local ranking. No claim about real staff knowledge, workflow, equipment, or AI value. Research priority supersedes expanding this demo.",
+  "review": {
+    "by": "contract_review",
+    "finding": "Independently inspected ea5fe15 and follow-up 24901b6. Confirmed fixed exhibition, shared advance path, CLI mutation cases and 80 generated inputs. Flagged lead selection by matching station IDs, now derived from primary duty and tested after reversing the roster. Confirmed label and menu change statically. Did not independently run Rust or graphical checks."
+  }
+}
