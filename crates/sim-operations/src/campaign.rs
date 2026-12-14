@@ -88,6 +88,25 @@ fn mix(seed: u64, key: &str) -> u64 {
         (v ^ b as u64).wrapping_mul(1099511628211)
     })
 }
+// scripts/lab10.py paints one outline per desk sharing a window column.
+// The north desk at (16, 8) shares the south window's column but has no bin.
+// Only retire that outline and the exact old bin positions in this scene copy.
+fn retire_tour_windows(scene: &mut ScenarioDef) {
+    let shared_column_mark = sim_core::GridPos { x: 16, y: 8 };
+    if let Some(aisle) = scene
+        .room_zones
+        .iter_mut()
+        .find(|z| z.id == sim_core::RoomId(1))
+    {
+        aisle.floor_markings.retain(|m| {
+            m.kind != sim_core::FloorMarkingKind::YellowOutline
+                || m.size != sim_core::FootprintSize::default()
+                || (m.pos != shared_column_mark
+                    && !scene.storage_slots.iter().any(|s| s.pos == m.pos))
+        });
+    }
+}
+
 impl Campaign {
     pub fn new(config: Config) -> Result<Self, String> {
         if config.version != "operations-demo-v1"
@@ -102,23 +121,7 @@ impl Campaign {
             serde_json::from_str::<Value>(tour::LAB).unwrap()["scene"].take(),
         )
         .map_err(|e| e.to_string())?;
-        // The tour generator paints a window on both sides of the aisle when
-        // two desks share a column. Retire that paint with the old windows,
-        // before replacing the slots. Keep other floor finishes and zones.
-        for zone in &mut scene.room_zones {
-            if zone
-                .floor_markings
-                .iter()
-                .any(|m| scene.storage_slots.iter().any(|s| s.pos == m.pos))
-            {
-                zone.floor_markings.retain(|m| {
-                    m.kind != sim_core::FloorMarkingKind::YellowOutline
-                        || m.size != sim_core::FootprintSize::default()
-                        || !scene.storage_slots.iter().any(|s| s.pos.x == m.pos.x)
-                        || !scene.storage_slots.iter().any(|s| s.pos.y == m.pos.y)
-                });
-            }
-        }
+        retire_tour_windows(&mut scene);
         scene.samples.truncate(8);
         scene.storage_slots.truncate(8);
         // Three aisle layouts relocate the physical handoff points.
@@ -565,6 +568,27 @@ mod tests {
     use super::*;
     #[test]
     fn new_handoffs_replace_old_paint_in_every_layout() {
+        let mut scene: ScenarioDef = serde_json::from_value(
+            serde_json::from_str::<Value>(tour::LAB).unwrap()["scene"].take(),
+        )
+        .unwrap();
+        let aisle = &mut scene.room_zones[0];
+        // The old x and y are both in use, but this cell has no window.
+        let other = sim_core::FloorMarking {
+            pos: sim_core::GridPos { x: 6, y: 12 },
+            kind: sim_core::FloorMarkingKind::YellowOutline,
+            size: sim_core::FootprintSize::default(),
+        };
+        let finish = sim_core::FloorMarking {
+            pos: sim_core::GridPos { x: 16, y: 8 },
+            kind: sim_core::FloorMarkingKind::BlueFloor,
+            ..other
+        };
+        aisle.floor_markings.extend([other, finish]);
+        retire_tour_windows(&mut scene);
+        assert!(scene.room_zones[0].floor_markings.contains(&other));
+        assert!(scene.room_zones[0].floor_markings.contains(&finish));
+
         for layout in 0..3 {
             let game = Campaign::new(Config {
                 version: "operations-demo-v1".into(),
@@ -583,13 +607,25 @@ mod tests {
                 assert_eq!(slot.pos.x, slot.interaction_pos.x);
                 assert_eq!(slot.pos.y.abs_diff(slot.interaction_pos.y), 1);
             }
+            let old_windows = [
+                (1, 12),
+                (6, 8),
+                (13, 8),
+                (16, 8),
+                (26, 8),
+                (9, 12),
+                (16, 12),
+                (27, 12),
+                (34, 12),
+            ];
             assert!(
                 !view
                     .rooms
                     .iter()
                     .flat_map(|r| &r.floor_markings)
                     .any(|m| m.kind == sim_core::FloorMarkingKind::YellowOutline
-                        && m.size == sim_core::FootprintSize::default())
+                        && m.size == sim_core::FootprintSize::default()
+                        && old_windows.contains(&(m.pos.x, m.pos.y)))
             );
         }
     }

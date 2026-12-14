@@ -261,14 +261,13 @@ pub(super) fn draw_storage_slot(
     if (proj.diagnostics || room_power_lost)
         && let Some((temp, col)) = tag_txt
     {
-        let t_pos = Pos2::new(rack.right() - 2.0_f32, rack.bottom() - 2.0_f32);
-        painter.text(
-            t_pos,
-            egui::Align2::RIGHT_BOTTOM,
-            temp,
-            FontId::monospace(8.0),
-            col,
+        let label = painter.layout_no_wrap(temp.to_owned(), FontId::proportional(9.), col);
+        let r = Rect::from_center_size(
+            Pos2::new(rack.center().x, rack.bottom() + 4.),
+            label.size() + Vec2::new(6., 3.),
         );
+        painter.rect_filled(r, 2., NAMEPLATE_BG);
+        painter.galley(r.center() - label.size() * 0.5, label, col);
     }
 }
 
