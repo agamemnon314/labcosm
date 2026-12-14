@@ -1,0 +1,25 @@
+{
+  "author": "codex",
+  "origin": "independent",
+  "sources": [],
+  "mechanism": "Public campus observation, actual replay camera and selectable witnessed comparisons in the existing game viewer.",
+  "design_basis": "98917f5 Campaign::observe uses World and Desk. Leases can outlive physical occupancy. Picture::load only accepts v1 campaign saves and draws without seated workers. Viewer::seek replays recorded commands at 20 tick windows. Preserve the physics and old evidence.",
+  "counterexample": "New map paired with v1 camera, out-of-prefix frames, or a vacant station while work holds its lease must be detectable. A new run with no evidence cannot be presented as learning.",
+  "review": {
+    "by": "campus_pre_review",
+    "finding": "Independently verified v1-only Picture loading and missing seating, physical busy differs from continued lock. Require prefix and horizon checks, no future data, same map drawing and v1 compatibility."
+  },
+  "paths": [
+    "crates/sim-operations/src/campaign.rs",
+    "crates/sim-app/src/field_camera.rs",
+    "crates/sim-app/src/app/campaign.rs",
+    "crates/sim-app/src/app/campaign/story.rs",
+    "crates/sim-app/campaign_story.json",
+    "scripts/record-adaptation.py"
+  ],
+  "tests": {
+    "crates/sim-operations/src/campaign.rs": "campus_discloses_lease_separately",
+    "crates/sim-app/src/field_camera.rs": "campus_camera_rejects_unseen_time",
+    "crates/sim-app/src/app/campaign/story.rs": "story_replays_all_windows"
+  }
+}
