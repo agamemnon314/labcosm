@@ -164,7 +164,14 @@ impl Lane {
             ui.ctx().request_repaint();
         }
         let proj = self.camera.projection_in(map, view.room);
-        art::draw_world(
+        let seated: Vec<_> = view
+            .workers
+            .iter()
+            .filter(|w| self.session.seated(w))
+            .map(|w| w.id)
+            .collect();
+        let campus = self.record["config"]["version"] == "operations-demo-v2";
+        art::draw_scene(
             &ui.painter_at(map),
             &view,
             &self.visuals,
@@ -174,24 +181,26 @@ impl Lane {
             &TasksUiState::default(),
             now,
             0.,
+            campus.then_some(seated.as_slice()),
         );
         let working = status["staff"]
             .as_array()
             .unwrap()
             .iter()
-            .filter(|v| v["busy"] == true)
+            .filter(|v| v["busy"] == true && v["walking_to_seat"] != true)
             .count();
         let active = status["stations"]
             .as_array()
             .unwrap()
             .iter()
-            .filter(|v| v["busy"] == true)
+            .filter(|v| v["busy"] == true && v["walking_to_seat"] != true)
             .count();
         text(
             area.left_bottom() + vec2(12., -13.),
             Align2::LEFT_CENTER,
             format!(
-                "人员 {working}/10    设备 {active}/10    可用周转件 {}",
+                "工作 {working}    就座 {}    设备 {active}/10    可用周转件 {}",
+                seated.len(),
                 status["free"]
             ),
             Color32::LIGHT_GRAY,
@@ -455,7 +464,23 @@ impl Viewer {
                         }
                         1 => {
                             for w in obs["staff"].as_array().unwrap() {
-                                ui.collapsing(w["name"].as_str().unwrap(), |ui| {
+                                let state = if w["seated"] == true {
+                                    "已就座"
+                                } else if w["changing"].as_u64().unwrap_or(0) > 0 {
+                                    "更衣中"
+                                } else if w["walking_to_seat"] == true {
+                                    "前往休息区"
+                                } else if w["busy"] == true {
+                                    "工作中"
+                                } else {
+                                    "待命"
+                                };
+                                let heading = format!(
+                                    "{}   {state}   {}",
+                                    w["name"].as_str().unwrap(),
+                                    w["gown"].as_str().unwrap_or("")
+                                );
+                                ui.collapsing(heading, |ui| {
                                     for n in obs["work"]
                                         .as_array()
                                         .unwrap()
@@ -500,6 +525,11 @@ impl Viewer {
                                         &m["selected"].as_str().unwrap()[..10]
                                     ),
                                 );
+                                if l.record["config"]["version"] == "operations-demo-v2" {
+                                    ui.label(
+                                        "以下为原场景的开发记录。本局使用冻结工具，未重新训练。",
+                                    );
+                                }
                                 ui.label(format!(
                                     "本分支调用 {} 次  ·  {} tokens",
                                     m["calls"], m["tokens"]
@@ -593,6 +623,33 @@ impl Viewer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn campus_recording_replays_every_window() {
+        let mut viewer = Viewer::open().unwrap();
+        assert_eq!(viewer.lanes.len(), 4);
+        let mut seated = false;
+        let mut change = false;
+        // Changing takes fewer ticks than one decision window.
+        for tick in 0..=viewer.end {
+            viewer.seek(tick);
+            assert!(viewer.err.is_none(), "{:?}", viewer.err);
+            for lane in &viewer.lanes {
+                assert_eq!(lane.record["config"]["version"], "operations-demo-v2");
+                let state = lane.session.observe();
+                if tick.is_multiple_of(20) {
+                    let row = &lane.record["rows"][tick as usize / 20];
+                    assert_eq!(row["cost"], state["cost"]);
+                    assert_eq!(row["tick"], state["tick"]);
+                }
+                for w in state["staff"].as_array().unwrap() {
+                    seated |= w["seated"] == true;
+                    change |= w["changing"].as_u64().unwrap() > 0;
+                }
+            }
+        }
+        assert!(seated, "no actual seating in playback");
+        assert!(change, "no changing-room dwell in playback");
+    }
     #[test]
     fn replay_agrees_with_campaign() {
         let mut v = Viewer::open().unwrap();

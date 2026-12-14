@@ -47,6 +47,34 @@ pub fn draw_world(
     now_secs: f64,
     subtick_alpha: f32,
 ) {
+    draw_scene(
+        painter,
+        view,
+        visuals,
+        proj,
+        hover_cell,
+        selected,
+        tasks_ui,
+        now_secs,
+        subtick_alpha,
+        None,
+    );
+}
+
+/// A campaign adds read-only seat occupancy to the standard world projection.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw_scene(
+    painter: &egui::Painter,
+    view: &WorldView,
+    visuals: &VisualStateTracker,
+    proj: &CameraProjection,
+    hover_cell: Option<GridPos>,
+    selected: Option<&SelectedTarget>,
+    tasks_ui: &TasksUiState,
+    now_secs: f64,
+    subtick_alpha: f32,
+    seats: Option<&[sim_core::WorkerId]>,
+) {
     let cell = proj.cell_px;
     let wall_mask = WallMask::from_view(view);
     let dag_hi_station = dag_selected_station(view, tasks_ui);
@@ -58,7 +86,10 @@ pub fn draw_world(
         painter.rect_stroke(proj.cell_rect(c.x, c.y).shrink(1.), 2., (1., AMBER_BRIGHT));
     }
     environment::draw_interior_doors(painter, proj, view, &wall_mask, now_secs);
-    draw_furniture_and_pipeline(painter, view, proj, selected);
+    draw_furniture_and_pipeline(painter, view, proj, selected, seats.is_some());
+    if seats.is_some() && !proj.diagnostics {
+        environment::campus_signs(painter, proj, view);
+    }
     if proj.diagnostics || dag_hi_station.is_some() {
         draw_spatial_flow_overlay(painter, view, proj, selected, tasks_ui, now_secs);
     }
@@ -77,7 +108,15 @@ pub fn draw_world(
         );
     }
 
-    draw_workers_layer(painter, view, visuals, proj, selected, now_secs);
+    draw_workers_layer(
+        painter,
+        view,
+        visuals,
+        proj,
+        selected,
+        now_secs,
+        seats.unwrap_or_default(),
+    );
     if proj.diagnostics {
         draw_motes(painter, visuals, proj, now_secs);
     }
@@ -86,15 +125,52 @@ pub fn draw_world(
     }
 }
 
+fn draw_lounge_table(p: &egui::Painter, r: Rect, counter: bool) {
+    let u = r.width();
+    let wood = egui::Color32::from_rgb(203, 156, 113);
+    let rim = egui::Color32::from_rgb(64, 62, 76);
+    let white = egui::Color32::from_rgb(250, 248, 236);
+    if counter {
+        p.rect_filled(r.shrink(0.03 * u), u * 0.08, rim);
+        p.rect_filled(part(r, 0.11, 0.08, 0.78, 0.23), 0., TEAL);
+        p.rect_filled(part(r, 0.19, 0.36, 0.62, 0.48), 0., INK);
+        p.rect_filled(part(r, 0.34, 0.55, 0.31, 0.22), u * 0.04, white);
+        p.circle_stroke(
+            r.center() + Vec2::new(0.18, 0.14) * u,
+            u * 0.075,
+            (1., white),
+        );
+    } else {
+        let c = r.center() + Vec2::Y * u * 0.09;
+        p.circle(c, 0.44 * u, wood, ((u * 0.055).max(0.8), rim));
+        p.circle_filled(c + Vec2::X * 0.14 * u, 0.16 * u, white);
+        p.circle_filled(
+            c + Vec2::X * 0.14 * u,
+            0.095 * u,
+            egui::Color32::from_rgb(98, 65, 53),
+        );
+        p.rect_filled(part(r, 0.2, 0.31, 0.23, 0.35), 1., TEAL);
+        p.rect_filled(part(r, 0.2, 0.31, 0.19, 0.32), 1., white);
+    }
+}
+
 fn draw_furniture_and_pipeline(
     painter: &egui::Painter,
     view: &WorldView,
     proj: &CameraProjection,
     selected: Option<&SelectedTarget>,
+    campus: bool,
 ) {
     for room in &view.rooms {
         for item in &room.furnishings {
-            let rect = proj.footprint_rect(item.pos, item.size);
+            let mut rect = proj.footprint_rect(item.pos, item.size);
+            if campus
+                && room.kind == sim_core::RoomZoneKind::OfficeRest
+                && item.kind == sim_core::FurnitureKind::Chair
+            {
+                // The backrest is a solid fixture. The seat projects toward its approach.
+                rect = rect.translate(Vec2::Y * proj.cell_px * 0.46);
+            }
             if painter.clip_rect().intersects(rect) {
                 if !matches!(
                     item.kind,
@@ -105,7 +181,17 @@ fn draw_furniture_and_pipeline(
                 ) {
                     contact(painter, rect);
                 }
-                furnishings::draw(painter, rect, item.kind);
+                if campus
+                    && room.kind == sim_core::RoomZoneKind::OfficeRest
+                    && matches!(
+                        item.kind,
+                        sim_core::FurnitureKind::Worktable | sim_core::FurnitureKind::Counter
+                    )
+                {
+                    draw_lounge_table(painter, rect, item.kind == sim_core::FurnitureKind::Counter);
+                } else {
+                    furnishings::draw(painter, rect, item.kind);
+                }
             }
         }
     }
@@ -207,6 +293,7 @@ fn draw_workers_layer(
     proj: &CameraProjection,
     selected: Option<&SelectedTarget>,
     now_secs: f64,
+    seats: &[sim_core::WorkerId],
 ) {
     let cell = proj.cell_px;
     let mut order: Vec<_> = view
@@ -217,7 +304,11 @@ fn draw_workers_layer(
         .collect();
     order.sort_by(|a, b| a.0.y.total_cmp(&b.0.y));
     for &(pos, w) in &order {
-        draw_researcher_pawn(painter, pos, proj, view, w, visuals.pawn(w.id), now_secs);
+        if seats.contains(&w.id) {
+            pawn::draw_seated(painter, pos, w, cell);
+        } else {
+            draw_researcher_pawn(painter, pos, proj, view, w, visuals.pawn(w.id), now_secs);
+        }
     }
     if !proj.diagnostics {
         let ids = selected.map(SelectedTarget::worker_ids).unwrap_or_default();

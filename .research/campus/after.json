@@ -1,0 +1,12 @@
+{
+  "prepared": "4b9bfc41af10def009a4132946cfc173f9257e3c",
+  "tested": "fc1d1254906a3748b2c24c41b046c648d355fa95",
+  "call_path": "Campaign::new assembles a v2 facility from the existing wings. Campaign::step resolves work before Standby::wait/recall, then bills the accepted interval and advances World. World resolves changing-room travel in the existing pather, projects actual protection and renders seated workers only at their reserved approaches.",
+  "observed": "All 26 sim-operations library, 69 sim-app library, 6 S16 and 16 Web tests passed. Four fresh, local runs using the same seed and frozen asset finished without rejected decisions. Replayed every tick, including brief changes and seating, and checked every decision-window cost. All old v1 observations and audits still matched the earlier executable. Inspected native S16, campaign overview and detail.",
+  "mutation": "On an isolated copy, refusing an in-flight recall left the seat booked and failed the same-tick test. Substituting the next room directly for the changing-room route lookup caused a clean-room dwell and failed the physical location test. An earlier sampling test at twenty-tick intervals missed short changes, so the final test reads each tick.",
+  "limitations": "Synthetic game only. The shipped example uses one seed and one of three cabinet placements. No new model training, fatigue, biological workflow, spoilage calibration or broad transfer claim. The original Demo keeps its return rule. Travel to a seat takes physical time but is accounted separately from productive work.",
+  "review": {
+    "by": "release_runtime_review",
+    "finding": "Reviewed the thirteen files through fc1d125. The follow-up tests distinguish an actual interrupt from natural arrival and preserve changing/door passage. A payload digest check and accrual after dispatch are in place. Checked all four public summaries, original asset identity and unchanged historical development data. No blocking issue found."
+  }
+}

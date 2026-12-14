@@ -37,13 +37,13 @@ pub const W2_CORAL: Color32 = Color32::from_rgb(251, 146, 60);
 pub const PAUSE_BORDER_RED: Color32 = Color32::from_rgba_premultiplied(126, 42, 36, 150);
 
 // Cleanroom Lab Tile & 2.5D Wall Palette
-pub const FLOOR_STERILE_A: Color32 = Color32::from_rgb(74, 86, 100);
-pub const FLOOR_STERILE_B: Color32 = Color32::from_rgb(68, 80, 94);
-pub const FLOOR_GROUT: Color32 = Color32::from_rgb(46, 56, 68);
-pub const WALL_TOP: Color32 = Color32::from_rgb(174, 169, 149);
-pub const WALL_CORE: Color32 = Color32::from_rgb(112, 109, 98);
-pub const WALL_FACE: Color32 = Color32::from_rgb(62, 59, 52);
-pub const WALL_OUTLINE: Color32 = Color32::from_rgb(30, 29, 25);
+pub const FLOOR_STERILE_A: Color32 = Color32::from_rgb(200, 222, 233);
+pub const FLOOR_STERILE_B: Color32 = Color32::from_rgb(194, 218, 230);
+pub const FLOOR_GROUT: Color32 = Color32::from_rgb(152, 185, 203);
+pub const WALL_TOP: Color32 = Color32::from_rgb(250, 254, 255);
+pub const WALL_CORE: Color32 = Color32::from_rgb(219, 237, 246);
+pub const WALL_FACE: Color32 = Color32::from_rgb(63, 112, 142);
+pub const WALL_OUTLINE: Color32 = Color32::from_rgb(28, 60, 85);
 
 pub fn configure_fonts_and_style(ctx: &egui::Context, font_bytes: Option<Vec<u8>>) {
     let mut fonts = FontDefinitions::default();

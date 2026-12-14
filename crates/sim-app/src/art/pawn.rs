@@ -367,6 +367,49 @@ impl Portraits {
     }
 }
 
+/// Short torso, bent knees and a mug, on the same scale as standing staff.
+/// Only the campaign's confirmed seat bookings use this pose.
+pub(super) fn draw_seated(p: &Painter, center: Pos2, w: &WorkerView, cell: f32) {
+    let pal = palette_for(w);
+    let mut fig = Figure {
+        layers: Vec::with_capacity(28),
+        facing: Rot4::South,
+        pal,
+    };
+    let blue = Color32::from_rgb(46, 91, 130);
+    fig.patch(
+        &[(-37., -20.), (37., -20.), (37., 27.), (-37., 27.)],
+        blue,
+        4.,
+    );
+    for side in [-1., 1.] {
+        let x = side * 17.;
+        fig.line((x, 16.), (x + side * 5., 41.), 18., INK);
+        fig.line((x, 14.), (x + side * 5., 36.), 11., pal.trim);
+        fig.line((x + side * 5., 43.), (x + side * 11., 43.), 12., INK);
+    }
+    fig.patch(
+        &[(-29., -9.), (0., -20.), (29., -9.), (24., 17.), (-24., 17.)],
+        pal.coat,
+        4.,
+    );
+    fig.head(w, false);
+    for side in [-1., 1.] {
+        fig.line((side * 26., 2.), (side * 13., 14.), 13., INK);
+        fig.line((side * 26., 2.), (side * 13., 14.), 8., pal.coat);
+    }
+    fig.patch(
+        &[(-11., 6.), (11., 6.), (9., 23.), (-9., 23.)],
+        Color32::from_rgb(249, 163, 67),
+        3.,
+    );
+    fig.line((-8., 7.), (8., 7.), 4., INK);
+    let mut shape = Shape::Vec(fig.layers);
+    shape.scale(cell * 0.0094);
+    shape.translate((center - Vec2::Y * cell * 0.42).to_vec2());
+    p.add(shape);
+}
+
 pub(super) fn draw_researcher_pawn(
     painter: &Painter,
     center: Pos2,
@@ -433,6 +476,9 @@ pub(super) fn draw_researcher_pawn(
         worker,
         proj.diagnostics,
     );
+    if !proj.diagnostics && worker.gowning_ticks_left > 0 && cell >= 12. {
+        draw_pawn_ergo_status_pill(painter, pos, (cell / 52.).clamp(0.7, 1.1), worker, now_secs);
+    }
     if proj.diagnostics {
         let scale = (cell / 72.).clamp(0.55, 2.);
         draw_pawn_wait_badge(painter, pos, scale, waiting, now_secs);

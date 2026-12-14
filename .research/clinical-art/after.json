@@ -1,0 +1,12 @@
+{
+  "prepared": "6da43f0303b705dbc908e410184b3cba02771420",
+  "tested": "1c7bd3d782417eeef9e0f4f48143f463ffac4eb9",
+  "call_path": "Campaign::new retires old tour window paint from the newly parsed aisle. WorldView projects the same slots. Native and WebGL2 draw the cabinet from the slot, and cabinet contents use the same case_rect as map_targets. The worker interaction position remains adjacent.",
+  "observed": "All 22 sim-operations and 68 sim-app library tests passed. Replayed the four checked-in plans to tick 960 against the prior Demo executable. All 196 observations, costs, audits including 707 physical actions, and event logs matched. Inspected the four-way view and detail at tick 360, S17, S20 (supply failure label), S22 and S23 in native, and the live WebGL2 campaign to tick 960. The empty shelf remains when a worker carries the red case.",
+  "mutation": "In an isolated source copy, omitting retire_tour_windows failed the old positions assertion. Matching an old slot column without its row failed retention of the unrelated yellow outline at (6, 12). A blue finish at the shared desk is also retained in the positive test. Cabinet geometry is tested at four zoom levels.",
+  "limitations": "This changes the depiction of existing slots, not the obligation to return a carrier after every task. The three campaign layout indices permute assignments over one set of eight positions. No learning runs, new map claims or physical process calibration. Tested case hit geometry rather than pointer input at every zoom. Label overlap at extreme zoom is not ruled out.",
+  "review": {
+    "by": "release_runtime_review",
+    "finding": "Reviewed all eight files and the final revision. The initial cross-product cleanup could affect unrelated marks, and the supply warning lacked contrast. The final revision limits removal to exact positions in the original aisle including the shared column mark, retains unrelated finishes and uses a dark plate under the warning. No change to the physical handoff sites or simulation rules identified."
+  }
+}
