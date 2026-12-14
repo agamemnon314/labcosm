@@ -1,7 +1,9 @@
-//! Synthetic operations-demo-v1. Only World owns positions, machines and time.
+//! Synthetic operations-demo-v1 and operations-demo-v2. Only World owns positions, machines and time.
 //! The trusted campaign driver owns research and sends no hidden outcomes here.
 use super::*;
 use SampleLocation::*;
+mod facility;
+mod standby;
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -79,6 +81,7 @@ struct Desk {
 pub struct Campaign {
     config: Config,
     world: World,
+    standby: standby::Standby,
     desk: Desk,
     scene: ScenarioDef,
     people: Map<P, Vec<S>>,
@@ -109,7 +112,8 @@ fn retire_tour_windows(scene: &mut ScenarioDef) {
 
 impl Campaign {
     pub fn new(config: Config) -> Result<Self, String> {
-        if config.version != "operations-demo-v1"
+        let campus = config.version == "operations-demo-v2";
+        if (!campus && config.version != "operations-demo-v1")
             || config.layout > 2
             || !(1..=3).contains(&config.environment)
             || !(20..=10000).contains(&config.horizon)
@@ -124,7 +128,7 @@ impl Campaign {
         retire_tour_windows(&mut scene);
         scene.samples.truncate(8);
         scene.storage_slots.truncate(8);
-        // Three aisle layouts relocate the physical handoff points.
+        // Keep the original aisle projection only for historical v1 runs.
         for (i, (item, slot)) in scene
             .samples
             .iter_mut()
@@ -132,6 +136,9 @@ impl Campaign {
             .enumerate()
         {
             item.name = format!("周转件 {}", i + 1);
+            if campus {
+                continue;
+            }
             slot.name = format!("交接位 {}", i + 1);
             let x = [1, 6, 13, 16, 26, 30, 9, 34][(i + config.layout * 3) % 8];
             slot.pos.x = x;
@@ -142,6 +149,9 @@ impl Campaign {
                 12
             };
             slot.interaction_pos.y = if slot.pos.y == 8 { 9 } else { 11 };
+        }
+        if campus {
+            facility::build(&mut scene, config.layout);
         }
         let pairs = [[1, 7], [2, 10], [3, 4], [5, 6], [8, 9]];
         let mut people = Map::new();
@@ -182,12 +192,16 @@ impl Campaign {
             config,
             scene,
             world,
+            standby: standby::Standby::default(),
             desk: Desk::default(),
             people,
         })
     }
     pub fn floor(&self) -> WorldView {
         self.world.view()
+    }
+    pub fn seated(&self, worker: &sim_core::WorkerView) -> bool {
+        self.standby.seated(worker)
     }
     pub fn tick(&self) -> u64 {
         self.world.now_tick().0
@@ -321,12 +335,24 @@ impl Campaign {
     pub fn observe(&self) -> Value {
         let v = self.floor();
         let d = &self.desk;
-        let staff:Vec<_>=v.workers.iter().map(|w|json!({"id":w.id,"name":w.name,"stations":self.people[&w.id],"pos":w.pos,"busy":w.busy,"period":160,"break_start":150-13*w.id.0,"break_length":10,"queue":d.queues.get(&w.id).into_iter().flatten().map(|&i|(&d.lines[i].id,d.lines[i].index)).collect::<Vec<_>>()})).collect();
+        let mut staff:Vec<_>=v.workers.iter().map(|w|json!({"id":w.id,"name":w.name,"stations":self.people[&w.id],"pos":w.pos,"busy":w.busy,"period":160,"break_start":150-13*w.id.0,"break_length":10,"queue":d.queues.get(&w.id).into_iter().flatten().map(|&i|(&d.lines[i].id,d.lines[i].index)).collect::<Vec<_>>()})).collect();
+        if self.config.version == "operations-demo-v2" {
+            for (row, w) in staff.iter_mut().zip(&v.workers) {
+                row["seated"] = self.seated(w).into();
+                row["walking_to_seat"] = self.standby.walking(w).into();
+                row["changing"] = w.gowning_ticks_left.into();
+                row["gown"] = w.gown.short_cn().into();
+            }
+        }
         let stations:Vec<_>=v.stations.iter().zip(std::iter::once(&self.scene.station).chain(&self.scene.extra_stations)).map(|(s,def)|json!({"id":s.id,"name":s.name,"auto":def.physical_mode.as_ref().map(|m|m.auto_ticks),"busy":s.is_busy,"offline":s.supply_interrupted,"pos":s.interaction_pos})).collect();
-        json!({"tick":self.tick(),"horizon":self.config.horizon,"staff":staff,"stations":stations,
+        let mut status = json!({"tick":self.tick(),"horizon":self.config.horizon,"staff":staff,"stations":stations,
         "free":self.scene.samples.len()-d.leases.values().map(Vec::len).sum::<usize>(),
         "work":d.lines.iter().filter(|l|d.leases.contains_key(&l.id)).collect::<Vec<_>>(),
-        "receipts":d.receipts,"cost":d.spent+d.labour+d.occupied,"stats":{"worker":d.labour,"machine":d.occupied,"move":d.moving,"material":d.spent,"blocked":d.waits}})
+        "receipts":d.receipts,"cost":d.spent+d.labour+d.occupied,"stats":{"worker":d.labour,"machine":d.occupied,"move":d.moving,"material":d.spent,"blocked":d.waits}});
+        if self.config.version == "operations-demo-v2" {
+            status["stats"]["rest_travel"] = self.standby.travel_ticks.into();
+        }
+        status
     }
     pub fn step(&mut self) {
         let t = self.tick();
@@ -347,7 +373,9 @@ impl Campaign {
         }
         let v = self.floor();
         let d = &mut self.desk;
-        d.labour += v.workers.iter().filter(|w| w.busy).count() as u64;
+        let rest_walks = v.workers.iter().filter(|w| self.standby.walking(w)).count() as u64;
+        self.standby.travel_ticks += rest_walks;
+        d.labour += v.workers.iter().filter(|w| w.busy).count() as u64 - rest_walks;
         d.occupied += v.stations.iter().filter(|s| s.is_busy).count() as u64;
         let mut locked = Set::new();
         let mut release = vec![];
@@ -410,7 +438,8 @@ impl Campaign {
             }
         }
         for worker in &v.workers {
-            if worker.busy {
+            let campus = self.config.version == "operations-demo-v2";
+            if worker.busy && !self.standby.walking(worker) {
                 continue;
             }
             let worker_id = worker.id;
@@ -428,6 +457,10 @@ impl Campaign {
             });
             let Some(i) = continuation.or_else(|| d.queues.get(&worker_id)?.first().copied())
             else {
+                if campus {
+                    self.standby
+                        .wait(&mut self.world, &v, worker, &mut d.log, t);
+                }
                 continue;
             };
             let a = &d.lines[i];
@@ -443,21 +476,33 @@ impl Campaign {
             let s = &v.stations[station_id.0 as usize - 1];
             let home = item.home_slot;
             let rack = self.scene.storage_slots[l.carrier].interaction_pos;
+            let blocked = if !available {
+                Some("dependency")
+            } else if l.started.is_some() {
+                None
+            } else if (t + u64::from(worker_id.0) * 13) % 160 >= 150 {
+                Some("off_shift")
+            } else if locked.contains(&station_id) || s.supply_interrupted {
+                Some("station")
+            } else {
+                None
+            };
             let mut wait = |why: &str| {
                 l.reason = why.to_owned();
                 *d.waits.entry(why.to_owned()).or_default() += 1;
             };
-            if !available {
-                wait("dependency");
+            if let Some(why) = blocked {
+                wait(why);
+                if campus {
+                    self.standby
+                        .wait(&mut self.world, &v, worker, &mut d.log, t);
+                }
                 continue;
             }
-            if l.started.is_none() {
-                if (t + u64::from(worker_id.0) * 13) % 160 >= 150 {
-                    wait("off_shift");
-                    continue;
-                }
-                if locked.contains(&station_id) || s.supply_interrupted {
-                    wait("station");
+            if campus {
+                self.standby
+                    .recall(&mut self.world, &v, worker, &mut d.log, t);
+                if worker.busy {
                     continue;
                 }
             }

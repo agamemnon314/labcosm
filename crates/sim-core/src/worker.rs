@@ -255,7 +255,11 @@ impl WorkerState {
         let req = room_kind.required_gown();
         let (target, extra) = if req.rank() > self.gown.rank() {
             (req, CleanroomGown::upgrade_ticks(self.gown, req))
-        } else if room_kind == RoomZoneKind::OfficeRest && self.gown.rank() > 0 {
+        } else if matches!(
+            room_kind,
+            RoomZoneKind::OfficeRest | RoomZoneKind::ChangingRoom
+        ) && self.gown.rank() > 0
+        {
             (
                 CleanroomGown::LabCoat,
                 CleanroomGown::degown_to_lab_coat_ticks(self.gown),

@@ -359,6 +359,9 @@ impl World {
             .map(|smp| SampleView {
                 protection: (smp.container_protection.is_some()
                     || self
+                        .slot_idx(smp.home_slot)
+                        .is_some_and(|i| self.storage_slots[i].room_supplied)
+                    || self
                         .stations
                         .iter()
                         .any(|s| s.equipment.room_protection.is_some()))

@@ -109,6 +109,10 @@ fn tile(p: &egui::Painter, r: Rect, kind: RoomZoneKind, c: sim_core::GridPos, wa
             Color32::from_rgb(207, 214, 234),
             Color32::from_rgb(123, 139, 192),
         ),
+        ChangingRoom => (
+            Color32::from_rgb(187, 221, 235),
+            Color32::from_rgb(24, 149, 186),
+        ),
         AnalyticalLab => (
             Color32::from_rgb(183, 226, 223),
             Color32::from_rgb(38, 161, 160),
@@ -171,11 +175,59 @@ fn tile(p: &egui::Painter, r: Rect, kind: RoomZoneKind, c: sim_core::GridPos, wa
 pub(crate) fn zone_accent(kind: RoomZoneKind) -> Color32 {
     match kind {
         RoomZoneKind::Unmapped | RoomZoneKind::GeneralLab => Color32::from_rgb(160, 178, 196),
-        RoomZoneKind::AnalyticalLab => INFO_BLUE,
+        RoomZoneKind::AnalyticalLab | RoomZoneKind::ChangingRoom => INFO_BLUE,
         RoomZoneKind::CleanroomGradeB => AUTO_CYAN,
         RoomZoneKind::CleanroomGradeC => INFO_BLUE,
         RoomZoneKind::ColdStorage4C => Color32::from_rgb(112, 214, 255),
         RoomZoneKind::OfficeRest => AMBER_BRIGHT,
+    }
+}
+
+/// Mount short wayfinding signs on the wall so they cannot cover stored cases.
+pub(super) fn campus_signs(p: &egui::Painter, proj: &CameraProjection, view: &WorldView) {
+    let u = proj.cell_px;
+    if u < 8. {
+        return;
+    }
+    for room in &view.rooms {
+        let Some(first) = room.cells.first() else {
+            continue;
+        };
+        if !matches!(
+            room.kind,
+            RoomZoneKind::ColdStorage4C
+                | RoomZoneKind::OfficeRest
+                | RoomZoneKind::ChangingRoom
+                | RoomZoneKind::CleanroomGradeC
+        ) && !view
+            .storage_slots
+            .iter()
+            .any(|s| room.cells.contains(&s.pos))
+        {
+            continue;
+        }
+        let top = room.cells.iter().map(|p| p.y).min().unwrap_or(first.y);
+        let left = room.cells.iter().map(|p| p.x).min().unwrap_or(first.x);
+        let right = room.cells.iter().map(|p| p.x).max().unwrap_or(first.x);
+        let a = proj.cell_rect(left, top - 1);
+        let b = proj.cell_rect(right, top - 1);
+        let center = Pos2::new((a.left() + b.right()) * 0.5, a.center().y);
+        let text = p.layout_no_wrap(
+            room.name.clone(),
+            FontId::proportional((u * 0.65).clamp(8., 14.)),
+            Color32::WHITE,
+        );
+        let size = text.size() + Vec2::new(8., 2.);
+        if size.x > b.right() - a.left() {
+            continue;
+        }
+        let color = match room.kind {
+            RoomZoneKind::OfficeRest => Color32::from_rgb(69, 72, 116),
+            RoomZoneKind::ColdStorage4C => Color32::from_rgb(34, 83, 144),
+            _ => Color32::from_rgb(19, 89, 100),
+        };
+        p.rect_filled(Rect::from_center_size(center, size), 2., color);
+        p.galley(center - text.size() * 0.5, text, Color32::WHITE);
     }
 }
 

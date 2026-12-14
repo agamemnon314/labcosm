@@ -13,6 +13,7 @@ pub enum RoomZoneKind {
     CleanroomGradeB,
     ColdStorage4C,
     OfficeRest,
+    ChangingRoom,
 }
 
 impl RoomZoneKind {
@@ -31,6 +32,7 @@ impl RoomZoneKind {
             Self::CleanroomGradeB => "B级无菌区",
             Self::ColdStorage4C => "4°C 冷库区",
             Self::OfficeRest => "办公休息区",
+            Self::ChangingRoom => "更衣间",
         }
     }
 
@@ -43,6 +45,7 @@ impl RoomZoneKind {
             | Self::AnalyticalLab
             | Self::CleanroomGradeC
             | Self::CleanroomGradeB
+            | Self::ChangingRoom
             | Self::OfficeRest => StorageCondition::Ambient,
         }
     }
@@ -56,6 +59,7 @@ impl RoomZoneKind {
             | Self::Unmapped
             | Self::AnalyticalLab
             | Self::ColdStorage4C
+            | Self::ChangingRoom
             | Self::OfficeRest => 0,
         }
     }
@@ -66,7 +70,11 @@ impl RoomZoneKind {
             Self::CleanroomGradeB => 25,
             Self::CleanroomGradeC => 15,
             Self::ColdStorage4C => 5,
-            Self::GeneralLab | Self::Unmapped | Self::AnalyticalLab | Self::OfficeRest => 0,
+            Self::GeneralLab
+            | Self::Unmapped
+            | Self::AnalyticalLab
+            | Self::ChangingRoom
+            | Self::OfficeRest => 0,
         }
     }
 
@@ -79,6 +87,7 @@ impl RoomZoneKind {
             | Self::Unmapped
             | Self::AnalyticalLab
             | Self::ColdStorage4C
+            | Self::ChangingRoom
             | Self::OfficeRest => CleanroomGown::LabCoat,
         }
     }

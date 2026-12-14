@@ -19,6 +19,26 @@ impl World {
         }
     }
 
+    // While crossing a changing room the first room beyond its doors
+    // determines the outfit. No destination or public route is rewritten.
+    fn gown_zone(&self, worker: usize, cell: GridPos) -> Option<RoomZoneKind> {
+        let room = self.environment.room_at(cell)?;
+        if room.kind != RoomZoneKind::ChangingRoom {
+            return Some(room.kind);
+        }
+        let next = self.workers[worker]
+            .pather
+            .remaining_steps
+            .iter()
+            .filter_map(|&p| self.environment.room_at(p))
+            .find(|r| r.kind != RoomZoneKind::ChangingRoom)?;
+        Some(if next.kind.required_gown() == CleanroomGown::LabCoat {
+            RoomZoneKind::ChangingRoom
+        } else {
+            next.kind
+        })
+    }
+
     pub(super) fn step_worker_pather_with_gowning(&mut self, w_idx: usize, now: SimTick) -> bool {
         let was_dwelling = self.workers[w_idx].pather.step_ticks_left > 0;
         if was_dwelling {
@@ -32,8 +52,8 @@ impl World {
             None
         };
         let extra_gowning = if let Some(next_cell) = next_step_preview
-            && let Some(rm) = self.environment.room_at(next_cell)
-            && let Some((old_g, new_g, extra)) = self.workers[w_idx].on_enter_room_gowning(rm.kind)
+            && let Some(zone) = self.gown_zone(w_idx, next_cell)
+            && let Some((old_g, new_g, extra)) = self.workers[w_idx].on_enter_room_gowning(zone)
         {
             gown_event = Some((old_g, new_g, extra, next_cell));
             extra
