@@ -1,0 +1,26 @@
+{
+  "author": "codex",
+  "origin": "independent",
+  "sources": [],
+  "mechanism": "Dynamic work consumes an exclusive physical carrier lease. Only output collection followed by placement can complete a node. Check worker queues, link dependencies, render recorded campaigns and preserve legacy sessions.",
+  "design_basis": "Release 1.0 independent game abstractions. Read 0a7941f Session::advance -> Office::work/Board::start_loaded and Board::update (fixed samples indexed like jobs), LabTour -> draw_world. At 3b6efdb field/run.play -> shift, Programs.invoke and trials.compare (v2 job-only fork), team.comparison.Rolling lacks intermediate value. Design 7bccbb1 verify_integration.verify exports clean repos. New interface separates candidate estimates, physical work and receipts. No imported game rules or external scientific workflows.",
+  "counterexample": "An initial idle carrier must not satisfy a task, removing a handoff must strand its successor, a stale version must do nothing, changing only reported probability cannot change a given hidden outcome. A failed A retains weak B while D enters ahead of C. No blind history reaches a guest.",
+  "review": {
+    "by": "release_research_review",
+    "finding": "Independently read fixed-card indexing, timing and practice boundaries. Require generation-specific lease and real return, one posterior revision per batch, zero-credit ancestors in planning, isolated guest state and a service plus Rust integration sentinel."
+  },
+  "paths": [
+    "crates/sim-operations/src/lib.rs",
+    "crates/sim-operations/src/campaign.rs",
+    "crates/sim-cli/src/main.rs",
+    "crates/sim-app/src/app/mod.rs",
+    "crates/sim-app/src/app/shell.rs",
+    "crates/sim-app/src/app/smoke.rs",
+    "crates/sim-app/src/app/campaign.rs",
+    "crates/sim-app/src/field_camera.rs",
+    "crates/sim-app/campaign.json"
+  ],
+  "tests": {
+    "crates/sim-operations/src/campaign.rs": "carrier_must_return_before_join"
+  }
+}
