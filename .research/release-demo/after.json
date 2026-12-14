@@ -1,0 +1,12 @@
+{
+  "prepared": "3fe832f374001794183df81bf989eec9a5ddbb9c",
+  "tested": "ba5fa8df95a9e01ba54b40ee4ebb7e1ce627b285",
+  "call_path": "The campaign viewer replays authorized plans. Campaign validates queues, leases and predecessors, calls checked physical actions and the same physical advance as the existing sessions. Returns create receipts.",
+  "observed": "21 sim-operations and 67 sim-app tests passed. Four lanes with 196 windows replayed independently. Browser and native checks show the live floor and the development record. Fresh release CLI reproduced identical public recording.",
+  "mutation": "An isolated change bypassing the dependency gate survived a serial test because the physical carrier also blocked. A fork with an offline station caught the early start in parallel_gate_needs_both_returns.",
+  "limitations": "Synthetic equipment and role identities. The interface reconstructs the physical world from commands, and project records are snapshots at the decision boundary. This is not a controlled real-world study.",
+  "review": {
+    "by": "release_runtime_review",
+    "finding": "Independently built CLI and replayed all 196 public rows against the same session config and totals. Confirmed the final layout diff only formats the expression."
+  }
+}
