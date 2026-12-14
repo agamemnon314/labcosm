@@ -1,8 +1,16 @@
 # Labcosm
 
-**Release 1.0 开发分支** · 从主菜单选择 [经营挑战](docs/campaign.md)，同步观看十人班组的经营回放。内置项目、设备需求和反馈全部为游戏设定。观看不需要 Python 或模型密钥。
-
 **A deterministic spatial simulator for laboratory operations.**
+
+**经营挑战 · Release 1.0 Demo**　同一个十人班组接到四个项目。给定 960 拍，默认派工、按推荐顺序执行、滚动规划和 AI 自行开发的调度程序，各能完成几个项目，花多少成本？
+
+![Labcosm 经营挑战实机回放。四组同步推进，放大 AI 班组查看项目和工具开发记录，再回到四屏比较交付数与成本。](docs/media/campaign-demo.webp)
+
+[快速开始](#快速开始) · [回放操作指南](docs/campaign.md) · [查看原尺寸动图](docs/media/campaign-demo.webp) · [1.0 Demo 源码](https://github.com/agamemnon314/labcosm/tree/labcosm-demo-v1.0.0)
+
+从桌面版或 Web 版主菜单打开「经营挑战」。点击任意一路放大，用时间轴逐次查看调度决定。内置回放使用虚构项目，观看无需 Python 或模型密钥。
+
+## 实验室世界
 
 [复杂班组研究入口](docs/shift.md)已连接真实物料搬运、设备占用、协作改派和延迟报告。桌面和 Web 主菜单的[经营练习](docs/operations.md)与无头 CLI 共用运营会话。
 
