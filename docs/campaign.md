@@ -2,7 +2,9 @@
 
 打开 Labcosm，在主菜单点「经营挑战」。桌面与 WebGL2 都用已录制的决策重建现场。物品、设备和时长均为虚构的游戏设定。
 
-[四路回放](media/campaign-demo.webp) · [旧版 1.0 Demo 源码](https://github.com/agamemnon314/labcosm/tree/labcosm-demo-v1.0.0)
+[四路动图](media/campaign-demo.webp) · [在地图上看什么](#在地图上看什么) · [搬迁实验](#看一次改版的得失) · [留出成绩](#留出任务的探索性比较) · [实现与复验](#实现与复验)
+
+第一次打开时，保留「原版四路」，先对照四组的交付和成本，再放大一路看「项目」和「决策」。如果要复核发行时的旧场地和费用，请使用 [1.0 Demo 源码](https://github.com/agamemnon314/labcosm/tree/labcosm-demo-v1.0.0)。安装和操作见[首次运行](getting-started.md)。
 
 ## 看一次改版的得失
 

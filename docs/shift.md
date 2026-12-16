@@ -1,5 +1,17 @@
 # 无头班次与运营协议
 
+[文档目录](README.md) · [命令行上手](getting-started.md#无头模拟与复现) · [架构契约](architecture.md)
+
+按要研究的决策选择协议。以下会话由同一个 `sim-cli shift` 按输入版本分派。十人班组的[经营挑战](campaign.md#实现与复验)另用 `sim-cli campaign`。
+
+| 想研究的决定 | 从哪里读起 |
+| --- | --- |
+| 何时等待一份报告 | [单人共享工位](#共享工位--operations-pilot-v1) |
+| 如何接手、搬运和协作 | [复杂班组](#复杂班组研究入口--operations-team-v1) · [经营练习与多室现场](operations.md) |
+| 如何区分完工、交付与班次截止 | [单步班次](#单步班次--shift-v1) |
+| 人员如何选择、求助和改派 | [多步骤班次](#多步骤自治班次--shift-v2) · [班表与工时](shift-calendar.md) |
+| 如何预演或根据结果选路 | [管理预演](#forecast-v1) · [研发会话](#研发会话) |
+
 ## 复杂班组研究入口 · operations-team-v1
 
 运行 `cargo test --locked -p sim-cli --test team` 检查真实样品搬运和延迟结果。使用 `sim-cli shift case.json trace.json` 启动。每班分八个决策时点，回复带 tick、当前目标 version 和 commands 数组，空数组交还自治。工单依赖由已送达报告开放。可信运行器负责渲染局部相机投影、隔离模型和计分，不得将原始输入、相机图元或完整轨迹交给受测程序。
