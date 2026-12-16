@@ -5,6 +5,18 @@ Start with the user's task, [current scope](docs/status.md) and the relevant
 for the current build. Completed stage cards, old prompts, research notes and
 engine proposals describe their own scope. Do not import their constraints into new work.
 
+## 维护项目文档
+
+把[项目首页](README.md)留给第一次来的人。完成一个阶段、修好一个问题或跑完一批实验，默认不改首页。只有项目定位、长期能力、代表性案例或首次使用路径发生实质变化，才改相应段落。不要在首页滚动追加日期、版本播报、进度表、测试计数、待办或交接记录。
+
+首页先让读者看见一座能自己运转、也能由人或程序管理的实验室。保持[世界设计](docs/world.md)和[首次运行](docs/getting-started.md)可直接到达。用真实画面或可复跑的场景解释机制，明确场景限制。公开读者应能独立上手，无需私有仓、模型密钥或本机路径。
+
+- 新玩法和接口更新[操作指南](docs/getting-started.md)、[模拟入口](docs/simulation.md)或对应协议。新页面从[文档目录](docs/README.md)按读者任务接入。
+- 范围与兼容性更新[当前范围](docs/status.md)。验证结果写入[实测记录](docs/verification.md)。阶段材料放入[阶段索引](docs/stages/README.md)，保留历史版本的适用范围。
+- 状态归属、开发命令和贡献路径分别维护在[架构](docs/architecture.md)、[开发指南](docs/development.md)和[开发入口](START_HERE.md)。
+
+同一事实只维护一处，其他页面链接过去。调整路径时检查旧链接和章节锚点，优先保留历史地址。提交前运行 `python -B scripts/test_documentation.py`，复跑改动涉及的示例，预览图文和导航。人工复读首屏，确认读者能说清项目用途和下一步，逐条核实能力主张与证据。
+
 ## Choose verification by impact
 
 - Ordinary work (including artwork, UI polish, tooling, builds and documentation) needs

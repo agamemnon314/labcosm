@@ -1,9 +1,15 @@
-# Labcosm 从这里开始
+# 参与 Labcosm 开发
 
-- [当前进度](docs/status.md)列出已实现的功能和已知边界。当前工作区使用 V8 快照，冻结版 Physical World Core v1 使用 V7。
-- [无头班次与运营协议](docs/shift.md)说明单步班次、多步骤自治、预演、研发和共享工位。只核查延迟报告时运行 `cargo test --locked -p sim-cli --test operations`。
-- [开发指引](AGENTS.md)说明如何按改动影响选择验证。[开发指南](docs/development.md)列出实际构建命令。
-- [架构文档](docs/architecture.md)记录状态归属和模块依赖。[交互合同](docs/ux/CONTRACT.md)和[用户旅程](docs/ux/ACCEPTANCE.md)可用于核对现有功能。
-- [参考研究流程](docs/research/workflow.md)用于借鉴游戏机制或核实游戏行为。
+[项目首页](README.md) · [文档目录](docs/README.md) · [直接运行](docs/getting-started.md)
 
-[UX0–UX7](docs/ux/README.md) 已完成。无需重装执行包、追加旧指令或重启 UX0。技术栈与美术路线开放，选型尚未决定。历史卡、示例提示词和选型草案不会自动启动任务。
+Labcosm 把物理世界、自治班组和外部管理分开。先选一条与改动相关的运行路径，弄清谁持有状态，什么时候能观察到变化。
+
+| 想了解或修改 | 从这里读 | 如何核对 |
+| --- | --- | --- |
+| 物理行为与实体状态 | [世界设计](docs/world.md) · [架构契约](docs/architecture.md) | [场景与命令行](docs/getting-started.md#无头模拟与复现) |
+| 自治班组与外部策略 | [模拟接口](docs/simulation.md) · [班次](docs/shift.md) | [双人交接](docs/world.md#跟随一次双人交接) |
+| 客户端、地图和回放 | [交互合同](docs/ux/CONTRACT.md) · [用户旅程](docs/ux/ACCEPTANCE.md) | [实机演示](docs/showcase.md) · [操作指南](docs/getting-started.md) |
+
+工具链、构建和验证命令见[开发指南](docs/development.md)。先核对[当前范围](docs/status.md)，再按[贡献约定](AGENTS.md)选择检查。借鉴或核实游戏行为时，按[参考研究流程](docs/research/workflow.md)查证。
+
+[阶段卡](docs/stages/README.md)、[旧版交互验收](docs/ux/README.md)和[实测记录](docs/verification.md)用于追溯当时的版本。

@@ -1,0 +1,12 @@
+{
+  "prepared": "d580d5115d0a6893db654c3d4c5032fa5b60b5bc",
+  "tested": "28d95c77075ef73679e0cea9b82c529ebc4b9906",
+  "call_path": "The homepage leads to the world model and first run. AGENTS.md points to scope and verification. START_HERE.md leads to architecture and development. scripts/test_documentation.py reads those pages directly.",
+  "observed": "At 28d95c7 the documentation test passed. The local sim-cli ran the physical examples and the handoff scenario. Facts matched after save and resume at tick 3 and a session with empty actions. The three sim-cli operations tests passed. Local Markdown previews showed the world image and working navigation at 1180 and 390 pixels.",
+  "mutation": "In isolated copies, routed the world guide to showcase, verification to development and START_HERE's development link to status one at a time. Each real destination still existed. Each substitution failed the test, which passed again after restoration.",
+  "limitations": "The test checks explicit links and files. Narrative and screenshot relevance require human review. Local browser previews cover documentation only. Desktop and WebGL clients were not rebuilt for this change.",
+  "review": {
+    "by": "docs_after_review",
+    "finding": "Read the protected diff and checked the exported 28d95c7 pages without Git. Scope, verification and contributor guidance have separate destinations. All three substitutions failed independently, restored pages passed and the handoff timeline matched the local CLI."
+  }
+}
