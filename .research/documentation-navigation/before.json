@@ -1,0 +1,20 @@
+{
+  "author": "codex-docs",
+  "origin": "independent",
+  "sources": [],
+  "mechanism": "Keep the public world description and first run independently accessible. Route maintenance to scope and verification, and orient contributors to architecture and development.",
+  "design_basis": "The world can run without a manager. Both a player and an author of a controller need an independent starting point. The existing stage-led contributor guide and mixed homepage bury those paths.",
+  "counterexample": "Replace the world guide with a working link to a replay, or remove the verification route from contributor instructions. The documentation test must fail even though the other links still work.",
+  "review": {
+    "by": "docs_prior_review",
+    "finding": "Reviewed 7f059a9 and the base verifier. Check public concept and run destinations separately from examples, along with maintenance and developer destinations. Do not freeze exact headings or require private dependencies."
+  },
+  "paths": [
+    "AGENTS.md",
+    "START_HERE.md",
+    "scripts/test_documentation.py"
+  ],
+  "tests": {
+    "scripts/test_documentation.py": "test_world_and_first_run"
+  }
+}
